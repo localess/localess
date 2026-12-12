@@ -48,7 +48,12 @@ The list is live: `UserService.findAll(params)` is a `liveQuery` that reads the 
 ### UserAddDialogComponent
 Creates a new user (row in `users`, argon2id password in `user_credentials`) with its role (or none) via `POST /api/app/users`.
 
-Form fields: `email`, `password`, `displayName`, `role` (None or one of the five)
+Form fields: `email`, `password`, `passwordChangeRequired` (**Change password at first sign-in**, ticked by default),
+`displayName`, `role` (None or one of the five)
+
+The admin knows the password they typed, so by default the user must choose their own at the first sign-in: they see
+only the "Choose a new password" form (`/auth/password`) and the server refuses everything else (403
+`PASSWORD_CHANGE_REQUIRED`) until then. Unticked, the password is the user's from the start.
 
 ### UserDialogComponent
 Changes an existing user's role.

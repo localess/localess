@@ -26,7 +26,7 @@ apps/web/src/
     app.component.*        ← root shell
     core/                  ← app-wide: api/ (runtime config, SSE, liveQuery, apiInterceptor), services/, stores/, guards/, error handlers, HTTP interceptors, title strategy, utils
     features/              ← all authenticated feature routes (lazy-loaded)
-    auth/                  ← AuthModule: login/ (email + Google / Microsoft redirect), reset/ (request link), reset-confirm/ (set new password)
+    auth/                  ← AuthModule: login/ (email + Google / Microsoft redirect), reset/ (request link), reset-confirm/ (set new password), password-change/ (first sign-in with a password someone else chose)
     shared/                ← reusable UI: components, pipes, directives, cross-feature validators, UI model helpers
   environments/            ← build-time constants only (appName, production, version)
   assets/                  ← static files (version.json, icons)
@@ -43,6 +43,7 @@ All authenticated routes live under `/features` and are protected by `authGuard(
 /auth/login                         → LoginComponent (lazy, AuthModule)
 /auth/reset                         → ResetComponent (lazy, AuthModule)
 /auth/reset/confirm?token=          → ResetConfirmComponent (from the reset email or an admin-issued link)
+/auth/password                      → PasswordChangeComponent (passwordChangeGuard: signed in, `passwordChangeRequired`)
 /features/                          → redirects to welcome
   welcome                           → WelcomeComponent
   me/                               → profile, account settings
@@ -77,7 +78,10 @@ The SPA is served by the NestJS server on the same origin as the API, so every c
 - **`ChangeEventsService`** (`core/api/change-events.service.ts`) — one shared `EventSource` per stream, closed with its last subscriber: `GET /api/app/events` (spaces, users) or `GET /api/app/spaces/:spaceId/events` (everything in the space, the space itself included). `TaskNotifierService` listens to the selected space and to every space where a task the user started still runs. Events are `{ spaceId, entity, id?, op }`; after a reconnect it emits a resync event (`entity: '*'`) because events sent while disconnected are lost. The server sends each user only events for data they may read (`apps/server/src/modules/events/utils/event-access.ts`).
 - **Error toasts** — `apiErrorMessage(error, fallback)` (`core/utils/api-error.ts`) turns a failed request into the action's message plus the server's reason (`{ message }`), e.g. "Document can not be moved: 'blog/home' is already used"; without a reason the plain fallback stays. `uploadErrorMessage` (413 → "the file is too large") and `translateErrorMessage` (412 → translation not configured) build on it.
 - **`liveQuery(scope, fetch)`** (`core/api/live-query.ts`) — the replacement for Firestore's `collectionData`/`docData`: fetches once, then refetches (debounced 100 ms) whenever a matching change event arrives. A fetch failing with a network error, 502, 503 or 504 (a deploy or restart) is retried with backoff (1 s doubling to 30 s) until the server answers, so open pages catch up instead of going stale; other errors (403, 404, 500 …) reach the subscriber, and a newer change event cancels a pending retry. Services return these long-lived Observables, so components did not change.
-- **Auth** — email/password via `POST /api/auth/login`; Google / Microsoft are full-page redirects to `/api/auth/oauth/{google,microsoft}` (no popups); sign-out is `POST /api/auth/logout`. `UserStore` reads the session from `GET /api/auth/me`.
+- **Auth** — email/password via `POST /api/auth/login`; Google / Microsoft are full-page redirects to `/api/auth/oauth/{google,microsoft}` (no popups); sign-out is `POST /api/auth/logout`. `UserStore` reads the session from `GET /api/auth/me`. A user whose password someone
+  else chose (`User.passwordChangeRequired`: generated on first boot, `LOCALESS_ADMIN_PASSWORD`, Add User) is sent to
+  `/auth/password` by the login page and by `authGuard()`; the server refuses every other App API call (403
+  `PASSWORD_CHANGE_REQUIRED`) until the password is changed.
 - **Uploads** — multipart `HttpClient` requests with progress (`reportProgress`); the server streams them to storage and returns the finished asset.
 
 Angular Material residue: `app.config.ts` still registers `provideNativeDateAdapter()` and `MAT_PAGINATOR_DEFAULT_OPTIONS` (the latter has no remaining consumer — `ll-paginator` reads `PAGINATOR_DEFAULT_OPTIONS`). No `MatDialog` usage remains; dialogs use `HlmDialogService`.

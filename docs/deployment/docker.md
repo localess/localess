@@ -44,9 +44,10 @@ Before the first start, edit the `localess` environment in `docker-compose.yml`:
 
 - `LOCALESS_PUBLIC_URL` — the public origin users reach (the file ships `http://localhost:3000`;
   behind a proxy, e.g. `https://cms.example.com`).
-- `LOCALESS_ADMIN_EMAIL` / `LOCALESS_ADMIN_PASSWORD` — the first administrator (the file ships
-  `admin@example.com` / `change-me-now`), created on first boot while there are no users. Change
-  them before the first start, and remove them afterwards.
+- Nothing for the first administrator: on first boot the server creates `admin@localess.local` with a generated
+  password, printed in the log and written to `/data/initial-admin-password` (see
+  [The first administrator](overview.md#the-first-administrator)). To choose the email, add `LOCALESS_ADMIN_EMAIL`;
+  to choose the password too, `LOCALESS_ADMIN_PASSWORD`. Either way it must be changed at the first sign-in.
 - Optionally change the Postgres password — in both `DATABASE_URL` and the `postgres` service's
   `POSTGRES_PASSWORD`, before the first start (Postgres only applies it when initialising its volume).
 - Uncomment or add whatever else you need from [Configuration](configuration.md) — DeepL, Unsplash,
@@ -56,11 +57,13 @@ Then:
 
 ```bash
 docker compose up -d --build
-docker compose logs -f localess              # migrations, first-admin creation, "listening"
+docker compose logs -f localess              # migrations, the first admin's email and generated password, "listening"
 docker compose exec localess node server/dist/cli.js check
 ```
 
-Open `http://localhost:3000` (or your `LOCALESS_PUBLIC_URL`) and sign in.
+Open `http://localhost:3000` (or your `LOCALESS_PUBLIC_URL`) and sign in with the email and password from the log
+(also in `docker compose exec localess cat /data/initial-admin-password`). Localess asks for a new password straight
+away; once it is changed the file is deleted.
 
 Secrets do not have to live in the Compose file: Compose reads an `../../apps/server/.env` file next to
 `docker-compose.yml` for `${VAR}` substitution, or you can add an `env_file:` entry to the
@@ -78,10 +81,11 @@ docker run -d --name localess \
   -p 3000:3000 \
   -v localess-data:/data \
   -e LOCALESS_PUBLIC_URL=https://cms.example.com \
-  -e LOCALESS_ADMIN_EMAIL=admin@example.com \
-  -e LOCALESS_ADMIN_PASSWORD='change-me' \
   localess
+docker logs localess                         # the first admin's email and generated password
 ```
+
+Sign in with them and choose a new password (see [The first administrator](overview.md#the-first-administrator)).
 
 The embedded cluster listens on `127.0.0.1` inside the container only (port
 `LOCALESS_EMBEDDED_PG_PORT`, default `5433`) and is stopped cleanly when the container receives

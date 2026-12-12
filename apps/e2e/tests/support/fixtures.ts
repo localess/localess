@@ -31,6 +31,8 @@ export interface UserOptions {
   /** A viewer unless given. */
   role?: Role | null;
   displayName?: string;
+  /** The user must choose their own password at first sign-in (off unless asked for). */
+  passwordChangeRequired?: boolean;
 }
 
 /** A unique suffix: the database lives for the whole run and tests run in parallel. */

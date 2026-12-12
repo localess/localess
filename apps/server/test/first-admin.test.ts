@@ -1,15 +1,24 @@
+import { mkdtemp, readFile, rm, stat } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
 import { afterEach, describe, expect, it } from 'vitest';
 
-import { spaces, tokens, users } from '../src/infra/database/schema.js';
+import { PasswordResetService } from '../src/auth/services/password-reset.service.js';
+import { spaces, tokens, userCredentials, users } from '../src/infra/database/schema.js';
 import { FirstAdminService } from '../src/modules/users/services/first-admin.service.js';
-import { createTestApp, login, readSpaces, TestApp } from './test-app.js';
+import { INITIAL_ADMIN_FILE } from '../src/shared/utils/initial-admin-file.js';
+import { api, createTestApp, login, readSpaces, TestApp } from './test-app.js';
 
 describe('first admin', () => {
   let t: TestApp | undefined;
+  let dataDir: string | undefined;
 
   afterEach(async () => {
     await t?.close();
     t = undefined;
+    if (dataDir) await rm(dataDir, { recursive: true, force: true });
+    dataDir = undefined;
   });
 
   it('is created on boot from LOCALESS_ADMIN_* together with the Hello World space', async () => {
@@ -29,6 +38,8 @@ describe('first admin', () => {
     expect(spaceTokens).toHaveLength(1);
     expect(spaceTokens[0]).toMatchObject({ spaceId: spaceRows[0].id, type: 'preview', name: 'Auto Generated Preview Token' });
     await expect(login(t, 'root@example.com', 'root-pass')).resolves.toContain('localess_session=');
+    // The password sits in the container's environment: it must be replaced at first sign-in.
+    expect(await t.db.select({ required: userCredentials.passwordChangeRequired }).from(userCredentials)).toEqual([{ required: true }]);
   });
 
   it('does nothing on boot once any user exists', async () => {
@@ -44,5 +55,99 @@ describe('first admin', () => {
     await expect(service.create({ email: 'a@example.com', password: '123' })).rejects.toThrow(/at least 6/);
     await service.create({ email: 'a@example.com', password: 'secret1' });
     await expect(service.create({ email: 'A@example.com', password: 'secret1' })).rejects.toThrow(/already exists/);
+  });
+
+  it('is generated without LOCALESS_ADMIN_*: the sign-in is in the data directory until the password is changed', async () => {
+    dataDir = await mkdtemp(join(tmpdir(), 'localess-test-data-'));
+    t = await createTestApp({ LOCALESS_DATA_DIR: dataDir }, { firstAdmin: true });
+    const file = join(dataDir, INITIAL_ADMIN_FILE);
+    const content = await readFile(file, 'utf8');
+    const [, email] = /^email: (.+)$/m.exec(content)!;
+    const [, password] = /^password: (.+)$/m.exec(content)!;
+    expect(email).toBe('admin@localess.local');
+    expect(password).toMatch(/^[\w-]{24}$/);
+    // Readable by the server's user only.
+    expect((await stat(file)).mode & 0o777).toBe(0o600);
+    expect(await t.db.select({ email: users.email, role: users.role }).from(users)).toEqual([{ email, role: 'ADMIN' }]);
+
+    const admin = api(t, await login(t, email, password));
+    expect((await admin.put('/api/app/me/password', { currentPassword: password, newPassword: 'my-own-password' })).statusCode).toBe(204);
+    await expect(stat(file)).rejects.toThrow(/ENOENT/);
+  });
+
+  it('takes LOCALESS_ADMIN_EMAIL with a generated password', async () => {
+    dataDir = await mkdtemp(join(tmpdir(), 'localess-test-data-'));
+    t = await createTestApp({ LOCALESS_DATA_DIR: dataDir, LOCALESS_ADMIN_EMAIL: 'owner@example.com' });
+    expect(await readFile(join(dataDir, INITIAL_ADMIN_FILE), 'utf8')).toMatch(/^email: owner@example.com$/m);
+  });
+});
+
+describe('a password someone else chose', () => {
+  let t: TestApp | undefined;
+
+  afterEach(async () => {
+    await t?.close();
+    t = undefined;
+  });
+
+  it('must be changed before anything else: every other route answers 403 PASSWORD_CHANGE_REQUIRED', async () => {
+    t = await createTestApp({ LOCALESS_ADMIN_EMAIL: 'root@example.com', LOCALESS_ADMIN_PASSWORD: 'root-pass' });
+    const admin = api(t, await login(t, 'root@example.com', 'root-pass'));
+
+    const me = await admin.get('/api/auth/me');
+    expect(me.statusCode).toBe(200);
+    expect(me.json().user).toMatchObject({ email: 'root@example.com', hasPassword: true, passwordChangeRequired: true });
+
+    for (const response of [
+      await admin.get('/api/app/spaces'),
+      await admin.get('/api/app/users'),
+      await admin.patch('/api/app/me', { displayName: 'Root' }),
+      await admin.put('/api/app/me/email', { email: 'other@example.com', currentPassword: 'root-pass' }),
+    ]) {
+      expect(response.statusCode).toBe(403);
+      expect(response.json()).toMatchObject({ error: 'PASSWORD_CHANGE_REQUIRED' });
+    }
+
+    // The same password again is no change.
+    const same = await admin.put('/api/app/me/password', { currentPassword: 'root-pass', newPassword: 'root-pass' });
+    expect(same.statusCode).toBe(400);
+    expect((await admin.get('/api/app/spaces')).statusCode).toBe(403);
+
+    expect((await admin.put('/api/app/me/password', { currentPassword: 'root-pass', newPassword: 'root-own-pass' })).statusCode).toBe(204);
+    expect((await admin.get('/api/app/spaces')).statusCode).toBe(200);
+    expect((await admin.get('/api/auth/me')).json().user.passwordChangeRequired).toBeUndefined();
+  });
+
+  it('is cleared by a password reset too', async () => {
+    t = await createTestApp({ LOCALESS_ADMIN_EMAIL: 'root@example.com', LOCALESS_ADMIN_PASSWORD: 'root-pass' });
+    const admin = api(t, await login(t, 'root@example.com', 'root-pass'));
+    const [user] = await t.db.select().from(users);
+    const link = await t.app.get(PasswordResetService).createLink(user, 'http://localhost');
+    const token = new URL(link.url).searchParams.get('token')!;
+    expect((await admin.post('/api/auth/password-reset/confirm', { token, password: 'reset-pass' })).statusCode).toBe(204);
+    const again = api(t, await login(t, 'root@example.com', 'reset-pass'));
+    expect((await again.get('/api/app/spaces')).statusCode).toBe(200);
+  });
+
+  it('is asked of a user an admin adds, unless the admin says otherwise', async () => {
+    t = await createTestApp({ LOCALESS_ADMIN_EMAIL: 'root@example.com', LOCALESS_ADMIN_PASSWORD: 'root-pass' });
+    const root = api(t, await login(t, 'root@example.com', 'root-pass'));
+    await root.put('/api/app/me/password', { currentPassword: 'root-pass', newPassword: 'root-own-pass' });
+
+    const added = await root.post('/api/app/users', { email: 'new@example.com', password: 'given-pass', role: 'VIEWER' });
+    expect(added.statusCode).toBe(201);
+    expect(added.json()).toMatchObject({ hasPassword: true, passwordChangeRequired: true });
+    const newcomer = api(t, await login(t, 'new@example.com', 'given-pass'));
+    expect((await newcomer.patch('/api/app/me', { displayName: 'New' })).statusCode).toBe(403);
+
+    const trusted = await root.post('/api/app/users', {
+      email: 'trusted@example.com',
+      password: 'given-pass',
+      role: 'VIEWER',
+      passwordChangeRequired: false,
+    });
+    expect(trusted.json().passwordChangeRequired).toBeUndefined();
+    const member = api(t, await login(t, 'trusted@example.com', 'given-pass'));
+    expect((await member.patch('/api/app/me', { displayName: 'Trusted' })).statusCode).toBe(200);
   });
 });

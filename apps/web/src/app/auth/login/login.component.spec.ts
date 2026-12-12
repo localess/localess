@@ -79,6 +79,14 @@ describe('LoginComponent', () => {
     expect(redirect).toHaveBeenCalledWith('/features');
   });
 
+  it('sends a user whose password someone else chose to choose their own first', () => {
+    const { component, redirect } = setup();
+    component.form.setValue({ email: 'admin@localess.local', password: 'generated' });
+    component.loginWithEmailAndPassword();
+    http.expectOne('/api/auth/login').flush({ user: { id: 'u1', email: 'admin@localess.local', passwordChangeRequired: true } });
+    expect(redirect).toHaveBeenCalledWith('/auth/password');
+  });
+
   it('shows an error when the credentials are wrong', () => {
     const { component, signedIn, redirect } = setup();
     component.form.setValue({ email: 'me@example.com', password: 'nope' });

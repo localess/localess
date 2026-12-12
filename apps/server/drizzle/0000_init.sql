@@ -242,6 +242,7 @@ CREATE TABLE "user_credentials" (
 	"user_id" uuid PRIMARY KEY NOT NULL,
 	"password_hash" text NOT NULL,
 	"hash_algo" text NOT NULL,
+	"password_change_required" boolean DEFAULT false NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
 	CONSTRAINT "user_credentials_hash_algo_check" CHECK ("user_credentials"."hash_algo" in ('argon2id'))
 );

@@ -6,7 +6,7 @@ import type { FastifyReply, FastifyRequest } from 'fastify';
 
 import { APP_CONFIG, type AppConfig } from '../../infra/config/config.js';
 import type { UserEntity } from '../../shared/entities/user.entity.js';
-import { Public, SignedIn } from '../decorators.js';
+import { AllowBeforePasswordChange, Public, SignedIn } from '../decorators.js';
 import { CurrentUser } from '../request-context.js';
 import { AuthService } from '../services/auth.service.js';
 import { PasswordResetService } from '../services/password-reset.service.js';
@@ -69,8 +69,9 @@ export class AuthController {
     await this.passwordResetService.confirm(body.token, body.password);
   }
 
-  /** The signed-in user, with their role. */
+  /** The signed-in user, with their role (and `passwordChangeRequired`, which the web answers with its form). */
   @SignedIn()
+  @AllowBeforePasswordChange()
   @Get('me')
   async me(@CurrentUser() user: UserEntity): Promise<{ user: User }> {
     return { user: await this.authService.toUser(user) };

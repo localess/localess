@@ -131,6 +131,9 @@ export const userCredentials = pgTable(
       .references(() => users.id, { onDelete: 'cascade' }),
     passwordHash: text('password_hash').notNull(),
     hashAlgo: text('hash_algo', { enum: values(HASH_ALGORITHMS) }).notNull(),
+    // Someone else chose this password (generated on first boot, LOCALESS_ADMIN_PASSWORD, Add User): until the user sets
+    // their own, every App API route but changing it is refused (AuthGuard).
+    passwordChangeRequired: boolean('password_change_required').notNull().default(false),
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
   },
   t => [oneOf('user_credentials_hash_algo_check', t.hashAlgo, HASH_ALGORITHMS)],

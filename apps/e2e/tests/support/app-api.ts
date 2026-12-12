@@ -171,8 +171,15 @@ export class AppApi {
 
   // --- Users ----------------------------------------------------------------------------------------------
 
-  createUser(body: { email: string; password: string; displayName?: string; role?: Role | null }): Promise<{ id: string; email: string }> {
-    return this.send('post', '/api/app/users', body);
+  /** `passwordChangeRequired` is off unless asked for: most tests sign in as the user straight away. */
+  createUser(body: {
+    email: string;
+    password: string;
+    displayName?: string;
+    role?: Role | null;
+    passwordChangeRequired?: boolean;
+  }): Promise<{ id: string; email: string }> {
+    return this.send('post', '/api/app/users', { passwordChangeRequired: false, ...body });
   }
 
   /** Every user, page after page (`GET /api/app/users` answers one page). */
@@ -269,6 +276,8 @@ export interface UserDto {
   disabled?: boolean;
   /** Whether the user has a password (the credential itself is never answered). */
   hasPassword?: boolean;
+  /** Present while the user must still replace a password someone else chose. */
+  passwordChangeRequired?: boolean;
   /** The linked OAuth logins. */
   identities?: { provider: 'google' | 'microsoft'; createdAt: string }[];
 }

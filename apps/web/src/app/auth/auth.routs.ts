@@ -3,6 +3,8 @@ import { guestGuard } from '@core/guards/guest.guard';
 
 import { AuthComponent } from './auth.component';
 import { LoginComponent } from './login/login.component';
+import { PasswordChangeComponent } from './password-change/password-change.component';
+import { passwordChangeGuard } from './password-change/password-change.guard';
 import { ResetComponent } from './reset/reset.component';
 import { ResetConfirmComponent } from './reset-confirm/reset-confirm.component';
 
@@ -26,6 +28,12 @@ export const routs: Routes = [
         path: 'reset/confirm',
         title: 'New Password',
         component: ResetConfirmComponent,
+      },
+      {
+        path: 'password',
+        title: 'Choose a New Password',
+        component: PasswordChangeComponent,
+        canActivate: [passwordChangeGuard],
       },
     ],
   },
