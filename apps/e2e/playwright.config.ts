@@ -114,6 +114,8 @@ function server(options: ServerOptions) {
     env: {
       PORT: String(options.port),
       HOST: '127.0.0.1',
+      // Required with the mail catcher's LOCALESS_SMTP_URL (scripts/start-server.mjs): reset emails link to it.
+      LOCALESS_PUBLIC_URL: url,
       LOCALESS_DATA_DIR: options.dataDir,
       LOCALESS_EMBEDDED_PG_PORT: String(options.pgPort),
       // Always set, so a value in the shell never reaches the script (it empties this database).

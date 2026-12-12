@@ -46,6 +46,20 @@ describe('password reset', () => {
     expect((await confirm(tokenFrom(url), 'another-one')).statusCode).toBe(400);
   });
 
+  it('links to LOCALESS_PUBLIC_URL whatever Host or X-Forwarded-Host the request carries', async () => {
+    const response = await t.request({
+      method: 'POST',
+      url: '/api/auth/password-reset/request',
+      headers: { ...XHR, host: 'evil.example', 'x-forwarded-host': 'evil.example', 'x-forwarded-proto': 'https' },
+      payload: { email: 'forgetful@example.com' },
+    });
+    expect(response.statusCode).toBe(204);
+    expect(send).toHaveBeenCalledOnce();
+    const text = send.mock.calls[0][0].text;
+    expect(text).toMatch(/https:\/\/cms\.example\.com\/auth\/reset\/confirm\?token=/);
+    expect(text).not.toContain('evil.example');
+  });
+
   it('answers 204 for unknown emails without sending anything', async () => {
     expect((await requestReset('nobody@example.com')).statusCode).toBe(204);
     expect(send).not.toHaveBeenCalled();

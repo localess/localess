@@ -19,6 +19,7 @@ services:
       # connected in Admin → Settings → Integrations instead (the keys saved there are encrypted with /data/secret.key).
       # DEEPL_API_KEY: ...
       # UNSPLASH_API_KEY: ...
+      # Reset emails link to LOCALESS_PUBLIC_URL above: set it to the origin users reach before enabling SMTP.
       # LOCALESS_SMTP_URL: smtps://user:password@smtp.example.com:465
     volumes:
       - localess-data:/data

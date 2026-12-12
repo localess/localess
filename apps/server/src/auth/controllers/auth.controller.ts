@@ -1,17 +1,15 @@
 import type { AuthLogin, PasswordResetConfirm, PasswordResetRequest, User } from '@localess/shared';
 import { zAuthLogin, zPasswordResetConfirm, zPasswordResetRequest } from '@localess/shared/zod';
-import { Body, Controller, Get, HttpCode, Inject, Post, Req, Res } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Post, Req, Res } from '@nestjs/common';
 import { RouteConfig } from '@nestjs/platform-fastify';
 import type { FastifyReply, FastifyRequest } from 'fastify';
 
-import { APP_CONFIG, type AppConfig } from '../../infra/config/config.js';
 import type { UserEntity } from '../../shared/entities/user.entity.js';
 import { AllowBeforePasswordChange, Public, SignedIn } from '../decorators.js';
 import { CurrentUser } from '../request-context.js';
 import { AuthService } from '../services/auth.service.js';
 import { PasswordResetService } from '../services/password-reset.service.js';
 import { SessionService } from '../services/session.service.js';
-import { publicOrigin } from '../utils/public-url.js';
 import { clearSessionCookie, SESSION_COOKIE, setSessionCookie } from '../utils/session-cookie.js';
 
 /** Login attempts per client IP per minute; LOCALESS_LOGIN_RATE_LIMIT overrides (read per request). */
@@ -23,7 +21,6 @@ export class AuthController {
     private readonly authService: AuthService,
     private readonly sessionService: SessionService,
     private readonly passwordResetService: PasswordResetService,
-    @Inject(APP_CONFIG) private readonly config: AppConfig,
   ) {}
 
   @Public()
@@ -54,11 +51,8 @@ export class AuthController {
   @Post('password-reset/request')
   @HttpCode(204)
   @RouteConfig({ rateLimit: { max: loginRateLimit, timeWindow: '1 minute' } })
-  async requestPasswordReset(
-    @Body({ schema: zPasswordResetRequest }) body: PasswordResetRequest,
-    @Req() request: FastifyRequest,
-  ): Promise<void> {
-    await this.passwordResetService.request(body.email, publicOrigin(this.config, request));
+  async requestPasswordReset(@Body({ schema: zPasswordResetRequest }) body: PasswordResetRequest): Promise<void> {
+    await this.passwordResetService.request(body.email);
   }
 
   @Public()

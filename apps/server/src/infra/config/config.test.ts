@@ -109,6 +109,13 @@ describe('loadConfig: OAuth providers', () => {
     expect(config.smtp).toEqual({ url: 'smtp://mail:25', from: 'Localess <no-reply@localhost>' });
   });
 
+  it('requires the public URL when SMTP is set, so reset emails never link to the request Host', () => {
+    expect(() => loadConfig({ LOCALESS_SMTP_URL: 'smtp://mail:25' })).toThrow(
+      /LOCALESS_PUBLIC_URL is required when LOCALESS_SMTP_URL is set/,
+    );
+    expect(loadConfig({}).publicUrl).toBeUndefined();
+  });
+
   it('reads env-locked integrations from their lock variables only', () => {
     expect(loadConfig({ DEEPL_API_KEY: 'k' }).integrationEnv.deepl).toEqual({ apiKey: 'k' });
     expect(loadConfig({ LOCALESS_GOOGLE_TRANSLATE_LOCATION: 'eu' }).integrationEnv['google-translate']).toBeUndefined();

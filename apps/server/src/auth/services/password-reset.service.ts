@@ -37,16 +37,17 @@ export class PasswordResetService {
 
   /**
    * The "forgot password" form. Always succeeds from the caller's point of view, so it can't be used
-   * to find out which emails have accounts.
+   * to find out which emails have accounts. The emailed link is always on LOCALESS_PUBLIC_URL (required with SMTP),
+   * never on the request's origin: that comes from Host / X-Forwarded-Host, which the caller chooses.
    */
-  async request(email: string, origin: string): Promise<void> {
+  async request(email: string): Promise<void> {
     const user = await this.authUserRepository.findByEmail(email);
     if (!user || user.disabled) return;
-    if (!this.mailService.enabled) {
+    if (!this.mailService.enabled || !this.config.publicUrl) {
       this.logger.warn('Password reset requested but SMTP is not configured; an admin can create a reset link instead');
       return;
     }
-    const { url } = await this.createLink(user, origin);
+    const { url } = await this.createLink(user, this.config.publicUrl);
     await this.mailService.send({
       to: user.email,
       subject: 'Reset your Localess password',

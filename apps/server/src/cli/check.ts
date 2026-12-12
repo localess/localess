@@ -70,7 +70,9 @@ export async function runChecks(config: AppConfig, db: Database, storage: Storag
     config.smtp ? 'SMTP configured' : 'no SMTP — admins create reset links in Admin → Users',
   );
   results.push(...(await integrationChecks(config, db)));
-  if (!config.publicUrl) add('public url', 'warn', 'LOCALESS_PUBLIC_URL unset — links use the request origin (set it behind a proxy)');
+  if (!config.publicUrl) {
+    add('public url', 'warn', 'LOCALESS_PUBLIC_URL unset — links use the request origin (set it behind a proxy; required with SMTP)');
+  }
   return results;
 }
 

@@ -66,7 +66,8 @@ One instance is the default and is enough for most installs. The design allows m
 
 ## Email and sign-in
 
-Configure SMTP (`LOCALESS_SMTP_URL`) if users should reset their own passwords, and remove
+Configure SMTP (`LOCALESS_SMTP_URL`, together with `LOCALESS_PUBLIC_URL`: the server won't start with SMTP alone) if
+users should reset their own passwords, and remove
 `LOCALESS_ADMIN_EMAIL` / `LOCALESS_ADMIN_PASSWORD` after the first boot (the password stops working once the admin has
 changed it at first sign-in, but it should not linger in the container's configuration). If your logs are shipped
 elsewhere, the generated first-admin password is in them until it is changed: sign in soon after the first start. See

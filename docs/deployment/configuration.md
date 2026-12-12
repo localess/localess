@@ -20,7 +20,7 @@ Run [`check`](check.md) after changing configuration to see what is enabled.
 |----------|---------|---------|
 | `PORT` | `3000` | Listen port |
 | `HOST` | `0.0.0.0` | Listen address |
-| `LOCALESS_PUBLIC_URL` | the request's origin | Public origin, e.g. `https://cms.example.com`. Used for OAuth callback URLs and password reset links. Set it whenever a proxy sits in front |
+| `LOCALESS_PUBLIC_URL` | the request's origin | Public origin, e.g. `https://cms.example.com`. Used for OAuth callback URLs and password reset links. Set it whenever a proxy sits in front. **Required with `LOCALESS_SMTP_URL`**: reset emails always link to it, never to the request's `Host` / `X-Forwarded-Host` (which the caller chooses), and the server refuses to start without it |
 | `LOCALESS_STATIC_DIR` | `apps/web/dist/browser` in the checkout | Angular build to serve. Empty string → serve the API only |
 | `LOCALESS_LOG_LEVEL` | `log` | `fatal`, `error`, `warn`, `log`, `debug`, `verbose`. `debug` and up include the embedded Postgres log |
 
@@ -118,7 +118,7 @@ a tenant) is not offered; the server logs why on boot and `check` reports it.
 
 | Variable | Default | Purpose |
 |----------|---------|---------|
-| `LOCALESS_SMTP_URL` | – | `smtp://user:pass@host:587` or `smtps://user:pass@host:465`. Enables "forgot password" emails |
+| `LOCALESS_SMTP_URL` | – | `smtp://user:pass@host:587` or `smtps://user:pass@host:465`. Enables "forgot password" emails. Needs `LOCALESS_PUBLIC_URL` |
 | `LOCALESS_SMTP_FROM` | `Localess <no-reply@localhost>` | Sender address |
 
 Without SMTP, users cannot reset their own password; an admin uses **Admin → Users → Copy password

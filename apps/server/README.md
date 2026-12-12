@@ -85,7 +85,7 @@ is read with its own query); infrastructure modules (database, storage, events) 
 | `LOCALESS_TASK_CONCURRENCY` | `1` | Tasks one instance runs at once (a space never runs two) |
 | `LOCALESS_STATIC_DIR` | `../web/dist/browser` (i.e. `apps/web/dist/browser`) | Angular build to serve; empty → API only |
 | `LOCALESS_LOG_LEVEL` | `log` | `fatal`…`verbose`; `debug` includes the embedded Postgres log |
-| `LOCALESS_PUBLIC_URL` | request origin | Public origin for OAuth callbacks and reset links |
+| `LOCALESS_PUBLIC_URL` | request origin | Public origin for OAuth callbacks and reset links; required with `LOCALESS_SMTP_URL` |
 | `LOCALESS_ADMIN_EMAIL` / `LOCALESS_ADMIN_PASSWORD` | `admin@localess.local` / generated | The first admin, created on boot while there are no users; a generated password is logged and written to `$LOCALESS_DATA_DIR/initial-admin-password`. Changed at the first sign-in |
 | `LOCALESS_LOGIN_MESSAGE` | `''` | Message on the login page |
 | `LOCALESS_LOGIN_RATE_LIMIT` | `10` | Login / reset attempts per client IP per minute |
@@ -94,7 +94,7 @@ is read with its own query); infrastructure modules (database, storage, events) 
 | `LOCALESS_AUTH_AUTO_REGISTER` | `false` | Create a role-less account on first OAuth sign-in |
 | `LOCALESS_GOOGLE_CLIENT_ID` / `_SECRET` | – | Google OAuth client; redirect URI `<origin>/api/auth/oauth/google/callback` |
 | `LOCALESS_MICROSOFT_CLIENT_ID` / `_SECRET` | – | Entra ID app; redirect URI `<origin>/api/auth/oauth/microsoft/callback` |
-| `LOCALESS_SMTP_URL` / `LOCALESS_SMTP_FROM` | – | Enables password reset emails; otherwise admins create reset links |
+| `LOCALESS_SMTP_URL` / `LOCALESS_SMTP_FROM` | – | Enables password reset emails (needs `LOCALESS_PUBLIC_URL`); otherwise admins create reset links |
 
 ## Authentication
 
