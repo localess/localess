@@ -2,10 +2,12 @@
 
 > Related: [CDN & Caching](cdn-caching.md) · [Auth Tokens](auth-tokens.md) · [Publish Flow](publish-flow.md)
 
-Two token-authenticated APIs are served by the NestJS server, on the same port as the app and the app API, with shared request plumbing in `apps/server/src/infra/http/v1/`:
+Two token-authenticated APIs are served by the NestJS server, on the same port as the app and the app API, with shared request plumbing in `apps/server/src/infra/http/v1/` (prefixes in `api-paths.ts`). Each is named before its version (`/api/<api>/v<n>`), so one can move to a `v2` without the other, and a proxy or CDN rule matches one prefix: cache `/api/cdn/**`, never `/api/management/**`.
 
-- **CDN API** — `/api/v1/spaces/:spaceId/…`, read only, cacheable (`cv` redirects), `?token=` with a `public` or `preview` token (`*.cdn.controller.ts`, `@CdnToken`). It replaced the `publicv1` Firebase Function's delivery routes with the same URLs, query parameters, status codes, bodies and `Cache-Control` values. CORS reflects any origin on `/api/v1/**`.
-- **Management API** — `/api/manage/v1/spaces/:spaceId/…`, live (`Cache-Control: no-store`, no token cache), `Authorization: Bearer` with a `management` token only (`*.management.controller.ts`, `@ManagementToken`). Used by `@localess/cli` and CI. No CORS headers.
+- **CDN API** — `/api/cdn/v1/spaces/:spaceId/…`, read only, cacheable (`cv` redirects), `?token=` with a `public` or `preview` token (`*.cdn.controller.ts`, `@CdnToken`). It replaced the `publicv1` Firebase Function's delivery routes with the same query parameters, status codes, bodies and `Cache-Control` values. CORS reflects any origin on `/api/cdn/v1/**`.
+- **Management API** — `/api/management/v1/spaces/:spaceId/…`, live (`Cache-Control: no-store`, no token cache), `Authorization: Bearer` with a `management` token only (`*.management.controller.ts`, `@ManagementToken`). Used by `@localess/cli` and CI. No CORS headers.
+
+**Legacy path `/api/v1/**` (deprecated).** Up to 4.x the CDN API lived at `/api/v1/spaces/:spaceId/…`. The same controllers still answer there (`CDN_SPACE_ROUTES`), with the same tokens, bodies, `Cache-Control` and CORS, because asset URLs pasted into sites, emails and rich text and every SDK released before 5.0.0 call it. Redirects (`cv`, a canonical image size, a Firestore asset id) stay on the path that was requested, so the two paths are cached separately. New clients use `/api/cdn/v1`. The Management API has no legacy path: before 5.0.0 its routes were dev-tools routes under `/api/v1` with other tokens, and those answer 404.
 
 Token types, values and checks: [Auth Tokens](auth-tokens.md). Neither API accepts the app's session cookie, and neither needs `X-Requested-With`. JSON request bodies are limited to 5 MB (Fastify `bodyLimit` in `apps/server/src/app.factory.ts`), so a whole space's schemas fit in one push. Responses are gzip/deflate-compressed above 1 KB (`@fastify/compress`).
 ---
@@ -18,20 +20,34 @@ Content delivery with cache-busting and asset transformation. All content/transl
 
 | Method | Path                                           | Auth                                              | Query params                                                          |
 |--------|------------------------------------------------|---------------------------------------------------|-----------------------------------------------------------------------|
-| `GET`  | `/api/v1/spaces/:spaceId/translations/:locale` | `public`; with `version`: `preview`               | `cv`, `version`, `token`                                              |
-| `GET`  | `/api/v1/spaces/:spaceId/links`                | `public`; with `version`: `preview`               | `cv`, `version`, `kind`, `parentSlug`, `excludeChildren`, `token`     |
-| `GET`  | `/api/v1/spaces/:spaceId/contents/slugs/*slug` | `public`; with `version`: `preview`               | `cv`, `locale`, `version`, `resolveReference`, `resolveLink`, `resolveAsset`, `token` |
-| `GET`  | `/api/v1/spaces/:spaceId/contents/:contentId`  | `public`; with `version`: `preview`               | `cv`, `locale`, `version`, `resolveReference`, `resolveLink`, `resolveAsset`, `token` |
-| `GET`  | `/api/v1/spaces/:spaceId/assets/:assetId`      | None (public)                                     | `w`, `h`, `q`, `f`, `fit`, `thumbnail`                                |
-| `GET`  | `/api/v1/spaces/:spaceId/assets/:assetId/original` | None (public)                                 | *(none — a transform param is rejected with 400)*                     |
-| `GET`  | `/api/v1/spaces/:spaceId/assets/:assetId/download` | None (public)                                 | *(none — a transform param is rejected with 400)*                     |
+| `GET`  | `/api/cdn/v1/spaces/:spaceId/translations/:locale` | `public`; `version=draft`: `preview`              | `cv`, `version`, `token`                                              |
+| `GET`  | `/api/cdn/v1/spaces/:spaceId/links`                | `public`; `version=draft`: `preview`              | `cv`, `version`, `kind`, `parentSlug`, `excludeChildren`, `token`     |
+| `GET`  | `/api/cdn/v1/spaces/:spaceId/contents/slugs/*slug` | `public`; `version=draft`: `preview`              | `cv`, `locale`, `version`, `resolveReference`, `resolveLink`, `resolveAsset`, `token` |
+| `GET`  | `/api/cdn/v1/spaces/:spaceId/contents/:contentId`  | `public`; `version=draft`: `preview`              | `cv`, `locale`, `version`, `resolveReference`, `resolveLink`, `resolveAsset`, `token` |
+| `GET`  | `/api/cdn/v1/spaces/:spaceId/assets/:assetId`      | None (public)                                     | `w`, `h`, `q`, `f`, `fit`, `thumbnail`                                |
+| `GET`  | `/api/cdn/v1/spaces/:spaceId/assets/:assetId/original` | None (public)                                 | *(none — a transform param is rejected with 400)*                     |
+| `GET`  | `/api/cdn/v1/spaces/:spaceId/assets/:assetId/download` | None (public)                                 | *(none — a transform param is rejected with 400)*                     |
 
 **Notable behaviors:**
 
 - **Published vs draft** — Published documents and translations are read from the `content_snapshots` / `translation_snapshots` rows written on publish. A draft (`?version=draft`) is a snapshot too, built from the live rows on the first draft request after a change, so a draft exists for every document, even one never saved after import. Each answers to its own `cv`, its build time, separate per document, locale and stage ([CDN & Caching](cdn-caching.md#content-cv-the-snapshots-built_at)).
-- **`/links`** — Lists every folder and the **published** documents; with `version` (which needs a preview token, like a document draft) every folder and document. Each list answers to its own `cv`.
-- **Locale fallback** — If the requested locale doesn't exist in the space, falls back to the space's `defaultLocale`.
-- **`resolveLink=true`** — Expands cross-content link IDs to full `ContentLink` objects.
+- **`/links`** — Lists every folder and the **published** documents; with `version=draft` (which needs a preview token, like a document draft) every folder and document. Each list answers to its own `cv`.
+- **`version`** — `published` (the same as leaving it out) or `draft`; only `draft` needs a preview token. Any other
+  value (empty, `Draft`, repeated) answers `400` "Unsupported version" before the token is looked up, cached for an hour.
+  Until 5.0.0 any value needed a preview token and anything but `draft` served published.
+- **On/off parameters** (`resolveReference`, `resolveLink`, `resolveAsset`, `excludeChildren`, `thumbnail`) — one rule,
+  `parseQueryFlag` in `infra/http/v1/query-flag.ts`: absent or `false` is off, bare (`?resolveLink`) or `true` is on, any
+  other value (`1`, `TRUE`, repeated) answers `400`, cached for an hour. The `cv` redirect writes an on flag as `=true` and
+  drops an off one, so the spellings share a cache entry. Until 5.0.0 `resolve*` and `excludeChildren` were on only for
+  `true` (a bare flag did nothing) and `thumbnail` for any value, `thumbnail=false` included.
+- **Locale fallback** — If the requested locale doesn't exist in the space, or was never published, the space's
+  `defaultLocale` is served. The `Content-Language` header names the locale served, on translations and contents (a
+  document's body also has it in `locale`); it is CORS-safelisted, so a site's script can read it.
+- **`kind`** (on `/links`) — `DOCUMENT` or `FOLDER`; any other value answers `400` (it used to return the whole list,
+  unfiltered).
+- **`resolveLink=true`** — Expands cross-content link IDs to `ContentMetadata` objects, taken from the `/links` list of the
+  same version: a published read resolves folders and published documents only, a draft every item. A link to a
+  document never published (or deleted) is left out, so a public token never sees its name or slug.
 - **`resolveReference=true`** — Inlines referenced content documents at the resolved locale.
 - What a document points to (the ids `resolveLink`, `resolveReference` and `resolveAsset` look up) is stored with it and
   worked out by the server from the data on every save (`shared/data-rules/content-refs.ts`); a field left empty
@@ -97,12 +113,12 @@ ignored and the untransformed image was returned; it now returns `400 invalid-ar
 
 | Method | Path                                                  | Body / Response |
 |--------|-------------------------------------------------------|-----------------|
-| `GET`  | `/api/manage/v1/spaces/:spaceId`                      | `{ id, name, locales, defaultLocale, createdAt, updatedAt }` — `locales` in the space's order; `defaultLocale` was `localeFallback` before the self-hosted version |
-| `GET`  | `/api/manage/v1/spaces/:spaceId/open-api`             | OpenAPI 3.0 JSON spec generated from schemas |
-| `GET`  | `/api/manage/v1/spaces/:spaceId/schemas`              | `SchemaExport[]` (id + type-specific fields, no timestamps) |
-| `POST` | `/api/manage/v1/spaces/:spaceId/schemas`              | `zSchemaPushSchema` (schema push, below) |
-| `GET`  | `/api/manage/v1/spaces/:spaceId/translations/:locale` | `Record<string, string>` — the values stored for `locale`, **without** fallback filling (keys with no or an empty value are absent); `400` for a locale not in the space. Used by `localess translation pull --raw` |
-| `POST` | `/api/manage/v1/spaces/:spaceId/translations/:locale` | `zTranslationPush` (translation push, below) |
+| `GET`  | `/api/management/v1/spaces/:spaceId`                      | `{ id, name, locales, defaultLocale, createdAt, updatedAt }` — `locales` in the space's order; `defaultLocale` was `localeFallback` before the self-hosted version |
+| `GET`  | `/api/management/v1/spaces/:spaceId/open-api`             | OpenAPI 3.0 JSON spec generated from schemas |
+| `GET`  | `/api/management/v1/spaces/:spaceId/schemas`              | `SchemaExport[]` (id + type-specific fields, no timestamps) |
+| `POST` | `/api/management/v1/spaces/:spaceId/schemas`              | `zSchemaPushSchema` (schema push, below) |
+| `GET`  | `/api/management/v1/spaces/:spaceId/translations/:locale` | `Record<string, string>`. No `version`: the values stored for `locale`, **without** fallback filling (keys with no or an empty value are absent), used by `localess translation pull --raw`. `?version=published` / `?version=draft`: the file the CDN API serves for that locale (gaps filled from the default locale; `404` "Translations not found" when nothing was published), used by `localess translation pull` / `--draft` and `diff`, so the CLI needs only its management token. `400` for another `version` or a locale not in the space |
+| `POST` | `/api/management/v1/spaces/:spaceId/translations/:locale` | `zTranslationPush` (translation push, below) |
 
 These were the dev-tools (`?token=` with `DEV_TOOLS`) and manage (`X-API-KEY`) routes under `/api/v1`; the old URLs now answer 404. `GET …/translations/:locale/values` lost its `/values` suffix. A space that is being imported (or whose import failed) answers `503` here too, but only after the token is checked: a caller without the space's management token gets the usual 401 and learns nothing about the import. (On the CDN API the 503 comes first, from the `space-id.ts` hook.)
 
@@ -196,7 +212,7 @@ Two more guards back it up:
 
 ### Tokens
 
-- **CDN:** `@CdnToken({ published, draft, reason })` → `CdnTokenGuard`: `?token=`, pattern and checksum, a cached lookup by hash (5 minutes, dropped by `tokens` change events), then the type the request needs (`draft` when `version` is present). A `mgt_` value is refused before any lookup.
+- **CDN:** `@CdnToken({ published, draft, reason })` → `CdnTokenGuard`: `?token=`, pattern and checksum, a cached lookup by hash (5 minutes, dropped by `tokens` change events), then the type the request needs (`draft` for `version=draft`). An invalid `version` answers 400 first. A `mgt_` value is refused before any lookup.
 - **Management:** `@ManagementToken()` → `ManagementTokenGuard`: `Authorization: Bearer` (scheme in any case, one value), a management token found by hash in this space, uncached.
 
 See [Auth Tokens](auth-tokens.md#checks).
@@ -215,7 +231,7 @@ Guards throw `V1Error` and `V1ExceptionFilter` writes the same body (`apps/serve
 { "message": "Missing or invalid API token", "status": "UNAUTHENTICATED" }
 ```
 
-On the CDN, a management token in `?token=` gets `details: { "hint": "Management tokens go in the Authorization header on /api/manage/v1." }`. On the Management API every 401 carries `WWW-Authenticate: Bearer`.
+On the CDN, a management token in `?token=` gets `details: { "hint": "Management tokens go in the Authorization header on /api/management/v1." }`. On the Management API every 401 carries `WWW-Authenticate: Bearer`.
 
 **403 Permission Denied** (CDN only) — `details` names the token types that would have satisfied the check and why:
 
@@ -225,7 +241,7 @@ On the CDN, a management token in `?token=` gets `details: { "hint": "Management
   "status": "PERMISSION_DENIED",
   "details": {
     "requiredTypes": ["preview"],
-    "reason": "This request includes a `version` query parameter, which requires a preview token.",
+    "reason": "This request asks for `version=draft`, which requires a preview token.",
     "hint": "Use a token of one of the required types."
   }
 }

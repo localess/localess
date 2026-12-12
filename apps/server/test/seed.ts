@@ -88,7 +88,7 @@ export async function seedContent(t: TestApp, spaceId = S1): Promise<void> {
       { title: 'Home (draft)', title_i18n_de: 'Startseite (Entwurf)' },
       {
         assets: ['logo'],
-        links: [C.post1, 'deleted-link'],
+        links: [C.post1, C.post2, C.blog, 'deleted-link'],
         references: [C.post1],
         publishedAt: at,
       },
@@ -126,7 +126,7 @@ export async function seedContent(t: TestApp, spaceId = S1): Promise<void> {
         'home',
         'en',
         { _id: 'home-root', _schema: 'page', title: 'Home' },
-        { assets: ['logo'], links: [C.post1, 'deleted-link'], references: [C.post1] },
+        { assets: ['logo'], links: [C.post1, C.post2, C.blog, 'deleted-link'], references: [C.post1] },
       ),
       published(
         'home',

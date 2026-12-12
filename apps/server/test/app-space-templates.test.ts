@@ -65,7 +65,7 @@ describe('app API: space templates', () => {
       });
 
       const [token] = (await admin.get(`/api/app/spaces/${space.id}/tokens`)).json().items;
-      const base = `/api/v1/spaces/${space.id}/translations`;
+      const base = `/api/cdn/v1/spaces/${space.id}/translations`;
       for (const locale of ['en', 'de', 'fr']) {
         expect((await cdn(t, `${base}/${locale}?token=${token.token}`)).statusCode).toBe(404);
       }

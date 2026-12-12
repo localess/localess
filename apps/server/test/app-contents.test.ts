@@ -411,7 +411,8 @@ describe('app API: contents', () => {
   });
 
   describe('publishing', () => {
-    const cdn = (id: string, query = '') => t.request({ method: 'GET', url: `/api/v1/spaces/${S1}/contents/${id}?token=${TOKEN}${query}` });
+    const cdn = (id: string, query = '') =>
+      t.request({ method: 'GET', url: `/api/cdn/v1/spaces/${S1}/contents/${id}?token=${TOKEN}${query}` });
     const cdnFollow = async (id: string, query = '') => {
       const redirect = await cdn(id, query);
       return t.request({ method: 'GET', url: redirect.headers.location });

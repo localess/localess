@@ -46,7 +46,7 @@ test.describe('Space settings → Locales', () => {
     await api.createTranslation(space.id, { key: 'greeting', locales: { en: 'Hello', de: 'Hallo' } });
     await api.publishTranslations(space.id);
     const { token } = await api.createToken(space.id, { name: 'Public', type: 'public' });
-    const cdnDe = async () => (await request.get(`/api/v1/spaces/${space.id}/translations/de?token=${token}`)).json();
+    const cdnDe = async () => (await request.get(`/api/cdn/v1/spaces/${space.id}/translations/de?token=${token}`)).json();
     expect(await cdnDe()).toEqual({ greeting: 'Hallo' });
     const locales = new LocalesPage(page);
     await locales.goto(space.id);
@@ -74,7 +74,7 @@ test.describe('Space settings → Locales', () => {
     await api.addLocale(space.id, 'ro');
     await api.createTranslation(space.id, { key: 'greeting', locales: { en: 'Hello', de: 'Hallo' } });
     const { token } = await api.createToken(space.id, { name: 'Preview', type: 'preview' });
-    const draftRo = async () => (await request.get(`/api/v1/spaces/${space.id}/translations/ro?token=${token}&version=draft`)).json();
+    const draftRo = async () => (await request.get(`/api/cdn/v1/spaces/${space.id}/translations/ro?token=${token}&version=draft`)).json();
     expect(await draftRo()).toEqual({ greeting: 'Hello' });
     const locales = new LocalesPage(page);
     await locales.goto(space.id);

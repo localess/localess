@@ -41,7 +41,7 @@ export interface AssetResponsePolicy {
 /**
  * Decides how an asset may be delivered, given its stored MIME type.
  *
- * Assets are served from the same origin as the admin app (`/api/v1/**` is a Hosting rewrite) and
+ * Assets are served from the same origin as the admin app (`/api/cdn/v1/**` and the legacy `/api/v1/**`) and
  * their type comes from the uploader, so a type that renders as an active document — HTML, XML,
  * JavaScript, anything unknown — would run on the app origin when the URL is opened. Only types
  * that cannot script (raster images, video, audio) or run in their own viewer sandbox (PDF) are

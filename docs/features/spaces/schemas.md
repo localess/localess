@@ -86,7 +86,7 @@ Editor for `ENUM` schemas. Each entry has a `name` (display) and `value` (stored
 
 Schemas can also be managed code-first with `@localess/schema` + `@localess/cli`:
 
-- `localess schema pull` — generates TypeScript definition files from the space (`GET /api/v1/spaces/:spaceId/schemas`).
-- `localess schema push` — writes code-defined schemas back (`POST /api/manage/v1/spaces/:spaceId/schemas`, management token in `Authorization: Bearer`). Upsert by default; `--delete` enables full sync.
+- `localess schema pull` — generates TypeScript definition files from the space (`GET /api/management/v1/spaces/:spaceId/schemas`, management token in `Authorization: Bearer`).
+- `localess schema push` — writes code-defined schemas back (`POST /api/management/v1/spaces/:spaceId/schemas`, management token in `Authorization: Bearer`). Upsert by default; `--delete` enables full sync.
 
 See [V1 API](../../v1-api.md) for the endpoint contract.

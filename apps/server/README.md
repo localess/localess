@@ -113,10 +113,10 @@ is read with its own query); infrastructure modules (database, storage, events) 
 | `GET/PATCH /api/app/me` · `PUT /api/app/me/email` · `PUT /api/app/me/password` | Own profile |
 | `GET/POST /api/app/users` · `GET/PATCH/DELETE /api/app/users/:id` · `POST …/:id/password-reset-link` | User management |
 
-## CDN API (`/api/v1`) and Management API (`/api/manage/v1`)
+## CDN API (`/api/cdn/v1`) and Management API (`/api/management/v1`)
 
-The CDN API keeps the URLs, parameters, status codes, bodies and `Cache-Control` values of the former `publicv1`
-function, with `public`/`preview` tokens in `?token=`; the Management API (CLI, CI) takes a `management` token in
+The CDN API keeps the parameters, status codes, bodies and `Cache-Control` values of the former `publicv1`
+function (and still answers on its old path `/api/v1`, deprecated), with `public`/`preview` tokens in `?token=`; the Management API (CLI, CI) takes a `management` token in
 `Authorization: Bearer` and is never cached (see [docs/cdn-caching.md](../../docs/cdn-caching.md),
 [docs/v1-api.md](../../docs/v1-api.md), [docs/auth-tokens.md](../../docs/auth-tokens.md)). Code: each feature's
 `src/modules/<feature>/controllers/<feature>.cdn.controller.ts` / `<feature>.management.controller.ts`, the token guards in
@@ -129,7 +129,7 @@ function, with `public`/`preview` tokens in `?token=`; the Management API (CLI, 
 - Assets stream from storage with `Range` support; generated renditions are cached under
   `spaces/{s}/assets/{id}/renditions/` and deleted with the asset. There is no CDN in front any more —
   put one (or a caching reverse proxy) in front for production; the headers are CDN-ready.
-- CORS reflects any origin on `/api/v1/**` only.
+- CORS reflects any origin on the CDN API (`/api/cdn/v1/**` and its legacy path `/api/v1/**`) only.
 
 ## App API (`/api/app`)
 

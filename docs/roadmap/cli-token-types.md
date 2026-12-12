@@ -2,21 +2,24 @@
 
 > Status: to do, one by one. Related: [API token types](api-token-types.md) · [Auth Tokens](../auth-tokens.md) · [V1 API](../v1-api.md)
 
-The server now has three token types (`public`, `preview`, `management`), the CDN API (`/api/v1`, `?token=`) and the
-Management API (`/api/manage/v1`, `Authorization: Bearer`, management tokens only; the CDN refuses them). The CLI and the
+The server now has three token types (`public`, `preview`, `management`), the CDN API (`/api/cdn/v1`, `?token=`) and the
+Management API (`/api/management/v1`, `Authorization: Bearer`, management tokens only; the CDN refuses them). The CLI and the
 SDKs live in the `localess-js` repository (`/home/shaman/Code/localess-js`); this is what they need. Paths below are in that
 repository unless stated otherwise.
 
-## Open decision first
+## Decided
 
 ### D1. `translation pull` (published and `--draft`) with a management token
 
+> **Decided: option 1, implemented on the server.** `GET /api/management/v1/spaces/:id/translations/:locale?version=published|draft`
+> returns the CDN's file for the locale; without `version` the stored values, as before ([V1 API](../v1-api.md#management-api)).
+
 `packages/cli/src/commands/translation/source.ts` `fetchTranslations` reads published and draft files through the **CDN**
-(`client.getTranslations` → `GET /api/v1/spaces/:id/translations/:locale?token=…`) with the CLI's token. The CLI's token is
+(`client.getTranslations` → `GET /api/v1/spaces/:id/translations/:locale?token=…`, the CDN API's legacy path) with the CLI's token. The CLI's token is
 now a management token, which the CDN refuses (401), so `translation pull` and `translation diff` break unless `--raw` is
 used. Options:
 
-1. **Management API serves the files too** (recommended): `GET /api/manage/v1/spaces/:id/translations/:locale?version=published|draft`
+1. **Management API serves the files too** (recommended): `GET /api/management/v1/spaces/:id/translations/:locale?version=published|draft`
    returns the fallback-filled map (as the CDN does), and `?raw=true` or no parameter keeps the stored values.
    Server change in this repository (translations management controller + tests), then the CLI uses it. One token for
    every CLI command.
@@ -30,12 +33,12 @@ used. Options:
 
 | Method | Now | New |
 |---|---|---|
-| `getSpace` | `GET /api/v1/spaces/:id?token=` | `GET /api/manage/v1/spaces/:id` |
-| `getSchemas` | `GET /api/v1/spaces/:id/schemas?token=` | `GET /api/manage/v1/spaces/:id/schemas` |
-| `getOpenApi` | `GET /api/v1/spaces/:id/open-api?token=` | `GET /api/manage/v1/spaces/:id/open-api` |
-| `getTranslationValues` | `GET /api/v1/spaces/:id/translations/:locale/values?token=` | `GET /api/manage/v1/spaces/:id/translations/:locale` (no `/values`) |
-| `updateTranslations` | `POST /api/v1/spaces/:id/translations/:locale` + `X-API-KEY` | `POST /api/manage/v1/spaces/:id/translations/:locale` |
-| `pushSchemas` | `POST /api/v1/spaces/:id/schemas` + `X-API-KEY` | `POST /api/manage/v1/spaces/:id/schemas` |
+| `getSpace` | `GET /api/v1/spaces/:id?token=` | `GET /api/management/v1/spaces/:id` |
+| `getSchemas` | `GET /api/v1/spaces/:id/schemas?token=` | `GET /api/management/v1/spaces/:id/schemas` |
+| `getOpenApi` | `GET /api/v1/spaces/:id/open-api?token=` | `GET /api/management/v1/spaces/:id/open-api` |
+| `getTranslationValues` | `GET /api/v1/spaces/:id/translations/:locale/values?token=` | `GET /api/management/v1/spaces/:id/translations/:locale` (no `/values`) |
+| `updateTranslations` | `POST /api/v1/spaces/:id/translations/:locale` + `X-API-KEY` | `POST /api/management/v1/spaces/:id/translations/:locale` |
+| `pushSchemas` | `POST /api/v1/spaces/:id/schemas` + `X-API-KEY` | `POST /api/management/v1/spaces/:id/schemas` |
 
 - Every request sends `Authorization: Bearer <token>`; no `?token=`, no `X-API-KEY`.
 - The token is no longer in any URL: `redactToken()` and URL redaction in debug logs and error boxes become unnecessary for
@@ -91,7 +94,7 @@ URLs and `?token=` are unchanged for the CDN API, so the SDKs keep working with 
 ### S2. 401 hint
 
 - A management token used by mistake gets 401 with `details.hint` ("Management tokens go in the Authorization header on
-  /api/manage/v1."): show `details.hint` (already supported, `client.ts:519`), and mention Public/Preview tokens in the
+  /api/management/v1."): show `details.hint` (already supported, `client.ts:519`), and mention Public/Preview tokens in the
   401 text.
 
 ### S3. Docs — `docs/client.md`, `packages/client/README.md` and the framework packages (react, vue, angular, nuxt, svelte, astro)

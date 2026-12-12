@@ -380,7 +380,7 @@ export class EditDocumentComponent implements OnInit, DirtyFormGuardComponent {
   }
 
   openApiV1InNewTab(locale: string, token: string, version?: 'draft'): void {
-    const url = new URL(`${location.origin}/api/v1/spaces/${this.spaceId()}/contents/${this.contentId()}`);
+    const url = new URL(`${location.origin}/api/cdn/v1/spaces/${this.spaceId()}/contents/${this.contentId()}`);
     if (locale !== CONTENT_DEFAULT_LOCALE.id) {
       url.searchParams.set('locale', locale);
     }

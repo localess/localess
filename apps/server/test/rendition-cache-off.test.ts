@@ -27,7 +27,7 @@ describe('rendition cache off', () => {
       .jpeg()
       .toBuffer();
     await seedAsset(t, { id, bytes, type: 'image/jpeg', extension: '.jpg' });
-    const url = `/api/v1/spaces/${S1}/assets/${id}?w=120&q=50`;
+    const url = `/api/cdn/v1/spaces/${S1}/assets/${id}?w=120&q=50`;
 
     const first = await t.request({ method: 'GET', url });
     expect(first.statusCode).toBe(200);

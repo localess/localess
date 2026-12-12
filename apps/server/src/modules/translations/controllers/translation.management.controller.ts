@@ -3,28 +3,35 @@ import { Controller, Get, HttpCode, Post, Req, Res } from '@nestjs/common';
 import type { FastifyReply, FastifyRequest } from 'fastify';
 
 import { ManagementToken } from '../../../auth/token-auth.decorators.js';
-import { Params } from '../../../infra/http/v1/v1-request.js';
+import { MANAGEMENT_SPACE_ROUTE } from '../../../infra/http/v1/api-paths.js';
+import { assertValidVersion, Params, Query } from '../../../infra/http/v1/v1-request.js';
 import { sendV1Error } from '../../../infra/http/v1/v1-response.js';
 import { TranslationDeliveryService } from '../services/translation-delivery.service.js';
+import { TRANSLATIONS_NOT_FOUND } from '../utils/translation.utils.js';
 
 const NO_STORE = 'no-store';
 
 /**
- * Translations on the Management API (`Authorization: Bearer` with a management token): the raw stored values of a locale
- * and the CLI's push.
+ * Translations on the Management API (`Authorization: Bearer` with a management token): one locale as stored, or as the
+ * CDN serves it (published or draft file), and the CLI's push.
  */
 @ManagementToken()
-@Controller('api/manage/v1/spaces/:spaceId')
+@Controller(MANAGEMENT_SPACE_ROUTE)
 export class TranslationManagementController {
   constructor(private readonly translationDeliveryService: TranslationDeliveryService) {}
 
   /**
-   * The values stored for one locale, with no fallback filling: a key the locale has no value for is
-   * absent. For round-tripping through files (`localess translation pull --raw` → edit → push).
+   * One locale of the space:
+   * - no `version`: the values stored for it, with no fallback filling (a key the locale has no value for is absent). For
+   *   round-tripping through files (`localess translation pull --raw` → edit → push).
+   * - `version=published` / `version=draft`: the file the CDN API serves for it, gaps filled from the default locale
+   *   (`localess translation pull` / `--draft`), so the CLI reads it with its management token. Not cached, no `cv`.
    */
   @Get('translations/:locale')
   async translationValues(@Req() request: FastifyRequest, @Res() reply: FastifyReply): Promise<void> {
     const { spaceId, locale } = request.params as Params;
+    const { version } = request.query as Query;
+    assertValidVersion(version, NO_STORE);
     const space = await this.translationDeliveryService.findSpace(spaceId);
     if (!space) {
       sendV1Error(reply, 404, 'not-found', 'Not found', { cacheControl: NO_STORE });
@@ -37,7 +44,22 @@ export class TranslationManagementController {
       });
       return;
     }
-    void reply.header('cache-control', NO_STORE).send(await this.translationDeliveryService.storedValues(spaceId, locale));
+    if (version === undefined) {
+      void reply.header('cache-control', NO_STORE).send(await this.translationDeliveryService.storedValues(spaceId, locale));
+      return;
+    }
+    const file =
+      version === 'draft'
+        ? await this.translationDeliveryService.findDraft(spaceId, locale)
+        : await this.translationDeliveryService.findPublished(spaceId, locale, space.defaultLocaleId);
+    if (!file) {
+      sendV1Error(reply, 404, 'not-found', TRANSLATIONS_NOT_FOUND.message, {
+        details: TRANSLATIONS_NOT_FOUND.details,
+        cacheControl: NO_STORE,
+      });
+      return;
+    }
+    void reply.header('cache-control', NO_STORE).send(file.data);
   }
 
   // 200, not Nest's POST default of 201: what the CLI expects.

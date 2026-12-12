@@ -94,12 +94,12 @@ A custom `IMAGE_LOADER` is registered in `app.config.ts` that automatically appe
 
 ```typescript
 // Usage in templates (NgOptimizedImage)
-<img ngSrc="/api/v1/spaces/.../assets/..." width="400" height="300" />
-// → becomes: /api/v1/.../assets/...?w=400
+<img ngSrc="/api/cdn/v1/spaces/.../assets/..." width="400" height="300" />
+// → becomes: /api/cdn/v1/.../assets/...?w=400
 
 // With thumbnail (for animated images/videos)
 <img ngSrc="..." [loaderParams]="{ thumbnail: true }" />
-// → becomes: /api/v1/.../assets/...?w=400&thumbnail=true
+// → becomes: /api/cdn/v1/.../assets/...?w=400&thumbnail=true
 ```
 
 Lists, grids and Asset fields don't use it: they show the platform thumbnail, one fixed file per asset (a plain `src`,
@@ -178,7 +178,7 @@ shared/           ← reusable UI only (`@shared/*`)
 
 ## Security Headers
 
-The server sets browser security headers on every non-API response (`apps/server/src/infra/static/static-site.ts`, an `onSend` hook skipped for `/api/**`). That's on purpose: `/api/v1` assets must stay embeddable on customer sites, and they send their own sandbox CSP (`apps/server/src/modules/assets/utils/asset-headers.ts`). The same file gives hashed bundles `public,max-age=31536000,immutable` and `index.html` / `ngsw*` `no-cache`; `SpaFallbackFilter` serves `index.html` for unknown non-API GETs.
+The server sets browser security headers on every non-API response (`apps/server/src/infra/static/static-site.ts`, an `onSend` hook skipped for `/api/**`). That's on purpose: `/api/cdn/v1` assets must stay embeddable on customer sites, and they send their own sandbox CSP (`apps/server/src/modules/assets/utils/asset-headers.ts`). The same file gives hashed bundles `public,max-age=31536000,immutable` and `index.html` / `ngsw*` `no-cache`; `SpaFallbackFilter` serves `index.html` for unknown non-API GETs.
 
 | Header | Value |
 |---|---|

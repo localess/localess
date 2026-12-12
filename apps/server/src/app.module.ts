@@ -38,7 +38,7 @@ export class AppModule {
         SharedModule,
         WebhookModule,
         AuthModule,
-        // Features: each owns its App API (/api/app) and public API (/api/v1) controllers.
+        // Features: each owns its App API (/api/app) and CDN (/api/cdn/v1) and Management (/api/management/v1) API controllers.
         UserModule,
         SpaceModule,
         SchemaModule,

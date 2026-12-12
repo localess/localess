@@ -172,7 +172,7 @@ describe('Firebase import run', () => {
     });
     expect(rows.find(it => it.legacyId === 'a2')).toMatchObject({ parentId: null, originalName: 'missing.jpg' });
     expect(photos.originalName).toBeNull();
-    const served = await t.request({ method: 'GET', url: `/api/v1/spaces/${space.id}/assets/${file.id}/original` });
+    const served = await t.request({ method: 'GET', url: `/api/cdn/v1/spaces/${space.id}/assets/${file.id}/original` });
     expect(served.rawPayload.equals(photo)).toBe(true);
 
     const docs = await t.db.select().from(contents).where(eq(contents.spaceId, space.id));

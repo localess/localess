@@ -23,7 +23,7 @@ describe('management API', () => {
 
   afterAll(() => t?.close());
 
-  const base = `/api/manage/v1/spaces/${S1}`;
+  const base = `/api/management/v1/spaces/${S1}`;
   /** `Authorization: Bearer <value>`; `null` sends no header. */
   const bearer = (value: string | null = TOKEN_MANAGEMENT): Record<string, string> => (value ? { authorization: `Bearer ${value}` } : {});
   const get = (url: string, value: string | null = TOKEN_MANAGEMENT) => t.request({ method: 'GET', url, headers: bearer(value) });
@@ -73,6 +73,49 @@ describe('management API', () => {
       });
     });
 
+    it('returns the published file the CDN serves with ?version=published, not cached', async () => {
+      const response = await get(`${base}/translations/de?version=published`);
+      expect(response.statusCode).toBe(200);
+      expect(response.headers['cache-control']).toBe('no-store');
+      expect(response.json()).toEqual({ farewell: 'Bye', greeting: 'Hallo' });
+      const cdn = await get(`/api/cdn/v1/spaces/${S1}/translations/de?cv=3&token=${TOKEN_READ}`, null);
+      expect(response.json()).toEqual(cdn.json());
+    });
+
+    it('returns the draft file, gaps filled from the default locale, with ?version=draft', async () => {
+      const response = await get(`${base}/translations/de?version=draft`);
+      expect(response.statusCode).toBe(200);
+      expect(response.headers['cache-control']).toBe('no-store');
+      expect(response.json()).toEqual({ farewell: 'Bye', greeting: 'Hallo', 'new.key': 'New (draft only)' });
+    });
+
+    it('answers 400 for another version and for a locale the space does not have', async () => {
+      const bad = await get(`${base}/translations/de?version=preview`);
+      expect(bad.statusCode).toBe(400);
+      expect(bad.headers['cache-control']).toBe('no-store');
+      expect(bad.json()).toEqual({
+        details: 'version must be one of: published, draft',
+        message: 'Unsupported version',
+        status: 'INVALID_ARGUMENT',
+      });
+      expect((await get(`${base}/translations/fr?version=published`)).statusCode).toBe(400);
+    });
+
+    it('answers 404 Translations not found for the published file of a space that never published', async () => {
+      const spaceId = newUuid();
+      const token = newApiToken(TokenType.MANAGEMENT);
+      await insertSpace(t.db, { id: spaceId, name: 'Unpublished', locales: [{ id: 'en', name: 'English' }] });
+      await t.db.insert(tokens).values(tokenRow(spaceId, TokenType.MANAGEMENT, token, 'unpublished'));
+      const response = await get(`/api/management/v1/spaces/${spaceId}/translations/en?version=published`, token);
+      expect(response.statusCode).toBe(404);
+      expect(response.headers['cache-control']).toBe('no-store');
+      expect(response.json()).toEqual({
+        message: 'Translations not found',
+        status: 'NOT_FOUND',
+        details: 'This space has not published its translations yet.',
+      });
+    });
+
     it('exports schemas without timestamps or nulls', async () => {
       expect((await get(`${base}/schemas`)).json()).toEqual([
         {
@@ -88,8 +131,8 @@ describe('management API', () => {
     });
 
     it.each([
-      ['space id on the space route', '/api/manage/v1/spaces/S1%2Fx'],
-      ['space id on the translation values route', '/api/manage/v1/spaces/S1%2Fx/translations/en'],
+      ['space id on the space route', '/api/management/v1/spaces/S1%2Fx'],
+      ['space id on the translation values route', '/api/management/v1/spaces/S1%2Fx/translations/en'],
     ])('rejects a %s with 400 (ported)', async (_name, url) => {
       expect((await get(url)).statusCode).toBe(400);
     });
@@ -129,7 +172,7 @@ describe('management API', () => {
     });
 
     it('rejects a malformed space id (ported)', async () => {
-      expect((await post('/api/manage/v1/spaces/S1%2Fx/translations/en', {})).statusCode).toBe(400);
+      expect((await post('/api/management/v1/spaces/S1%2Fx/translations/en', {})).statusCode).toBe(400);
     });
 
     it('validates the body and the locale', async () => {
@@ -187,7 +230,7 @@ describe('management API', () => {
     });
 
     it('is visible immediately in draft translations', async () => {
-      const redirect = await get(`/api/v1/spaces/${S1}/translations/de?version=draft&token=${TOKEN_READ}`, null);
+      const redirect = await get(`/api/cdn/v1/spaces/${S1}/translations/de?version=draft&token=${TOKEN_READ}`, null);
       const response = await get(redirect.headers.location as string, null);
       expect(response.json()).toMatchObject({ greeting: 'Servus', 'brand.new': 'Neu' });
     });
@@ -312,18 +355,18 @@ describe('management API', () => {
       const other = newApiToken(TokenType.MANAGEMENT);
       await t.db.insert(tokens).values(tokenRow(S2, TokenType.MANAGEMENT, other, 'other'));
       expect((await get(`${base}/schemas`, other)).statusCode).toBe(401);
-      expect((await get(`/api/manage/v1/spaces/${S2}/schemas`, other)).statusCode).toBe(200);
+      expect((await get(`/api/management/v1/spaces/${S2}/schemas`, other)).statusCode).toBe(200);
     });
 
     it('answers a well-formed space id that is not a UUID with the usual 401, revealing nothing', async () => {
-      const response = await get('/api/manage/v1/spaces/Firestore20charsId01/schemas', null);
+      const response = await get('/api/management/v1/spaces/Firestore20charsId01/schemas', null);
       expect(response.statusCode).toBe(401);
       expect(response.headers['www-authenticate']).toBe('Bearer');
-      expect((await get('/api/manage/v1/spaces/Firestore20charsId01/schemas')).statusCode).toBe(401);
+      expect((await get('/api/management/v1/spaces/Firestore20charsId01/schemas')).statusCode).toBe(401);
     });
 
     it('answers a bad space id with 400 before checking the token', async () => {
-      expect((await get('/api/manage/v1/spaces/bad%2Fid/schemas', null)).statusCode).toBe(400);
+      expect((await get('/api/management/v1/spaces/bad%2Fid/schemas', null)).statusCode).toBe(400);
     });
 
     it('marks every response no-store, errors included', async () => {
@@ -337,20 +380,31 @@ describe('management API', () => {
         'invalid JSON (400)',
         {
           method: 'POST',
-          url: `/api/manage/v1/spaces/${S1}/schemas`,
+          url: `/api/management/v1/spaces/${S1}/schemas`,
           payload: '{not json',
           headers: { 'content-type': 'application/json' },
         },
       ],
       [
         'an unsupported content type (415)',
-        { method: 'POST', url: `/api/manage/v1/spaces/${S1}/schemas`, payload: 'x', headers: { 'content-type': 'application/x-thing' } },
+        {
+          method: 'POST',
+          url: `/api/management/v1/spaces/${S1}/schemas`,
+          payload: 'x',
+          headers: { 'content-type': 'application/x-thing' },
+        },
       ],
-      ['an unknown route (404)', { method: 'GET', url: `/api/manage/v1/spaces/${S1}/nothing-here` }],
+      ['an unknown route (404)', { method: 'GET', url: `/api/management/v1/spaces/${S1}/nothing-here` }],
     ] as const)('marks errors answered before the guard no-store too: %s', async (_, request) => {
       const response = await t.request({ ...request, headers: { ...bearer(), ...('headers' in request ? request.headers : {}) } });
       expect(response.statusCode).toBeGreaterThanOrEqual(400);
       expect(response.headers['cache-control']).toBe('no-store');
+    });
+
+    it('is not served on the pre-release /api/manage/v1 path, nor under /api/v1', async () => {
+      expect((await get(`/api/manage/v1/spaces/${S1}/schemas`)).statusCode).toBe(404);
+      expect((await get(`/api/v1/spaces/${S1}/schemas`)).statusCode).toBe(404);
+      expect((await get(`/api/cdn/v1/spaces/${S1}/schemas`)).statusCode).toBe(404);
     });
 
     it('sends no CORS headers', async () => {
@@ -364,7 +418,7 @@ describe('management API', () => {
 
     it('no longer serves the old dev-tools URLs', async () => {
       for (const path of ['', '/schemas', '/open-api', '/translations/de/values']) {
-        expect((await get(`/api/v1/spaces/${S1}${path}?token=${TOKEN_MANAGEMENT}`, null)).statusCode).toBe(404);
+        expect((await get(`/api/cdn/v1/spaces/${S1}${path}?token=${TOKEN_MANAGEMENT}`, null)).statusCode).toBe(404);
       }
     });
   });

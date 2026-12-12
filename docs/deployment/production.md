@@ -20,15 +20,16 @@ load balancer) in front and:
 - Allow request bodies up to `LOCALESS_UPLOAD_MAX_MB` (default 1024 MB) on the upload routes, or
   lower that variable to match your proxy.
 
-## A CDN in front of `/api/v1`
+## A CDN in front of `/api/cdn/v1`
 
 The Firebase-era install got Google's CDN for free; a self-hosted one has none. Every request to
 the public API, including image transformations, reaches the server unless something caches it.
 
 The API already sends CDN-ready `Cache-Control` headers and uses versioned (`cv`) URLs, so any CDN or
-caching proxy (Cloudflare, Fastly, CloudFront, nginx `proxy_cache`, Varnish) can cache `/api/v1/**`
-by full URL including the query string. Do **not** cache `/api/auth/**` or `/api/app/**` — they are
-per-user. How the headers and redirects work: [CDN Caching](../cdn-caching.md).
+caching proxy (Cloudflare, Fastly, CloudFront, nginx `proxy_cache`, Varnish) can cache `/api/cdn/**`
+by full URL including the query string, and the legacy CDN path `/api/v1/**` (asset URLs and SDKs from before
+5.0.0) the same way. Do **not** cache `/api/auth/**` or `/api/app/**` — they are per-user — nor
+`/api/management/**`, which answers `no-store` anyway. How the headers and redirects work: [CDN Caching](../cdn-caching.md).
 
 Generated image renditions are also cached on disk next to the original, so a cache miss for a
 known transformation is cheap.

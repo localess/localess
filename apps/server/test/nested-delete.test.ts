@@ -116,11 +116,11 @@ describe('nested delete: nothing is left behind', () => {
 
     // Pre-check: drafts, published versions and both /links lists built, every document delivered.
     for (const id of [...docs, team]) {
-      expect((await cdn(`/api/v1/spaces/${spaceId}/contents/${id}?token=${token}`)).statusCode).toBe(200);
-      expect((await cdn(`/api/v1/spaces/${spaceId}/contents/${id}?token=${token}&version=draft`)).statusCode).toBe(200);
+      expect((await cdn(`/api/cdn/v1/spaces/${spaceId}/contents/${id}?token=${token}`)).statusCode).toBe(200);
+      expect((await cdn(`/api/cdn/v1/spaces/${spaceId}/contents/${id}?token=${token}&version=draft`)).statusCode).toBe(200);
     }
     for (const version of ['', '&version=draft']) {
-      expect(Object.keys((await cdn(`/api/v1/spaces/${spaceId}/links?token=${token}${version}`)).json())).toEqual(
+      expect(Object.keys((await cdn(`/api/cdn/v1/spaces/${spaceId}/links?token=${token}${version}`)).json())).toEqual(
         expect.arrayContaining([...docs, team]),
       );
     }
@@ -135,15 +135,15 @@ describe('nested delete: nothing is left behind', () => {
     expect(await t.db.select().from(contents).where(inArray(contents.id, deleted))).toEqual([]);
     expect(await snapshots()).toEqual([]);
     for (const id of docs) {
-      expect((await cdn(`/api/v1/spaces/${spaceId}/contents/${id}?token=${token}`)).statusCode).toBe(404);
-      expect((await cdn(`/api/v1/spaces/${spaceId}/contents/${id}?token=${token}&version=draft`)).statusCode).toBe(404);
+      expect((await cdn(`/api/cdn/v1/spaces/${spaceId}/contents/${id}?token=${token}`)).statusCode).toBe(404);
+      expect((await cdn(`/api/cdn/v1/spaces/${spaceId}/contents/${id}?token=${token}&version=draft`)).statusCode).toBe(404);
     }
     for (const version of ['', '&version=draft']) {
-      const links = Object.keys((await cdn(`/api/v1/spaces/${spaceId}/links?token=${token}${version}`)).json());
+      const links = Object.keys((await cdn(`/api/cdn/v1/spaces/${spaceId}/links?token=${token}${version}`)).json());
       expect(links).toContain(team);
       for (const id of deleted) expect(links).not.toContain(id);
     }
-    expect((await cdn(`/api/v1/spaces/${spaceId}/contents/${team}?token=${token}&version=draft`)).statusCode).toBe(200);
+    expect((await cdn(`/api/cdn/v1/spaces/${spaceId}/contents/${team}?token=${token}&version=draft`)).statusCode).toBe(200);
     expect(await orphansOf(t, spaceId)).toEqual([]);
   });
 
@@ -176,7 +176,7 @@ describe('nested delete: nothing is left behind', () => {
 
     // Pre-check: every file stored with a thumbnail rendition next to its original.
     for (const id of [...files, logo]) {
-      expect((await cdn(`/api/v1/spaces/${spaceId}/assets/${id}?w=40&thumbnail`)).statusCode).toBe(200);
+      expect((await cdn(`/api/cdn/v1/spaces/${spaceId}/assets/${id}?w=40&thumbnail`)).statusCode).toBe(200);
     }
     await t.app.get(StorageSweeperService).whenIdle();
     expect((await storedAssetDirs(t, spaceId)).sort()).toEqual([...files, logo].sort());
@@ -197,8 +197,8 @@ describe('nested delete: nothing is left behind', () => {
         .where(and(eq(assets.spaceId, spaceId), inArray(assets.id, deleted))),
     ).toEqual([]);
     expect(await storedAssetDirs(t, spaceId)).toEqual([logo]);
-    for (const id of files) expect((await cdn(`/api/v1/spaces/${spaceId}/assets/${id}/original`)).statusCode).toBe(404);
-    expect((await cdn(`/api/v1/spaces/${spaceId}/assets/${logo}/original`)).statusCode).toBe(200);
+    for (const id of files) expect((await cdn(`/api/cdn/v1/spaces/${spaceId}/assets/${id}/original`)).statusCode).toBe(404);
+    expect((await cdn(`/api/cdn/v1/spaces/${spaceId}/assets/${logo}/original`)).statusCode).toBe(200);
     expect(await orphansOf(t, spaceId)).toEqual([]);
   });
 

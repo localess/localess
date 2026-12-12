@@ -27,14 +27,14 @@ async function stored(
 }
 
 async function exported(client: APIRequestContext, spaceId: string): Promise<SchemaExportDto[]> {
-  const response = await client.get(`/api/manage/v1/spaces/${spaceId}/schemas`);
+  const response = await client.get(`/api/management/v1/spaces/${spaceId}/schemas`);
   expect(response.status()).toBe(200);
   expect(response.headers()['cache-control']).toBe('no-store');
   return response.json();
 }
 
 function push(client: APIRequestContext, spaceId: string, data: { type: 'upsert' | 'sync'; dryRun?: boolean; schemas: SchemaExportDto[] }) {
-  return client.post(`/api/manage/v1/spaces/${spaceId}/schemas`, { data });
+  return client.post(`/api/management/v1/spaces/${spaceId}/schemas`, { data });
 }
 
 const page = (fields: SchemaExportDto['fields'] = [{ name: 'title', kind: 'TEXT', displayName: 'Title' }]): SchemaExportDto => ({
@@ -142,7 +142,9 @@ test.describe('Management API → schemas', () => {
   }) => {
     const client = await managementClient(api, space.id, playwright, baseURL);
     try {
-      expect((await client.post(`/api/manage/v1/spaces/${space.id}/schemas`, { data: { type: 'merge', schemas: [] } })).status()).toBe(400);
+      expect((await client.post(`/api/management/v1/spaces/${space.id}/schemas`, { data: { type: 'merge', schemas: [] } })).status()).toBe(
+        400,
+      );
       const noBlocks = await push(client, space.id, { type: 'upsert', schemas: [page([{ name: 'body', kind: 'SCHEMAS', schemas: [] }])] });
       expect(noBlocks.status()).toBe(400);
       const missing = await push(client, space.id, {
@@ -169,7 +171,7 @@ test.describe('Management API → schemas', () => {
     });
     const client = await managementClient(api, space.id, playwright, baseURL);
     try {
-      const response = await client.get(`/api/manage/v1/spaces/${space.id}/open-api`);
+      const response = await client.get(`/api/management/v1/spaces/${space.id}/open-api`);
       expect(response.status()).toBe(200);
       const document = (await response.json()) as {
         openapi: string;

@@ -72,7 +72,7 @@ test.describe('Assets → delete', () => {
     ];
     const logos = await api.createAssetFolder(space.id, 'Logos');
     const logo = await api.uploadAsset(space.id, pngFile('logo.png'), logos.id);
-    const thumbnail = async (id: string) => (await request.get(`/api/v1/spaces/${space.id}/assets/${id}?w=40&thumbnail`)).status();
+    const thumbnail = async (id: string) => (await request.get(`/api/cdn/v1/spaces/${space.id}/assets/${id}?w=40&thumbnail`)).status();
     const assets = new AssetsPage(page);
 
     // Pre-check: every file served, original and thumbnail (the thumbnail is stored as a rendition).

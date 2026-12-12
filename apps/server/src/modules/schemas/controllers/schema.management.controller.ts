@@ -3,6 +3,7 @@ import { Controller, Get, HttpCode, Post, Req, Res } from '@nestjs/common';
 import type { FastifyReply, FastifyRequest } from 'fastify';
 
 import { ManagementToken } from '../../../auth/token-auth.decorators.js';
+import { MANAGEMENT_SPACE_ROUTE } from '../../../infra/http/v1/api-paths.js';
 import { Params } from '../../../infra/http/v1/v1-request.js';
 import { sendV1Error } from '../../../infra/http/v1/v1-response.js';
 import { OpenApiService } from '../services/open-api.service.js';
@@ -15,7 +16,7 @@ const NO_STORE = 'no-store';
  * the schema export and the schema push.
  */
 @ManagementToken()
-@Controller('api/manage/v1/spaces/:spaceId')
+@Controller(MANAGEMENT_SPACE_ROUTE)
 export class SchemaManagementController {
   constructor(
     private readonly schemaService: SchemaService,

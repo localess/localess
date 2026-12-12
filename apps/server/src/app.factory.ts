@@ -10,6 +10,7 @@ import { FastifyAdapter, NestFastifyApplication } from '@nestjs/platform-fastify
 import { AppModule } from './app.module.js';
 import { AppConfig } from './infra/config/config.js';
 import { DATABASE, type Database } from './infra/database/database.module.js';
+import { isCdnApiUrl, isManagementApiUrl } from './infra/http/v1/api-paths.js';
 import { SpaFallbackFilter } from './infra/static/spa-fallback.filter.js';
 import { registerStaticSite } from './infra/static/static-site.js';
 import { registerSpaceIdResolution, SpaceIdResolver } from './shared/http/space-id.js';
@@ -41,15 +42,15 @@ export async function createApp(config: AppConfig): Promise<NestFastifyApplicati
   });
   await app.register(fastifyCookie);
   registerSpaceIdResolution(fastify, new SpaceIdResolver(app.get<Database>(DATABASE)));
-  // The public API is called from customer sites, so it reflects any origin (as `cors({ origin: true })`
-  // did). The cookie-authenticated app API is same-origin only and gets no CORS headers.
+  // The CDN API (and its legacy /api/v1 path) is called from customer sites, so it reflects any origin (as
+  // `cors({ origin: true })` did). The cookie-authenticated app API and the Management API get no CORS headers.
   await app.register(fastifyCors, {
-    delegator: (request, callback) => callback(null, { origin: request.url?.startsWith('/api/v1/') ?? false }),
+    delegator: (request, callback) => callback(null, { origin: isCdnApiUrl(request.url) }),
   });
   // The Management API is live data: nothing under it may be cached, errors answered before its guard (bad JSON, an
   // unsupported content type, an oversized body, an unknown route) included. The guard sets the same header.
   fastify.addHook('onSend', async (request, reply) => {
-    if (request.url.startsWith('/api/manage/')) void reply.header('cache-control', 'no-store');
+    if (isManagementApiUrl(request.url)) void reply.header('cache-control', 'no-store');
   });
   // Asset and import uploads: one file per request, streamed to storage.
   await app.register(fastifyMultipart, { limits: { files: 1, fileSize: config.uploadMaxBytes, fields: 20, fieldSize: 64 * 1024 } });

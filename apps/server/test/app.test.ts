@@ -79,7 +79,7 @@ describe('HTTP app', () => {
   });
 
   it('keeps JSON 404s for unknown API routes, without SPA security headers', async () => {
-    const response = await get('/api/v1/does-not-exist');
+    const response = await get('/api/cdn/v1/does-not-exist');
     expect(response.statusCode).toBe(404);
     expect(response.json()).toMatchObject({ statusCode: 404 });
     expect(response.headers['content-security-policy-report-only']).toBeUndefined();

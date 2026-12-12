@@ -4,9 +4,9 @@
 
 ## Overview
 
-The CDN API (`/api/v1/**`) is served by the NestJS server (each feature's `*.cdn.controller.ts` under `apps/server/src/modules/`, shared plumbing in `apps/server/src/infra/http/v1/`). The Management API (`/api/manage/v1/**`) is never cached: every response is `Cache-Control: no-store`, so a CDN rule only needs to cover `/api/v1/*`. All CDN endpoints use a **cache-version redirect pattern** so that browsers and shared caches can keep responses long-term while still supporting instant invalidation after publish.
+The CDN API (`/api/cdn/v1/**`, and its deprecated pre-5.0 path `/api/v1/**`, same controllers) is served by the NestJS server (each feature's `*.cdn.controller.ts` under `apps/server/src/modules/`, shared plumbing in `apps/server/src/infra/http/v1/`). The Management API (`/api/management/v1/**`) is never cached: every response is `Cache-Control: no-store`, so a CDN rule only needs to cover `/api/cdn/*` (plus `/api/v1/*` for old asset URLs and SDKs). All CDN endpoints use a **cache-version redirect pattern** so that browsers and shared caches can keep responses long-term while still supporting instant invalidation after publish.
 
-**There is no CDN in front of Localess by default.** The Firebase era got Firebase Hosting's edge CDN for free; a self-hosted server answers every request itself. For production, put a CDN or a caching reverse proxy (Cloudflare, Fastly, CloudFront, nginx/Varnish `proxy_cache`, …) in front of at least `/api/v1/**`. The responses are already CDN-ready: every cacheable response carries `public, max-age, s-maxage`, URLs are versioned by `cv`, and asset responses carry ETags. The proxy should key on the full URL including the query string, and honour `Vary: Accept-Encoding`. Without one, browsers still cache per client, and image transforms are still cached on disk by default (see [Rendition cache](#rendition-cache)), but every redirect and JSON response is served by the Node process.
+**There is no CDN in front of Localess by default.** The Firebase era got Firebase Hosting's edge CDN for free; a self-hosted server answers every request itself. For production, put a CDN or a caching reverse proxy (Cloudflare, Fastly, CloudFront, nginx/Varnish `proxy_cache`, …) in front of at least `/api/cdn/v1/**`. The responses are already CDN-ready: every cacheable response carries `public, max-age, s-maxage`, URLs are versioned by `cv`, and asset responses carry ETags. The proxy should key on the full URL including the query string, and honour `Vary: Accept-Encoding`. Without one, browsers still cache per client, and image transforms are still cached on disk by default (see [Rendition cache](#rendition-cache)), but every redirect and JSON response is served by the Node process.
 
 ---
 
@@ -45,7 +45,7 @@ Each document the API serves is a row of `content_snapshots` (`space_id, content
 - **Schema and asset writes move no `cv`.** A draft keeps the schemas it was built with until its document changes.
 - **Space locales:** removing one deletes its snapshots (draft and published); changing the default locale drops every
   draft; adding one stores nothing (published requests get the default locale's snapshot until the next publish).
-- **`/links`**: lists every folder and the published documents, or with `version` (draft permission) every folder and
+- **`/links`**: lists every folder and the published documents, or with `version=draft` (preview token) every folder and
   document. Any content write (data, publish and unpublish included) drops both lists; the next request builds its
   list with a new `built_at`.
 - The redirect names the `built_at` of the row that will be served: for an unknown locale, or a locale never
@@ -96,7 +96,7 @@ that has since committed.
 | 404 — asset: no `assets` row (asset genuinely does not exist) | 7 days | 7 days | browser / CDN |
 | 404 — asset: row exists but stored file missing | `no-cache` | `no-cache` | browser / CDN |
 | 404 — asset route with an old (Firestore) space id no space has yet | `no-cache` | `no-cache` | browser / CDN |
-| 503 — any `/api/v1/spaces/:spaceId/**` while the space is importing from Firebase or its import failed (`Retry-After: 60`) | `no-store` | `no-store` | browser / CDN |
+| 503 — any `/api/cdn/v1/spaces/:spaceId/**` while the space is importing from Firebase or its import failed (`Retry-After: 60`) | `no-store` | `no-store` | browser / CDN |
 
 > Redirect TTL is a flat default (`CACHE_REDIRECT_MAX_AGE_DEFAULT`), not split by published/draft. It can be overridden per-token via the `cacheTtl` field of the token — see [Auth Tokens](auth-tokens.md) — where `cacheTtl: 0` disables caching entirely (`Cache-Control: no-cache`).
 >
@@ -122,13 +122,13 @@ Content, translation and links JSON responses carry no `ETag` and never answer `
 
 | Endpoint | Auth | cv source |
 |----------|------|-----------|
-| `GET /api/v1/spaces/:spaceId/translations/:locale` | Token (`public`; with `version`: `preview`) | `translation_snapshots.built_at` of the map served |
-| `GET /api/v1/spaces/:spaceId/links` | Token (`public`; with `version`: `preview`) | `content_link_snapshots.built_at` of the list served |
-| `GET /api/v1/spaces/:spaceId/contents/slugs/*slug` | Token (`public`; with `version`: `preview`) | `content_snapshots.built_at` of the document served |
-| `GET /api/v1/spaces/:spaceId/contents/:contentId` | Token (`public`; with `version`: `preview`) | `content_snapshots.built_at` of the document served |
-| `GET /api/v1/spaces/:spaceId/assets/:assetId` | None | N/A (no cv) |
-| `GET /api/v1/spaces/:spaceId/assets/:assetId/original` | None | N/A (no cv) |
-| `GET /api/v1/spaces/:spaceId/assets/:assetId/download` | None | N/A (no cv) |
+| `GET /api/cdn/v1/spaces/:spaceId/translations/:locale` | Token (`public`; `version=draft`: `preview`) | `translation_snapshots.built_at` of the map served |
+| `GET /api/cdn/v1/spaces/:spaceId/links` | Token (`public`; `version=draft`: `preview`) | `content_link_snapshots.built_at` of the list served |
+| `GET /api/cdn/v1/spaces/:spaceId/contents/slugs/*slug` | Token (`public`; `version=draft`: `preview`) | `content_snapshots.built_at` of the document served |
+| `GET /api/cdn/v1/spaces/:spaceId/contents/:contentId` | Token (`public`; `version=draft`: `preview`) | `content_snapshots.built_at` of the document served |
+| `GET /api/cdn/v1/spaces/:spaceId/assets/:assetId` | None | N/A (no cv) |
+| `GET /api/cdn/v1/spaces/:spaceId/assets/:assetId/original` | None | N/A (no cv) |
+| `GET /api/cdn/v1/spaces/:spaceId/assets/:assetId/download` | None | N/A (no cv) |
 
 ### Asset transform bounds
 

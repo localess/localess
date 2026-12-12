@@ -55,7 +55,7 @@ test.describe('Assets → upload', () => {
     const readme = all.find(it => listedName(it) === 'readme.txt')!;
     expect((await original(request, space.id, readme.id)).toString()).toBe('Read me');
     const terms = all.find(it => listedName(it) === 'terms.pdf')!;
-    const download = await request.get(`/api/v1/spaces/${space.id}/assets/${terms.id}/download`);
+    const download = await request.get(`/api/cdn/v1/spaces/${space.id}/assets/${terms.id}/download`);
     expect(download.headers()['content-disposition']).toContain('attachment');
     expect(download.headers()['content-disposition']).toContain('terms.pdf');
   });

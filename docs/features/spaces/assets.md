@@ -67,9 +67,9 @@ File/folder browser driven by `SpaceStore.assetFolderId` (`null`: the root). Eve
 
 | Route | Serves |
 |---|---|
-| `GET /api/v1/spaces/{spaceId}/assets/{assetId}` | A rendition. Accepts `w`, `h`, `q`, `f`, `fit`, `thumbnail`. **Re-encodes a still raster at its format default quality even with no parameters.** |
-| `GET /api/v1/spaces/{spaceId}/assets/{assetId}/original` | The stored bytes, exactly as uploaded, `inline` for safe types (see below). No parameters. |
-| `GET /api/v1/spaces/{spaceId}/assets/{assetId}/download` | The stored bytes, as an attachment. No parameters. |
+| `GET /api/cdn/v1/spaces/{spaceId}/assets/{assetId}` | A rendition. Accepts `w`, `h`, `q`, `f`, `fit`, `thumbnail`. **Re-encodes a still raster at its format default quality even with no parameters.** |
+| `GET /api/cdn/v1/spaces/{spaceId}/assets/{assetId}/original` | The stored bytes, exactly as uploaded, `inline` for safe types (see below). No parameters. |
+| `GET /api/cdn/v1/spaces/{spaceId}/assets/{assetId}/download` | The stored bytes, as an attachment. No parameters. |
 
 No auth required (public). Responses are cached for 365 days (`Cache-Control: public, max-age=31536000`).
 
@@ -323,7 +323,7 @@ Every list, grid card and Asset field shows the platform thumbnail: `GET /api/ap
 - **None:** `404` for a folder or a file that is neither an image nor a video, or one that can't be read; the platform shows the file's icon.
 - **Why 512 px:** a grid card is up to 320 px wide, so 512 is sharp on 2× screens everywhere but the widest cards. Changing the size or quality needs the stored `thumbnail.webp` files deleted.
 
-The public CDN API is unchanged: customer sites keep `?w=` and `?thumbnail` on `GET /api/v1/…/assets/{assetId}`.
+The public CDN API is unchanged: customer sites keep `?w=` and `?thumbnail` on `GET /api/cdn/v1/…/assets/{assetId}`.
 
 ## Image Preview
 

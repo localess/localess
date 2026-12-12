@@ -27,7 +27,7 @@ test.describe('Assets → rename', () => {
     await page.reload();
     await expect(assets.row('final-notes.txt')).toBeVisible();
     expect(await assetNamed(api, space.id, 'final-notes.txt')).toMatchObject({ id: file.id, extension: '.txt' });
-    const download = await request.get(`/api/v1/spaces/${space.id}/assets/${file.id}/download`);
+    const download = await request.get(`/api/cdn/v1/spaces/${space.id}/assets/${file.id}/download`);
     expect(download.headers()['content-disposition']).toContain('final-notes.txt');
   });
 

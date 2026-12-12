@@ -72,7 +72,7 @@ describe('app API: tokens, webhooks, tasks, OpenAPI', () => {
 
   describe('tokens', () => {
     const base = `/api/app/spaces/${S1}/tokens`;
-    const cdn = (value: string) => t.request({ method: 'GET', url: `/api/v1/spaces/${S1}/links?token=${value}` });
+    const cdn = (value: string) => t.request({ method: 'GET', url: `/api/cdn/v1/spaces/${S1}/links?token=${value}` });
 
     it('creates typed tokens with a UUIDv7 id and a prefixed value, for developers only', async () => {
       const response = await manager.post(base, { name: 'Website', type: 'public', cacheTtl: 120 });

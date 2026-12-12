@@ -31,7 +31,7 @@ describe('v1 API while a space is being imported from Firebase', () => {
   const setSpace = (imported: Parameters<typeof setImport>[2]) => setImport(t.db, S1, imported);
 
   it('answers an unknown old space id with an uncached 404, so it works once the import has run', async () => {
-    const response = await get('/api/v1/spaces/FirestoreSpace/assets/FirestoreAsset000001/original');
+    const response = await get('/api/cdn/v1/spaces/FirestoreSpace/assets/FirestoreAsset000001/original');
     expect(response.statusCode).toBe(404);
     expect(response.headers['cache-control']).toBe('no-cache');
   });
@@ -44,12 +44,12 @@ describe('v1 API while a space is being imported from Firebase', () => {
       await setSpace({ legacyId: 'FirestoreSpace', status });
       try {
         for (const url of [
-          '/api/v1/spaces/FirestoreSpace/assets/FirestoreAsset000001/original',
-          `/api/v1/spaces/${S1}/assets/${assetId}/original`,
-          `/api/v1/spaces/${S1}/assets/${newUuid()}`,
-          `/api/v1/spaces/${S1}/translations/en?token=${TOKEN_PUBLIC}`,
-          `/api/v1/spaces/${S1}/contents/slugs/home?token=${TOKEN_PUBLIC}`,
-          `/api/v1/spaces/${S1}/links?token=${TOKEN_PUBLIC}`,
+          '/api/cdn/v1/spaces/FirestoreSpace/assets/FirestoreAsset000001/original',
+          `/api/cdn/v1/spaces/${S1}/assets/${assetId}/original`,
+          `/api/cdn/v1/spaces/${S1}/assets/${newUuid()}`,
+          `/api/cdn/v1/spaces/${S1}/translations/en?token=${TOKEN_PUBLIC}`,
+          `/api/cdn/v1/spaces/${S1}/contents/slugs/home?token=${TOKEN_PUBLIC}`,
+          `/api/cdn/v1/spaces/${S1}/links?token=${TOKEN_PUBLIC}`,
         ]) {
           const response = await get(url);
           expect(response.statusCode, url).toBe(503);
@@ -60,7 +60,7 @@ describe('v1 API while a space is being imported from Firebase', () => {
         // The Management API too: the CLI can't push into a space that is being imported.
         const manage = await t.request({
           method: 'POST',
-          url: `/api/manage/v1/spaces/${S1}/translations/en`,
+          url: `/api/management/v1/spaces/${S1}/translations/en`,
           payload: { type: 'add-missing', values: {} },
           headers: { authorization: `Bearer ${TOKEN_MANAGEMENT}` },
         });
@@ -68,7 +68,7 @@ describe('v1 API while a space is being imported from Firebase', () => {
         expect(manage.json().message).toBe(message);
         expect(manage.headers['cache-control']).toBe('no-store');
         // …but only once the token is checked: without one, the import status stays hidden.
-        const anonymous = await t.request({ method: 'GET', url: `/api/manage/v1/spaces/${S1}/schemas` });
+        const anonymous = await t.request({ method: 'GET', url: `/api/management/v1/spaces/${S1}/schemas` });
         expect(anonymous.statusCode).toBe(401);
       } finally {
         await setSpace(null);
@@ -79,9 +79,9 @@ describe('v1 API while a space is being imported from Firebase', () => {
   it('serves the old URL as usual once the import has finished', async () => {
     await setSpace({ legacyId: 'FirestoreSpace' });
     try {
-      const response = await get('/api/v1/spaces/FirestoreSpace/assets/FirestoreAsset000001/original');
+      const response = await get('/api/cdn/v1/spaces/FirestoreSpace/assets/FirestoreAsset000001/original');
       expect(response.statusCode).toBe(301);
-      expect(response.headers.location).toBe(`/api/v1/spaces/FirestoreSpace/assets/${assetId}/original`);
+      expect(response.headers.location).toBe(`/api/cdn/v1/spaces/FirestoreSpace/assets/${assetId}/original`);
       expect((await get(response.headers.location as string)).statusCode).toBe(200);
     } finally {
       await setSpace(null);
@@ -89,7 +89,7 @@ describe('v1 API while a space is being imported from Firebase', () => {
   });
 
   it('keeps the cached 404 for an asset of a UUID space that does not exist', async () => {
-    const response = await get(`/api/v1/spaces/${newUuid()}/assets/${newUuid()}/original`);
+    const response = await get(`/api/cdn/v1/spaces/${newUuid()}/assets/${newUuid()}/original`);
     expect(response.statusCode).toBe(404);
     expect(response.headers['cache-control']).toBe('public, max-age=604800, s-maxage=604800');
   });

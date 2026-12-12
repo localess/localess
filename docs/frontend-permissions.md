@@ -9,7 +9,7 @@ Localess has **two separate access systems** that should not be confused:
 | System | Used by | Stored in | Enforced by |
 |--------|---------|-----------|-------------|
 | **User roles** | CMS users (editors, admins) | `users.role` | Server guard on `/api/app/**` (`@RequireRole`) + route guards + UI |
-| **API token types** | Programmatic API consumers | `tokens` table | `TokenAuthService` on `/api/v1/**` |
+| **API token types** | Programmatic API consumers | `tokens` table | `TokenAuthService` on `/api/cdn/v1/**` |
 
 This document covers **user roles**. See [Auth Tokens](auth-tokens.md) for API tokens.
 
@@ -59,7 +59,7 @@ current role:
 
 | Decorator | Passes when |
 |---|---|
-| `@Public()` | always (login, OAuth, `/api/config`, the public `/api/v1` API, health) |
+| `@Public()` | always (login, OAuth, `/api/config`, the public `/api/cdn/v1` API, health) |
 | `@RequireRole('ADMIN')` | the role is the one named |
 | `@RequireRole(CONTENT_WRITERS)` | the role is in the list (one of `roles.ts`, or an inline `['ADMIN', 'EDITOR']`) |
 | `@SignedIn()` | any signed-in session, even without a role (`GET /api/auth/me`, the profile writes under `/api/app/me`) |

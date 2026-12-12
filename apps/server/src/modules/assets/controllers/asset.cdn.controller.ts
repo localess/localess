@@ -3,6 +3,7 @@ import type { FastifyReply, FastifyRequest } from 'fastify';
 
 import { Public } from '../../../auth/decorators.js';
 import { buildContentDisposition } from '../../../infra/http/content-disposition.js';
+import { CDN_API, CDN_SPACE_ROUTES, cdnBase } from '../../../infra/http/v1/api-paths.js';
 import {
   CACHE_ASSET_MAX_AGE,
   CACHE_ASSET_NOT_FOUND_MAX_AGE,
@@ -23,7 +24,7 @@ import { sendStoredObject } from '../utils/send-stored-object.js';
  * id (imported from Firebase) redirects to the UUID URL.
  */
 @Public()
-@Controller('api/v1/spaces/:spaceId')
+@Controller(CDN_SPACE_ROUTES)
 export class AssetCdnController {
   constructor(private readonly assetDeliveryService: AssetDeliveryService) {}
 
@@ -78,7 +79,7 @@ export class AssetCdnController {
       this.sendBadRequest(
         reply,
         `Unsupported '${offending}' parameter on this route. It serves the stored bytes and applies no transform. ` +
-          'Use GET /api/v1/spaces/{spaceId}/assets/{assetId} for transforms.',
+          `Use GET ${CDN_API}/spaces/{spaceId}/assets/{assetId} for transforms.`,
       );
       return;
     }
@@ -113,7 +114,7 @@ export class AssetCdnController {
     }
     if (planned.kind === 'canonical') {
       // Oversized requests redirect to the size the source can produce: one URL, one response.
-      const target = `/api/v1/spaces/${spaceId}/assets/${assetId}${buildAssetQuery(planned.query)}`;
+      const target = `${cdnBase(request)}/spaces/${spaceId}/assets/${assetId}${buildAssetQuery(planned.query)}`;
       void reply.header('cache-control', publicCache(CACHE_ASSET_MAX_AGE)).redirect(target, 302);
       return;
     }

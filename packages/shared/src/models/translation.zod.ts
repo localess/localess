@@ -35,7 +35,7 @@ export const zTranslationFile = z.array(zTranslationFileEntry);
 /** A flat export file: one locale's values by key. */
 export const zTranslationFlatFile = z.record(z.string(), zTranslationValue);
 
-/** `POST /api/manage/v1/spaces/:spaceId/translations/:locale`: the CLI's push. */
+/** `POST /api/management/v1/spaces/:spaceId/translations/:locale`: the CLI's push. */
 export const zTranslationPush = z.object({
   dryRun: z.boolean().optional(),
   type: z.enum(['add-missing', 'update-existing', 'delete-missing-key', 'delete-missing-value']),

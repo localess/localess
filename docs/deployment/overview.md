@@ -10,7 +10,8 @@ default `3000`) it serves:
 | Path | What |
 |------|------|
 | `/` | The Angular admin UI (the production build in `apps/web/dist/browser`, with SPA fallback) |
-| `/api/v1/**` | The public REST API used by your apps and SDKs |
+| `/api/cdn/v1/**` | The CDN API used by your apps and SDKs (also answered on its pre-5.0 path `/api/v1/**`) |
+| `/api/management/v1/**` | The Management API used by the CLI and CI |
 | `/api/auth/**`, `/api/app/**` | Session login and the API the admin UI uses |
 | `/api/health` | Liveness probe — `{"status":"ok"}` when the database answers |
 
@@ -51,7 +52,7 @@ start-up (see [Configuration](configuration.md)), so one build serves every inst
 | [Bare Node](#bare-node) | Embedded, or any Postgres via `DATABASE_URL` | Hosts without Docker, local development |
 
 Whichever you pick, put a TLS-terminating reverse proxy in front of it for anything public, and
-ideally a CDN in front of `/api/v1` — see [Production](production.md).
+ideally a CDN in front of `/api/cdn/v1` — see [Production](production.md).
 
 ### Bare Node
 

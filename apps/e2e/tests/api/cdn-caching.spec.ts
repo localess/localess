@@ -45,7 +45,7 @@ test.describe('CDN API → caching', () => {
     const translation = await api.createTranslation(space.id, { key: 'cta', locales: { en: 'Buy' } });
     await api.publishTranslations(space.id);
     const { token } = await api.createToken(space.id, { name: 'Public', type: 'public' });
-    const url = `/api/v1/spaces/${space.id}/translations/en?token=${token}`;
+    const url = `/api/cdn/v1/spaces/${space.id}/translations/en?token=${token}`;
 
     // Pre-check: redirected to version A (cached for the token's default minute), served for a week.
     const before = await redirectOf(request, url);
@@ -73,8 +73,8 @@ test.describe('CDN API → caching', () => {
     await api.publishContent(space.id, doc.id);
     const { token } = await api.createToken(space.id, { name: 'Public', type: 'public' });
     const urls = [
-      `/api/v1/spaces/${space.id}/contents/${doc.id}?token=${token}`,
-      `/api/v1/spaces/${space.id}/contents/slugs/home?token=${token}`,
+      `/api/cdn/v1/spaces/${space.id}/contents/${doc.id}?token=${token}`,
+      `/api/cdn/v1/spaces/${space.id}/contents/slugs/home?token=${token}`,
     ];
 
     // Pre-check
@@ -101,7 +101,7 @@ test.describe('CDN API → caching', () => {
     await api.saveDocumentData(space.id, doc, { title: 'v1' });
     await api.publishContent(space.id, doc.id);
     const { token } = await api.createToken(space.id, { name: 'Preview', type: 'preview' });
-    const published = `/api/v1/spaces/${space.id}/contents/${doc.id}?token=${token}`;
+    const published = `/api/cdn/v1/spaces/${space.id}/contents/${doc.id}?token=${token}`;
     const draft = `${published}&version=draft`;
 
     // Pre-check
@@ -124,7 +124,7 @@ test.describe('CDN API → caching', () => {
     await api.createTranslation(space.id, { key: 'cta', locales: { en: 'Buy' } });
     await api.publishTranslations(space.id);
     const { token } = await api.createToken(space.id, { name: 'Preview', type: 'preview', cacheTtl: 0 });
-    const url = `/api/v1/spaces/${space.id}/translations/en?token=${token}`;
+    const url = `/api/cdn/v1/spaces/${space.id}/translations/en?token=${token}`;
 
     expect((await redirectOf(request, url)).cacheControl).toBe('no-cache');
     expect((await redirectOf(request, `${url}&version=draft`)).cacheControl).toBe('no-cache');
@@ -135,18 +135,18 @@ test.describe('CDN API → caching', () => {
     const doc = await api.createDocument(space.id, { name: 'Draft', slug: 'draft', schema: schema.name });
     const { token } = await api.createToken(space.id, { name: 'Public', type: 'public' });
 
-    const unpublished = await request.get(`/api/v1/spaces/${space.id}/contents/${doc.id}?token=${token}`);
+    const unpublished = await request.get(`/api/cdn/v1/spaces/${space.id}/contents/${doc.id}?token=${token}`);
     expect(unpublished.status()).toBe(404);
     expect(unpublished.headers()['cache-control']).toBe('public, max-age=600, s-maxage=600');
 
-    const translations = await request.get(`/api/v1/spaces/${space.id}/translations/en?token=${token}`);
+    const translations = await request.get(`/api/cdn/v1/spaces/${space.id}/translations/en?token=${token}`);
     expect(translations.status()).toBe(404);
     expect(translations.headers()).not.toHaveProperty('cache-control');
   });
 
   test('assets: cached for a year with an ETag; a matching If-None-Match gets 304', async ({ api, space, request }) => {
     const asset = await api.uploadAsset(space.id, pngFile('logo.png'));
-    const base = `/api/v1/spaces/${space.id}/assets/${asset.id}`;
+    const base = `/api/cdn/v1/spaces/${space.id}/assets/${asset.id}`;
 
     // The stored file.
     const original = await request.get(`${base}/original`);
@@ -172,7 +172,7 @@ test.describe('CDN API → caching', () => {
     expect(bad.headers()['cache-control']).toBe('public, max-age=3600, s-maxage=3600');
 
     // An unknown asset: not found, cached for a week.
-    const unknown = await request.get(`/api/v1/spaces/${space.id}/assets/0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b/original`);
+    const unknown = await request.get(`/api/cdn/v1/spaces/${space.id}/assets/0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b/original`);
     expect(unknown.status()).toBe(404);
     expect(unknown.headers()['cache-control']).toBe(WEEK);
   });

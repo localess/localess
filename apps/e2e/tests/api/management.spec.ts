@@ -8,7 +8,7 @@ test.describe('Management API', () => {
     expect(token).toMatch(/^mgt_/);
     // No session cookie: the token alone authenticates.
     const client = await newClient(bearer(token));
-    const base = `/api/manage/v1/spaces/${space.id}`;
+    const base = `/api/management/v1/spaces/${space.id}`;
 
     const info = await client.get(base);
     expect(info.status()).toBe(200);
@@ -30,7 +30,7 @@ test.describe('Management API', () => {
     const other = await api.createSpace(otherName);
     const foreign = (await api.createToken(other.id, { name: 'CI', type: 'management' })).token;
     const client = await newClient();
-    const url = `/api/manage/v1/spaces/${space.id}`;
+    const url = `/api/management/v1/spaces/${space.id}`;
     expect((await client.get(url)).status()).toBe(401);
     expect((await client.get(url, { headers: bearer(pub) })).status()).toBe(401);
     expect((await client.get(url, { headers: bearer(foreign) })).status()).toBe(401);

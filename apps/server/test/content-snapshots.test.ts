@@ -27,9 +27,9 @@ describe('content snapshots', () => {
   afterAll(() => t?.close());
 
   const get = (url: string) => t.request({ method: 'GET', url });
-  const documentUrl = (id: string, query = '') => `/api/v1/spaces/${S1}/contents/${id}?token=${TOKEN_DRAFT}${query}`;
+  const documentUrl = (id: string, query = '') => `/api/cdn/v1/spaces/${S1}/contents/${id}?token=${TOKEN_DRAFT}${query}`;
   const draftUrl = (id: string, locale = 'en') => documentUrl(id, `&version=draft&locale=${locale}`);
-  const linksUrl = (query = '') => `/api/v1/spaces/${S1}/links?token=${TOKEN_DRAFT}${query}`;
+  const linksUrl = (query = '') => `/api/cdn/v1/spaces/${S1}/links?token=${TOKEN_DRAFT}${query}`;
   /** The `cv` the redirect names. */
   const cvOf = async (url: string): Promise<string> => {
     const response = await get(url);
@@ -152,7 +152,7 @@ describe('content snapshots', () => {
 
   describe('links', () => {
     it('lists every folder and the published documents without `version`, for a public token', async () => {
-      const url = `/api/v1/spaces/${S1}/links?token=${TOKEN_PUBLIC}`;
+      const url = `/api/cdn/v1/spaces/${S1}/links?token=${TOKEN_PUBLIC}`;
       expect(
         Object.keys(await follow(url))
           .map(contentName)
@@ -161,7 +161,7 @@ describe('content snapshots', () => {
     });
 
     it('lists the whole tree with `version`, which needs a preview token', async () => {
-      const response = await get(`/api/v1/spaces/${S1}/links?token=${TOKEN_PUBLIC}&version=draft`);
+      const response = await get(`/api/cdn/v1/spaces/${S1}/links?token=${TOKEN_PUBLIC}&version=draft`);
       expect(response.statusCode).toBe(403);
       expect(response.json().details.reason).toMatch(/preview token/);
       expect(
@@ -169,12 +169,12 @@ describe('content snapshots', () => {
           .map(contentName)
           .sort(),
       ).toEqual(['archive', 'blog', 'home', 'old', 'post1', 'post2']);
-      expect((await get(`/api/v1/spaces/${S1}/links?token=${TOKEN_READ}&version=draft`)).statusCode).toBe(302);
+      expect((await get(`/api/cdn/v1/spaces/${S1}/links?token=${TOKEN_READ}&version=draft`)).statusCode).toBe(302);
     });
 
     it('stores one list per version, each answering to its built_at, keeping version in the redirect', async () => {
       const draft = await get(linksUrl('&version=draft&kind=DOCUMENT'));
-      expect(draft.headers.location).toMatch(new RegExp(`^/api/v1/spaces/${S1}/links\\?cv=\\d+&kind=DOCUMENT&version=draft&token=`));
+      expect(draft.headers.location).toMatch(new RegExp(`^/api/cdn/v1/spaces/${S1}/links\\?cv=\\d+&kind=DOCUMENT&version=draft&token=`));
       await cvOf(linksUrl());
       const rows = await linkSnapshots();
       expect(rows.map(it => it.version).sort()).toEqual(['draft', 'published']);

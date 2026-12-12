@@ -154,7 +154,7 @@ describe('app API: assets', () => {
     });
 
     it('is served by the public API straight away, with an ETag built from the stored md5', async () => {
-      const response = await t.request({ method: 'GET', url: `/api/v1/spaces/${S1}/assets/${photo['id']}/original` });
+      const response = await t.request({ method: 'GET', url: `/api/cdn/v1/spaces/${S1}/assets/${photo['id']}/original` });
       expect(response.statusCode).toBe(200);
       expect(response.headers.etag).toBe(`"${createHash('md5').update(photoBytes).digest('base64')}-orig"`);
     });
@@ -168,7 +168,7 @@ describe('app API: assets', () => {
       const renamed = await editor.patch(`${base}/${photo.id}`, { name: 'Bay' });
       expect(renamed.statusCode, renamed.body).toBe(200);
       expect(await readdir(dir)).toEqual(['Sunset.Final.JPG']);
-      const download = await t.request({ method: 'GET', url: `/api/v1/spaces/${S1}/assets/${photo.id}/download` });
+      const download = await t.request({ method: 'GET', url: `/api/cdn/v1/spaces/${S1}/assets/${photo.id}/download` });
       expect(download.statusCode).toBe(200);
       expect(download.headers['content-disposition']).toContain('Bay.JPG');
       await editor.patch(`${base}/${photo.id}`, { name: 'Sunset.Final' });
@@ -570,7 +570,7 @@ describe('app API: assets', () => {
     it('says it misses its file, and its public URLs answer 404 without being cached', async () => {
       const id = await missing();
       expect((await contentReader.get(`${base}/${id}`)).json()).toMatchObject({ id, kind: 'FILE', missingFile: true });
-      const original = await t.request({ method: 'GET', url: `/api/v1/spaces/${S1}/assets/${id}/original` });
+      const original = await t.request({ method: 'GET', url: `/api/cdn/v1/spaces/${S1}/assets/${id}/original` });
       expect(original.statusCode).toBe(404);
       expect(original.headers['cache-control']).toBe('no-cache');
       // A file uploaded the usual way has its file.
@@ -587,7 +587,7 @@ describe('app API: assets', () => {
       expect(asset.missingFile).toBeUndefined();
       const [row] = await t.db.select().from(assets).where(eq(assets.id, id));
       expect(row.md5).toBe(createHash('md5').update(bytes).digest('base64'));
-      const original = await t.request({ method: 'GET', url: `/api/v1/spaces/${S1}/assets/${id}/original` });
+      const original = await t.request({ method: 'GET', url: `/api/cdn/v1/spaces/${S1}/assets/${id}/original` });
       expect(original.statusCode).toBe(200);
       expect(original.rawPayload).toEqual(bytes);
     });
@@ -598,7 +598,7 @@ describe('app API: assets', () => {
       const again = await putFile(id, { filename: 'other.mp4', type: 'video/mp4', bytes: Buffer.from('other') });
       expect(again.statusCode).toBe(409);
       expect(again.json().message).toBe('Only a file asset without its file takes one: upload a new asset to change a file');
-      expect((await t.request({ method: 'GET', url: `/api/v1/spaces/${S1}/assets/${id}/original` })).rawPayload).toEqual(bytes);
+      expect((await t.request({ method: 'GET', url: `/api/cdn/v1/spaces/${S1}/assets/${id}/original` })).rawPayload).toEqual(bytes);
       expect(await readdir(join(t.storageDir, `spaces/${S1}/assets/${id}`))).toEqual(['recording.mp4']);
       const [uploaded] = (await contentReader.get(`${base}?kind=FILE`))
         .json()

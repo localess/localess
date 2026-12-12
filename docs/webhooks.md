@@ -83,7 +83,7 @@ the **path** (Netlify, Vercel or Slack hook URLs) can't be told apart from a pla
 | `CONTENT_UNPUBLISHED`   | `content.unpublished`   | `ContentService.unpublish()` (`POST …/contents/:id/unpublish`) |
 | `CONTENT_CHANGED`       | `content.changed`       | Document data save, document metadata edit that keeps its slug (a slug change or move fires nothing), delete (one per deleted item, folders and their subtrees included), content import |
 | `TRANSLATION_PUBLISHED` | `translation.published` | `TranslationService.publish()` (`POST …/translations/publish`) |
-| `TRANSLATION_CHANGED`   | `translation.changed`   | Every translation write through the app API (`TranslationService.write()`), translation import with changes, a v1 translation push (`POST /api/v1/spaces/:s/translations/:locale`) that wrote something (not a dry run or a no-op) |
+| `TRANSLATION_CHANGED`   | `translation.changed`   | Every translation write through the app API (`TranslationService.write()`), translation import with changes, a Management API translation push (`POST /api/management/v1/spaces/:s/translations/:locale`) that wrote something (not a dry run or a no-op) |
 
 Events are dispatched only **after** the transaction that caused them commits, and the request does not wait for delivery (`WebhookDispatcher.dispatch()` is fire-and-forget; shutdown waits for deliveries in flight).
 ---
@@ -244,7 +244,7 @@ Every delivery adds a row; `WebhookLogCleanupService` deletes rows older than `L
 
 All call `WebhookDispatcher.dispatch(spaceId, event, data)` from `apps/server/src/shared/services/webhook-dispatcher.service.ts`.
 
-> Translation pushes through the public MANAGE API (`POST /api/v1/.../translations/:locale`) do not dispatch webhooks.
+> Translation pushes through the Management API (`POST /api/management/v1/.../translations/:locale`) dispatch `translation.changed` too (`TranslationDeliveryService.push()`).
 
 ---
 

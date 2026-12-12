@@ -81,3 +81,9 @@ export function buildTranslationMap(
   for (const row of rows) values[row.key] = row.locales[locale] || row.locales[defaultLocale];
   return values;
 }
+
+/** The 404 of a translations read (CDN, and Management with `?version=published`) when the space never published. */
+export const TRANSLATIONS_NOT_FOUND = {
+  message: 'Translations not found',
+  details: 'This space has not published its translations yet.',
+} as const;

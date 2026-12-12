@@ -172,7 +172,7 @@ export class TranslationRepository {
     });
   }
 
-  // The CLI push (`POST /api/v1/spaces/:s/translations/:locale`) addresses translations by key.
+  // The CLI push (`POST /api/management/v1/spaces/:s/translations/:locale`) addresses translations by key.
 
   /** New translations with a value for `locale`. */
   insertKeys(spaceId: string, locale: string, values: Record<string, string>, tx?: Transaction): Promise<void> {
