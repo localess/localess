@@ -15,7 +15,8 @@ docker compose logs -f localess
 docker compose exec localess node server/dist/cli.js check
 ```
 
-**Single container** — rebuild (or pull) the image, then replace the container on the same volume:
+**Single container** — rebuild or pull the image (`ghcr.io/localess/localess`, tags in
+[docker.md](docker.md#published-image)), then replace the container on the same volume:
 
 ```bash
 git pull && docker build -t localess .
