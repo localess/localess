@@ -5,7 +5,10 @@ import { api, createTestApp, TestApp, userWithAccess } from './test-app.js';
 type Listed = { items: { key: string }[]; page: number; size: number; total: number };
 type Nodes = { items: { name: string; path: string; children: number; translation?: { key: string } }[]; total: number };
 
-/** A space with English and German: each key's values decide its status. */
+/**
+ * A space with English and German: each key's values decide its status. All keys lowercase: the list and the tree sort in
+ * the database collation, and an embedded cluster takes it from the host locale (byte order under `C.UTF-8` in CI).
+ */
 const KEYS: { key: string; locales: Record<string, string>; labels?: string[] }[] = [
   { key: 'home', locales: { en: 'Home' } },
   { key: 'home.hero.title', locales: { en: 'Welcome', de: 'Willkommen' } },
@@ -14,7 +17,7 @@ const KEYS: { key: string; locales: Record<string, string>; labels?: string[] }[
   { key: 'checkout.title', locales: { en: 'Checkout', de: ' ' } },
   { key: 'checkout.payment.title', locales: {} },
   { key: 'checkout.payment.card', locales: { de: 'Kartennummer' }, labels: ['cta', 'form'] },
-  { key: 'Zebra', locales: { en: 'Z' } },
+  { key: 'zebra', locales: { en: 'Z' } },
 ];
 
 describe('app API: translations, one page or one tree level at a time', () => {
@@ -76,7 +79,7 @@ describe('app API: translations, one page or one tree level at a time', () => {
     it('filters by status across the locales (a blank value counts, as the page shows it)', async () => {
       expect(await keys('?status=TRANSLATED')).toEqual(['checkout.title', 'home.cta', 'home.hero.title']);
       expect(await keys('?status=UNTRANSLATED')).toEqual(['checkout.payment.title']);
-      expect(await keys('?status=PARTIALLY_TRANSLATED')).toEqual(['checkout.payment.card', 'home', 'home.hero.subtitle', 'Zebra']);
+      expect(await keys('?status=PARTIALLY_TRANSLATED')).toEqual(['checkout.payment.card', 'home', 'home.hero.subtitle', 'zebra']);
     });
 
     it('filters by the status in one locale, where a blank value is none', async () => {
@@ -85,7 +88,7 @@ describe('app API: translations, one page or one tree level at a time', () => {
         'checkout.title',
         'home',
         'home.hero.subtitle',
-        'Zebra',
+        'zebra',
       ]);
       expect(await keys('?locale=de&localeStatus=TRANSLATED&label=cta')).toEqual(['checkout.payment.card', 'home.cta']);
     });
@@ -99,7 +102,7 @@ describe('app API: translations, one page or one tree level at a time', () => {
 
   describe('the tree', () => {
     it('resolves the top level: each segment once, ordered as the list, keys marked, matching keys below counted', async () => {
-      expect(await level()).toEqual(['checkout:3', 'home*:3', 'Zebra*:0']);
+      expect(await level()).toEqual(['checkout:3', 'home*:3', 'zebra*:0']);
       expect(await nodes()).toMatchObject({ total: 3 });
     });
 
@@ -120,7 +123,7 @@ describe('app API: translations, one page or one tree level at a time', () => {
 
     it('pages a level, and takes a prefix literally', async () => {
       expect(await nodes('?size=2')).toMatchObject({ items: [{ name: 'checkout' }, { name: 'home' }], total: 3 });
-      expect(await nodes('?size=2&page=1')).toMatchObject({ items: [{ name: 'Zebra' }], total: 3 });
+      expect(await nodes('?size=2&page=1')).toMatchObject({ items: [{ name: 'zebra' }], total: 3 });
       expect(await level('?parent=h_me')).toEqual([]);
     });
   });

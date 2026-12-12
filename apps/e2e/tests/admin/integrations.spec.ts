@@ -1,6 +1,7 @@
 import { AdminSettingsPage } from '../pages/admin-settings.page';
 import { AssetsPage } from '../pages/assets.page';
 import { expectToast } from '../pages/notifications';
+import { E2E_BASE_URL } from '../support/env';
 import { expect, test } from '../support/fixtures';
 
 const INTEGRATIONS = '/api/app/admin/integrations';
@@ -18,6 +19,8 @@ interface IntegrationDto {
 // spec expects it. Pre-check (UI and API) → action (UI) → post-check (UI, after a reload, API, an editor's open page).
 test.describe('Admin → Settings → Integrations', () => {
   test.describe.configure({ mode: 'serial' });
+  // The fake Unsplash comes with the server this run starts; a server started elsewhere (E2E_BASE_URL) calls the real one.
+  test.skip(!!E2E_BASE_URL, 'needs the fake Unsplash of scripts/start-server.mjs');
 
   test.afterEach(async ({ api }) => {
     await api.delete(`${INTEGRATIONS}/unsplash`);
