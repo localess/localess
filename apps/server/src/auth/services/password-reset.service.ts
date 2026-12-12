@@ -1,9 +1,11 @@
 import { randomBytes } from 'node:crypto';
 
-import { BadRequestException, Injectable, Logger } from '@nestjs/common';
+import { BadRequestException, Inject, Injectable, Logger } from '@nestjs/common';
 
+import { APP_CONFIG, type AppConfig } from '../../infra/config/config.js';
 import type { UserEntity } from '../../shared/entities/user.entity.js';
 import { MailService } from '../../shared/services/mail.service.js';
+import { removeInitialAdminFile } from '../../shared/utils/initial-admin-file.js';
 import { AuthUserRepository } from '../repositories/auth-user.repository.js';
 import { PasswordResetTokenRepository } from '../repositories/password-reset-token.repository.js';
 import { hashPassword } from '../utils/password.js';
@@ -22,6 +24,7 @@ export class PasswordResetService {
     private readonly authUserRepository: AuthUserRepository,
     private readonly sessionService: SessionService,
     private readonly mailService: MailService,
+    @Inject(APP_CONFIG) private readonly config: AppConfig,
   ) {}
 
   /** A single-use link valid for one hour. Only the token's hash is stored. */
@@ -51,11 +54,16 @@ export class PasswordResetService {
     });
   }
 
-  /** Sets the new password, burns the token, and signs the user out everywhere. */
+  /**
+   * Sets the new password (the user's own: no change required any more), burns the token, and signs the user out
+   * everywhere. The generated first admin's `initial-admin-password` file goes with the password it held.
+   */
   async confirm(token: string, password: string): Promise<void> {
     const userId = await this.passwordResetTokenRepository.consume(hashToken(token), new Date());
     if (!userId) throw new BadRequestException('This reset link is invalid or has expired');
     await this.authUserRepository.setPasswordHash(userId, await hashPassword(password));
     await this.sessionService.revokeAllForUser(userId);
+    const user = await this.authUserRepository.findById(userId);
+    if (user) await removeInitialAdminFile(this.config.dataDir, user.email);
   }
 }

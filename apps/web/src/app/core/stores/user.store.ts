@@ -21,6 +21,8 @@ export interface UserState {
   hasPassword: boolean;
   hasGoogleLogin: boolean;
   hasMicrosoftLogin: boolean;
+  /** The password was chosen by someone else: the server refuses everything but changing it (`/auth/password`). */
+  passwordChangeRequired: boolean;
   // Authenticated
   isAuthenticated: boolean;
   /** The session check (`GET /api/auth/me`) has answered at least once. */
@@ -38,6 +40,7 @@ export const initialState: UserState = {
   hasPassword: false,
   hasGoogleLogin: false,
   hasMicrosoftLogin: false,
+  passwordChangeRequired: false,
   isAuthenticated: false,
   loaded: false,
 };
@@ -69,6 +72,7 @@ export function userToState(user: User): Partial<UserState> {
     hasPassword: user.hasPassword === true,
     hasGoogleLogin: user.identities?.some(it => it.provider === 'google') ?? false,
     hasMicrosoftLogin: user.identities?.some(it => it.provider === 'microsoft') ?? false,
+    passwordChangeRequired: user.passwordChangeRequired === true,
     isAuthenticated: true,
     loaded: true,
   };

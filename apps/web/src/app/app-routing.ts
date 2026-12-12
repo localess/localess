@@ -6,7 +6,8 @@ import { filter, map, Observable, take } from 'rxjs';
 /**
  * Decides on the session check (`/api/auth/me`), not on the `isAuthenticated` flag cached in localStorage: without
  * the flag (a private window, cleared site data) a signed-in user's deep link went to the login page, which sent them
- * on to the welcome page instead.
+ * on to the welcome page instead. A user who must replace a password someone else chose goes to that form first: the
+ * server refuses everything else until then.
  */
 export function authGuard(): Observable<boolean | UrlTree> {
   const userStore = inject(UserStore);
@@ -14,7 +15,10 @@ export function authGuard(): Observable<boolean | UrlTree> {
   return userStore.loaded$.pipe(
     filter(Boolean),
     take(1),
-    map(() => userStore.isAuthenticated() || router.createUrlTree(['auth', 'login'])),
+    map(() => {
+      if (!userStore.isAuthenticated()) return router.createUrlTree(['auth', 'login']);
+      return userStore.passwordChangeRequired() ? router.createUrlTree(['auth', 'password']) : true;
+    }),
   );
 }
 

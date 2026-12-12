@@ -66,8 +66,7 @@ pnpm server:build                                                          # ser
 export LOCALESS_DATA_DIR=/var/lib/localess                                 # files (+ embedded Postgres when DATABASE_URL is unset)
 export DATABASE_URL=postgres://user:pass@db:5432/localess                  # optional
 export LOCALESS_PUBLIC_URL=https://cms.example.com
-export LOCALESS_ADMIN_EMAIL=admin@example.com LOCALESS_ADMIN_PASSWORD='…'  # first boot only
-node apps/server/dist/main.js
+node apps/server/dist/main.js                                              # first boot: prints the admin's generated password
 ```
 
 The server finds the Angular build relative to its own location; set `LOCALESS_STATIC_DIR` if you
@@ -79,16 +78,45 @@ location, so the server and the CLI always agree); set it to an absolute path to
 
 ## The first administrator
 
-There is no sign-up page and no setup wizard. Create the first admin one of two ways:
+There is no sign-up page and no setup wizard, and the first admin's password is never shown on a page: a fresh install
+reachable from the internet must not hand its admin account to whoever opens it first.
 
-- **On first boot:** set `LOCALESS_ADMIN_EMAIL` and `LOCALESS_ADMIN_PASSWORD` (at least 6
-  characters). While the database has no users, the server creates that admin and a "Hello World"
-  space. Once any user exists the variables are ignored, so you can remove them after the first start.
-- **With the CLI:** `pnpm localess admin:create --email <email> [--name <name>]`. The
-  password comes from `LOCALESS_ADMIN_PASSWORD` or an interactive prompt — never a flag. See
-  [The CLI](#the-cli).
+**On first boot**, while the database has no users, the server creates an administrator and a "Hello World" space:
 
-Everyone else is invited from **Admin → Users**.
+- **Email:** `LOCALESS_ADMIN_EMAIL`, or `admin@localess.local` when it is unset (change it later under **Me**).
+- **Password:** `LOCALESS_ADMIN_PASSWORD` (at least 6 characters), or, when it is unset, a **generated** one (24 random
+  characters). A generated password is printed once in the server log and written to
+  `$LOCALESS_DATA_DIR/initial-admin-password` (`/data/initial-admin-password` in the Docker image), readable by the
+  server's user only:
+
+  ```text
+  WARN [FirstAdminService] Created the first admin and the "Hello World" space. Sign in with this account and choose a new password:
+
+    ┌──────────────────────────────────────┐
+    │  email:    admin@localess.local      │
+    │  password: NKGklmcUfrzfSIv686CWTRMk  │
+    └──────────────────────────────────────┘
+
+  Also in /data/initial-admin-password, deleted once the password is changed.
+  ```
+
+  In a terminal the email and password are bold bright green inside the yellow warning (no colours with `NO_COLOR`).
+
+  Read it with `docker compose logs localess`, `docker logs localess`, or
+  `docker exec localess cat /data/initial-admin-password`.
+
+**At the first sign-in the admin must choose a new password.** Until they do, the app shows only the "Choose a new
+password" form, and the server answers every other App API call with 403 `PASSWORD_CHANGE_REQUIRED`. Once it is changed
+(or reset with a reset link), the file is deleted and the password in the log, or in `LOCALESS_ADMIN_PASSWORD`, no longer
+works. Both variables are ignored once any user exists, so you can remove them after the first start.
+
+**With the CLI** instead: `pnpm localess admin:create --email <email> [--name <name>]`. The password comes from
+`LOCALESS_ADMIN_PASSWORD` (then it must be changed at first sign-in, like above) or an interactive prompt (then it is the
+admin's own) — never a flag. See [The CLI](#the-cli). Start the server only afterwards, or it generates an admin of
+its own first.
+
+Everyone else is added from **Admin → Users**. The password the admin types there must be changed at the user's first
+sign-in too, unless the admin unticks **Change password at first sign-in**.
 
 ---
 
@@ -122,6 +150,7 @@ pnpm dev   # API on :3000 (embedded Postgres in .data at the repo root) + Angula
 ```
 
 The server restarts on every change (compiled with SWC); type errors are printed by a `tsc` watcher next to it.
-Environment variables can go in `apps/server/.env` (gitignored, loaded by `pnpm dev` only). Set
-`LOCALESS_ADMIN_EMAIL` / `LOCALESS_ADMIN_PASSWORD` for the first run to get an admin account. `LOCALESS_TRANSLATE_PROVIDER=stub` gives a fake machine translator and
+Environment variables can go in `apps/server/.env` (gitignored, loaded by `pnpm dev` only). The first run creates an
+admin (`LOCALESS_ADMIN_EMAIL` / `LOCALESS_ADMIN_PASSWORD`, or a generated password in the log and in
+`.data/initial-admin-password`), who chooses a new password at first sign-in. `LOCALESS_TRANSLATE_PROVIDER=stub` gives a fake machine translator and
 `LOCALESS_WEBHOOK_ALLOW_INTERNAL=true` lets webhooks hit `localhost`.

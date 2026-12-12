@@ -25,6 +25,11 @@ export interface User {
   role?: UserRole;
   identities?: UserIdentity[];
   hasPassword?: boolean;
+  /**
+   * Present (`true`) while the password was chosen by someone else (generated on first boot, LOCALESS_ADMIN_PASSWORD,
+   * Add User): every App API route but `PUT /api/app/me/password` answers 403 until the user sets their own.
+   */
+  passwordChangeRequired?: boolean;
   createdAt: Timestamp;
   updatedAt: Timestamp;
 }

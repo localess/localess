@@ -67,8 +67,8 @@ export class LoginComponent {
     this.authApi.login(email, password).subscribe({
       next: user => {
         this.userStore.signedIn(user);
-        // A full load, so every store starts from the new session.
-        this.redirect('/features');
+        // A full load, so every store starts from the new session. A password someone else chose is replaced first.
+        this.redirect(user.passwordChangeRequired ? '/auth/password' : '/features');
       },
       error: (error: unknown) => {
         this.pending.set(false);

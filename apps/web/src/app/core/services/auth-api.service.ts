@@ -1,6 +1,6 @@
 import { HttpClient } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
-import { AuthLogin, PasswordResetConfirm, PasswordResetRequest, User } from '@localess/shared';
+import { AuthLogin, MePasswordUpdate, PasswordResetConfirm, PasswordResetRequest, User } from '@localess/shared';
 import { Observable } from 'rxjs';
 import { map } from 'rxjs/operators';
 
@@ -26,6 +26,14 @@ export class AuthApiService {
 
   confirmPasswordReset(token: string, password: string): Observable<void> {
     return this.http.post<void>('/api/auth/password-reset/confirm', { token, password } satisfies PasswordResetConfirm);
+  }
+
+  /**
+   * Replaces the password, the one App API call allowed while it must be changed (`User.passwordChangeRequired`).
+   * Signs out every other session.
+   */
+  changePassword(currentPassword: string, newPassword: string): Observable<void> {
+    return this.http.put<void>('/api/app/me/password', { currentPassword, newPassword } satisfies MePasswordUpdate);
   }
 
   /** Where the browser goes to sign in with a provider (a full-page redirect, not a popup). */

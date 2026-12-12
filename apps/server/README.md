@@ -86,7 +86,7 @@ is read with its own query); infrastructure modules (database, storage, events) 
 | `LOCALESS_STATIC_DIR` | `../web/dist/browser` (i.e. `apps/web/dist/browser`) | Angular build to serve; empty → API only |
 | `LOCALESS_LOG_LEVEL` | `log` | `fatal`…`verbose`; `debug` includes the embedded Postgres log |
 | `LOCALESS_PUBLIC_URL` | request origin | Public origin for OAuth callbacks and reset links |
-| `LOCALESS_ADMIN_EMAIL` / `LOCALESS_ADMIN_PASSWORD` | – | Create the first admin on boot while there are no users |
+| `LOCALESS_ADMIN_EMAIL` / `LOCALESS_ADMIN_PASSWORD` | `admin@localess.local` / generated | The first admin, created on boot while there are no users; a generated password is logged and written to `$LOCALESS_DATA_DIR/initial-admin-password`. Changed at the first sign-in |
 | `LOCALESS_LOGIN_MESSAGE` | `''` | Message on the login page |
 | `LOCALESS_LOGIN_RATE_LIMIT` | `10` | Login / reset attempts per client IP per minute |
 | `LOCALESS_AUTH_PROVIDERS` | `''` | `GOOGLE,MICROSOFT` |

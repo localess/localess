@@ -47,6 +47,10 @@ Form: `newEmail`, plus `currentPassword` for accounts that have a password (`Use
 ### MePasswordDialogComponent
 Form: `newPassword` (min length 6), plus `currentPassword` for accounts that have a password. Calls `MeService.updatePassword()` (`PUT /api/app/me/password`). Changing the password signs out every other session of the user.
 
+The same `PUT /api/app/me/password` serves the first sign-in with a password someone else chose
+(`/auth/password`, `PasswordChangeComponent` in `auth/`); there the new password must differ from the current one (the
+server checks that on every change).
+
 > There is no confirm field and no verification email is sent. A wrong current password is answered with 403 (not 401, which would sign the user out); `MeComponent` shows the server's message in the error toast.
 
 ## Services Used

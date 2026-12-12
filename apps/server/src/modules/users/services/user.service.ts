@@ -30,12 +30,15 @@ export class UserService {
     return toUser(await this.requireUser(id));
   }
 
-  /** Adds a user with a password and the role given (none: no access yet); the email is free (409 otherwise). */
+  /**
+   * Adds a user with a password and the role given (none: no access yet); the email is free (409 otherwise). The admin
+   * chose the password, so the user must replace it at first sign-in unless `passwordChangeRequired` is `false`.
+   */
   async create(input: UserAdd): Promise<User> {
     if (await this.userRepository.existsByEmail(input.email)) throw new ConflictException('A user with this email already exists');
     const id = await this.userRepository.create(
       { email: input.email, emailVerified: false, displayName: input.displayName || null, role: input.role ?? null },
-      await hashPassword(input.password),
+      { hash: await hashPassword(input.password), changeRequired: input.passwordChangeRequired ?? true },
     );
     return this.findOne(id);
   }

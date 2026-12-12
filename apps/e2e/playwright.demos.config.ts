@@ -51,7 +51,8 @@ export default defineConfig({
       // The embedded Postgres, always (the start script would empty a database named here).
       E2E_SERVER_DATABASE_URL: '',
       LOCALESS_ADMIN_EMAIL: DEMO_ADMIN.email,
-      LOCALESS_ADMIN_PASSWORD: DEMO_ADMIN.password,
+      // Replaced at first sign-in (demos/demo.setup.ts).
+      LOCALESS_ADMIN_PASSWORD: DEMO_ADMIN.initialPassword,
       LOCALESS_LOGIN_RATE_LIMIT: '10000',
       LOCALESS_LOG_LEVEL: 'warn',
       // The start script's mock OpenID provider and mail catcher, on ports of their own (not offered in the app).

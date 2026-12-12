@@ -12,6 +12,8 @@ export interface UserAddInput {
   password: string;
   displayName?: string;
   role: RoleLabel;
+  /** `false` unticks "Change password at first sign-in" (ticked when the dialog opens). */
+  passwordChangeRequired?: boolean;
 }
 
 export interface AccessInput {
@@ -62,7 +64,14 @@ export class AdminUsersPage {
     await this.page.getByRole('button', { name: 'Add User' }).click();
     const form = await dialog(this.page, 'Add User');
     await form.getByLabel('Email').fill(input.email);
-    await form.getByLabel('Password').fill(input.password);
+    await form.getByLabel('Password', { exact: true }).fill(input.password);
+    if (input.passwordChangeRequired === false) {
+      // The Spartan checkbox is a button with role checkbox: clicked, not `uncheck()`ed. Ticked when the dialog opens.
+      const changeRequired = form.getByRole('checkbox', { name: 'Change password at first sign-in' });
+      await expect(changeRequired).toBeChecked();
+      await changeRequired.click();
+      await expect(changeRequired).not.toBeChecked();
+    }
     if (input.displayName) await form.getByLabel('Display Name').fill(input.displayName);
     await this.chooseRole(form, input.role);
     await form.getByRole('button', { name: 'Add', exact: true }).click();

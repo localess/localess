@@ -288,7 +288,7 @@ jobs:
         run: |
           docker run -d --name localess --network host \
             -e PORT=3100 -e HOST=127.0.0.1 -e LOCALESS_EMBEDDED_PG_PORT=5544 \
-            -e LOCALESS_ADMIN_EMAIL=admin@e2e.localess.test -e LOCALESS_ADMIN_PASSWORD=e2e-admin-password \
+            -e LOCALESS_ADMIN_EMAIL=admin@e2e.localess.test -e LOCALESS_ADMIN_PASSWORD=e2e-admin-initial-password \
             -e LOCALESS_LOGIN_RATE_LIMIT=10000 -e LOCALESS_WEBHOOK_ALLOW_INTERNAL=true \
             localess:e2e
           for i in $(seq 1 90); do

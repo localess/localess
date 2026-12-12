@@ -26,7 +26,7 @@ test.describe('Admin → Users', () => {
       expect((await probe.accessOf(email, 'admin-password')).signIn).toBe(false);
 
       // Action
-      await users.add({ email, password: 'admin-password', displayName: 'New Admin', role: 'Admin' });
+      await users.add({ email, password: 'admin-password', displayName: 'New Admin', role: 'Admin', passwordChangeRequired: false });
 
       // Post-check
       await expect(await users.roleCell(email)).toHaveText('Admin');
@@ -53,7 +53,7 @@ test.describe('Admin → Users', () => {
       expect(await api.findUserByEmail(email)).toBeUndefined();
 
       // Action
-      await users.add({ email, password: 'translator-password', role: 'Translator' });
+      await users.add({ email, password: 'translator-password', role: 'Translator', passwordChangeRequired: false });
 
       // Post-check
       await expect(await users.roleCell(email)).toHaveText('Translator');
@@ -67,6 +67,33 @@ test.describe('Admin → Users', () => {
       await expect(new Shell(own).navLink('Translations')).toBeVisible();
       await expect(new Shell(own).navLink('Settings')).toHaveCount(0);
       await expect(new Shell(own).navLink('Users')).toHaveCount(0);
+    });
+
+    test('by default the user must choose their own password at first sign-in', async ({ page, api, cleanup, probe }) => {
+      const users = new AdminUsersPage(page);
+      const email = newEmail();
+      cleanup.user(email);
+
+      // Pre-check: no such user; the box is ticked when the dialog opens.
+      await users.goto(email);
+      await expect(users.row(email)).toHaveCount(0);
+      expect(await api.findUserByEmail(email)).toBeUndefined();
+      await page.getByRole('button', { name: 'Add User' }).click();
+      const form = await dialog(page, 'Add User');
+      await expect(form.getByRole('checkbox', { name: 'Change password at first sign-in' })).toBeChecked();
+      await form.getByRole('button', { name: 'Cancel' }).click();
+      await expect(form).toBeHidden();
+
+      // Action: add an editor, leaving the box as it is.
+      await users.add({ email, password: 'given-password', role: 'Editor' });
+
+      // Post-check: listed, and in the API the password must be replaced: it signs in, but opens nothing yet.
+      await expect(await users.roleCell(email)).toHaveText('Editor');
+      await page.reload();
+      await users.find(email);
+      await expect(await users.roleCell(email)).toHaveText('Editor');
+      expect(await api.findUserByEmail(email)).toMatchObject({ role: 'EDITOR', passwordChangeRequired: true });
+      expect(await probe.accessOf(email, 'given-password')).toEqual({ signIn: true, role: 'EDITOR', users: 403, spaces: 403 });
     });
 
     test('the role cards offer None and the five roles, each with what it lets the user do', async ({ page }) => {
@@ -110,7 +137,7 @@ test.describe('Admin → Users', () => {
       await expect(users.row(email)).toHaveCount(0);
 
       // Action
-      await users.add({ email, password: 'none-password', role: 'None' });
+      await users.add({ email, password: 'none-password', role: 'None', passwordChangeRequired: false });
 
       // Post-check
       await expect(await users.roleCell(email)).toHaveText('None');
@@ -136,7 +163,7 @@ test.describe('Admin → Users', () => {
       await page.getByRole('button', { name: 'Add User' }).click();
       const form = page.getByRole('dialog').filter({ hasText: 'Add User' });
       await form.getByLabel('Email').fill(existing.email);
-      await form.getByLabel('Password').fill('another-password');
+      await form.getByLabel('Password', { exact: true }).fill('another-password');
       await form.getByRole('button', { name: 'Add', exact: true }).click();
 
       // Post-check: an error, still one user, and the old password still works.

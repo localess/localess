@@ -67,20 +67,22 @@ Run Localess with Docker Compose (Localess + Postgres):
 
 ```bash
 git clone https://github.com/localess/localess.git && cd localess
-# set LOCALESS_PUBLIC_URL, LOCALESS_ADMIN_EMAIL and LOCALESS_ADMIN_PASSWORD in docker-compose.yml
+# set LOCALESS_PUBLIC_URL in docker-compose.yml
 docker compose up -d --build
+docker compose logs localess                 # the first admin's email and generated password
 ```
 
 Or as a single container with an embedded database:
 
 ```bash
 docker build -t localess .
-docker run -d -p 3000:3000 -v localess-data:/data \
-  -e LOCALESS_ADMIN_EMAIL=admin@example.com -e LOCALESS_ADMIN_PASSWORD='change-me' \
-  localess
+docker run -d --name localess -p 3000:3000 -v localess-data:/data localess
+docker logs localess                         # the first admin's email and generated password
 ```
 
-Then open http://localhost:3000 and sign in with the admin account.
+Then open http://localhost:3000, sign in with the email and password from the log (also in
+`/data/initial-admin-password`), and choose a new password: Localess asks for one at the first sign-in. See
+[The first administrator](docs/deployment/overview.md#the-first-administrator).
 
 ### Local development
 
@@ -95,8 +97,9 @@ pnpm dev                                                                        
 `pnpm dev` runs the server and the Angular dev server in one terminal. The UI reloads on change; the server restarts
 on change (SWC, about 3 s) while `tsc` type-checks alongside and prints errors under `dev:types`. Local data
 (database and uploaded files) goes to `.data` in the repo root; delete it to start from scratch. Put local settings
-in `apps/server/.env` (gitignored), e.g. `LOCALESS_ADMIN_EMAIL` and `LOCALESS_ADMIN_PASSWORD` to create the first
-admin on the first run.
+in `apps/server/.env` (gitignored), e.g. `LOCALESS_ADMIN_EMAIL` and `LOCALESS_ADMIN_PASSWORD` for the admin created on
+the first run (without them: `admin@localess.local` with a generated password, in the log and in
+`.data/initial-admin-password`); it changes the password at the first sign-in.
 
 ### Repository layout
 

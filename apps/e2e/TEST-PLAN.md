@@ -32,6 +32,8 @@ the API, not only by the toast.
 | App API needs a session (401) | API | ✅ `api/platform` |
 | CSRF: state-changing calls need `X-Requested-With` (403) | API | ✅ `api/platform` |
 | Fresh install: migrations on boot, first admin and "Hello World" seeded | UI, every run starts on an empty database | ✅ `auth/login` |
+| Seeded admin (`LOCALESS_ADMIN_PASSWORD`) must choose a new password at first sign-in, through the form | UI (`auth.setup.ts`, every run; the `limits` server's admin through the API) | ✅ `auth.setup` |
+| First admin with a **generated** password: logged, in `$LOCALESS_DATA_DIR/initial-admin-password` (0600), deleted once changed | Server test (the e2e servers seed a known password) | ➖ `apps/server/test/first-admin.test.ts` |
 | Works without internet access (no GitHub, no fonts) | All external requests aborted in every UI test | ✅ (fixture) |
 | CLI `check`, `admin:create` (password from the environment; the new admin signs in), usage | `node apps/server/dist/cli.js` next to the running server (it attaches to the same embedded Postgres) | ✅ `api/cli` |
 | Docker image boots and serves the app | CI job `e2e-docker`: builds the image, runs it (embedded Postgres), then the smoke suite against it (`E2E_BASE_URL`) | ✅ CI |
@@ -46,6 +48,8 @@ the API, not only by the toast.
 | Anonymous visit goes to the login page | UI | ✅ `auth/login` |
 | Wrong password is rejected | UI | ✅ `auth/login` |
 | Seeded admin signs in, session survives a reload | UI | ✅ `auth/login` |
+| A password someone else chose (Add User): signing in opens only "Choose a new password", the app (also a deep link) sends back to it, the API refuses everything (403) even for an admin; the new password opens everything, the old one stops working | UI + API + the user's session | ✅ `auth/password-change` |
+| "Choose a new password" refuses a wrong current password and the same password again (nothing changes), and Sign out leaves | UI + API | ✅ `auth/password-change` |
 | Deep link opens in a browser that only has the session cookie | UI | ✅ `auth/deep-link` |
 | Logout ends the session | UI + API | ✅ `auth/logout` |
 | Reset link from an admin sets a new password; old one stops working | UI | ✅ `auth/password-reset` |
@@ -64,6 +68,7 @@ the UI, then the table (also after a reload), the API, and what the user can now
 
 | Scenario | How | Status |
 |---|---|---|
+| Add with **Change password at first sign-in** left ticked (the default): the user signs in but may do nothing until they choose their own | UI + API + the user's session | ✅ `admin/users` |
 | Add as **Admin**: full access, admin area visible | UI + API + the user's session | ✅ `admin/users` |
 | Add as **Translator**: edits translations, no admin area | UI + API + the user's session | ✅ `admin/users` |
 | The role cards offer None and the five roles, each with what it lets the user do; None chosen at first | UI | ✅ `admin/users` |
