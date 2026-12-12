@@ -1,6 +1,6 @@
 <br/>
 <br/>
-<img src="https://github.com/Lessify/localess/wiki/img/logo-adaptive.svg" alt="logo">
+<img src="docs/img/logo-adaptive.svg" alt="logo">
 <br/>
 <br/>
 
@@ -26,10 +26,10 @@ Whether you're a developer looking to expand your app's reach or a business owne
 - It is **self-hosted**: one Docker container (plus Postgres, if you want one) — you pay only for the server you run it on.
 
 ## Translations
-![Localess Translation](https://github.com/Lessify/localess/wiki/img/translation-animation.webp)
+![Localess Translation](docs/img/translation-animation.webp)
 
 ## Content
-![Localess Content](https://github.com/Lessify/localess/wiki/img/content-animation.webp)
+![Localess Content](docs/img/content-animation.webp)
 
 ## Supporting Localess & Lessify Project
 
@@ -115,8 +115,8 @@ A pnpm workspace; every command runs from the root (see `package.json` scripts).
 
 ## Documentation
 
-1. [Overview](https://github.com/Lessify/localess/wiki)
-2. [Integration](https://github.com/Lessify/localess/wiki/Integration)
+1. [Overview & domain concepts](docs/concepts.md)
+2. [Integration (CDN & Management API)](docs/v1-api.md)
 3. Self-hosting:
    - [Deployment overview](docs/deployment/overview.md)
    - [Docker & Docker Compose](docs/deployment/docker.md)
