@@ -25,6 +25,33 @@ export function generatePassword(): string {
 }
 
 /**
+ * The log message with a generated first admin's sign-in: the email and password in a box, so they stand out in a busy
+ * log even without colours, and with `color` (Nest's rule: unless NO_COLOR is set) in bold bright green inside the
+ * yellow of a warning.
+ */
+export function firstAdminBanner(sign: { email: string; password: string; file?: string }, color: boolean): string {
+  const rows = [
+    ['email:', sign.email],
+    ['password:', sign.password],
+  ] as const;
+  const width = Math.max(...rows.map(([label, value]) => `${label.padEnd(10)}${value}`.length));
+  // Nest wraps a warning in yellow (`\x1b[33m` … `\x1b[39m`): after a value, back to normal weight and yellow.
+  const highlight = (value: string): string => (color ? `\x1b[1;92m${value}\x1b[22;33m` : value);
+  const border = '─'.repeat(width + 4);
+  return [
+    'Created the first admin and the "Hello World" space. Sign in with this account and choose a new password:',
+    '',
+    `  ┌${border}┐`,
+    ...rows.map(
+      ([label, value]) => `  │  ${label.padEnd(10)}${highlight(value)}${' '.repeat(width - label.padEnd(10).length - value.length)}  │`,
+    ),
+    `  └${border}┘`,
+    '',
+    sign.file ? `Also in ${sign.file}, deleted once the password is changed.` : 'Write it down now: it is shown only this once.',
+  ].join('\n');
+}
+
+/**
  * Creates the first administrator together with the "Hello World" starter space, in one transaction.
  * Deliberately not an HTTP endpoint, and the generated password is never shown on a page: an unauthenticated "claim the
  * admin account" route would let anyone who reaches a fresh install take it over.
@@ -59,14 +86,7 @@ export class FirstAdminService implements OnApplicationBootstrap {
       return undefined;
     });
     // `warn`, so it is printed at LOCALESS_LOG_LEVEL=warn too.
-    this.logger.warn(
-      [
-        'Created the first admin and the "Hello World" space. Sign in and choose a new password:',
-        `  email:    ${email}`,
-        `  password: ${password}`,
-        ...(file ? [`Also in ${file}, deleted once the password is changed.`] : []),
-      ].join('\n'),
-    );
+    this.logger.warn(firstAdminBanner({ email, password, file }, !process.env['NO_COLOR']));
   }
 
   async create(admin: FirstAdmin): Promise<{ userId: string; spaceId: string }> {

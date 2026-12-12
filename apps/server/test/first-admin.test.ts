@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 
 import { PasswordResetService } from '../src/auth/services/password-reset.service.js';
 import { spaces, tokens, userCredentials, users } from '../src/infra/database/schema.js';
-import { FirstAdminService } from '../src/modules/users/services/first-admin.service.js';
+import { firstAdminBanner, FirstAdminService } from '../src/modules/users/services/first-admin.service.js';
 import { INITIAL_ADMIN_FILE } from '../src/shared/utils/initial-admin-file.js';
 import { api, createTestApp, login, readSpaces, TestApp } from './test-app.js';
 
@@ -149,5 +149,36 @@ describe('a password someone else chose', () => {
     expect(trusted.json().passwordChangeRequired).toBeUndefined();
     const member = api(t, await login(t, 'trusted@example.com', 'given-pass'));
     expect((await member.patch('/api/app/me', { displayName: 'Trusted' })).statusCode).toBe(200);
+  });
+});
+
+describe('the generated first admin in the log', () => {
+  const sign = { email: 'admin@localess.local', password: 'NKGklmcUfrzfSIv686CWTRMk', file: '/data/initial-admin-password' };
+
+  it('is boxed, so it stands out without colours (NO_COLOR, log collectors)', () => {
+    expect(firstAdminBanner(sign, false).split('\n')).toEqual([
+      'Created the first admin and the "Hello World" space. Sign in with this account and choose a new password:',
+      '',
+      '  ┌──────────────────────────────────────┐',
+      '  │  email:    admin@localess.local      │',
+      '  │  password: NKGklmcUfrzfSIv686CWTRMk  │',
+      '  └──────────────────────────────────────┘',
+      '',
+      'Also in /data/initial-admin-password, deleted once the password is changed.',
+    ]);
+  });
+
+  it("shows the email and password in bold bright green, back to the warning's yellow after each", () => {
+    const banner = firstAdminBanner(sign, true);
+    expect(banner).toContain('\x1b[1;92madmin@localess.local\x1b[22;33m');
+    expect(banner).toContain('\x1b[1;92mNKGklmcUfrzfSIv686CWTRMk\x1b[22;33m');
+    // The colour codes take no room: the box stays square.
+    // eslint-disable-next-line no-control-regex -- the ANSI escapes are what is removed
+    const lines = banner.replace(/\x1b\[[\d;]*m/g, '').split('\n');
+    expect(new Set(lines.slice(2, 6).map(it => it.length)).size).toBe(1);
+  });
+
+  it('says it is shown once when the file could not be written', () => {
+    expect(firstAdminBanner({ email: sign.email, password: sign.password }, false)).toMatch(/shown only this once\.$/);
   });
 });
