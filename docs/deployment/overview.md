@@ -22,7 +22,7 @@ It needs two kinds of state:
 | State | Where |
 |-------|-------|
 | **Postgres** | `DATABASE_URL`, or — when unset — an embedded Postgres cluster the server starts itself in `$LOCALESS_DATA_DIR/pgdata` |
-| **Files** (asset originals, image renditions, task archives) | The filesystem, in `$LOCALESS_DATA_DIR/storage` (override with `LOCALESS_STORAGE_DIR`) |
+| **Files** (asset originals, their thumbnails and previews, task archives) | The filesystem, in `$LOCALESS_DATA_DIR/storage` (override with `LOCALESS_STORAGE_DIR`) |
 
 Database migrations run automatically on every boot. There is no separate provisioning step, no
 cloud account, and no build-time configuration: everything is read from environment variables at

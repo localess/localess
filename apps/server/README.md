@@ -70,10 +70,9 @@ is read with its own query); infrastructure modules (database, storage, events) 
 | `DATABASE_URL` | – | External Postgres. Unset → embedded Postgres |
 | `LOCALESS_DATA_DIR` | `.data` in the repo root | Root of local state: embedded Postgres (`pgdata`) and default file storage (`storage`) |
 | `LOCALESS_EMBEDDED_PG_PORT` | `5433` | Port of the embedded Postgres (127.0.0.1 only) |
-| `LOCALESS_STORAGE_DIR` | `$LOCALESS_DATA_DIR/storage` | Uploaded files and generated image renditions |
+| `LOCALESS_STORAGE_DIR` | `$LOCALESS_DATA_DIR/storage` | Uploaded files, their platform thumbnails and previews |
 | `LOCALESS_FFMPEG_PATH` | `ffmpeg` on PATH | ffmpeg binary for video thumbnails |
 | `LOCALESS_UPLOAD_MAX_MB` | `1024` | Largest asset / import upload |
-| `LOCALESS_RENDITION_CACHE` | `disk` | `disk`: keep generated image renditions in storage; `off`: transform every request, store nothing (behind a CDN) |
 | `DEEPL_API_KEY` | – | Machine translation via DeepL; locks DeepL in Admin → Settings → Integrations |
 | `GOOGLE_CLOUD_PROJECT` / `LOCALESS_GOOGLE_TRANSLATE_LOCATION` | – / `global` | Machine translation via Google Cloud Translation (credentials from ADC); locks Google there |
 | `LOCALESS_TRANSLATE_PRIMARY` | – | `deepl` or `google`: tried first when both are connected |
@@ -127,9 +126,10 @@ function (and still answers on its old path `/api/v1`, deprecated), with `public
   (`content_link_snapshots`), per translation locale (`translation_snapshots`), draft and published separately.
 - Published snapshots are written on publish; drafts and the `/links` lists are built on the first request after a
   change dropped them.
-- Assets stream from storage with `Range` support; generated renditions are cached under
-  `spaces/{s}/assets/{id}/renditions/` and deleted with the asset. There is no CDN in front any more —
-  put one (or a caching reverse proxy) in front for production; the headers are CDN-ready.
+- Assets stream from storage with `Range` support. Image transforms run in the request and are never stored (a CDN
+  caches them); only the platform thumbnail and preview are kept, under `spaces/{s}/assets/{id}/renditions/`, and
+  deleted with the asset. There is no CDN in front any more — put one (or a caching reverse proxy) in front for
+  production; the headers are CDN-ready.
 - CORS reflects any origin on the CDN API (`/api/cdn/v1/**` and its legacy path `/api/v1/**`) only.
 
 ## App API (`/api/app`)

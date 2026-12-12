@@ -94,8 +94,8 @@ docker start localess
 Never copy `pgdata` while the server is running — a file copy of a live Postgres cluster is not a
 consistent backup.
 
-Generated image renditions (`spaces/*/assets/*/renditions/`) are a cache and are rebuilt on demand;
-excluding them makes backups smaller. Task archives under `tasks/` are temporary export/import files.
+The platform thumbnails and previews (`spaces/*/assets/*/renditions/`) are rebuilt on demand; excluding them makes
+backups smaller. Task archives under `tasks/` are temporary export/import files.
 
 ### Restoring
 

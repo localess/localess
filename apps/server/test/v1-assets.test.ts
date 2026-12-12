@@ -251,18 +251,21 @@ describe('v1 asset routes', () => {
       expect(response.rawPayload.equals(svg)).toBe(true);
     });
 
-    it('caches generated renditions and serves repeats from the cache', async () => {
+    it('transforms in the request and stores nothing: a new URL per parameter must not fill the disk', async () => {
       const { url, id } = await given({ bytes: await jpegFixture(), type: 'image/jpeg', extension: '.jpg' });
       const first = await get(`${url}?w=120&q=50`);
-      const renditions = await readdir(join(t.storageDir, `spaces/${S1}/assets/${id}/renditions`));
-      expect(renditions).toEqual(['w120-q50.jpg']);
+      expect(first.statusCode).toBe(200);
+      expect(first.headers['cache-control']).toBe('public, max-age=31536000, s-maxage=31536000');
+      for (const query of ['?w=121', '?w=120&q=51', '?w=120&f=webp', '?w=40&thumbnail', '?f=png']) {
+        expect((await get(`${url}${query}`)).statusCode, query).toBe(200);
+      }
+      expect(await readdir(join(t.storageDir, `spaces/${S1}/assets/${id}`))).toEqual(['photo.jpg']);
 
-      const storage = t.app.get<StorageDriver>(STORAGE_DRIVER);
-      const read = vi.spyOn(storage, 'read');
+      // A repeat transforms again from the original, to the same bytes.
+      const read = vi.spyOn(t.app.get<StorageDriver>(STORAGE_DRIVER), 'read');
       const second = await get(`${url}?w=120&q=50`);
       expect(second.rawPayload.equals(first.rawPayload)).toBe(true);
-      // Only the cached rendition was read, never the original.
-      expect(read.mock.calls.map(([key]) => key)).toEqual([`spaces/${S1}/assets/${id}/renditions/w120-q50.jpg`]);
+      expect(read.mock.calls.map(([key]) => key)).toEqual([`spaces/${S1}/assets/${id}/photo.jpg`]);
     });
   });
 

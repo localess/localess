@@ -174,9 +174,9 @@ describe('nested delete: nothing is left behind', () => {
     const logos = await folder('Logos');
     const logo = await upload('logo.jpg', logos);
 
-    // Pre-check: every file stored with a thumbnail rendition next to its original.
+    // Pre-check: every file stored with its platform thumbnail next to its original.
     for (const id of [...files, logo]) {
-      expect((await cdn(`/api/cdn/v1/spaces/${spaceId}/assets/${id}?w=40&thumbnail`)).statusCode).toBe(200);
+      expect((await admin.get(`${base}/${id}/thumbnail`)).statusCode).toBe(200);
     }
     await t.app.get(StorageSweeperService).whenIdle();
     expect((await storedAssetDirs(t, spaceId)).sort()).toEqual([...files, logo].sort());

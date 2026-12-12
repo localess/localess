@@ -35,12 +35,6 @@ describe('loadConfig', () => {
     expect(loadConfig({ LOCALESS_LOG_LEVEL: 'error' }).logLevels).toEqual(['fatal', 'error']);
   });
 
-  it('keeps a disk cache of image renditions unless turned off', () => {
-    expect(loadConfig({}).renditionCache).toBe('disk');
-    expect(loadConfig({ LOCALESS_RENDITION_CACHE: 'off' }).renditionCache).toBe('off');
-    expect(() => loadConfig({ LOCALESS_RENDITION_CACHE: 'memory' })).toThrow();
-  });
-
   it('labels the instance only when named, in primary unless a color is given', () => {
     expect(loadConfig({}).instance).toBeUndefined();
     expect(loadConfig({ LOCALESS_INSTANCE_NAME: '  ' }).instance).toBeUndefined();

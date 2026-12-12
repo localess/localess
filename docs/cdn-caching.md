@@ -6,7 +6,7 @@
 
 The CDN API (`/api/cdn/v1/**`, and its deprecated pre-5.0 path `/api/v1/**`, same controllers) is served by the NestJS server (each feature's `*.cdn.controller.ts` under `apps/server/src/modules/`, shared plumbing in `apps/server/src/infra/http/v1/`). The Management API (`/api/management/v1/**`) is never cached: every response is `Cache-Control: no-store`, so a CDN rule only needs to cover `/api/cdn/*` (plus `/api/v1/*` for old asset URLs and SDKs). All CDN endpoints use a **cache-version redirect pattern** so that browsers and shared caches can keep responses long-term while still supporting instant invalidation after publish.
 
-**There is no CDN in front of Localess by default.** The Firebase era got Firebase Hosting's edge CDN for free; a self-hosted server answers every request itself. For production, put a CDN or a caching reverse proxy (Cloudflare, Fastly, CloudFront, nginx/Varnish `proxy_cache`, …) in front of at least `/api/cdn/v1/**`. The responses are already CDN-ready: every cacheable response carries `public, max-age, s-maxage`, URLs are versioned by `cv`, and asset responses carry ETags. The proxy should key on the full URL including the query string, and honour `Vary: Accept-Encoding`. Without one, browsers still cache per client, and image transforms are still cached on disk by default (see [Rendition cache](#rendition-cache)), but every redirect and JSON response is served by the Node process.
+**There is no CDN in front of Localess by default.** The Firebase era got Firebase Hosting's edge CDN for free; a self-hosted server answers every request itself. For production, put a CDN or a caching reverse proxy (Cloudflare, Fastly, CloudFront, nginx/Varnish `proxy_cache`, …) in front of at least `/api/cdn/v1/**`. The responses are already CDN-ready: every cacheable response carries `public, max-age, s-maxage`, URLs are versioned by `cv`, and asset responses carry ETags. The proxy should key on the full URL including the query string, and honour `Vary: Accept-Encoding`. Without one, browsers still cache per client, but every redirect, JSON response and image transform (see [Transforms are not stored](#transforms-are-not-stored)) is served by the Node process.
 
 ---
 
@@ -168,30 +168,24 @@ rendition can never collide with the `orig` tag the passthrough routes use.
 
 ---
 
-## Rendition cache
+## Transforms are not stored
 
-Without an edge CDN every transform would run sharp on each request, so by default
-(`LOCALESS_RENDITION_CACHE=disk`) the server keeps its own cache of generated renditions in storage, next to the
-original:
+Every transform (`?w=`, `?h=`, `?q=`, `?f=`, `?fit=`, `?thumbnail`) runs sharp in the request, from the original, as the
+Firebase function did. Nothing is written: the 365-day, versioned responses are cached by the CDN in front and by
+browsers. Each combination of parameters is a URL of its own, and the asset routes need no token, so a disk cache of
+transforms would let anyone who sees one image URL fill the disk (5.0.0 had one before its release,
+`LOCALESS_RENDITION_CACHE`; it was removed for that reason).
+
+Only the two images the platform itself shows are stored, next to the original:
 
 ```
 $LOCALESS_STORAGE_DIR/spaces/{spaceId}/assets/{assetId}/{original_name}
-$LOCALESS_STORAGE_DIR/spaces/{spaceId}/assets/{assetId}/renditions/w800-h600-q60-fit-cover.avif
-$LOCALESS_STORAGE_DIR/spaces/{spaceId}/assets/{assetId}/renditions/w400.jpg            ← ?w=400, format kept
-$LOCALESS_STORAGE_DIR/spaces/{spaceId}/assets/{assetId}/renditions/w200-frame.webp     ← ?w=200&thumbnail
-$LOCALESS_STORAGE_DIR/spaces/{spaceId}/assets/{assetId}/renditions/full.jpg            ← a bare re-encode
-$LOCALESS_STORAGE_DIR/spaces/{spaceId}/assets/{assetId}/renditions/thumbnail.webp      ← the platform thumbnail
+$LOCALESS_STORAGE_DIR/spaces/{spaceId}/assets/{assetId}/renditions/thumbnail.webp   ← GET /api/app/…/assets/{id}/thumbnail, 512 px
+$LOCALESS_STORAGE_DIR/spaces/{spaceId}/assets/{assetId}/renditions/preview.webp     ← GET /api/app/…/assets/{id}/preview, 2048 px
 ```
 
-A rendition is named by what defines its bytes, in a fixed order (`w`, `h`, `q`, `fit`, `frame`), with the encoded
-format as its extension (`renditionKey`, `modules/assets/utils/storage-keys.ts`), so equal requests share one file
-and storage shows what each file is. `thumbnail.webp` is the App API's platform thumbnail
-(`GET /api/app/spaces/{s}/assets/{id}/thumbnail`, 512 px WebP), stored even with the cache off. Renditions are deleted with the asset. Cache writes are best-effort (a failed write
-is logged, the response still goes out). With `LOCALESS_RENDITION_CACHE=off` every transform runs in the request, as
-the Firebase function did, and nothing is stored beyond the original: for installs behind a CDN or caching proxy,
-which caches the 365-day responses. The cache has no size limit or eviction yet (renditions go with their asset).
-`AssetDeliveryService` in
-`apps/server/src/modules/assets/services/asset-delivery.service.ts` owns this.
+One each per asset, generated on the first request and deleted with the asset. `AssetDeliveryService` in
+`apps/server/src/modules/assets/services/asset-delivery.service.ts` owns both.
 
 Passthrough routes (`/original`, `/download`) and untransformed files stream from storage with
 `Accept-Ranges: bytes` and honour a single `Range` request (`206`, or `416` when unsatisfiable), which
@@ -247,7 +241,7 @@ When content is published all consumers have a stale `cv`. Without a cached redi
 - `apps/server/src/infra/http/v1/v1-request.ts` — `cv` redirects (`needsRedirect`, `redirectToVersion`), `validIdParams`, `isDraft`
 - `apps/server/src/infra/http/v1/cache-control.ts` — cache TTL constants
 - `apps/server/src/auth/guards/cdn-token.guard.ts`, `apps/server/src/auth/services/token-auth.service.ts` — token check per request, the 5-minute token cache
-- `apps/server/src/modules/assets/services/asset-delivery.service.ts` — transforms, rendition cache; `controllers/asset.cdn.controller.ts` — ETag/304, Range, Cache-Control
+- `apps/server/src/modules/assets/services/asset-delivery.service.ts` — transforms, the platform thumbnail and preview; `controllers/asset.cdn.controller.ts` — ETag/304, Range, Cache-Control
 - `apps/server/src/shared/data-rules/content-snapshots.ts` — the contents lock, dropping drafts, `/links` lists and a removed locale's snapshots (every module that writes contents or a space's locales)
 - `apps/server/src/modules/contents/repositories/content-delivery.repository.ts` — content snapshots: draft and `/links` builds
 - `apps/server/src/modules/translations/repositories/translation-snapshot.repository.ts` — translation snapshots: publish, draft build

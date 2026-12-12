@@ -85,10 +85,6 @@ const envSchema = z
     LOCALESS_UNSPLASH_API_URL: z.string().url().default('https://api.unsplash.com'),
     // Encrypts integration keys saved in the UI. Unset: generated once into $LOCALESS_DATA_DIR/secret.key.
     LOCALESS_SECRET_KEY: z.string().min(32).optional(),
-    // Generated image renditions (resized, re-encoded, thumbnails) kept in storage next to the original, so a repeat is
-    // not transformed again: `disk` (default; for installs without a CDN), or `off` (transform on every request and
-    // store nothing, for installs behind a CDN or caching proxy).
-    LOCALESS_RENDITION_CACHE: z.enum(['disk', 'off']).default('disk'),
     // Largest accepted asset/import upload, in megabytes.
     LOCALESS_UPLOAD_MAX_MB: z.coerce.number().int().positive().default(1024),
     // Run export/import tasks on this instance (turn off on API-only replicas).
@@ -165,7 +161,6 @@ export interface AppConfig {
   /** LOCALESS_SECRET_KEY; undefined: $LOCALESS_DATA_DIR/secret.key. */
   secretKey: string | undefined;
   uploadMaxBytes: number;
-  renditionCache: 'disk' | 'off';
   taskWorker: boolean;
   /** Tasks this instance runs at once (a space never runs two). */
   taskConcurrency: number;
@@ -275,7 +270,6 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     deeplApiUrl: parsed.LOCALESS_DEEPL_API_URL,
     secretKey: parsed.LOCALESS_SECRET_KEY,
     uploadMaxBytes: parsed.LOCALESS_UPLOAD_MAX_MB * 1024 * 1024,
-    renditionCache: parsed.LOCALESS_RENDITION_CACHE,
     taskWorker: parsed.LOCALESS_TASK_WORKER,
     taskConcurrency: parsed.LOCALESS_TASK_CONCURRENCY,
     testTemplates: parsed.LOCALESS_TEST_TEMPLATES,

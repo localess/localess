@@ -165,7 +165,7 @@ An **Asset** is either a `FOLDER` or a `FILE`. Metadata is a Postgres row; the f
 ```
 Postgres: assets (space_id, id uuid, legacy_id, parent_id)        ← parent_id: its folder (null: root), FK with cascade
 Storage:  spaces/{spaceId}/assets/{assetId}/{original_name}        ← raw file
-          spaces/{spaceId}/assets/{assetId}/renditions/…           ← cached image transforms
+          spaces/{spaceId}/assets/{assetId}/renditions/…           ← platform thumbnail.webp, preview.webp
 ```
 
 A file's `original_name` is its upload's file name made safe for any filesystem or object store

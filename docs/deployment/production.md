@@ -37,8 +37,9 @@ by full URL including the query string, and the legacy CDN path `/api/v1/**` (as
 5.0.0) the same way. Do **not** cache `/api/auth/**` or `/api/app/**` — they are per-user — nor
 `/api/management/**`, which answers `no-store` anyway. How the headers and redirects work: [CDN Caching](../cdn-caching.md).
 
-Generated image renditions are also cached on disk next to the original, so a cache miss for a
-known transformation is cheap.
+Image transforms (`?w=`, `?f=`, …) run in the request and are not stored on the server: every combination of
+parameters is its own URL, and storing them would let anyone who sees one image URL fill the disk. The CDN is what keeps
+a transform from running twice; without one, each browser's first request for a URL runs sharp.
 
 ## Telling environments apart
 
