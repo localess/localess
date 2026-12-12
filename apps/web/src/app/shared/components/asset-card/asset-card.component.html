@@ -1,0 +1,82 @@
+@let asset = item();
+<hlm-card class="overflow-hidden pt-0!">
+  <div
+    class="cursor-pointer border-b"
+    role="button"
+    tabindex="0"
+    [attr.aria-label]="'Open ' + asset.name + (asset.kind === 'FILE' ? asset.extension : '')"
+    (click)="assetSelect.emit(asset)"
+    (keydown.enter)="assetSelect.emit(asset)"
+    (keydown.space)="$event.preventDefault(); assetSelect.emit(asset)">
+    @if (asset.kind === 'FILE' && asset.missingFile) {
+      <!-- Imported from Firebase without its file: nothing to show until one is uploaded to it. -->
+      <div class="bg-primary-foreground relative aspect-square w-full">
+        @if (asset.extension; as extension) {
+          <span hlmBadge class="absolute top-5 right-5">{{ extension }}</span>
+        }
+        <div class="text-muted-foreground flex h-full w-full flex-col items-center justify-center gap-2 text-sm">
+          <ng-icon hlm size="xl" name="lucideFileX" />
+          File missing
+        </div>
+      </div>
+    } @else if (asset.kind === 'FILE' && filePreview(asset.type)) {
+      <div class="relative aspect-square w-full">
+        @if (asset.extension; as extension) {
+          <span hlmBadge class="absolute top-5 right-5">{{ extension }}</span>
+        }
+        <img
+          class="bg-primary-foreground aspect-square w-full object-contain"
+          [class.cursor-zoom-in]="zoomCursor()"
+          src="/api/app/spaces/{{ spaceId() }}/assets/{{ asset.id }}/thumbnail"
+          alt=""
+          width="600"
+          height="600"
+          loading="lazy" />
+      </div>
+    } @else if (asset.kind === 'FILE') {
+      <div class="bg-primary-foreground relative aspect-square w-full">
+        @if (asset.extension; as extension) {
+          <span hlmBadge class="absolute top-5 right-5">{{ extension }}</span>
+        }
+        <div class="flex h-full w-full items-center justify-center">
+          <ng-icon hlm size="xl" [name]="fileIcon(asset.type)" />
+        </div>
+      </div>
+    } @else {
+      <div class="bg-primary-foreground relative aspect-square w-full">
+        <div class="flex h-full w-full items-center justify-center">
+          <ng-icon hlm size="xl" name="lucideFolder" />
+        </div>
+      </div>
+    }
+  </div>
+  <hlm-card-header>
+    <h3 hlmCardTitle class="line-clamp-2 break-all" hlmTooltip="{{ asset.name }}{{ asset.kind === 'FILE' ? asset.extension : '' }}">
+      {{ asset.name }}{{ asset.kind === 'FILE' ? asset.extension : '' }}
+    </h3>
+    <div hlmCardDescription>
+      @if (path(); as path) {
+        <p class="line-clamp-1 break-all" [title]="path">{{ path }}</p>
+      }
+      @if (asset.kind === 'FILE') {
+        @if (asset.size; as size) {
+          <p>{{ size | formatFileSize }}</p>
+        }
+        @if (asset.metadata; as metadata) {
+          @if (metadata.width && metadata.height) {
+            W{{ metadata.width }} x H{{ metadata.height }}
+          }
+          @if (durationOf(metadata); as duration) {
+            <div> Duration: {{ duration | timeDuration }}</div>
+          }
+        }
+      }
+      <p [hlmTooltip]="asset.updatedAt | date: 'medium'"> {{ asset.updatedAt | date: 'mediumDate' }} </p>
+    </div>
+  </hlm-card-header>
+  @if (showFooter()) {
+    <hlm-card-footer class="bg-background! mt-auto justify-end gap-2 p-2!">
+      <ng-content />
+    </hlm-card-footer>
+  }
+</hlm-card>

@@ -1,0 +1,260 @@
+<div class="flex items-center justify-between gap-2 p-2">
+  <div class="flex items-center gap-2">
+    <button hlmBtn size="icon" variant="ghost" (click)="back()" hlmTooltip="Back to Schemas" aria-label="Back to Schemas">
+      <ng-icon hlm size="sm" name="lucideArrowLeft" />
+    </button>
+    <div>
+      <div class="line-clamp-1 text-lg">{{ entity?.displayName }}</div>
+      <div class="text-muted-foreground line-clamp-1">#{{ entity?.name }}</div>
+    </div>
+  </div>
+  @if ('DEVELOPERS' | hasRole | async) {
+    <button hlmBtn hlmTooltip="Save the changes" [disabled]="!form.valid || isSaveLoading()" (click)="save()">
+      @if (isSaveLoading()) {
+        <hlm-spinner class="size-4" />
+      } @else {
+        <ng-icon hlm size="sm" name="lucideSave" />
+      }
+      Save
+      <kbd hlmKbd>{{ platformService.actionSaveLabel }}</kbd>
+    </button>
+  }
+</div>
+
+@if (isLoading()) {
+  <hlm-progress class="h-0.5">
+    <hlm-progress-indicator />
+  </hlm-progress>
+} @else {
+  <div class="mx-auto">
+    <form [formGroup]="form">
+      <hlm-tabs tab="fields" class="w-full">
+        <hlm-tabs-list class="self-center" variant="line">
+          <button hlmTabsTrigger="fields">Fields</button>
+          <button hlmTabsTrigger="settings">Settings</button>
+        </hlm-tabs-list>
+        <div hlmTabsContent="fields">
+          <div class="mx-auto flex max-w-5xl flex-col gap-6 px-8" style="height: calc(100vh - 177px)">
+            <div hlmField class="col-span-2">
+              <div hlmInputGroup>
+                <input
+                  #name
+                  [formControl]="newFieldName"
+                  hlmInputGroupInput
+                  autocomplete="off"
+                  placeholder="Name of the new field..."
+                  (keydown.enter)="$event.preventDefault(); newFieldName.valid && addField()" />
+                <div hlmInputGroupAddon align="inline-end">
+                  <button hlmInputGroupButton variant="secondary" (click)="addField()" [disabled]="!newFieldName.valid">Add</button>
+                </div>
+              </div>
+              @if (newFieldName.errors; as errors) {
+                <hlm-field-error>{{ fe.errors(errors) }}</hlm-field-error>
+              }
+            </div>
+            <div hlmItemGroup role="list" class="gap-2 overflow-y-auto" cdkDropList (cdkDropListDropped)="fieldDropDrop($event)">
+              @for (field of fields.controls; track field.value.name; let index = $index) {
+                <div
+                  hlmItem
+                  class="cursor-pointer"
+                  [variant]="index === selectedFieldIdx() ? 'muted' : 'outline'"
+                  role="listitem"
+                  cdkDrag
+                  cdkDragPreviewContainer="parent"
+                  (click)="selectComponent(index)"
+                  (keyup.enter)="selectComponent(index)"
+                  [class.border-destructive]="field.invalid">
+                  @let descriptor = fieldKindDescription(field.value.kind);
+                  <div hlmItemMedia variant="icon">
+                    <ng-icon [name]="descriptor.icon" [hlmTooltip]="descriptor.description" />
+                  </div>
+                  <div hlmItemContent class="gap-2">
+                    <div hlmItemTitle class="line-clamp-1">
+                      {{ field.value.displayName }}
+                      <span class="text-muted-foreground">#{{ field.value.name }}</span>
+                    </div>
+                    <div class="line-clamp-1 flex items-center gap-2">
+                      <span hlmBadge variant="outline" [hlmTooltip]="descriptor.description">{{ descriptor.name }}</span>
+                      @if (field.value.translatable) {
+                        <span hlmBadge variant="outline">Translatable</span>
+                      }
+                      @if (field.value.required) {
+                        <span hlmBadge variant="outline">Required</span>
+                      }
+                      @if (field.value.fileType) {
+                        @let ftDescriptor = fileTypeDescription(field.value.fileType);
+                        <span hlmBadge variant="outline" [hlmTooltip]="ftDescriptor.description"> File Type: {{ ftDescriptor.name }} </span>
+                      }
+                      @if (field.value.path) {
+                        <span hlmBadge variant="outline">Path: {{ field.value.path }}</span>
+                      }
+                      @if (field.value.source) {
+                        <span hlmBadge variant="outline">Enum: {{ field.value.source }}</span>
+                      }
+                      @if (field.value.schemas) {
+                        @if (field.value.schemas.length === 0) {
+                          <span hlmBadge variant="destructive">Schema: None</span>
+                        } @else if (field.value.schemas.length === 1) {
+                          <span hlmBadge variant="outline">Schema: {{ field.value.schemas[0] }}</span>
+                        } @else {
+                          <span hlmBadge variant="outline" [hlmTooltip]="field.value.schemas.join('\n')">
+                            Schemas: {{ field.value.schemas[0] }}, + {{ field.value.schemas.length - 1 }} more
+                          </span>
+                        }
+                      }
+                      @if (field.value.minLength) {
+                        <span hlmBadge variant="outline">Min Length: {{ field.value.minLength }}</span>
+                      }
+                      @if (field.value.maxLength) {
+                        <span hlmBadge variant="outline">Max Length: {{ field.value.maxLength }}</span>
+                      }
+                      @if (field.value.minValue) {
+                        <span hlmBadge variant="outline">Min Value: {{ field.value.minValue }}</span>
+                      }
+                      @if (field.value.maxValue) {
+                        <span hlmBadge variant="outline">Max Value: {{ field.value.maxValue }}</span>
+                      }
+                      @if (field.value.minValues) {
+                        <span hlmBadge variant="outline">Min Values: {{ field.value.minValues }}</span>
+                      }
+                      @if (field.value.maxValues) {
+                        <span hlmBadge variant="outline">Max Values: {{ field.value.maxValues }}</span>
+                      }
+                    </div>
+                  </div>
+
+                  <div hlmItemActions>
+                    <button
+                      hlmBtn
+                      size="icon"
+                      variant="outline"
+                      (click)="removeComponent($event, index)"
+                      hlmTooltip="Delete"
+                      aria-label="Delete">
+                      <ng-icon hlm size="sm" name="lucideTrash" />
+                    </button>
+                    <button
+                      hlmBtn
+                      size="icon"
+                      variant="ghost"
+                      cdkDragHandle
+                      class="cursor-grab active:cursor-grabbing"
+                      hlmTooltip="Move"
+                      aria-label="Move">
+                      <ng-icon hlm size="sm" name="lucideGripVertical" />
+                    </button>
+                  </div>
+                </div>
+              }
+            </div>
+          </div>
+        </div>
+        <div hlmTabsContent="settings">
+          <div class="mx-auto flex max-w-5xl flex-col gap-6 px-8">
+            <fieldset hlmFieldSet>
+              <div hlmFieldGroup>
+                <div hlmField>
+                  <label hlmFieldLabel for="schema-display-name"> Display Name </label>
+                  <input #displayName hlmInput id="schema-display-name" formControlName="displayName" autocomplete="off" />
+                  @if (form.controls['displayName']?.errors; as errors) {
+                    <hlm-field-error>{{ fe.errors(errors) }}</hlm-field-error>
+                  } @else {
+                    <p hlmFieldDescription class="content-end">{{ 50 - displayName.value.length }} characters left</p>
+                  }
+                </div>
+                <div hlmField>
+                  <label hlmFieldLabel for="schema-description"> Description </label>
+                  <textarea
+                    hlmTextarea
+                    class="resize-none"
+                    #description
+                    id="schema-description"
+                    formControlName="description"
+                    autocomplete="off">
+                  </textarea>
+                  @if (form.controls['description']?.errors; as errors) {
+                    <hlm-field-error>{{ fe.errors(errors) }}</hlm-field-error>
+                  } @else {
+                    <p hlmFieldDescription class="content-end">{{ 250 - description.value.length }} characters left</p>
+                  }
+                </div>
+                <div hlmField>
+                  <label hlmFieldLabel for="previewField-trigger"> Preview Field </label>
+                  <hlm-select formControlName="previewField" id="previewField">
+                    <hlm-select-trigger class="w-full" buttonId="previewField-trigger">
+                      <hlm-select-placeholder>Select a field to be used as preview</hlm-select-placeholder>
+                      <hlm-select-value />
+                    </hlm-select-trigger>
+                    <hlm-select-content *hlmSelectPortal>
+                      @for (field of fields.controls; track field.value.name) {
+                        @if (PREVIEW_TYPES.includes(field.value.kind)) {
+                          <hlm-select-item [value]="field.value.name">
+                            {{ field.value.displayName }} <span class="text-muted-foreground">#{{ field.value.name }}</span>
+                          </hlm-select-item>
+                        }
+                      }
+                    </hlm-select-content>
+                  </hlm-select>
+                  @if (form.controls['previewField']?.errors; as errors) {
+                    <hlm-field-error>{{ fe.errors(errors) }}</hlm-field-error>
+                  }
+                </div>
+                <div hlmField>
+                  <label hlmFieldLabel for="labels"> Labels </label>
+                  <input
+                    #labelName
+                    hlmInput
+                    id="labels"
+                    autocomplete="off"
+                    placeholder="Enter new label name"
+                    (keydown.enter)="$event.preventDefault(); addLabel(labelName)" />
+                  @if (labelError(); as error) {
+                    <hlm-field-error forceShow>{{ error }}</hlm-field-error>
+                  }
+                  <div class="flex w-full flex-wrap gap-2">
+                    @for (label of form.controls['labels'].value; track label) {
+                      <button hlmBtn variant="outline" size="xs" (click)="removeLabel(label)">
+                        <ng-icon hlm size="xs" name="lucideCircleX" />
+                        {{ label }}
+                      </button>
+                    }
+                  </div>
+                </div>
+              </div>
+            </fieldset>
+          </div>
+        </div>
+      </hlm-tabs>
+    </form>
+  </div>
+}
+
+<!-- An id of its own: Spartan numbers declared and opened dialogs with two counters that both make "brn-dialog-N". -->
+<hlm-sheet
+  id="schema-field-sheet"
+  side="right"
+  [state]="selectedFieldIdx() !== undefined ? 'open' : 'closed'"
+  (closed)="selectedFieldIdx.set(undefined)">
+  <hlm-sheet-content *hlmSheetPortal="let ctx">
+    <hlm-sheet-header>
+      <h3 hlmSheetTitle>Edit Field</h3>
+    </hlm-sheet-header>
+    <ng-scrollbar hlm>
+      @if (fields.at(selectedFieldIdx() ?? -100); as selectedComponent) {
+        <ll-schema-field-edit [form]="selectedComponent" [schemas]="schemas" />
+      }
+    </ng-scrollbar>
+  </hlm-sheet-content>
+</hlm-sheet>
+
+@if (settingsStore.debugEnabled()) {
+  <hlm-accordion type="multiple">
+    <hlm-accordion-item>
+      <hlm-accordion-trigger>Form : {{ form.valid }}</hlm-accordion-trigger>
+      <hlm-accordion-content>
+        <pre>{{ form.value | json }}</pre>
+        <pre>{{ form.errors | json }}</pre>
+      </hlm-accordion-content>
+    </hlm-accordion-item>
+  </hlm-accordion>
+}

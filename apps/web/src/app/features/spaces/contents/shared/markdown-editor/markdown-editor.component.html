@@ -1,0 +1,56 @@
+@if (component(); as field) {
+  <div hlmField class="gap-2">
+    <label hlmFieldLabel [for]="'schema-field-' + field.name">
+      {{ field.displayName || field.name }}
+      @if (field.description) {
+        <ng-icon hlm size="sm" name="lucideInfo" [hlmTooltip]="field.description" />
+      }
+      @if (field.translatable) {
+        <ng-icon hlm size="sm" name="lucideLanguages" hlmTooltip="The field is translatable" />
+      }
+    </label>
+    <div hlmInputGroup>
+      @if (mode() === 'wysiwyg' && editor(); as editor) {
+        <tiptap-editor [id]="'schema-field-' + field.name" class="block w-full" [editor]="editor"></tiptap-editor>
+      } @else {
+        <textarea
+          hlmInputGroupTextarea
+          type="text"
+          [id]="'schema-field-' + field.name"
+          [formControl]="form()"
+          [placeholder]="default() ?? ''"
+          [attr.minlength]="field.minLength"
+          [attr.maxlength]="field.maxLength"
+          autocomplete="off">
+        </textarea>
+      }
+      <div hlmInputGroupAddon align="block-start" class="flex flex-wrap border-b">
+        <button
+          hlmInputGroupButton
+          size="icon-xs"
+          [disabled]="mode() === 'source' && lossy()"
+          [hlmTooltip]="modeTooltip()"
+          (click)="toggleMode()">
+          <ng-icon [name]="mode() === 'wysiwyg' ? 'lucideFileCode' : 'lucideEye'" />
+        </button>
+        <hlm-separator orientation="vertical" class="h-4!" />
+        <!-- Rendered in source mode too, just inert, so the addon row keeps its height and the
+             buttons do not shift around the mode toggle on every switch. -->
+        <ll-editor-toolbar [editor]="editor()" [disabled]="mode() === 'source' || form().disabled" />
+        @if (field.translatable && !isDefaultLocale()) {
+          <ll-translate-menu
+            [selectedLocale]="selectedLocale()"
+            [availableLocales]="availableLocales()"
+            [defaultLocale]="defaultLocale()"
+            (translateFrom)="translate(field.name, $event, selectedLocaleId())" />
+        }
+      </div>
+    </div>
+    @if (field.maxLength) {
+      <p hlmFieldDescription class="content-end">{{ field.maxLength - (form().value?.length || 0) }} characters left</p>
+    }
+    @if (form().errors; as errors) {
+      <hlm-field-error>{{ fe.errors(errors) }}</hlm-field-error>
+    }
+  </div>
+}

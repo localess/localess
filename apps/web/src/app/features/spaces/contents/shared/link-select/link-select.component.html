@@ -1,0 +1,111 @@
+<form [formGroup]="form()" class="overflow-hidden">
+  <fieldset hlmFieldSet [attr.aria-label]="component().displayName || component().name">
+    <div hlmFieldGroup class="gap-2">
+      <div hlmField class="gap-2">
+        <label hlmFieldLabel [for]="'schema-field-' + component().name">
+          {{ component().displayName || component().name }}
+          @if (component().description; as description) {
+            <ng-icon hlm size="sm" name="lucideInfo" [hlmTooltip]="description" />
+          }
+          @if (component().translatable) {
+            <ng-icon hlm size="sm" name="lucideLanguages" hlmTooltip="The field is translatable" />
+          }
+        </label>
+        <div class="flex items-center gap-2">
+          <button
+            hlmBtn
+            variant="secondary"
+            size="icon"
+            hlmTooltip="Change link type"
+            aria-label="Change link type"
+            [hlmDropdownMenuTrigger]="linkTypeMenu"
+            [disabled]="default() && !component().translatable">
+            <ng-icon [name]="linkType() === 'content' ? 'lucideFileSymlink' : 'lucideLink'" />
+          </button>
+          <ng-template #linkTypeMenu>
+            <hlm-dropdown-menu>
+              <button hlmDropdownMenuRadio [keepOpen]="false" [checked]="linkType() === 'url'" (click)="onTypeChange('url')">
+                <hlm-dropdown-menu-radio-indicator />
+                <ng-icon name="lucideLink" class="mr-2" />
+                <span>Public URL</span>
+              </button>
+              <button hlmDropdownMenuRadio [keepOpen]="false" [checked]="linkType() === 'content'" (click)="onTypeChange('content')">
+                <hlm-dropdown-menu-radio-indicator />
+                <ng-icon name="lucideFileSymlink" class="mr-2" />
+                <span>Internal Reference</span>
+              </button>
+            </hlm-dropdown-menu>
+          </ng-template>
+          @switch (linkType()) {
+            @case ('url') {
+              @if (default() && !component().translatable) {
+                <input hlmInput type="url" [readonly]="true" [value]="default()?.uri || ''" />
+              } @else {
+                <input
+                  hlmInput
+                  [id]="'schema-field-' + component().name"
+                  type="url"
+                  formControlName="uri"
+                  autocomplete="off"
+                  [required]="component().required || false"
+                  [placeholder]="default()?.uri || 'https://'" />
+              }
+            }
+            @case ('content') {
+              @if (default() && !component().translatable) {
+                <input hlmInput [readonly]="true" [value]="displayContent(defaultDocument())" />
+              } @else {
+                <hlm-combobox
+                  class="w-full"
+                  [value]="selectedDocument()"
+                  (valueChange)="onDocumentSelect($event)"
+                  [(search)]="search"
+                  [itemToString]="itemToString">
+                  <hlm-combobox-input placeholder="Select a document" showClear />
+                  <hlm-combobox-content *hlmComboboxPortal>
+                    <hlm-combobox-empty>No document found.</hlm-combobox-empty>
+                    <div hlmComboboxList>
+                      @for (content of filteredOptions(); track content.id) {
+                        <hlm-combobox-item [value]="content">{{ content.name }} | {{ content.fullSlug }}</hlm-combobox-item>
+                      }
+                    </div>
+                  </hlm-combobox-content>
+                </hlm-combobox>
+              }
+            }
+          }
+        </div>
+        @if (form().controls['uri']?.errors; as errors) {
+          <hlm-field-error>{{ fe.errors(errors) }}</hlm-field-error>
+        }
+      </div>
+      <div hlmField orientation="horizontal">
+        <!-- Per field: two Link fields in one form must not share the id the label points at. -->
+        <hlm-switch
+          [inputId]="'schema-field-' + component().name + '-target'"
+          [checked]="form().value.target === '_blank'"
+          (checkedChange)="targetChange($event)" />
+        <label hlmFieldLabel [for]="'schema-field-' + component().name + '-target'">Open in a new tab</label>
+      </div>
+    </div>
+  </fieldset>
+</form>
+@if (settingsStore.debugEnabled()) {
+  <hlm-accordion>
+    <hlm-accordion-item>
+      <h3 class="contents">
+        <button hlmAccordionTrigger>
+          Form => valid={{ form().valid }}
+          <ng-icon name="lucideChevronDown" hlm hlmAccIcon />
+        </button>
+      </h3>
+      <hlm-accordion-content>
+        Value :
+        <pre>{{ form().value | json }}</pre>
+        Error :
+        <pre>{{ form().errors | json }}</pre>
+      </hlm-accordion-content>
+    </hlm-accordion-item>
+  </hlm-accordion>
+  <br />
+}

@@ -1,0 +1,108 @@
+<div class="flex items-center justify-end gap-2 p-2">
+  <button hlmBtn (click)="openAddDialog()">
+    <ng-icon hlm size="sm" name="lucidePlus" />
+    Add Webhook
+  </button>
+</div>
+@if (isLoading()) {
+  <hlm-progress class="h-0.5">
+    <hlm-progress-indicator />
+  </hlm-progress>
+}
+<div class="mx-auto px-2">
+  <ll-filter-toolbar class="mb-3" [filters]="filters" (filterChange)="onFilterChange($event)" />
+  <div llTableContainer>
+    <table ll-table [dataSource]="dataSource" llTableSort (sortChange)="onSortChange($event)">
+      <ng-container llColumnDef="name">
+        <th llHeaderCell *llHeaderCellDef llTableSortHeader="name">Name</th>
+        <td llCell *llCellDef="let element">
+          <div>
+            {{ element.name }} <br />
+            <span class="text-muted-foreground">{{ element.url }}</span>
+          </div>
+        </td>
+      </ng-container>
+      <ng-container llColumnDef="enabled">
+        <th llHeaderCell *llHeaderCellDef llTableSortHeader="enabled">Status</th>
+        <td llCell *llCellDef="let element">
+          @if (element.enabled) {
+            <span hlmBadge>Enabled</span>
+          } @else {
+            <span hlmBadge variant="secondary">Disabled</span>
+          }
+        </td>
+      </ng-container>
+      <ng-container llColumnDef="signing">
+        <th llHeaderCell *llHeaderCellDef>Signing</th>
+        <td llCell *llCellDef="let element">
+          @if (element.hasSecret) {
+            <span hlmBadge variant="outline">Signed</span>
+          } @else {
+            <span hlmBadge variant="secondary">Not signed</span>
+          }
+        </td>
+      </ng-container>
+      <ng-container llColumnDef="events">
+        <th llHeaderCell *llHeaderCellDef>Events</th>
+        <td llCell *llCellDef="let element">
+          @if (element.events && element.events.length > 0) {
+            <span hlmBadge variant="outline" [hlmTooltip]="eventsToText(element.events)">{{ element.events.length }}</span>
+          }
+        </td>
+      </ng-container>
+      <ng-container llColumnDef="updatedAt">
+        <th llHeaderCell *llHeaderCellDef llTableSortHeader="updatedAt">Updated At</th>
+        <td llCell *llCellDef="let element" [hlmTooltip]="element.updatedAt | date: 'medium'">
+          {{ element.updatedAt | date: 'mediumDate' }}
+        </td>
+      </ng-container>
+      <ng-container llColumnDef="actions">
+        <th llHeaderCell *llHeaderCellDef>Actions</th>
+        <td llCell *llCellDef="let element">
+          <button
+            hlmBtn
+            size="icon"
+            variant="ghost"
+            aria-label="Actions"
+            [hlmDropdownMenuTrigger]="actionsMenu"
+            (click)="$event.stopPropagation()">
+            <ng-icon hlm size="sm" name="lucideEllipsisVertical" />
+          </button>
+          <ng-template #actionsMenu>
+            <hlm-dropdown-menu>
+              <hlm-dropdown-menu-group>
+                <button hlmDropdownMenuItem (click)="openEditDialog(element)">
+                  <ng-icon hlm size="sm" name="lucidePencil" />
+                  Edit
+                </button>
+                <button hlmDropdownMenuItem (click)="changeStatus(element)">
+                  @if (element.enabled) {
+                    <ng-icon hlm size="sm" name="lucideWebhookOff" />
+                    Disable
+                  } @else {
+                    <ng-icon hlm size="sm" name="lucideWebhook" />
+                    Enable
+                  }
+                </button>
+              </hlm-dropdown-menu-group>
+              <hlm-dropdown-menu-separator />
+              <hlm-dropdown-menu-group>
+                <button hlmDropdownMenuItem variant="destructive" (click)="openDeleteDialog(element)">
+                  <ng-icon hlm size="sm" name="lucideTrash" />
+                  Delete
+                </button>
+              </hlm-dropdown-menu-group>
+            </hlm-dropdown-menu>
+          </ng-template>
+        </td>
+      </ng-container>
+      <tr ll-header-row *llHeaderRowDef="displayedColumns; sticky: true"></tr>
+      <tr ll-row *llRowDef="let row; columns: displayedColumns" class="cursor-pointer" (click)="navigateToDetail(row)"></tr>
+      <tr *llNoDataRow>
+        <td [attr.colspan]="displayedColumns.length">No webhooks yet.</td>
+      </tr>
+    </table>
+  </div>
+
+  <ll-paginator [sticky]="true" [length]="total()" [(pageIndex)]="list.page" [(pageSize)]="list.size" />
+</div>

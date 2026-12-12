@@ -1,0 +1,135 @@
+<div class="flex justify-end gap-2 p-2">
+  <button hlmBtn (click)="openAddDialog()">
+    <ng-icon hlm size="sm" name="lucideUserPlus" />
+    Add User
+  </button>
+</div>
+
+@if (isLoading()) {
+  <hlm-progress class="h-0.5">
+    <hlm-progress-indicator />
+  </hlm-progress>
+}
+
+<div class="mx-auto mt-3 px-2">
+  <ll-filter-toolbar
+    class="mb-3"
+    searchPlaceholder="Search emails and names..."
+    [filters]="filters"
+    (filterChange)="onFilterChange($event)" />
+  <div llTableContainer>
+    <table ll-table [dataSource]="dataSource" llTableSort (sortChange)="onSortChange($event)">
+      <ng-container llColumnDef="email">
+        <th llHeaderCell *llHeaderCellDef llTableSortHeader="email">Email</th>
+        <td llCell *llCellDef="let element" class="break-all">
+          {{ element.email }}
+          @if (element.emailVerified) {
+            &nbsp;
+            <ng-icon hlm size="sm" name="lucideShieldCheck" hlmTooltip="Verified" />
+          }
+        </td>
+      </ng-container>
+      <ng-container llColumnDef="name">
+        <th llHeaderCell *llHeaderCellDef llTableSortHeader="name">Name</th>
+        <td llCell *llCellDef="let element" class="break-all">{{ element.displayName }}</td>
+      </ng-container>
+      <ng-container llColumnDef="active">
+        <th llHeaderCell *llHeaderCellDef>Active</th>
+        <td llCell *llCellDef="let element">
+          @if (element.disabled) {
+            <ng-icon name="lucideX" hlmTooltip="User is Disabled" role="img" aria-hidden="false" aria-label="User is Disabled" />
+          } @else {
+            <ng-icon name="lucideCheck" hlmTooltip="User is Active" role="img" aria-hidden="false" aria-label="User is Active" />
+          }
+        </td>
+      </ng-container>
+      <ng-container llColumnDef="signIn">
+        <th llHeaderCell *llHeaderCellDef>Sign-in</th>
+        <td llCell *llCellDef="let element">
+          @if (element.hasPassword) {
+            <ng-icon name="lucideMail" hlmTooltip="Email & Password" role="img" aria-hidden="false" aria-label="Email & Password" />
+          }
+          @for (identity of element.identities ?? []; track identity.provider) {
+            <ng-icon
+              name="lucideShieldCheck"
+              [hlmTooltip]="loginLabel(identity.provider)"
+              role="img"
+              aria-hidden="false"
+              [attr.aria-label]="loginLabel(identity.provider)" />
+          }
+        </td>
+      </ng-container>
+      <ng-container llColumnDef="role">
+        <th llHeaderCell *llHeaderCellDef llTableSortHeader="role">Role</th>
+        <td llCell *llCellDef="let element">
+          {{ roleLabel(element.role) }}
+        </td>
+      </ng-container>
+      <ng-container llColumnDef="createdAt">
+        <th llHeaderCell *llHeaderCellDef llTableSortHeader="createdAt">Created At</th>
+        <td llCell *llCellDef="let element" [hlmTooltip]="element.createdAt | date: 'medium'">
+          {{ element.createdAt | date: 'mediumDate' }}
+        </td>
+      </ng-container>
+      <ng-container llColumnDef="updatedAt">
+        <th llHeaderCell *llHeaderCellDef llTableSortHeader="updatedAt">Updated At</th>
+        <td llCell *llCellDef="let element" [hlmTooltip]="element.updatedAt | date: 'medium'">
+          {{ element.updatedAt | date: 'mediumDate' }}
+        </td>
+      </ng-container>
+      <ng-container llColumnDef="actions">
+        <th llHeaderCell *llHeaderCellDef>Actions</th>
+        <td llCell *llCellDef="let element">
+          <button
+            hlmBtn
+            size="icon"
+            variant="ghost"
+            aria-label="Actions"
+            [hlmDropdownMenuTrigger]="actionsMenu"
+            (click)="$event.stopPropagation()">
+            <ng-icon hlm size="sm" name="lucideEllipsisVertical" />
+          </button>
+          <ng-template #actionsMenu>
+            <hlm-dropdown-menu class="text-nowrap">
+              <hlm-dropdown-menu-group>
+                <button hlmDropdownMenuItem (click)="openEditDialog(element)">
+                  <ng-icon hlm size="sm" name="lucidePencil" />
+                  Edit
+                </button>
+                <button hlmDropdownMenuItem (click)="copyPasswordResetLink(element)">
+                  <ng-icon hlm size="sm" name="lucideKeyRound" />
+                  Copy password reset link
+                </button>
+                @if (canChangeStatus(element)) {
+                  <button hlmDropdownMenuItem (click)="toggleDisabled(element)">
+                    @if (element.disabled) {
+                      <ng-icon hlm size="sm" name="lucideUserCheck" />
+                      Enable
+                    } @else {
+                      <ng-icon hlm size="sm" name="lucideUserX" />
+                      Disable
+                    }
+                  </button>
+                }
+              </hlm-dropdown-menu-group>
+              <hlm-dropdown-menu-separator />
+              <hlm-dropdown-menu-group>
+                <button hlmDropdownMenuItem variant="destructive" (click)="openDeleteDialog(element)">
+                  <ng-icon hlm size="sm" name="lucideTrash" />
+                  Delete
+                </button>
+              </hlm-dropdown-menu-group>
+            </hlm-dropdown-menu>
+          </ng-template>
+        </td>
+      </ng-container>
+      <tr ll-header-row *llHeaderRowDef="displayedColumns; sticky: true"></tr>
+      <tr ll-row *llRowDef="let row; columns: displayedColumns"></tr>
+      <tr *llNoDataRow>
+        <td [attr.colspan]="displayedColumns.length">No users yet.</td>
+      </tr>
+    </table>
+  </div>
+
+  <ll-paginator [sticky]="true" [length]="total()" [(pageIndex)]="list.page" [(pageSize)]="list.size" />
+</div>

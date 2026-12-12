@@ -1,0 +1,39 @@
+<hlm-dialog-header>
+  <h2 hlmDialogTitle>Edit Schema ID</h2>
+</hlm-dialog-header>
+<form [formGroup]="form" class="flex flex-col gap-4">
+  <div hlmField>
+    <label hlmFieldLabel for="id">Id</label>
+    <div hlmInputGroup>
+      <input hlmInputGroupInput id="id" type="text" formControlName="name" maxlength="50" autocomplete="off" />
+      <hlm-input-group-addon align="inline-end">
+        <button hlmBtn size="icon" variant="ghost" type="button" (click)="normalizeId()">
+          <ng-icon hlm size="sm" name="lucideWand2" />
+        </button>
+        <span class="text-muted-foreground text-xs">{{ form.controls['name'].value?.length || 0 }}/50</span>
+      </hlm-input-group-addon>
+    </div>
+    <hlm-field-description>Will be used in OpenAPI Schema Name.</hlm-field-description>
+    @if (form.controls['name'].errors; as errors) {
+      <hlm-field-error>{{ fe.errors(errors) }}</hlm-field-error>
+    }
+  </div>
+</form>
+@if (inUse(); as usage) {
+  <p class="text-destructive text-sm">
+    <strong class="block">The ID can not be changed while the Schema is in use.</strong>
+    @for (line of usage.split('\n'); track $index) {
+      <span class="block">{{ line }}</span>
+    }
+  </p>
+} @else {
+  <p class="text-destructive text-sm">
+    <strong>Warning:</strong>
+    Your code (SDK, Code as Source) refers to a Schema by this ID and keeps the old one until you change it. It is also the OpenAPI Schema
+    Name.
+  </p>
+}
+<hlm-dialog-footer>
+  <button hlmBtn variant="ghost" hlmDialogClose>Cancel</button>
+  <button hlmBtn [disabled]="!form.valid || !canSave()" (click)="save()">Save</button>
+</hlm-dialog-footer>
