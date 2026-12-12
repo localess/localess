@@ -409,12 +409,15 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
+      # No provenance attestation: it would add an `unknown/unknown` entry per platform to the image's index (on the GHCR
+      # page too), next to linux/amd64 and linux/arm64.
       - name: Build and push by digest
         id: build
         uses: docker/build-push-action@v7
         with:
           context: .
           platforms: ${{ matrix.platform }}
+          provenance: false
           labels: ${{ steps.meta.outputs.labels }}
           build-args: COMMIT_SHA=${{ github.sha }}
           outputs: type=image,name=ghcr.io/${{ github.repository_owner }}/localess,push-by-digest=true,name-canonical=true,push=true
