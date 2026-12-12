@@ -1,0 +1,86 @@
+<div class="flex justify-end gap-2 p-2">
+  <button hlmBtn variant="outline" (click)="openFirebaseImports()">Imports</button>
+  <button hlmBtn variant="outline" (click)="openFirebaseImport()">Import from Firebase</button>
+  <button hlmBtn (click)="openAddDialog()">
+    <ng-icon hlm size="sm" name="lucidePlus" />
+    Add Space
+  </button>
+</div>
+@if (isLoading()) {
+  <hlm-progress class="h-0.5">
+    <hlm-progress-indicator />
+  </hlm-progress>
+}
+<div class="mx-auto mt-3 px-2">
+  <ll-filter-toolbar class="mb-3" (filterChange)="onFilterChange($event)" />
+  <div llTableContainer>
+    <table
+      ll-table
+      [dataSource]="dataSource"
+      llTableSort
+      llTableSortActive="name"
+      llTableSortDirection="asc"
+      (sortChange)="onSortChange($event)">
+      <ng-container llColumnDef="id">
+        <th llHeaderCell *llHeaderCellDef llTableSortHeader="id">ID</th>
+        <td llCell *llCellDef="let element">{{ element.id }}</td>
+      </ng-container>
+      <ng-container llColumnDef="name">
+        <th llHeaderCell *llHeaderCellDef llTableSortHeader="name">Name</th>
+        <td llCell *llCellDef="let element">
+          {{ element.name }}
+          @if (importLabel(element); as label) {
+            <span
+              hlmBadge
+              [variant]="element.firebaseImport?.status === 'FAILED' ? 'destructive' : 'secondary'"
+              [hlmTooltip]="importHint(element)"
+              >{{ label }}</span
+            >
+            @if (element.firebaseImport?.status === 'FAILED') {
+              <span class="text-muted-foreground block text-xs">{{ importHint(element) }}</span>
+            }
+          }
+          @if (element.firebaseImport; as run) {
+            <span class="text-muted-foreground block text-xs"
+              >Imported from Firebase: <code>{{ run.sourceSpaceId }}</code></span
+            >
+          }
+        </td>
+      </ng-container>
+      <ng-container llColumnDef="updatedAt">
+        <th llHeaderCell *llHeaderCellDef llTableSortHeader="updatedAt">Updated At</th>
+        <td llCell *llCellDef="let element" [hlmTooltip]="element.updatedAt | date: 'medium'">
+          {{ element.updatedAt | date: 'mediumDate' }}
+        </td>
+      </ng-container>
+      <ng-container llColumnDef="actions">
+        <th llHeaderCell *llHeaderCellDef>Actions</th>
+        <td llCell *llCellDef="let element">
+          <button
+            hlmBtn
+            size="icon"
+            variant="ghost"
+            [cdkCopyToClipboard]="element.id"
+            (cdkCopyToClipboardCopied)="copied()"
+            hlmTooltip="Copy Space ID"
+            aria-label="Copy Space ID">
+            <ng-icon hlm size="sm" name="lucideCopy" />
+          </button>
+          <button hlmBtn size="icon" variant="ghost" (click)="openEditDialog(element)" hlmTooltip="Edit" aria-label="Edit">
+            <ng-icon hlm size="sm" name="lucidePencil" />
+          </button>
+          <button hlmBtn size="icon" variant="ghost" (click)="openDeleteDialog(element)" hlmTooltip="Delete" aria-label="Delete">
+            <ng-icon hlm size="sm" name="lucideTrash" />
+          </button>
+        </td>
+      </ng-container>
+      <tr ll-header-row *llHeaderRowDef="displayedColumns; sticky: true"></tr>
+      <tr ll-row *llRowDef="let row; columns: displayedColumns"></tr>
+      <tr *llNoDataRow>
+        <td [attr.colspan]="displayedColumns.length">No spaces yet.</td>
+      </tr>
+    </table>
+  </div>
+
+  <ll-paginator [sticky]="true" [length]="total()" [(pageIndex)]="list.page" [(pageSize)]="list.size" />
+</div>

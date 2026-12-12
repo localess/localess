@@ -1,0 +1,66 @@
+<div class="mx-auto mt-3 px-2">
+  <h2 class="pt-6"> Welcome: The all new Localess </h2>
+
+  @if (spaceStore.hasNoSpaces()) {
+    <div class="bg-accent/40 mt-6 flex flex-col items-start gap-3 rounded-lg border p-6">
+      @if ('ADMINS' | hasRole | async) {
+        <h3 class="text-lg font-medium">Create your first space</h3>
+        <p class="text-muted-foreground text-sm">
+          A space is where your content, translations and schemas live. Pick a template to start with a ready-made structure.
+        </p>
+        <a hlmBtn data-testid="create-first-space" routerLink="/features/admin/spaces" [queryParams]="{ action: 'create' }">
+          <ng-icon hlm size="sm" name="lucidePlus" class="mr-2" />
+          Create a space
+        </a>
+      } @else {
+        <!--
+          Creating a space needs the Admin role. Without this branch, hiding the button would
+          leave a user who has no spaces staring at a blank page with nothing to do and no reason
+          given.
+        -->
+        <h3 class="text-lg font-medium">No spaces yet</h3>
+        <p class="text-muted-foreground text-sm" data-testid="no-space-access">
+          You do not have access to any space yet. Ask an administrator to invite you to one.
+        </p>
+      }
+    </div>
+  }
+
+  <div class="mx-auto flex flex-col gap-6 py-6 md:max-w-2xl lg:max-w-4xl xl:max-w-5xl">
+    <section>
+      <b>Localess</b> is a powerful translation management tool and content management system that you host yourself. With <b>Localess</b>,
+      you can easily manage and translate your website or app content into multiple languages, and it uses machine translation to translate
+      faster. The user-friendly interface makes it easy to navigate, and your content, translations and assets stay on your own server and
+      database, available to your sites through a fast, cache-friendly API. Whether you're a developer looking to expand your app's reach or
+      a business owner looking to expand your online presence in new markets, <b>Localess</b> is the perfect solution for your localization
+      needs.
+    </section>
+    <section>
+      <h3>Next Steps</h3>
+      <p class="py-2">Read documentation:</p>
+      <ul class="list-inside list-disc" style="padding: unset">
+        <li>
+          <a target="_blank" href="https://localess.org/docs">Introduction</a>
+        </li>
+        <li>
+          <a target="_blank" href="https://localess.org/docs/getting-started">Getting Started</a>
+        </li>
+        <li>
+          <a target="_blank" href="https://localess.org/docs/translations">Translation Management</a>
+        </li>
+        <li>
+          <a target="_blank" href="https://localess.org/docs/content">Content Management</a>
+        </li>
+        <li>
+          <a target="_blank" href="https://localess.org/docs/assets">Digital Asset Management</a>
+        </li>
+        <li>
+          <a target="_blank" href="https://localess.org/docs/schemas">Content Schema Management</a>
+        </li>
+        <li>
+          <a target="_blank" href="https://localess.org/docs/openapi">API Reference</a>
+        </li>
+      </ul>
+    </section>
+  </div>
+</div>

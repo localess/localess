@@ -1,0 +1,22 @@
+<hlm-dialog-header>
+  <h2 hlmDialogTitle>Edit Translation Key</h2>
+</hlm-dialog-header>
+<form [formGroup]="form" class="flex flex-col gap-4">
+  <div hlmField>
+    <label hlmFieldLabel for="key">Key</label>
+    <div hlmInputGroup>
+      <input hlmInputGroupInput id="key" type="text" formControlName="key" required autocomplete="off" />
+      <hlm-input-group-addon align="inline-end" class="text-muted-foreground text-xs"
+        >{{ form.controls['key'].value?.length || 0 }}/150</hlm-input-group-addon
+      >
+    </div>
+    <hlm-field-description>Your code (SDK, CLI) reads the translation by this key: update it there too.</hlm-field-description>
+    @if (form.controls['key'].errors; as errors) {
+      <hlm-field-error>{{ fe.errors(errors) }}</hlm-field-error>
+    }
+  </div>
+</form>
+<hlm-dialog-footer>
+  <button hlmBtn variant="outline" hlmDialogClose>Cancel</button>
+  <button hlmBtn [disabled]="!form.valid" (click)="save()">Save</button>
+</hlm-dialog-footer>

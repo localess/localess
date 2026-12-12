@@ -1,0 +1,23 @@
+th,
+td {
+  &.ll-column-hint {
+    width: 100px;
+    max-width: 100px;
+  }
+  &.ll-column-type {
+    width: 150px;
+    max-width: 150px;
+  }
+  &.ll-column-cacheTtl {
+    width: 110px;
+    max-width: 110px;
+  }
+  &.ll-column-updatedAt {
+    width: 120px;
+    max-width: 120px;
+  }
+  &.ll-column-actions {
+    width: 150px;
+    max-width: 150px;
+  }
+}

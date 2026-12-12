@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120">
+  <title>Localess</title>
+  <rect width="120" height="120" rx="27" fill="#003dff"/>
+  <polygon points="26,26 48,26 48,72 66,72 66,94 26,94" fill="#ffffff"/>
+  <polygon points="94,94 72,94 72,48 54,48 54,26 94,26" fill="#8aa6ff"/>
+</svg>

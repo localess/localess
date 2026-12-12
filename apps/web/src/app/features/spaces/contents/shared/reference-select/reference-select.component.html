@@ -1,0 +1,87 @@
+<form [formGroup]="form()">
+  <div hlmFieldGroup>
+    <fieldset hlmFieldSet class="gap-2">
+      <legend hlmFieldLegend class="flex w-full justify-between">
+        {{ component().displayName || component().name }}
+        <button
+          hlmBtn
+          variant="ghost"
+          size="sm"
+          hlmTooltip="Add Reference"
+          aria-label="Add Reference"
+          [disabled]="locked()"
+          (click)="openReferenceSelectDialog()">
+          <ng-icon hlm size="sm" name="lucideFileSymlink" />
+        </button>
+      </legend>
+      @if (component().description; as description) {
+        <p hlmFieldDescription class="line-clamp-2">{{ description }}</p>
+      }
+      <hlm-field-separator />
+      <div hlmItemGroup role="list" class="gap-2">
+        @if (content(); as content) {
+          @if (content.kind === 'DOCUMENT') {
+            <div hlmItem variant="outline" role="listitem">
+              <div hlmItemMedia>
+                <ll-document-status [updatedAt]="content.updatedAt" [publishedAt]="content.publishedAt" />
+              </div>
+              <div hlmItemContent class="min-w-0 overflow-hidden">
+                <div hlmItemTitle class="line-clamp-1 w-full truncate">
+                  {{ content.name }} <span class="accent-muted-foreground">#{{ content.slug }}</span>
+                </div>
+                <p hlmItemDescription class="line-clamp-1 truncate"> {{ content.fullSlug }} </p>
+              </div>
+              <div role="none" hlmItemActions>
+                <button
+                  hlmBtn
+                  size="icon"
+                  variant="outline"
+                  [disabled]="locked()"
+                  (click)="deleteReference()"
+                  hlmTooltip="Delete"
+                  aria-label="Delete">
+                  <ng-icon hlm size="sm" name="lucideTrash" />
+                </button>
+              </div>
+            </div>
+          }
+        }
+      </div>
+      @if (form().controls['uri'].errors; as errors) {
+        <hlm-field-error>{{ fe.errors(errors) }}</hlm-field-error>
+      }
+    </fieldset>
+  </div>
+</form>
+@if (settingsStore.debugEnabled()) {
+  <br />
+  <hlm-separator />
+  <br />
+  <hlm-accordion>
+    <hlm-accordion-item>
+      <h3 class="contents">
+        <button hlmAccordionTrigger>
+          Form => valid={{ form().valid }}
+          <ng-icon name="lucideChevronDown" hlm hlmAccIcon />
+        </button>
+      </h3>
+      <hlm-accordion-content>
+        Value :
+        <pre>{{ form().value | json }}</pre>
+        Error :
+        <pre>{{ form().errors | json }}</pre>
+      </hlm-accordion-content>
+    </hlm-accordion-item>
+    <hlm-accordion-item>
+      <h3 class="contents">
+        <button hlmAccordionTrigger>
+          Reference
+          <ng-icon name="lucideChevronDown" hlm hlmAccIcon />
+        </button>
+      </h3>
+      <hlm-accordion-content>
+        <pre>{{ content() | json }}</pre>
+      </hlm-accordion-content>
+    </hlm-accordion-item>
+  </hlm-accordion>
+}

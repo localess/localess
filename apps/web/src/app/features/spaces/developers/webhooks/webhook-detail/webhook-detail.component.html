@@ -1,0 +1,323 @@
+@if (isLoading()) {
+  <hlm-progress class="h-0.5">
+    <hlm-progress-indicator />
+  </hlm-progress>
+}
+
+@if (webhook(); as wh) {
+  <div class="flex flex-col gap-4 p-4">
+    <!-- Header -->
+    <div class="flex items-center gap-2">
+      <button hlmBtn variant="ghost" size="icon-sm" aria-label="Back to Webhooks" (click)="goBack()">
+        <ng-icon hlm name="lucideArrowLeft" />
+      </button>
+      <div class="flex-1">
+        <h2 class="text-lg font-semibold">{{ wh.name }}</h2>
+        <p class="text-muted-foreground text-sm">{{ wh.url }}</p>
+      </div>
+      <div class="flex items-center gap-2">
+        <button hlmBtn variant="outline" size="sm" (click)="changeStatus()">
+          @if (wh.enabled) {
+            <ng-icon hlm name="lucideWebhookOff" />
+            Disable
+          } @else {
+            <ng-icon hlm name="lucideWebhook" />
+            Enable
+          }
+        </button>
+        <button hlmBtn variant="outline" size="sm" (click)="openEditDialog()">
+          <ng-icon hlm name="lucidePencil" />
+          Edit
+        </button>
+      </div>
+    </div>
+
+    <!-- Info cards -->
+    <div class="grid grid-cols-2 gap-4 md:grid-cols-5">
+      <div class="rounded-lg border p-3">
+        <p class="text-muted-foreground text-xs font-medium">Status</p>
+        @if (wh.enabled) {
+          <span hlmBadge class="mt-1">Enabled</span>
+        } @else {
+          <span hlmBadge variant="secondary" class="mt-1">Disabled</span>
+        }
+      </div>
+      <div class="rounded-lg border p-3">
+        <p class="text-muted-foreground text-xs font-medium">Events</p>
+        <p class="mt-1 text-sm font-medium">{{ wh.events.length }}</p>
+        <p class="flex flex-wrap gap-1">
+          @for (event of wh.events; track event) {
+            <hlm-badge variant="outline">{{ event }}</hlm-badge>
+          }
+        </p>
+      </div>
+      <div class="rounded-lg border p-3" data-testid="webhook-signing">
+        <p class="text-muted-foreground text-xs font-medium">Signing</p>
+        @if (wh.hasSecret) {
+          <span hlmBadge class="mt-1">Signed</span>
+        } @else {
+          <span hlmBadge variant="secondary" class="mt-1">Not signed</span>
+        }
+        <div class="mt-2 flex flex-wrap gap-1">
+          @if (wh.hasSecret) {
+            <button hlmBtn variant="outline" size="sm" (click)="createSecret()">
+              <ng-icon hlm size="sm" name="lucideRefreshCw" />
+              Regenerate Secret
+            </button>
+            <button hlmBtn variant="ghost" size="sm" (click)="removeSecret()">Turn Off Signing</button>
+          } @else {
+            <button hlmBtn variant="outline" size="sm" (click)="createSecret()">
+              <ng-icon hlm size="sm" name="lucideKeyRound" />
+              Sign Deliveries
+            </button>
+          }
+        </div>
+      </div>
+      <div class="rounded-lg border p-3">
+        <p class="text-muted-foreground text-xs font-medium">Created At</p>
+        <p class="mt-1 text-sm font-medium">{{ wh.createdAt | date: 'mediumDate' }}</p>
+      </div>
+      <div class="rounded-lg border p-3">
+        <p class="text-muted-foreground text-xs font-medium">Updated At</p>
+        <p class="mt-1 text-sm font-medium">{{ wh.updatedAt | date: 'mediumDate' }}</p>
+      </div>
+    </div>
+
+    <!-- Logs table -->
+    <div>
+      <h3 class="mb-2 font-semibold">Logs</h3>
+      <ll-filter-toolbar class="mb-3" searchPlaceholder="Search by ID..." [filters]="filters" (filterChange)="onFilterChange($event)" />
+      @if (isLogsLoading()) {
+        <hlm-progress class="h-0.5">
+          <hlm-progress-indicator />
+        </hlm-progress>
+      }
+      <div llTableContainer>
+        <table ll-table [dataSource]="dataSource" [multiTemplateDataRows]="true">
+          <ng-container llColumnDef="expand" llColumnDefClass="w-10">
+            <th llHeaderCell *llHeaderCellDef></th>
+            <td llCell *llCellDef="let element">
+              <ng-icon
+                hlm
+                size="sm"
+                name="lucideChevronRight"
+                class="text-muted-foreground transition-transform"
+                [class.rotate-90]="isLogExpanded(element.id)" />
+            </td>
+          </ng-container>
+          <ng-container llColumnDef="id">
+            <th llHeaderCell *llHeaderCellDef>ID</th>
+            <td llCell *llCellDef="let element" class="font-mono text-xs">{{ element.id }}</td>
+          </ng-container>
+          <ng-container llColumnDef="event">
+            <th llHeaderCell *llHeaderCellDef>Event Type</th>
+            <td llCell *llCellDef="let element">
+              <span hlmBadge variant="outline">{{ element.event }}</span>
+            </td>
+          </ng-container>
+          <ng-container llColumnDef="status">
+            <th llHeaderCell *llHeaderCellDef>Status</th>
+            <td llCell *llCellDef="let element">
+              @if (element.status === WebhookStatus.SUCCESS) {
+                <span hlmBadge>Success</span>
+              } @else {
+                <span hlmBadge variant="destructive">Failure</span>
+              }
+            </td>
+          </ng-container>
+          <ng-container llColumnDef="duration">
+            <th llHeaderCell *llHeaderCellDef>Duration</th>
+            <td llCell *llCellDef="let element">{{ element.duration | timeDuration: 'ms' }}</td>
+          </ng-container>
+          <ng-container llColumnDef="createdAt">
+            <th llHeaderCell *llHeaderCellDef>Created At</th>
+            <td llCell *llCellDef="let element" [hlmTooltip]="element.createdAt | date: 'medium'">
+              {{ element.createdAt | date: 'MMM dd, HH:mm:ss' }}
+            </td>
+          </ng-container>
+          <ng-container llColumnDef="expandedDetail">
+            <td llCell *llCellDef="let element" class="overflow-visible! p-4 whitespace-normal!" [attr.colspan]="displayedColumns.length">
+              <dl class="grid grid-cols-1 gap-x-6 gap-y-3 text-sm sm:grid-cols-2 lg:grid-cols-3">
+                <div>
+                  <dt class="text-muted-foreground flex items-center gap-1 text-xs font-medium">
+                    ID
+                    <ng-icon hlm size="xs" name="lucideInfo" hlmTooltip="The unique identifier of this log entry." />
+                  </dt>
+                  <dd class="font-mono text-xs break-all">{{ element.id }}</dd>
+                </div>
+                <div>
+                  <dt class="text-muted-foreground flex items-center gap-1 text-xs font-medium">
+                    Delivery ID
+                    <ng-icon
+                      hlm
+                      size="xs"
+                      name="lucideInfo"
+                      hlmTooltip="A unique ID assigned to each delivery attempt, useful for tracing a specific request end-to-end." />
+                  </dt>
+                  <dd class="font-mono text-xs break-all">{{ element.deliveryId ?? '—' }}</dd>
+                </div>
+                <div>
+                  <dt class="text-muted-foreground flex items-center gap-1 text-xs font-medium">
+                    Event Type
+                    <ng-icon
+                      hlm
+                      size="xs"
+                      name="lucideInfo"
+                      hlmTooltip="The event that triggered this webhook delivery (e.g. content.published, translation.changed)." />
+                  </dt>
+                  <dd>{{ element.event }}</dd>
+                </div>
+                <div>
+                  <dt class="text-muted-foreground flex items-center gap-1 text-xs font-medium">
+                    Status
+                    <ng-icon
+                      hlm
+                      size="xs"
+                      name="lucideInfo"
+                      hlmTooltip="Whether the delivery succeeded (the target server responded with a 2xx code) or failed." />
+                  </dt>
+                  <dd>
+                    @if (element.status === WebhookStatus.SUCCESS) {
+                      <span hlmBadge>Success</span>
+                    } @else {
+                      <span hlmBadge variant="destructive">Failure</span>
+                    }
+                  </dd>
+                </div>
+                <div>
+                  <dt class="text-muted-foreground flex items-center gap-1 text-xs font-medium">
+                    Error Type
+                    <ng-icon
+                      hlm
+                      size="xs"
+                      name="lucideInfo"
+                      hlmTooltip="The category of failure: HTTP means the server replied with an error code, TIMEOUT means no response was received in time, NETWORK means the request could not be sent (e.g. DNS failure, connection refused)." />
+                  </dt>
+                  <dd>
+                    @if (element.errorType) {
+                      <span hlmBadge variant="outline" class="capitalize">{{ element.errorType }}</span>
+                    } @else {
+                      —
+                    }
+                  </dd>
+                </div>
+                <div>
+                  <dt class="text-muted-foreground flex items-center gap-1 text-xs font-medium">
+                    Status Code
+                    <ng-icon
+                      hlm
+                      size="xs"
+                      name="lucideInfo"
+                      hlmTooltip="The HTTP status code and reason phrase returned by the target server. Only present for the HTTP error type or successful deliveries." />
+                  </dt>
+                  <dd>{{ element.statusCode ?? '—' }}{{ element.statusText ? ' ' + element.statusText : '' }}</dd>
+                </div>
+                <div class="sm:col-span-2 lg:col-span-3">
+                  <dt class="text-muted-foreground flex items-center gap-1 text-xs font-medium">
+                    Target URL
+                    <ng-icon hlm size="xs" name="lucideInfo" hlmTooltip="The endpoint URL that this webhook delivery was sent to." />
+                  </dt>
+                  <dd class="font-mono text-xs break-all">{{ element.url ?? '—' }}</dd>
+                </div>
+                <div class="sm:col-span-2 lg:col-span-3">
+                  <dt class="text-muted-foreground flex items-center gap-1 text-xs font-medium">
+                    Payload Data
+                    <ng-icon
+                      hlm
+                      size="xs"
+                      name="lucideInfo"
+                      hlmTooltip="The event-specific data included in the request body (e.g. content ID and slug for content events)." />
+                  </dt>
+                  <dd>
+                    <pre class="bg-muted mt-1 overflow-x-auto rounded-md p-3 font-mono text-xs">{{ element.data | json }}</pre>
+                  </dd>
+                </div>
+                <div>
+                  <dt class="text-muted-foreground flex items-center gap-1 text-xs font-medium">
+                    Request Size
+                    <ng-icon
+                      hlm
+                      size="xs"
+                      name="lucideInfo"
+                      hlmTooltip="The size of the JSON request body sent to the target server, in bytes." />
+                  </dt>
+                  <dd>{{
+                    element.requestSize !== undefined && element.requestSize !== null ? (element.requestSize | number) + ' bytes' : '—'
+                  }}</dd>
+                </div>
+                <div>
+                  <dt class="text-muted-foreground flex items-center gap-1 text-xs font-medium">
+                    Duration
+                    <ng-icon
+                      hlm
+                      size="xs"
+                      name="lucideInfo"
+                      hlmTooltip="How long the delivery attempt took from sending the request to receiving the full response (or hitting a timeout)." />
+                  </dt>
+                  <dd>{{ element.duration | timeDuration: 'ms' }}</dd>
+                </div>
+                <div>
+                  <dt class="text-muted-foreground flex items-center gap-1 text-xs font-medium">
+                    Created At
+                    <ng-icon
+                      hlm
+                      size="xs"
+                      name="lucideInfo"
+                      hlmTooltip="The timestamp when this delivery attempt was made and the log entry was recorded." />
+                  </dt>
+                  <dd>{{ element.createdAt | date: 'medium' }}</dd>
+                </div>
+                @if (element.responseBody) {
+                  <div class="sm:col-span-2 lg:col-span-3">
+                    <dt class="text-muted-foreground flex items-center gap-1 text-xs font-medium">
+                      Response Body
+                      <ng-icon
+                        hlm
+                        size="xs"
+                        name="lucideInfo"
+                        hlmTooltip="The raw body returned by the target server. Large responses are automatically truncated to save storage." />
+                      @if (element.responseBodyTruncated) {
+                        <span hlmBadge variant="outline" class="ml-1">truncated</span>
+                      }
+                    </dt>
+                    <dd class="bg-muted mt-1 max-h-60 overflow-auto rounded-md p-2 font-mono text-xs break-all whitespace-pre-wrap">
+                      {{ element.responseBody }}
+                    </dd>
+                  </div>
+                }
+                <div class="sm:col-span-2 lg:col-span-3">
+                  <dt class="text-muted-foreground flex items-center gap-1 text-xs font-medium">
+                    Error Details
+                    <ng-icon
+                      hlm
+                      size="xs"
+                      name="lucideInfo"
+                      hlmTooltip="A human-readable error message describing why the delivery failed. Present for TIMEOUT and NETWORK failures; absent when the server returned an HTTP error code." />
+                  </dt>
+                  @if (element.errorMessage) {
+                    <dd class="text-destructive bg-destructive/10 mt-1 rounded-md p-2 font-mono text-xs break-all whitespace-pre-wrap">
+                      {{ element.errorMessage }}
+                    </dd>
+                  } @else {
+                    <dd class="text-muted-foreground">No errors.</dd>
+                  }
+                </div>
+              </dl>
+            </td>
+          </ng-container>
+          <tr ll-header-row *llHeaderRowDef="displayedColumns; sticky: true"></tr>
+          <tr ll-row *llRowDef="let row; columns: displayedColumns" class="cursor-pointer" (click)="toggleLogExpanded(row.id)"></tr>
+          <tr
+            ll-row
+            *llRowDef="let row; columns: ['expandedDetail']"
+            class="bg-muted/30 hover:bg-muted/30"
+            [class.hidden]="!isLogExpanded(row.id)"></tr>
+          <tr *llNoDataRow>
+            <td [attr.colspan]="displayedColumns.length">No logs available.</td>
+          </tr>
+        </table>
+      </div>
+      <ll-paginator [sticky]="true" [length]="logsTotal()" [(pageIndex)]="list.page" [(pageSize)]="list.size" />
+    </div>
+  </div>
+}

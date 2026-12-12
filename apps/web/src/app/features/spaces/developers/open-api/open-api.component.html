@@ -1,0 +1,9 @@
+@let openApiDocument = openApiDocument$ | async;
+
+@if (openApiDocument && elementsReady()) {
+  <elements-api apiDescriptionDocument="{{ openApiDocument }}" router="memory" layout="sidebar" />
+} @else {
+  <hlm-progress class="h-0.5">
+    <hlm-progress-indicator />
+  </hlm-progress>
+}

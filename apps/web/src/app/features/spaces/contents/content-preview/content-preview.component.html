@@ -1,0 +1,190 @@
+<div id="browser" class="browser flex h-full flex-col overflow-hidden rounded-t-xl border">
+  @if (selectedEnvironment(); as environment) {
+    <div id="browser-toolbar" class="flex flex-wrap items-center gap-2 border-b p-2">
+      <button hlmBtn size="icon" variant="outline" hlmTooltip="Reload" aria-label="Reload" (click)="reloadEnvironment()">
+        <ng-icon hlm size="sm" name="lucideRefreshCcw" />
+      </button>
+      <div class="flex-grow">
+        <div class="w-full min-w-80" hlmButtonGroup>
+          <button hlmBtn variant="outline" [hlmDropdownMenuTrigger]="envMenu">
+            {{ environment.name }}
+            <ng-icon hlm size="sm" name="lucideChevronDown" />
+          </button>
+          <ng-template #envMenu>
+            <hlm-dropdown-menu class="text-nowrap">
+              @for (env of availableEnvironments(); track env.id) {
+                <button
+                  hlmDropdownMenuCheckbox
+                  [id]="'env-option-' + env.id"
+                  (click)="onEnvironmentSelection(env)"
+                  [checked]="env.id === selectedEnvironment()?.id"
+                  [hlmTooltip]="env.url">
+                  <hlm-dropdown-menu-checkbox-indicator />
+                  <span>{{ env.name }}</span>
+                </button>
+              }
+            </hlm-dropdown-menu>
+          </ng-template>
+          <div hlmInputGroup class="flex-1">
+            <input
+              class="truncate"
+              hlmInputGroupInput
+              readonly
+              id="url"
+              placeholder="Select Environment"
+              [value]="environment.url"
+              [title]="environment.url" />
+            <hlm-input-group-addon align="inline-end">
+              @switch (iframeStatus()) {
+                @case ('loading') {
+                  <hlm-spinner class="size-4" hlmTooltip="Loading page…" />
+                }
+                @case ('loaded') {
+                  <ng-icon
+                    hlm
+                    size="sm"
+                    name="lucideCircleCheck"
+                    class="text-muted-foreground"
+                    hlmTooltip="Page loaded — no Localess SDK detected" />
+                }
+                @case ('connected') {
+                  <ng-icon hlm size="sm" name="lucideCircleCheck" class="text-green-500" [hlmTooltip]="connectedTooltip()" />
+                }
+              }
+            </hlm-input-group-addon>
+          </div>
+        </div>
+      </div>
+      <hlm-toggle-group type="single" variant="outline" [nullable]="false" [value]="settingsStore.editorSize()">
+        <button hlmToggleGroupItem value="" aria-label="Fullscreen" hlmTooltip="Fullscreen" (click)="settingsStore.setEditorSize('')">
+          <ng-icon hlm size="sm" name="lucideFullscreen" />
+        </button>
+        <button
+          hlmToggleGroupItem
+          value="sm"
+          aria-label="Smartphone: 640px"
+          hlmTooltip="Smartphone: 640px"
+          (click)="settingsStore.setEditorSize('sm')">
+          <ng-icon hlm size="sm" name="tablerDeviceMobile" />
+        </button>
+        <button
+          hlmToggleGroupItem
+          value="md"
+          aria-label="Tablet: 768px"
+          hlmTooltip="Tablet: 768px"
+          (click)="settingsStore.setEditorSize('md')">
+          <ng-icon hlm size="sm" name="tablerDeviceTablet" />
+        </button>
+        <button
+          hlmToggleGroupItem
+          value="lg"
+          aria-label="Laptop: 1024px"
+          hlmTooltip="Laptop: 1024px"
+          (click)="settingsStore.setEditorSize('lg')">
+          <ng-icon hlm size="sm" name="tablerDeviceLaptop" />
+        </button>
+        <button
+          hlmToggleGroupItem
+          value="xl"
+          aria-label="Desktop: 1280px"
+          hlmTooltip="Desktop: 1280px"
+          (click)="settingsStore.setEditorSize('xl')">
+          <ng-icon hlm size="sm" name="tablerDeviceDesktop" />
+        </button>
+      </hlm-toggle-group>
+    </div>
+    @if (connectionHintVisible()) {
+      <div id="connection-hint" class="bg-muted/50 flex items-start gap-3 border-b p-3 text-sm" role="status">
+        <ng-icon hlm size="sm" name="lucideInfo" class="text-muted-foreground mt-0.5 shrink-0" />
+        <div class="flex-1">
+          <p class="font-medium">This page isn't connected to the Visual Editor.</p>
+          <ul class="text-muted-foreground mt-1 list-disc space-y-0.5 pl-5">
+            <li>
+              The page loads the Localess sync: <code>enableSync</code> is on and content is rendered with <code>LocalessDocument</code>.
+            </li>
+            <li>The SDK's <code>origin</code> points to this Localess instance.</li>
+            <li>The page is served from the environment URL's origin, without redirecting to another one.</li>
+          </ul>
+          <a class="mt-1 inline-block underline" href="https://localess.org/docs/visual-editor" target="_blank" rel="noopener noreferrer">
+            Visual Editor setup guide
+          </a>
+        </div>
+        <button hlmBtn size="icon-sm" variant="ghost" aria-label="Dismiss" (click)="dismissConnectionHint()">
+          <ng-icon hlm size="sm" name="lucideX" />
+        </button>
+      </div>
+    }
+    @if (scriptOriginMismatch(); as scriptOrigin) {
+      @if (!originHintDismissed()) {
+        <div id="origin-hint" class="bg-muted/50 flex items-start gap-3 border-b p-3 text-sm" role="status">
+          <ng-icon hlm size="sm" name="lucideInfo" class="text-muted-foreground mt-0.5 shrink-0" />
+          <p class="flex-1">
+            <span class="font-medium">This page loads Localess from {{ scriptOrigin }}, but this editor runs on {{ editorOrigin }}.</span>
+            <span class="text-muted-foreground">
+              Your edits show, but if these are different Localess instances, the page fetches content and assets from the other one. Set
+              the SDK's <code>origin</code> to {{ editorOrigin }}.
+            </span>
+          </p>
+          <button hlmBtn size="icon-sm" variant="ghost" aria-label="Dismiss" (click)="dismissOriginHint()">
+            <ng-icon hlm size="sm" name="lucideX" />
+          </button>
+        </div>
+      }
+    }
+    @switch (documentHint()) {
+      @case ('other-document') {
+        <div id="document-hint" class="bg-muted/50 flex items-center gap-3 border-b p-3 text-sm" role="status">
+          <ng-icon hlm size="sm" name="lucideInfo" class="text-muted-foreground shrink-0" />
+          <p class="flex-1">
+            <span class="font-medium">This page doesn't show '{{ document().name }}'.</span>
+            <span class="text-muted-foreground"> Edits won't appear here.</span>
+          </p>
+          <button hlmBtn size="sm" variant="outline" (click)="reloadEnvironment()">Back to {{ document().name }}</button>
+          <button hlmBtn size="icon-sm" variant="ghost" aria-label="Dismiss" (click)="dismissDocumentHint()">
+            <ng-icon hlm size="sm" name="lucideX" />
+          </button>
+        </div>
+      }
+      @case ('no-blocks') {
+        <div id="document-hint" class="bg-muted/50 flex items-center gap-3 border-b p-3 text-sm" role="status">
+          <ng-icon hlm size="sm" name="lucideInfo" class="text-muted-foreground shrink-0" />
+          <p class="flex-1">
+            <span class="font-medium">No editable blocks found on this page.</span>
+            <span class="text-muted-foreground">
+              To select blocks from the preview, render content with <code>LocalessDocument</code> or add <code>localessEditable</code> to
+              your components.
+            </span>
+          </p>
+          <button hlmBtn size="icon-sm" variant="ghost" aria-label="Dismiss" (click)="dismissDocumentHint()">
+            <ng-icon hlm size="sm" name="lucideX" />
+          </button>
+        </div>
+      }
+    }
+    <div id="browser-content" class="flex h-full justify-center-safe overflow-auto">
+      @if (iframeUrl(); as url) {
+        <iframe
+          id="previewId"
+          title="Preview"
+          class="shadow"
+          #preview
+          sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox allow-modals allow-downloads"
+          [src]="url"
+          [class]="settingsStore.editorSize()"
+          [class.resizing]="resizing()"
+          (load)="onIframeLoad()">
+        </iframe>
+      } @else if (invalidEnvironmentUrl()) {
+        <div class="m-auto max-w-md text-center">
+          Invalid preview URL.<br />
+          The environment URL must be an absolute http:// or https:// address of your site. You can fix it in Settings.
+        </div>
+      }
+    </div>
+  } @else {
+    <div class="text-center">
+      No Configured Environments.<br />
+      You can configure them in Settings.
+    </div>
+  }
+</div>

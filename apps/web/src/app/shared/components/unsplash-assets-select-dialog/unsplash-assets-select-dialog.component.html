@@ -1,0 +1,85 @@
+<hlm-dialog-header>
+  <h2 hlmDialogTitle>Select Image from Unsplash</h2>
+  @if (isLoading()) {
+    <hlm-progress class="h-0.5">
+      <hlm-progress-indicator />
+    </hlm-progress>
+  }
+</hlm-dialog-header>
+<!-- The middle grid row: this is what scrolls, so the footer stays reachable at any result count. -->
+<div class="min-h-0 overflow-x-hidden overflow-y-auto">
+  <div hlmField class="py-2">
+    <div class="flex items-center gap-2">
+      <div hlmInputGroup class="flex-1">
+        <hlm-input-group-addon>
+          <ng-icon hlm size="sm" name="lucideSearch" />
+        </hlm-input-group-addon>
+        <input hlmInputGroupInput #si placeholder="Ex. Morning Coffee or Sunrise" autocomplete="off" (keyup.enter)="search(si.value)" />
+        <hlm-input-group-addon align="inline-end">
+          <button hlmBtn size="icon" variant="ghost" type="button" (click)="search(si.value)" [disabled]="si.value.length < 1">
+            <ng-icon hlm size="sm" name="lucideSearch" />
+          </button>
+        </hlm-input-group-addon>
+      </div>
+      <hlm-toggle-group type="single" variant="outline" [value]="orientation()" (valueChange)="onOrientationChange($event)">
+        <button hlmToggleGroupItem value="squarish" hlmTooltip="Squarish" aria-label="Squarish">
+          <ng-icon hlm name="lucideSquare" />
+        </button>
+        <button hlmToggleGroupItem value="landscape" hlmTooltip="Landscape" aria-label="Landscape">
+          <ng-icon hlm name="lucideMonitor" />
+        </button>
+        <button hlmToggleGroupItem value="portrait" hlmTooltip="Portrait" aria-label="Portrait">
+          <ng-icon hlm name="lucideSmartphone" />
+        </button>
+      </hlm-toggle-group>
+    </div>
+    <hlm-field-description class="text-right">Remaining requests: {{ remaining() }} / {{ limit() }}</hlm-field-description>
+  </div>
+  <div class="flex flex-wrap justify-start gap-2 py-2">
+    @for (item of assets(); track item.id) {
+      <hlm-card class="w-48 cursor-pointer overflow-hidden pt-0" (click)="selection.toggle(item)">
+        <img class="h-48 w-full object-cover" width="600" height="600" loading="lazy" alt="thumbnail" [ngSrc]="item.urls.regular" />
+        <hlm-card-header class="p-2">
+          <p class="line-clamp-2 text-xs">{{ item.description || item.alt_description }}</p>
+          <p class="text-muted-foreground text-xs">W{{ item.width }} x H{{ item.height }}</p>
+        </hlm-card-header>
+        <hlm-card-footer class="flex items-center justify-between p-2">
+          <div class="text-xs">
+            <p [hlmTooltip]="item.updated_at | date: 'medium'">{{ item.updated_at | date: 'mediumDate' }}</p>
+            <p>
+              by
+              <a
+                [href]="(item.user.links?.html ?? 'https://unsplash.com') + '?utm_source=localess&utm_medium=referral'"
+                target="_blank"
+                class="underline">
+                {{ item.user.name }}
+              </a>
+            </p>
+          </div>
+          <hlm-checkbox
+            (click)="$event.stopPropagation()"
+            [checked]="selection.isSelected(item)"
+            (checkedChange)="selection.toggle(item)" />
+        </hlm-card-footer>
+      </hlm-card>
+    }
+  </div>
+  @if (showLoadMore()) {
+    <div class="m-4 flex justify-center">
+      <button hlmBtn variant="outline" (click)="search(si.value, currentPage() + 1)">Load More</button>
+    </div>
+  }
+</div>
+<hlm-dialog-footer>
+  <button hlmBtn variant="ghost" [disabled]="selection.isEmpty()" (click)="selection.clear()">
+    Deselect All ({{ selection.selected.length }})
+  </button>
+  <button hlmBtn variant="ghost" hlmDialogClose>Close</button>
+  <button hlmBtn [disabled]="selection.isEmpty()" (click)="save()">
+    @if (selection.selected.length > 1) {
+      Add Selected Assets ({{ selection.selected.length }})
+    } @else {
+      Add Selected Asset
+    }
+  </button>
+</hlm-dialog-footer>

@@ -1,0 +1,96 @@
+<div class="flex items-center justify-end gap-2 p-2">
+  <button hlmBtn (click)="openAddDialog()">
+    <ng-icon hlm size="sm" name="lucidePlus" />
+    Add Token
+  </button>
+</div>
+@if (isLoading()) {
+  <hlm-progress class="h-0.5">
+    <hlm-progress-indicator />
+  </hlm-progress>
+}
+<div class="my-3">
+  <ll-filter-toolbar class="mb-3" (filterChange)="onFilterChange($event)" />
+  <div llTableContainer>
+    <table ll-table [dataSource]="dataSource" llTableSort (sortChange)="onSortChange($event)">
+      <ng-container llColumnDef="hint">
+        <th llHeaderCell *llHeaderCellDef>Token</th>
+        <td llCell *llCellDef="let element">
+          <code>{{ element.hint }}</code>
+        </td>
+      </ng-container>
+      <ng-container llColumnDef="name">
+        <th llHeaderCell *llHeaderCellDef llTableSortHeader="name">Name</th>
+        <td llCell *llCellDef="let element">{{ element.name }}</td>
+      </ng-container>
+      <ng-container llColumnDef="type">
+        <th llHeaderCell *llHeaderCellDef>Type</th>
+        <td llCell *llCellDef="let element">
+          <span hlmBadge variant="outline" [hlmTooltip]="typeInfoOf(element.type).description">
+            <ng-icon hlm size="sm" [name]="typeInfoOf(element.type).icon" />
+            {{ typeInfoOf(element.type).label }}
+          </span>
+        </td>
+      </ng-container>
+      <ng-container llColumnDef="cacheTtl" llColumnDefClass="hidden @3xl/table:table-cell">
+        <th llHeaderCell *llHeaderCellDef>Cache TTL</th>
+        <td llCell *llCellDef="let element">
+          @if (element.type === 'management') {
+            <span class="text-muted-foreground">—</span>
+          } @else if (element.cacheTtl === 0) {
+            <span class="text-muted-foreground">No Cache</span>
+          } @else if (element.cacheTtl) {
+            <span>{{ element.cacheTtl }}s</span>
+          } @else {
+            <span class="text-muted-foreground">Default (60s)</span>
+          }
+        </td>
+      </ng-container>
+      <ng-container llColumnDef="updatedAt" llColumnDefClass="hidden @3xl/table:table-cell">
+        <th llHeaderCell *llHeaderCellDef llTableSortHeader="updatedAt">Updated At</th>
+        <td llCell *llCellDef="let element" [hlmTooltip]="element.updatedAt | date: 'medium'">
+          {{ element.updatedAt | date: 'mediumDate' }}
+        </td>
+      </ng-container>
+      <ng-container llColumnDef="actions">
+        <th llHeaderCell *llHeaderCellDef>Actions</th>
+        <td llCell *llCellDef="let element">
+          @if (element.token) {
+            <button
+              hlmBtn
+              size="icon"
+              variant="ghost"
+              [cdkCopyToClipboard]="element.token"
+              (cdkCopyToClipboardCopied)="copied()"
+              hlmTooltip="Copy Token"
+              aria-label="Copy Token">
+              <ng-icon hlm size="sm" name="lucideCopy" />
+            </button>
+          }
+          <button hlmBtn size="icon" variant="ghost" (click)="openEditDialog(element)" hlmTooltip="Edit" aria-label="Edit">
+            <ng-icon hlm size="sm" name="lucidePencil" />
+          </button>
+          <button
+            hlmBtn
+            size="icon"
+            variant="ghost"
+            (click)="openRegenerateDialog(element)"
+            hlmTooltip="Regenerate"
+            aria-label="Regenerate">
+            <ng-icon hlm size="sm" name="lucideRefreshCw" />
+          </button>
+          <button hlmBtn size="icon" variant="ghost" (click)="openDeleteDialog(element)" hlmTooltip="Delete" aria-label="Delete">
+            <ng-icon hlm size="sm" name="lucideTrash" />
+          </button>
+        </td>
+      </ng-container>
+      <tr ll-header-row *llHeaderRowDef="displayedColumns; sticky: true"></tr>
+      <tr ll-row *llRowDef="let row; columns: displayedColumns"></tr>
+      <tr *llNoDataRow>
+        <td [attr.colspan]="displayedColumns.length">No tokens yet.</td>
+      </tr>
+    </table>
+  </div>
+
+  <ll-paginator [sticky]="true" [length]="total()" [(pageIndex)]="list.page" [(pageSize)]="list.size" />
+</div>

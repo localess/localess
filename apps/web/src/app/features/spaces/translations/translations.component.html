@@ -1,0 +1,153 @@
+@if (selectedSpace(); as space) {
+  <div class="flex shrink-0 items-center justify-end gap-2 p-2">
+    <ll-active-tasks [spaceId]="space.id" [kinds]="translationTaskKinds" />
+    <hlm-toggle-group type="single" variant="outline" [nullable]="false" [value]="settingsStore.translationLayout()">
+      <button
+        hlmToggleGroupItem
+        value="list"
+        aria-label="List Layout"
+        hlmTooltip="List Layout"
+        (click)="settingsStore.setTranslationLayout('list')">
+        <ng-icon hlm size="sm" name="lucideLayoutList" />
+      </button>
+      <button
+        hlmToggleGroupItem
+        value="tree"
+        aria-label="Tree Layout"
+        hlmTooltip="Tree Layout"
+        (click)="settingsStore.setTranslationLayout('tree')">
+        <ng-icon hlm size="sm" name="lucideListTree" />
+      </button>
+    </hlm-toggle-group>
+    @if ('CONTENT_WRITERS' | hasRole | async) {
+      <button hlmBtn (click)="openAddDialog()">
+        <ng-icon hlm size="sm" name="lucidePlus" />
+        Add Translation
+      </button>
+    }
+    @if ('CONTENT_WRITERS' | hasRole | async) {
+      <button
+        hlmBtn
+        variant="outline"
+        hlmTooltip="Publish Translations to be available via API call"
+        [disabled]="isPublishLoading()"
+        (click)="publish()">
+        @if (isPublishLoading()) {
+          <hlm-spinner class="size-4" />
+        } @else {
+          <ng-icon hlm size="sm" name="lucideUpload" />
+        }
+        Publish
+      </button>
+    }
+    <button hlmBtn size="icon" variant="ghost" aria-label="More" [hlmDropdownMenuTrigger]="extraMenu">
+      <ng-icon hlm size="sm" name="lucideEllipsisVertical" />
+    </button>
+    <ng-template #extraMenu>
+      <hlm-dropdown-menu class="text-nowrap">
+        @if ('TRANSLATORS' | hasRole | async) {
+          <hlm-dropdown-menu-group>
+            <button hlmDropdownMenuItem (click)="openTranslateLocaleDialog(spaceStore.locales())">
+              <ng-icon hlm size="sm" name="lucideLanguages" />
+              Translate Locale
+            </button>
+          </hlm-dropdown-menu-group>
+          <hlm-dropdown-menu-separator />
+        }
+        @if ('CONTENT_WRITERS' | hasRole | async) {
+          <hlm-dropdown-menu-group>
+            @if ('CONTENT_WRITERS' | hasRole | async) {
+              <button hlmDropdownMenuItem (click)="openImportDialog(spaceStore.locales())">
+                <ng-icon hlm size="sm" name="lucideUploadCloud" />
+                Import
+              </button>
+            }
+            @if ('CONTENT_WRITERS' | hasRole | async) {
+              <button hlmDropdownMenuItem (click)="openExportDialog(spaceStore.locales())">
+                <ng-icon hlm size="sm" name="lucideCloudDownload" />
+                Export
+              </button>
+            }
+          </hlm-dropdown-menu-group>
+          <hlm-dropdown-menu-separator />
+        }
+
+        <hlm-dropdown-menu-group>
+          <hlm-dropdown-menu-label class="flex items-center gap-2">
+            <ng-icon hlm size="sm" name="lucidePencil" />
+            <span>Draft</span>
+          </hlm-dropdown-menu-label>
+          @for (locale of spaceStore.locales(); track locale.id) {
+            <button hlmDropdownMenuItem (click)="openDraftV1InNewTab(locale.id)">
+              <ll-locale-icon [locale]="locale.id" />
+              <span>Draft {{ locale.name }} JSON</span>
+              <ng-icon hlm size="sm" name="lucideExternalLink" class="ml-auto" />
+            </button>
+          }
+        </hlm-dropdown-menu-group>
+        <hlm-dropdown-menu-separator />
+        <hlm-dropdown-menu-group>
+          <hlm-dropdown-menu-label class="flex items-center gap-2">
+            <ng-icon hlm size="sm" name="lucideEarth" />
+            <span>Published</span>
+          </hlm-dropdown-menu-label>
+          @for (locale of availableLocales(); track locale.id) {
+            <button hlmDropdownMenuItem (click)="openPublishedV1InNewTab(locale.id)">
+              <ll-locale-icon [locale]="locale.id" />
+              <span>Published {{ locale.name }} JSON</span>
+              <ng-icon hlm size="sm" name="lucideExternalLink" class="ml-auto" />
+            </button>
+          }
+        </hlm-dropdown-menu-group>
+      </hlm-dropdown-menu>
+    </ng-template>
+  </div>
+  @if (isLoading()) {
+    <hlm-progress class="h-0.5">
+      <hlm-progress-indicator />
+    </hlm-progress>
+  } @else {
+    <!-- The columns follow the width the page has (a container query), so the sidebar's state counts too. -->
+    <div class="@container flex min-h-0 flex-1 flex-col px-2 pt-3 pb-2">
+      <ll-translation-filter
+        [availableLocales]="availableLocales()"
+        [defaultLocaleId]="selectedSpace()?.defaultLocale?.id"
+        [allLabels]="allLabels()"
+        (localeChange)="currentLocale.set($event)"
+        (filterChange)="filterCriteria.set($event)" />
+      <!-- The rest of the window, whatever the toolbar and filter take. Narrow: the list above the editor, half each.
+           Medium: the list beside the editor. Wide: list, editor (2 columns), info. -->
+      <div class="grid min-h-0 flex-1 grid-cols-1 grid-rows-2 gap-2 @xl:grid-cols-[minmax(14rem,1fr)_2fr] @xl:grid-rows-1 @4xl:grid-cols-4">
+        <ll-translation-list
+          [spaceId]="spaceId()"
+          [availableLocales]="availableLocales()"
+          [currentLocale]="currentLocale()"
+          [filterCriteria]="filterCriteria()"
+          [selectedId]="selectedTranslation()?.id"
+          [selectedKey]="selectedTranslation()?.key"
+          [isLocaleUpdateLoading]="isLocaleUpdateLoading()"
+          [translationUpdateId]="translationUpdateId()"
+          (translationSelect)="selectTranslation($event)"
+          (firstTranslation)="onFirstTranslation($event)"
+          (selectedOutsideFilter)="selectedOutsideFilter.set($event)" />
+        @if (selectedTranslation(); as translation) {
+          <ll-translation-detail
+            [translation]="translation"
+            [spaceId]="spaceId()"
+            [availableLocales]="availableLocales()"
+            [defaultLocale]="selectedSpace()?.defaultLocale"
+            [isKeyTaken]="isKeyTaken"
+            [selectedLabels]="filterCriteria()?.labels || []"
+            [isLocaleUpdateLoading]="isLocaleUpdateLoading()"
+            [outsideFilter]="selectedOutsideFilter()"
+            (save)="updateLocale($event.translation, $event.locale, $event.value)" />
+        } @else {
+          <!-- Nothing selected: the tree with every group closed shows no key, or the list matched none. -->
+          <div class="text-muted-foreground flex h-full items-center justify-center border p-4 text-sm @4xl:col-span-3" role="status">
+            {{ settingsStore.translationLayout() === 'tree' ? 'Select a translation in the tree.' : 'Select a translation in the list.' }}
+          </div>
+        }
+      </div>
+    </div>
+  }
+}

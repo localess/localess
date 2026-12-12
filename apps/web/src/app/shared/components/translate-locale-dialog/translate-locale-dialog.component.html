@@ -1,0 +1,66 @@
+<hlm-dialog-header>
+  <h2 hlmDialogTitle>Translate Locale</h2>
+</hlm-dialog-header>
+<form [formGroup]="form">
+  <div hlmFieldGroup class="w-full">
+    <div hlmField>
+      <label hlmFieldLabel for="sourceLocale">Source Locale</label>
+      <hlm-select formControlName="sourceLocale" [itemToString]="localeItemToString">
+        <hlm-select-trigger class="w-full" buttonId="sourceLocale">
+          <ng-template hlmSelectValueTemplate let-value>
+            <div class="flex items-center">
+              <ll-locale-icon class="mr-2" [locale]="value" [defaultLocale]="context.defaultLocale?.id" />
+              {{ localeItemToString(value) }}
+            </div>
+          </ng-template>
+        </hlm-select-trigger>
+        <hlm-select-content *hlmSelectPortal>
+          @for (locale of context.locales; track locale.id) {
+            <hlm-select-item [value]="locale.id" [disabled]="!canTranslateFrom(locale)">
+              <ll-locale-icon class="mr-2" [locale]="locale.id" [defaultLocale]="context.defaultLocale?.id" />
+              {{ localeLabel(locale) }}
+            </hlm-select-item>
+          }
+        </hlm-select-content>
+      </hlm-select>
+    </div>
+    <div hlmField>
+      <label hlmFieldLabel for="targetLocale">Target Locale</label>
+      <hlm-select formControlName="targetLocale" [itemToString]="localeItemToString">
+        <hlm-select-trigger class="w-full" buttonId="targetLocale">
+          <ng-template hlmSelectValueTemplate let-value>
+            <div class="flex items-center">
+              <ll-locale-icon class="mr-2" [locale]="value" [defaultLocale]="context.defaultLocale?.id" />
+              {{ localeItemToString(value) }}
+            </div>
+          </ng-template>
+        </hlm-select-trigger>
+        <hlm-select-content *hlmSelectPortal>
+          @for (locale of context.locales; track locale.id) {
+            <hlm-select-item [value]="locale.id" [disabled]="!canTranslateTo(locale)">
+              <ll-locale-icon class="mr-2" [locale]="locale.id" [defaultLocale]="context.defaultLocale?.id" />
+              {{ localeLabel(locale) }}
+            </hlm-select-item>
+          }
+        </hlm-select-content>
+      </hlm-select>
+    </div>
+    <div hlmField class="flex-row items-center gap-3">
+      <hlm-checkbox inputId="overwrite" formControlName="overwrite" />
+      <label hlmFieldLabel for="overwrite">Overwrite existing translations</label>
+    </div>
+  </div>
+</form>
+<p class="text-muted-foreground text-sm" data-testid="translate-locale-explanation">{{ explanation() }}</p>
+@if (overwriteWarning(); as warning) {
+  <p class="text-destructive text-sm" role="alert">{{ warning }}</p>
+}
+<hlm-dialog-footer>
+  <button hlmBtn variant="outline" hlmDialogClose>Cancel</button>
+  <button
+    hlmBtn
+    [disabled]="!form.valid || form.value.sourceLocale === form.value.targetLocale || !isSelectionTranslatable()"
+    (click)="save()">
+    {{ submitLabel }}
+  </button>
+</hlm-dialog-footer>

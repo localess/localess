@@ -1,0 +1,99 @@
+<div class="flex items-center justify-end gap-2 p-2">
+  <button hlmBtn (click)="openAddDialog()">
+    <ng-icon hlm size="sm" name="lucidePlus" />
+    Add Environment
+  </button>
+</div>
+
+@if (isLoading()) {
+  <hlm-progress class="h-0.5">
+    <hlm-progress-indicator />
+  </hlm-progress>
+}
+
+<div class="my-3">
+  <p class="text-muted-foreground mb-3 text-sm">
+    The preview opens the URL followed by the locale (left out for the default locale) and the document's full slug:
+    <code>https://site.com/</code> opens <code>https://site.com/de/blog/hello</code>. To build it differently, use placeholders:
+    <code>{{ '{fullSlug}' }}</code
+    >, <code>{{ '{slug}' }}</code
+    >, <code>{{ '{parentSlug}' }}</code
+    >, <code>{{ '{documentId}' }}</code
+    >, <code>{{ '{locale}' }}</code> (the space's default locale on the `default` sentinel) and
+    <code>{{ '{locale/}' }}</code> (<code>de/</code>, or nothing for the default locale). For example
+    <code>{{ 'https://site.com/{locale/}blog/{slug}/' }}</code
+    >. The first environment is the default one; use Move Up and Move Down to change the order.
+  </p>
+  <ll-filter-toolbar class="mb-3" (filterChange)="onFilterChange($event)" />
+  <div llTableContainer>
+    <table ll-table [dataSource]="dataSource" llTableSort (sortChange)="onSortChange($event)">
+      <ng-container llColumnDef="name">
+        <th llHeaderCell *llHeaderCellDef llTableSortHeader="name">Name</th>
+        <td llCell *llCellDef="let element">
+          {{ element.name }}
+          @if (element.id === defaultEnvironmentId()) {
+            <span class="text-muted-foreground text-xs">(default)</span>
+          }
+        </td>
+      </ng-container>
+      <ng-container llColumnDef="url">
+        <th llHeaderCell *llHeaderCellDef llTableSortHeader="url">URL</th>
+        <td llCell *llCellDef="let element">
+          <code class="break-all">{{ element.url }}</code>
+          <p class="text-muted-foreground text-xs">
+            Opens <code class="break-all">{{ exampleUrl(element.url) }}</code> for <i>blog/hello</i> in German
+          </p>
+        </td>
+      </ng-container>
+      <ng-container llColumnDef="actions">
+        <th llHeaderCell *llHeaderCellDef>Actions</th>
+        <td llCell *llCellDef="let element">
+          <button
+            hlmBtn
+            size="icon"
+            variant="ghost"
+            aria-label="Actions"
+            [hlmDropdownMenuTrigger]="actionsMenu"
+            (click)="$event.stopPropagation()">
+            <ng-icon hlm size="sm" name="lucideEllipsisVertical" />
+          </button>
+          <ng-template #actionsMenu>
+            <hlm-dropdown-menu class="text-nowrap">
+              <hlm-dropdown-menu-group>
+                <button hlmDropdownMenuItem (click)="openEditDialog(element)">
+                  <ng-icon hlm size="sm" name="lucidePencil" />
+                  Edit
+                </button>
+              </hlm-dropdown-menu-group>
+              <hlm-dropdown-menu-separator />
+              <hlm-dropdown-menu-group>
+                <button hlmDropdownMenuItem [disabled]="!canMove(element, -1)" (click)="move(element, -1)">
+                  <ng-icon hlm size="sm" name="lucideArrowUp" />
+                  Move Up
+                </button>
+                <button hlmDropdownMenuItem [disabled]="!canMove(element, 1)" (click)="move(element, 1)">
+                  <ng-icon hlm size="sm" name="lucideArrowDown" />
+                  Move Down
+                </button>
+              </hlm-dropdown-menu-group>
+              <hlm-dropdown-menu-separator />
+              <hlm-dropdown-menu-group>
+                <button hlmDropdownMenuItem variant="destructive" (click)="openDeleteDialog(element)">
+                  <ng-icon hlm size="sm" name="lucideTrash" />
+                  Delete
+                </button>
+              </hlm-dropdown-menu-group>
+            </hlm-dropdown-menu>
+          </ng-template>
+        </td>
+      </ng-container>
+      <tr ll-header-row *llHeaderRowDef="displayedColumns; sticky: true"></tr>
+      <tr ll-row *llRowDef="let row; columns: displayedColumns"></tr>
+      <tr *llNoDataRow>
+        <td [attr.colspan]="displayedColumns.length">No environments yet.</td>
+      </tr>
+    </table>
+  </div>
+
+  <ll-paginator [sticky]="true" [length]="total()" [(pageIndex)]="list.page" [(pageSize)]="list.size" />
+</div>

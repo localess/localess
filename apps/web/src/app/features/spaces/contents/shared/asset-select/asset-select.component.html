@@ -1,0 +1,113 @@
+<form [formGroup]="form()">
+  <div hlmFieldGroup>
+    <fieldset hlmFieldSet class="gap-2">
+      <legend hlmFieldLegend class="flex w-full justify-between">
+        <span>
+          {{ component().displayName || component().name }}
+          @if (component().translatable) {
+            <ng-icon hlm size="sm" name="lucideLanguages" hlmTooltip="The field is translatable" />
+          }
+        </span>
+        <button
+          hlmBtn
+          variant="ghost"
+          size="sm"
+          hlmTooltip="Add Asset"
+          aria-label="Add Asset"
+          [disabled]="locked()"
+          (click)="openAssetSelectDialog()">
+          <ng-icon hlm size="sm" name="lucideFilePlusCorner" />
+        </button>
+      </legend>
+      @if (component().description; as description) {
+        <p hlmFieldDescription class="line-clamp-2">{{ description }}</p>
+      }
+      <hlm-field-separator />
+      <div hlmItemGroup role="list" class="gap-2">
+        @if (asset(); as asset) {
+          <div
+            hlmItem
+            variant="outline"
+            role="listitem"
+            class="cursor-pointer"
+            [ngClass]="{ 'border-primary border': hover() }"
+            (click)="openImagePreview(asset)"
+            (keydown)="openImagePreview(asset)">
+            @if (filePreview(asset.type)) {
+              <div hlmItemMedia variant="image">
+                <img
+                  [llImagePreview]="2.5"
+                  class="image-bg rounded-sm! border object-contain!"
+                  width="200"
+                  height="200"
+                  alt="thumbnail"
+                  loading="lazy"
+                  src="/api/app/spaces/{{ space().id }}/assets/{{ asset.id }}/thumbnail" />
+              </div>
+            } @else {
+              <div hlmItemMedia variant="icon">
+                <ng-icon name="lucideFile" />
+              </div>
+            }
+            <div hlmItemContent class="min-w-0 overflow-hidden">
+              <div hlmItemTitle class="line-clamp-1 w-full truncate"> {{ asset.name }}{{ asset.extension }} </div>
+              <p hlmItemDescription class="line-clamp-1 truncate">
+                {{ asset.size | formatFileSize }}
+                @if (asset.metadata; as metadata) {
+                  | W{{ metadata.width }} x H{{ metadata.height }}
+                }
+              </p>
+            </div>
+            <div role="none" hlmItemActions (click)="$event.preventDefault(); $event.stopImmediatePropagation()">
+              <button
+                hlmBtn
+                size="icon"
+                variant="outline"
+                [disabled]="locked()"
+                (click)="deleteAsset()"
+                hlmTooltip="Delete"
+                aria-label="Delete">
+                <ng-icon hlm size="sm" name="lucideTrash" />
+              </button>
+            </div>
+          </div>
+        }
+      </div>
+      @if (form().controls['uri'].errors; as errors) {
+        <hlm-field-error>{{ fe.errors(errors) }}</hlm-field-error>
+      }
+    </fieldset>
+  </div>
+</form>
+@if (settingsStore.debugEnabled()) {
+  <br />
+  <hlm-separator />
+  <br />
+  <hlm-accordion>
+    <hlm-accordion-item>
+      <h3 class="contents">
+        <button hlmAccordionTrigger>
+          Form => valid={{ form().valid }}
+          <ng-icon name="lucideChevronDown" hlm hlmAccIcon />
+        </button>
+      </h3>
+      <hlm-accordion-content>
+        Value :
+        <pre>{{ form().value | json }}</pre>
+        Error :
+        <pre>{{ form().errors | json }}</pre>
+      </hlm-accordion-content>
+    </hlm-accordion-item>
+    <hlm-accordion-item>
+      <h3 class="contents">
+        <button hlmAccordionTrigger>
+          Asset
+          <ng-icon name="lucideChevronDown" hlm hlmAccIcon />
+        </button>
+      </h3>
+      <hlm-accordion-content>
+        <pre>{{ asset() | json }}</pre>
+      </hlm-accordion-content>
+    </hlm-accordion-item>
+  </hlm-accordion>
+}

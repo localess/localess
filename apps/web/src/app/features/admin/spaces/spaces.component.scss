@@ -1,0 +1,17 @@
+th,
+td {
+  &.ll-column-id {
+    width: 300px;
+    max-width: 300px;
+  }
+
+  &.ll-column-updatedAt {
+    width: 120px;
+    max-width: 120px;
+  }
+
+  &.ll-column-actions {
+    width: 120px;
+    max-width: 120px;
+  }
+}

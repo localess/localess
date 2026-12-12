@@ -1,0 +1,117 @@
+<div class="flex items-center justify-end gap-2 p-2">
+  <button hlmBtn (click)="openAddDialog()">
+    <ng-icon hlm size="sm" name="lucidePlus" />
+    Add Locale
+  </button>
+</div>
+@if (isLoading()) {
+  <hlm-progress class="h-0.5">
+    <hlm-progress-indicator />
+  </hlm-progress>
+}
+<div class="my-3">
+  <ll-filter-toolbar class="mb-3" (filterChange)="onFilterChange($event)" />
+  <div llTableContainer>
+    <table ll-table [dataSource]="dataSource" llTableSort (sortChange)="onSortChange($event)">
+      <ng-container llColumnDef="id">
+        <th llHeaderCell *llHeaderCellDef llTableSortHeader="id">Id</th>
+        <td llCell *llCellDef="let element">{{ element.id }}</td>
+      </ng-container>
+      <ng-container llColumnDef="icon">
+        <th llHeaderCell *llHeaderCellDef>Icon</th>
+        <td llCell *llCellDef="let element">
+          <ll-locale-icon [locale]="element.id" />
+        </td>
+      </ng-container>
+      <ng-container llColumnDef="name">
+        <th llHeaderCell *llHeaderCellDef llTableSortHeader="name">Name</th>
+        <td llCell *llCellDef="let element">
+          {{ element.name }}
+        </td>
+      </ng-container>
+      <ng-container llColumnDef="translateFrom">
+        <th llHeaderCell *llHeaderCellDef>Translate From</th>
+        <td llCell *llCellDef="let element">
+          @if (isTranslatableFrom(element.id)) {
+            <ng-icon name="lucideCheck" role="img" aria-hidden="false" aria-label="Yes" />
+          } @else {
+            <ng-icon name="lucideX" role="img" aria-hidden="false" aria-label="No" />
+          }
+        </td>
+      </ng-container>
+      <ng-container llColumnDef="translateTo">
+        <th llHeaderCell *llHeaderCellDef>Translate To</th>
+        <td llCell *llCellDef="let element">
+          @if (isTranslatableTo(element.id)) {
+            <ng-icon name="lucideCheck" role="img" aria-hidden="false" aria-label="Yes" />
+          } @else {
+            <ng-icon name="lucideX" role="img" aria-hidden="false" aria-label="No" />
+          }
+        </td>
+      </ng-container>
+      <ng-container llColumnDef="isDefault">
+        <th llHeaderCell *llHeaderCellDef>Default</th>
+        <td llCell *llCellDef="let element">
+          @if (defaultLocaleId() === element.id) {
+            <ng-icon name="lucideCheck" role="img" aria-hidden="false" aria-label="Default locale" />
+          }
+        </td>
+      </ng-container>
+      <ng-container llColumnDef="actions">
+        <th llHeaderCell *llHeaderCellDef>Actions</th>
+        <td llCell *llCellDef="let element">
+          <button
+            hlmBtn
+            size="icon"
+            variant="ghost"
+            aria-label="Actions"
+            [hlmDropdownMenuTrigger]="actionsMenu"
+            (click)="$event.stopPropagation()">
+            <ng-icon hlm size="sm" name="lucideEllipsisVertical" />
+          </button>
+          <ng-template #actionsMenu>
+            <hlm-dropdown-menu class="text-nowrap">
+              @if (defaultLocaleId() !== element.id) {
+                <hlm-dropdown-menu-group>
+                  <button hlmDropdownMenuItem (click)="openSetDefaultDialog(element)">
+                    <ng-icon hlm size="sm" name="lucideCheck" />
+                    Set as Default
+                  </button>
+                </hlm-dropdown-menu-group>
+                <hlm-dropdown-menu-separator />
+              }
+              <hlm-dropdown-menu-group>
+                <button hlmDropdownMenuItem [disabled]="!canMove(element, -1)" (click)="move(element, -1)">
+                  <ng-icon hlm size="sm" name="lucideArrowUp" />
+                  Move Up
+                </button>
+                <button hlmDropdownMenuItem [disabled]="!canMove(element, 1)" (click)="move(element, 1)">
+                  <ng-icon hlm size="sm" name="lucideArrowDown" />
+                  Move Down
+                </button>
+              </hlm-dropdown-menu-group>
+              <hlm-dropdown-menu-separator />
+              <hlm-dropdown-menu-group>
+                <button
+                  hlmDropdownMenuItem
+                  variant="destructive"
+                  [disabled]="defaultLocaleId() === element.id"
+                  (click)="openDeleteDialog(element)">
+                  <ng-icon hlm size="sm" name="lucideTrash" />
+                  Delete
+                </button>
+              </hlm-dropdown-menu-group>
+            </hlm-dropdown-menu>
+          </ng-template>
+        </td>
+      </ng-container>
+      <tr ll-header-row *llHeaderRowDef="displayedColumns; sticky: true"></tr>
+      <tr ll-row *llRowDef="let row; columns: displayedColumns"></tr>
+      <tr *llNoDataRow>
+        <td [attr.colspan]="displayedColumns.length">No locales yet.</td>
+      </tr>
+    </table>
+  </div>
+
+  <ll-paginator [sticky]="true" [length]="total()" [(pageIndex)]="list.page" [(pageSize)]="list.size" />
+</div>

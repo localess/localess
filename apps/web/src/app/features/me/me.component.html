@@ -1,0 +1,31 @@
+@if (userStore; as user) {
+  <div class="mx-auto mt-6 max-w-lg px-4">
+    <div hlmCard>
+      <div hlmCardHeader>
+        <div class="flex items-center gap-3">
+          <img [ngSrc]="user.photoUrl() || '/assets/account_circle.svg'" alt="avatar" width="40" height="40" class="rounded-full" />
+          <h2 hlmCardTitle>{{ user.displayName() }}</h2>
+        </div>
+      </div>
+      <hlm-separator />
+      <div hlmCardContent class="flex flex-col gap-2 py-2">
+        <div><b>Email:</b> {{ user.email() }}</div>
+        <div><b>Email Verified:</b> {{ user.emailVerified() ? 'Yes' : 'No' }}</div>
+        <div><b>Role:</b> {{ roleLabel(user.role()) }}</div>
+        <p class="text-muted-foreground text-sm">{{ roleDescription(user.role()) }}</p>
+      </div>
+      <hlm-separator />
+      <div hlmCardFooter class="flex flex-wrap gap-2">
+        <button hlmBtn variant="outline" (click)="openEditDialog()">Update Profile</button>
+        @if (user.hasPassword()) {
+          <button hlmBtn variant="outline" (click)="openUpdateEmailDialog()">Update Email</button>
+          <button hlmBtn variant="outline" (click)="openUpdatePasswordDialog()">Update Password</button>
+        } @else if (user.hasGoogleLogin() || user.hasMicrosoftLogin()) {
+          <p class="text-muted-foreground text-sm">
+            Your account is linked to an external authentication provider. You can't manage your personal data and password here.
+          </p>
+        }
+      </div>
+    </div>
+  </div>
+}
