@@ -90,11 +90,17 @@ reachable from the internet must not hand its admin account to whoever opens it 
   server's user only:
 
   ```text
-  WARN [FirstAdminService] Created the first admin and the "Hello World" space. Sign in and choose a new password:
-    email:    admin@localess.local
-    password: 3vQh0f…
+  WARN [FirstAdminService] Created the first admin and the "Hello World" space. Sign in with this account and choose a new password:
+
+    ┌──────────────────────────────────────┐
+    │  email:    admin@localess.local      │
+    │  password: NKGklmcUfrzfSIv686CWTRMk  │
+    └──────────────────────────────────────┘
+
   Also in /data/initial-admin-password, deleted once the password is changed.
   ```
+
+  In a terminal the email and password are bold bright green inside the yellow warning (no colours with `NO_COLOR`).
 
   Read it with `docker compose logs localess`, `docker logs localess`, or
   `docker exec localess cat /data/initial-admin-password`.
