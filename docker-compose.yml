@@ -10,9 +10,11 @@ services:
       DATABASE_URL: postgres://localess:localess@postgres:5432/localess
       # The public origin (behind a TLS proxy: https://cms.example.com). Used for OAuth callbacks and reset links.
       LOCALESS_PUBLIC_URL: http://localhost:3000
-      # First boot only: creates this administrator while the database has no users. Remove afterwards.
-      LOCALESS_ADMIN_EMAIL: admin@example.com
-      LOCALESS_ADMIN_PASSWORD: change-me-now
+      # The first boot creates an administrator: admin@localess.local with a generated password, printed in
+      # `docker compose logs localess` and written to /data/initial-admin-password. It must be changed at the first
+      # sign-in. To choose them (first boot only; remove afterwards):
+      # LOCALESS_ADMIN_EMAIL: you@example.com
+      # LOCALESS_ADMIN_PASSWORD: ...
       # Optional features — see apps/server/README.md for every setting. DeepL, Google and Unsplash can also be
       # connected in Admin → Settings → Integrations instead (the keys saved there are encrypted with /data/secret.key).
       # DEEPL_API_KEY: ...

@@ -25,9 +25,12 @@ export class FirstAdminRepository {
     return (await this.db.$count(users, sql`lower(${users.email}) = ${email.toLowerCase()}`)) > 0;
   }
 
-  /** The admin with an argon2id password, and the "Hello World" space with the default locale and its preview token, in one transaction. */
+  /**
+   * The admin with an argon2id password (`passwordChangeRequired`: to be replaced at first sign-in), and the "Hello World"
+   * space with the default locale and its preview token, in one transaction.
+   */
   createWithStarterSpace(
-    admin: { email: string; displayName: string; passwordHash: string },
+    admin: { email: string; displayName: string; passwordHash: string; passwordChangeRequired: boolean },
     tx?: Transaction,
   ): Promise<{ userId: string; spaceId: string }> {
     return transaction(this.db, tx, async t => {
@@ -41,7 +44,12 @@ export class FirstAdminRepository {
           role: 'ADMIN',
         })
         .returning({ id: users.id });
-      await t.insert(userCredentials).values({ userId: user.id, passwordHash: admin.passwordHash, hashAlgo: 'argon2id' });
+      await t.insert(userCredentials).values({
+        userId: user.id,
+        passwordHash: admin.passwordHash,
+        hashAlgo: 'argon2id',
+        passwordChangeRequired: admin.passwordChangeRequired,
+      });
       const spaceId = newUuid();
       await t.insert(spaces).values({ id: spaceId, name: 'Hello World', defaultLocaleId: DEFAULT_LOCALE.id });
       await t.insert(spaceLocales).values({ spaceId, localeId: DEFAULT_LOCALE.id, position: 0 });

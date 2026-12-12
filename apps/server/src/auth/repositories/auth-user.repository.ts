@@ -67,7 +67,7 @@ export class AuthUserRepository {
     });
   }
 
-  /** Sets (or replaces) the user's argon2id password hash. */
+  /** Sets (or replaces) the user's argon2id password hash: one they chose, so no change is required any more. */
   setPasswordHash(userId: string, passwordHash: string, tx?: Transaction): Promise<void> {
     return transaction(this.db, tx, async t => {
       await t
@@ -75,7 +75,7 @@ export class AuthUserRepository {
         .values({ userId, passwordHash, hashAlgo: 'argon2id' })
         .onConflictDoUpdate({
           target: userCredentials.userId,
-          set: { passwordHash, hashAlgo: 'argon2id', updatedAt: new Date() },
+          set: { passwordHash, hashAlgo: 'argon2id', passwordChangeRequired: false, updatedAt: new Date() },
         });
     });
   }

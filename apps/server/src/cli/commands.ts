@@ -19,7 +19,8 @@ Commands:
   admin:create --email <email> [--name <name>]
                                       Create an administrator (and the "Hello World" space)
                                       The password is read from ${PASSWORD_ENV} or prompted for,
-                                      never from a flag: argv is visible to other processes.`;
+                                      never from a flag: argv is visible to other processes.
+                                      One from ${PASSWORD_ENV} must be changed at first sign-in.`;
 
 export interface CliIo {
   env: NodeJS.ProcessEnv;
@@ -58,9 +59,17 @@ export async function runCli(argv: string[], io: CliIo): Promise<number> {
         io.out(USAGE);
         return 2;
       }
-      const password = io.env[PASSWORD_ENV] || (await io.promptPassword('Password for the new admin: '));
+      // A password typed at the prompt was chosen by whoever signs in with it; one from the environment may be read
+      // from the container's configuration long after, so it must be replaced at first sign-in.
+      const fromEnv = io.env[PASSWORD_ENV];
+      const password = fromEnv || (await io.promptPassword('Password for the new admin: '));
       const created = await withContext(io.env, app =>
-        app.get(FirstAdminService).create({ email: values.email!, password, displayName: values.name }),
+        app.get(FirstAdminService).create({
+          email: values.email!,
+          password,
+          displayName: values.name,
+          passwordChangeRequired: Boolean(fromEnv),
+        }),
       );
       io.out(`Created admin ${values.email} (user ${created.userId}) and the "Hello World" space (${created.spaceId}).`);
       return 0;

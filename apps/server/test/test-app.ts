@@ -29,21 +29,24 @@ export interface TestApp {
   close(): Promise<void>;
 }
 
-/** A full app (all modules, migrations, global guard) against a fresh database. */
-export async function createTestApp(env: Record<string, string> = {}): Promise<TestApp> {
+/**
+ * A full app (all modules, migrations, global guard) against a fresh database. No first admin is created on boot unless
+ * `env` names one (LOCALESS_ADMIN_*) or `options.firstAdmin` asks for the generated one.
+ */
+export async function createTestApp(env: Record<string, string> = {}, options: { firstAdmin?: boolean } = {}): Promise<TestApp> {
   const database = await createTestDatabase();
   const storageDir = await mkdtemp(join(tmpdir(), 'localess-test-storage-'));
-  const app = await createApp(
-    loadConfig({
-      DATABASE_URL: database.url,
-      LOCALESS_STATIC_DIR: '',
-      LOCALESS_STORAGE_DIR: storageDir,
-      LOCALESS_LOG_LEVEL: 'error',
-      // Never generate secret.key in the repository's .data.
-      LOCALESS_SECRET_KEY: 'test-secret-key-test-secret-key-0123',
-      ...env,
-    }),
-  );
+  const config = loadConfig({
+    DATABASE_URL: database.url,
+    LOCALESS_STATIC_DIR: '',
+    LOCALESS_STORAGE_DIR: storageDir,
+    LOCALESS_LOG_LEVEL: 'error',
+    // Never generate secret.key in the repository's .data.
+    LOCALESS_SECRET_KEY: 'test-secret-key-test-secret-key-0123',
+    ...env,
+  });
+  const firstAdmin = options.firstAdmin ?? Boolean(env['LOCALESS_ADMIN_EMAIL'] || env['LOCALESS_ADMIN_PASSWORD']);
+  const app = await createApp(firstAdmin ? config : { ...config, firstAdmin: undefined });
   await app.init();
   await app.getHttpAdapter().getInstance().ready();
   const pool = new pg.Pool({ connectionString: database.url });
@@ -128,7 +131,7 @@ export async function createUser(t: TestApp, seed: TestUserSeed): Promise<UserEn
     .get(UserRepository)
     .create(
       { email: seed.email, emailVerified: seed.emailVerified ?? false, displayName: seed.displayName ?? null, role: seed.role ?? null },
-      seed.password ? await hashPassword(seed.password) : undefined,
+      seed.password ? { hash: await hashPassword(seed.password), changeRequired: false } : undefined,
     );
   const [user] = await t.db.select().from(schema.users).where(eq(schema.users.id, id));
   return user;

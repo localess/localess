@@ -13,6 +13,8 @@ const TOUCH_INTERVAL_MS = 24 * 60 * 60 * 1000;
 export interface ActiveSession {
   id: string;
   user: UserEntity;
+  /** The user signs in with a password someone else chose: only changing it is allowed (`AuthGuard`). */
+  passwordChangeRequired: boolean;
 }
 
 @Injectable()
@@ -44,7 +46,7 @@ export class SessionService {
     if (now.getTime() - row.session.lastSeenAt.getTime() > TOUCH_INTERVAL_MS) {
       await this.sessionRepository.touch(id, now, new Date(now.getTime() + SESSION_TTL_MS));
     }
-    return { id, user: row.user };
+    return { id, user: row.user, passwordChangeRequired: row.passwordChangeRequired };
   }
 
   async revoke(sessionId: string): Promise<void> {

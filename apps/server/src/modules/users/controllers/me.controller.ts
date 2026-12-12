@@ -2,7 +2,7 @@ import type { MeEmailUpdate, MePasswordUpdate, MeUpdate, User } from '@localess/
 import { zMeEmailUpdate, zMePasswordUpdate, zMeUpdate } from '@localess/shared/zod';
 import { Body, Controller, HttpCode, Patch, Put } from '@nestjs/common';
 
-import { SignedIn } from '../../../auth/decorators.js';
+import { AllowBeforePasswordChange, SignedIn } from '../../../auth/decorators.js';
 import { CurrentSessionId, CurrentUser } from '../../../auth/request-context.js';
 import type { UserEntity } from '../../../shared/entities/user.entity.js';
 import { MeService } from '../services/me.service.js';
@@ -23,8 +23,9 @@ export class MeController {
     return this.meService.updateEmail(user, body);
   }
 
-  /** Changing the password signs out every other session. */
+  /** Changing the password signs out every other session; the one route open while it must be changed. */
   @Put('password')
+  @AllowBeforePasswordChange()
   @HttpCode(204)
   async updatePassword(
     @CurrentUser() user: UserEntity,

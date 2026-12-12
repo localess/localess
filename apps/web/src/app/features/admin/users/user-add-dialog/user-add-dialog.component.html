@@ -18,6 +18,14 @@
     }
   </div>
 
+  <div hlmField class="flex-row items-start gap-3">
+    <hlm-checkbox inputId="passwordChangeRequired" formControlName="passwordChangeRequired" />
+    <div class="grid gap-1.5 leading-none">
+      <label hlmFieldLabel for="passwordChangeRequired">Change password at first sign-in</label>
+      <hlm-field-description>The user chooses their own password before using Localess, so only they know it.</hlm-field-description>
+    </div>
+  </div>
+
   <div hlmField>
     <label hlmFieldLabel for="displayName">Display Name</label>
     <input hlmInput id="displayName" type="text" formControlName="displayName" autocomplete="off" class="w-full" />

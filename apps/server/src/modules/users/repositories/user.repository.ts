@@ -62,12 +62,19 @@ export class UserRepository {
     return (await this.db.$count(users, exceptId ? and(sameEmail, ne(users.id, exceptId)) : sameEmail)) > 0;
   }
 
-  /** A new user, with an argon2id password hash when given one. Answers the new user's id. */
-  async create(values: UserValues, passwordHash?: string, tx?: Transaction): Promise<string> {
+  /**
+   * A new user, with an argon2id password hash when given one (`changeRequired`: the user must replace it at first
+   * sign-in). Answers the new user's id.
+   */
+  async create(values: UserValues, password?: { hash: string; changeRequired: boolean }, tx?: Transaction): Promise<string> {
     const id = newUuid();
     await transaction(this.db, tx, async t => {
       await t.insert(users).values({ id, ...values });
-      if (passwordHash) await t.insert(userCredentials).values({ userId: id, passwordHash, hashAlgo: 'argon2id' });
+      if (password) {
+        await t
+          .insert(userCredentials)
+          .values({ userId: id, passwordHash: password.hash, hashAlgo: 'argon2id', passwordChangeRequired: password.changeRequired });
+      }
       await this.changed(id, 'created', t);
     });
     return id;
@@ -92,7 +99,7 @@ export class UserRepository {
     });
   }
 
-  /** Sets (or replaces) the user's argon2id password hash. */
+  /** Sets (or replaces) the user's argon2id password hash: one they chose, so no change is required any more. */
   updatePasswordHash(userId: string, passwordHash: string, tx?: Transaction): Promise<void> {
     return transaction(this.db, tx, async t => {
       await t
@@ -100,7 +107,7 @@ export class UserRepository {
         .values({ userId, passwordHash, hashAlgo: 'argon2id' })
         .onConflictDoUpdate({
           target: userCredentials.userId,
-          set: { passwordHash, hashAlgo: 'argon2id', updatedAt: new Date() },
+          set: { passwordHash, hashAlgo: 'argon2id', passwordChangeRequired: false, updatedAt: new Date() },
         });
     });
   }

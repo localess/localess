@@ -1,6 +1,6 @@
 import { resolve } from 'node:path';
 
-import { INSTANCE_COLORS, type InstanceLabel, type IntegrationId, type TranslatePrimary } from '@localess/shared';
+import { INSTANCE_COLORS, type InstanceLabel, type IntegrationId, PASSWORD_MIN_LENGTH, type TranslatePrimary } from '@localess/shared';
 import { zBoolean } from '@localess/shared/zod';
 import type { LogLevel } from '@nestjs/common';
 import { z } from 'zod';
@@ -8,6 +8,9 @@ import { z } from 'zod';
 import type { OAuthProviderId } from './oauth-providers.js';
 
 export const APP_CONFIG = Symbol('APP_CONFIG');
+
+/** An env var set to an empty string (`LOCALESS_ADMIN_PASSWORD=` in a Compose file) counts as unset. */
+const blankAsUnset = (value: unknown): unknown => (value === '' ? undefined : value);
 
 const envSchema = z.object({
   PORT: z.coerce.number().int().positive().default(3000),
@@ -23,9 +26,14 @@ const envSchema = z.object({
   // Angular build output served by @fastify/static. Set to an empty string to serve the API only.
   // Minimum level printed; `debug`/`verbose` include the embedded Postgres server log.
   LOCALESS_LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'log', 'debug', 'verbose']).default('log'),
-  // First admin, created on boot only while the database has no users. Prefer `admin:create` for real installs.
-  LOCALESS_ADMIN_EMAIL: z.string().email().optional(),
-  LOCALESS_ADMIN_PASSWORD: z.string().optional(),
+  // First admin, created on boot only while the database has no users: this email (default admin@localess.local) and
+  // password (default: generated, printed in the log and written to $LOCALESS_DATA_DIR/initial-admin-password).
+  // Either way it must be changed at first sign-in. Unset or blank: the default.
+  LOCALESS_ADMIN_EMAIL: z.preprocess(blankAsUnset, z.string().email().optional()),
+  LOCALESS_ADMIN_PASSWORD: z.preprocess(
+    blankAsUnset,
+    z.string().min(PASSWORD_MIN_LENGTH, `LOCALESS_ADMIN_PASSWORD must be at least ${PASSWORD_MIN_LENGTH} characters`).optional(),
+  ),
   // Public origin (https://cms.example.com). Used for OAuth callbacks and reset links; defaults to the request's origin.
   LOCALESS_PUBLIC_URL: z.string().url().optional(),
   // Shown on the login page.
@@ -117,7 +125,11 @@ export interface AppConfig {
   testTemplates: boolean;
   staticDir: string | undefined;
   logLevels: LogLevel[];
-  firstAdmin: { email: string; password: string } | undefined;
+  /**
+   * The first admin, created on boot while the database has no users: LOCALESS_ADMIN_EMAIL / LOCALESS_ADMIN_PASSWORD,
+   * each undefined for the default (`FirstAdminService`). Undefined: none is created (the CLI, tests).
+   */
+  firstAdmin: { email?: string; password?: string } | undefined;
   publicUrl: string | undefined;
   loginMessage: string;
   /** LOCALESS_INSTANCE_NAME / LOCALESS_INSTANCE_COLOR; undefined when the instance is not named. */
@@ -218,10 +230,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     testTemplates: parsed.LOCALESS_TEST_TEMPLATES,
     storageDir: resolve(parsed.LOCALESS_STORAGE_DIR ?? resolve(dataDir, 'storage')),
     staticDir: parsed.LOCALESS_STATIC_DIR ? resolve(parsed.LOCALESS_STATIC_DIR) : undefined,
-    firstAdmin:
-      parsed.LOCALESS_ADMIN_EMAIL && parsed.LOCALESS_ADMIN_PASSWORD
-        ? { email: parsed.LOCALESS_ADMIN_EMAIL, password: parsed.LOCALESS_ADMIN_PASSWORD }
-        : undefined,
+    firstAdmin: { email: parsed.LOCALESS_ADMIN_EMAIL, password: parsed.LOCALESS_ADMIN_PASSWORD },
     publicUrl: parsed.LOCALESS_PUBLIC_URL?.replace(/\/+$/, ''),
     loginMessage: parsed.LOCALESS_LOGIN_MESSAGE,
     instance: parsed.LOCALESS_INSTANCE_NAME?.trim()

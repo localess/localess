@@ -5,6 +5,8 @@ export interface UserAddDialogResult {
   displayName?: string;
   email: string;
   password: string;
+  /** The user must choose their own password at first sign-in (default on: the admin knows this one). */
+  passwordChangeRequired: boolean;
   /** `null`: no access yet. */
   role: UserRole | null;
 }

@@ -56,13 +56,14 @@ Two other setups, both run in CI (`.github/workflows/build.yml`):
    (`oauth2-mock-server`, port 3101) that stands in for Google and Microsoft (`tests/support/oauth.ts` picks who
    signs in), and a mail catcher for "forgot password" emails (SMTP on 3102, the received mails as JSON on 3103,
    read by `tests/support/mail.ts`).
-3. The server seeds the first admin from `LOCALESS_ADMIN_EMAIL` / `LOCALESS_ADMIN_PASSWORD` (`tests/support/env.ts`)
-   with the "Hello World" space, as on a new installation. Machine translation uses the `stub` provider, and webhooks
+3. The server seeds the first admin from `LOCALESS_ADMIN_EMAIL` / `LOCALESS_ADMIN_PASSWORD` (`ADMIN` in
+   `tests/support/env.ts`: `initialPassword`) with the "Hello World" space, as on a new installation. That password
+   must be changed at the first sign-in, so the setup project changes it to `ADMIN.password` (below). Machine translation uses the `stub` provider, and webhooks
    may call loopback addresses (for the local receiver). Tasks of different spaces run 4 at a time
    (`LOCALESS_TASK_CONCURRENCY`), so parallel tests don't queue behind each other's tasks; a test waits up to
    `TASK_ENDS_WITHIN` (`tests/pages/tasks.ts`) for a task to end.
-4. The `setup` project (`tests/auth.setup.ts`) signs in through the login form and saves the session to
-   `.auth/admin.json`. Two projects depend on it:
+4. The `setup` project (`tests/auth.setup.ts`) signs in through the login form, chooses `ADMIN.password` on the
+   "Choose a new password" form, and saves the session to `.auth/admin.json`. Two projects depend on it:
    - `ui`: Chromium, every spec except `tests/api` and `tests/limits`.
    - `api`: no browser, `tests/api` (CDN API, Management API, platform rules).
 5. Tests run in parallel against that one server. That works because every test owns its data (below).
@@ -148,7 +149,7 @@ Import `test` and `expect` from `./support/fixtures` (not `@playwright/test`):
 |---|---|
 | `space` | A new space (default locale English, plus its auto-generated preview token), deleted after the test. With `test.use({ spaceTemplate: 'translations_large' })` it is made from that template in the same request (below) |
 | `api` | `AppApi` as the admin, for test data: `createTranslation`, `createSchema` (with fields), `createDocument`, `saveDocumentData`, `publishContent`, `uploadAsset`, `createToken`, `createWebhook`, `createUser`, ... It has its own session, so it works in specs that start signed out |
-| `createUser(options)` | A user with a unique email and known password (`role`: a viewer unless given, `null` for none), deleted after the test |
+| `createUser(options)` | A user with a unique email and known password (`role`: a viewer unless given, `null` for none), deleted after the test. The password is the user's own unless `passwordChangeRequired: true` (then the first sign-in asks for a new one) |
 | `signInAs(user)` | A page in its own browser context, signed in as that user (no localStorage: like a fresh browser) |
 | `signedOutPage()` | A page in its own browser context, signed out (no session, no localStorage), with the error guard and offline routing |
 | `page` | As usual, plus the **error guard** (below) |

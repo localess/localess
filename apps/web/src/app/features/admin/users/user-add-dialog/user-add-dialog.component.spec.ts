@@ -18,7 +18,7 @@ describe('UserAddDialogComponent', () => {
     const { component } = setup();
 
     expect(component.form.invalid).toBe(true);
-    expect(component.form.value).toEqual({ email: '', password: '', displayName: '', role: '' });
+    expect(component.form.value).toEqual({ email: '', password: '', passwordChangeRequired: true, displayName: '', role: '' });
   });
 
   it('is valid once email and password meet their requirements', () => {
@@ -51,7 +51,9 @@ describe('UserAddDialogComponent', () => {
 
     component.save();
 
-    expect(close).toHaveBeenCalledWith(expect.objectContaining({ email: 'new@example.com', password: 'secret123', role: 'EDITOR' }));
+    expect(close).toHaveBeenCalledWith(
+      expect.objectContaining({ email: 'new@example.com', password: 'secret123', passwordChangeRequired: true, role: 'EDITOR' }),
+    );
   });
 
   it('answers None as null', () => {

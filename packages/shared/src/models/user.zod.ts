@@ -11,10 +11,14 @@ export const zEmail = z.string().trim().pipe(z.email());
 /** A user's one role; `null` takes every access away (an invited user without access, or one whose role is removed). */
 const zRole = z.enum(USER_ROLES).nullable();
 
-/** `POST /api/app/users`: no role given, no access yet. Strict: an old client's `permissions` is a 400, not dropped. */
+/**
+ * `POST /api/app/users`: no role given, no access yet. `passwordChangeRequired` left out: the user must choose their own
+ * password at first sign-in. Strict: an old client's `permissions` is a 400, not dropped.
+ */
 export const zUserAdd = z.strictObject({
   email: zEmail,
   password: z.string().min(PASSWORD_MIN_LENGTH),
+  passwordChangeRequired: z.boolean().optional(),
   displayName: z.string().trim().max(200).optional(),
   role: zRole.optional(),
 });

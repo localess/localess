@@ -119,7 +119,8 @@ function server(options: ServerOptions) {
       // Always set, so a value in the shell never reaches the script (it empties this database).
       E2E_SERVER_DATABASE_URL: options.databaseUrl ?? '',
       LOCALESS_ADMIN_EMAIL: ADMIN.email,
-      LOCALESS_ADMIN_PASSWORD: ADMIN.password,
+      // To be changed at first sign-in (auth.setup.ts), to ADMIN.password.
+      LOCALESS_ADMIN_PASSWORD: ADMIN.initialPassword,
       LOCALESS_LOGIN_RATE_LIMIT: String(options.loginRateLimit),
       ...(options.uploadMaxMb ? { LOCALESS_UPLOAD_MAX_MB: String(options.uploadMaxMb) } : {}),
       // Machine translation without a provider account: the stub echoes the text back.

@@ -31,9 +31,14 @@ export const E2E_DATA_DIR = resolve(import.meta.dirname, '../../.data');
 /** Port of the embedded Postgres (not 5433, so it runs next to `pnpm dev`). */
 export const E2E_PG_PORT = Number(process.env['E2E_PG_PORT'] ?? 5544);
 
-/** The first admin the server seeds on boot (LOCALESS_ADMIN_EMAIL / LOCALESS_ADMIN_PASSWORD). */
+/**
+ * The first admin the server seeds on boot: LOCALESS_ADMIN_EMAIL with LOCALESS_ADMIN_PASSWORD = `initialPassword`, which
+ * must be changed at first sign-in. auth.setup.ts changes it to `password` through the form (the `limits` server's
+ * admin: limits.spec.ts, through the API).
+ */
 export const ADMIN = {
   email: 'admin@e2e.localess.test',
+  initialPassword: 'e2e-admin-initial-password',
   password: 'e2e-admin-password',
 } as const;
 

@@ -55,6 +55,8 @@ describe('CLI', () => {
       { email: 'root@example.com', role: 'ADMIN', display_name: 'Root' },
     ]);
     expect(await query(`select name from spaces`)).toEqual([{ name: 'Hello World' }]);
+    // A password from the environment must be replaced at first sign-in.
+    expect(await query(`select password_change_required as required from user_credentials`)).toEqual([{ required: true }]);
   });
 
   it('admin:create prompts for the password when the env var is unset, and refuses duplicates', async () => {
@@ -62,6 +64,12 @@ describe('CLI', () => {
     expect(
       await query(`select hash_algo from user_credentials uc join users u on u.id = uc.user_id where u.email = 'second@example.com'`),
     ).toEqual([{ hash_algo: 'argon2id' }]);
+    // A prompted password was typed by the one who signs in with it.
+    expect(
+      await query(
+        `select password_change_required as required from user_credentials uc join users u on u.id = uc.user_id where u.email = 'second@example.com'`,
+      ),
+    ).toEqual([{ required: false }]);
     await expect(run(['admin:create', '--email', 'second@example.com'])).rejects.toThrow(/already exists/);
   });
 

@@ -61,9 +61,11 @@ shared — see [Production → Several instances](production.md#several-instance
 
 | Variable | Default | Purpose |
 |----------|---------|---------|
-| `LOCALESS_ADMIN_EMAIL` / `LOCALESS_ADMIN_PASSWORD` | – | Create this admin (and the "Hello World" space) on boot while there are no users. Password ≥ 6 characters. Ignored once any user exists |
+| `LOCALESS_ADMIN_EMAIL` | `admin@localess.local` | The email of the admin created (with the "Hello World" space) on first boot, while there are no users. Ignored once any user exists |
+| `LOCALESS_ADMIN_PASSWORD` | generated | That admin's password, at least 6 characters. Unset: 24 random characters, printed in the log and written to `$LOCALESS_DATA_DIR/initial-admin-password` (deleted once changed). Either way it must be changed at the first sign-in. Ignored once any user exists |
 
-`LOCALESS_ADMIN_PASSWORD` is also where `admin:create` reads its password from, if set.
+`LOCALESS_ADMIN_PASSWORD` is also where `admin:create` reads its password from, if set (that admin, too, changes it at
+the first sign-in). Blank values count as unset. See [The first administrator](overview.md#the-first-administrator).
 
 ## Sign-in
 
