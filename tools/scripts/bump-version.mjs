@@ -7,7 +7,7 @@
  *   - package.json and every workspace package.json (apps/*, packages/*)
  *   - apps/web/src/environments/environment.ts
  *   - apps/web/src/environments/environment.prod.ts
- *   - apps/server/src/modules/schemas/open-api.service.ts
+ *   - apps/server/src/modules/schemas/utils/open-api.ts
  */
 
 import { readdirSync, readFileSync, writeFileSync } from 'fs';
@@ -78,7 +78,7 @@ for (const rel of ['apps/web/src/environments/environment.ts', 'apps/web/src/env
   replaceInFile(resolve(ROOT, rel), versionLinePattern, versionLineReplacement);
 }
 
-// open-api.service.ts — match the single `version: '4.1.0'` app-version line
-replaceInFile(resolve(ROOT, 'apps/server/src/modules/schemas/open-api.service.ts'), versionLinePattern, versionLineReplacement);
+// open-api.ts — match the single `version: '4.1.0'` app-version line
+replaceInFile(resolve(ROOT, 'apps/server/src/modules/schemas/utils/open-api.ts'), versionLinePattern, versionLineReplacement);
 
 console.log(`\nDone. New version: ${newVersion}`);
