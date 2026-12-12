@@ -19,7 +19,8 @@ export async function createApp(config: AppConfig): Promise<NestFastifyApplicati
   const app = await NestFactory.create<NestFastifyApplication>(
     AppModule.forRoot(config),
     new FastifyAdapter({
-      trustProxy: true,
+      // Only the proxies LOCALESS_TRUST_PROXY lists: X-Forwarded-* from anyone else is ignored.
+      trustProxy: config.trustProxy,
       // Schema push payloads carry a whole space's schemas in one body.
       bodyLimit: 5 * 1024 * 1024,
     }),

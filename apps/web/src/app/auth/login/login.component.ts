@@ -73,9 +73,7 @@ export class LoginComponent {
       error: (error: unknown) => {
         this.pending.set(false);
         this.authError.set(
-          error instanceof HttpErrorResponse && error.status === 429
-            ? 'Too many sign-in attempts. Try again in a minute.'
-            : 'User or password is wrong',
+          error instanceof HttpErrorResponse && error.status === 429 ? tooManyAttempts(error) : 'User or password is wrong',
         );
       },
     });
@@ -89,4 +87,13 @@ export class LoginComponent {
   redirect(url: string): void {
     window.location.assign(url);
   }
+}
+
+/**
+ * A 429: too many attempts from this client (a minute) or for this email (up to 15 minutes); `Retry-After` says how
+ * long, in seconds.
+ */
+function tooManyAttempts(error: HttpErrorResponse): string {
+  const minutes = Math.ceil(Number(error.headers.get('Retry-After')) / 60) || 1;
+  return `Too many sign-in attempts. Try again in ${minutes === 1 ? 'a minute' : `${minutes} minutes`}.`;
 }

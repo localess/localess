@@ -13,6 +13,7 @@ import { AuthCleanupService } from './services/auth-cleanup.service.js';
 import { OAuthService } from './services/oauth.service.js';
 import { PasswordResetService } from './services/password-reset.service.js';
 import { SessionService } from './services/session.service.js';
+import { SignInThrottleService } from './services/sign-in-throttle.service.js';
 
 /**
  * Sign-in for the App API (docs/server/architecture.md): sessions, email + password, OAuth, password reset, and the
@@ -25,6 +26,7 @@ import { SessionService } from './services/session.service.js';
     AuthService,
     SessionService,
     PasswordResetService,
+    SignInThrottleService,
     AuthCleanupService,
     OAuthService,
     SessionRepository,

@@ -86,9 +86,10 @@ is read with its own query); infrastructure modules (database, storage, events) 
 | `LOCALESS_STATIC_DIR` | `../web/dist/browser` (i.e. `apps/web/dist/browser`) | Angular build to serve; empty → API only |
 | `LOCALESS_LOG_LEVEL` | `log` | `fatal`…`verbose`; `debug` includes the embedded Postgres log |
 | `LOCALESS_PUBLIC_URL` | request origin | Public origin for OAuth callbacks and reset links; required with `LOCALESS_SMTP_URL` |
+| `LOCALESS_TRUST_PROXY` | `loopback,linklocal,uniquelocal` | Proxies whose `X-Forwarded-*` are believed (IPs, CIDRs, those names, or `none`) |
 | `LOCALESS_ADMIN_EMAIL` / `LOCALESS_ADMIN_PASSWORD` | `admin@localess.local` / generated | The first admin, created on boot while there are no users; a generated password is logged and written to `$LOCALESS_DATA_DIR/initial-admin-password`. Changed at the first sign-in |
 | `LOCALESS_LOGIN_MESSAGE` | `''` | Message on the login page |
-| `LOCALESS_LOGIN_RATE_LIMIT` | `10` | Login / reset attempts per client IP per minute |
+| `LOCALESS_LOGIN_RATE_LIMIT` | `10` | Login / reset attempts per client IP per minute (per email, fixed: 10 failed sign-ins per 15 minutes, 3 reset emails per hour) |
 | `LOCALESS_AUTH_PROVIDERS` | `''` | `GOOGLE,MICROSOFT` |
 | `LOCALESS_AUTH_CUSTOM_DOMAIN` | `''` | Google Workspace domain (`hd`, verified); Microsoft tenant (required for Microsoft) |
 | `LOCALESS_AUTH_AUTO_REGISTER` | `false` | Create a role-less account on first OAuth sign-in |

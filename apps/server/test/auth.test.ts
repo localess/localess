@@ -156,6 +156,57 @@ describe('authentication', () => {
     expect(other.statusCode).toBe(401);
   });
 
+  it('ignores X-Forwarded-For from a client that is not a trusted proxy', async () => {
+    process.env['LOCALESS_LOGIN_RATE_LIMIT'] = '2';
+    const attempt = (forged: string) =>
+      t.request({
+        method: 'POST',
+        url: '/api/auth/login',
+        headers: { ...XHR, 'x-forwarded-for': forged },
+        payload: { email: 'direct@example.com', password: 'y' },
+        remoteAddress: '203.0.113.5',
+      });
+    expect((await attempt('198.51.100.1')).statusCode).toBe(401);
+    expect((await attempt('198.51.100.2')).statusCode).toBe(401);
+    expect((await attempt('198.51.100.3')).statusCode).toBe(429);
+  });
+
+  it('limits the client a trusted proxy forwards, not an address forged before it', async () => {
+    process.env['LOCALESS_LOGIN_RATE_LIMIT'] = '2';
+    const attempt = (forwardedFor: string) =>
+      t.request({
+        method: 'POST',
+        url: '/api/auth/login',
+        headers: { ...XHR, 'x-forwarded-for': forwardedFor },
+        payload: { email: 'proxied@example.com', password: 'y' },
+        // A proxy on the private network: trusted by the default LOCALESS_TRUST_PROXY.
+        remoteAddress: '10.0.0.2',
+      });
+    // What nginx's proxy_add_x_forwarded_for sends: the client's own header, then the address it connected from.
+    expect((await attempt('1.1.1.1, 198.51.100.7')).statusCode).toBe(401);
+    expect((await attempt('2.2.2.2, 198.51.100.7')).statusCode).toBe(401);
+    expect((await attempt('3.3.3.3, 198.51.100.7')).statusCode).toBe(429);
+    expect((await attempt('198.51.100.8')).statusCode).toBe(401);
+  });
+
+  it('refuses an email after 10 failed sign-ins from any addresses, the right password too, until one succeeds', async () => {
+    await createUser(t, { email: 'guessed@example.com', password: 'guessed-pass', role: 'VIEWER' });
+    const attempt = (password: string, n: number, email = 'guessed@example.com') =>
+      t.request({ method: 'POST', url: '/api/auth/login', headers: XHR, payload: { email, password }, remoteAddress: `203.0.113.${n}` });
+
+    for (let n = 1; n <= 9; n++) expect((await attempt('wrong', n, n % 2 ? 'GUESSED@example.com' : undefined)).statusCode).toBe(401);
+    // A success before the limit starts the count again.
+    expect((await attempt('guessed-pass', 10)).statusCode).toBe(200);
+    for (let n = 11; n <= 20; n++) expect((await attempt('wrong', n)).statusCode).toBe(401);
+
+    const limited = await attempt('guessed-pass', 21);
+    expect(limited.statusCode).toBe(429);
+    expect(Number(limited.headers['retry-after'])).toBeGreaterThan(800);
+    expect(limited.json().message).toBe('Rate limit exceeded, retry in 15 minutes');
+    // Other emails are unaffected.
+    expect((await attempt('admin-pass', 22, 'admin@example.com')).statusCode).toBe(200);
+  });
+
   it('keeps the health check public', async () => {
     expect((await t.request({ method: 'GET', url: '/api/health' })).statusCode).toBe(200);
   });

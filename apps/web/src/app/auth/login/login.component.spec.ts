@@ -108,6 +108,16 @@ describe('LoginComponent', () => {
     expect(signedIn).not.toHaveBeenCalled();
   });
 
+  it('says how long when the email is limited for longer (Retry-After)', () => {
+    const { component } = setup();
+    component.form.setValue({ email: 'me@example.com', password: 'right-password' });
+    component.loginWithEmailAndPassword();
+    http
+      .expectOne('/api/auth/login')
+      .flush({ message: 'Rate limit exceeded' }, { status: 429, statusText: 'Too Many Requests', headers: { 'Retry-After': '840' } });
+    expect(component.authError()).toBe('Too many sign-in attempts. Try again in 14 minutes.');
+  });
+
   it('does nothing when the form is empty', () => {
     const { component } = setup();
     component.loginWithEmailAndPassword();

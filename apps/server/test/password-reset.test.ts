@@ -18,6 +18,8 @@ describe('password reset', () => {
     admin = await createUser(t, { email: 'admin@example.com', password: 'admin-pass', role: 'ADMIN' });
     target = await createUser(t, { email: 'forgetful@example.com', password: 'old-pass', role: 'VIEWER' });
     await createUser(t, { email: 'manager@example.com', password: 'manager-pass', role: 'DEVELOPER' });
+    await createUser(t, { email: 'elsewhere@example.com', password: 'elsewhere-pass', role: 'VIEWER' });
+    await createUser(t, { email: 'flooded@example.com', password: 'flooded-pass', role: 'VIEWER' });
     send = vi.spyOn(t.app.get(MailService), 'send').mockResolvedValue();
   });
 
@@ -51,13 +53,35 @@ describe('password reset', () => {
       method: 'POST',
       url: '/api/auth/password-reset/request',
       headers: { ...XHR, host: 'evil.example', 'x-forwarded-host': 'evil.example', 'x-forwarded-proto': 'https' },
-      payload: { email: 'forgetful@example.com' },
+      payload: { email: 'elsewhere@example.com' },
     });
     expect(response.statusCode).toBe(204);
     expect(send).toHaveBeenCalledOnce();
     const text = send.mock.calls[0][0].text;
     expect(text).toMatch(/https:\/\/cms\.example\.com\/auth\/reset\/confirm\?token=/);
     expect(text).not.toContain('evil.example');
+  });
+
+  it('sends one address at most 3 reset emails an hour, whatever client asks, until a reset is done', async () => {
+    const ask = (remoteAddress: string, email = 'flooded@example.com') =>
+      t.request({ method: 'POST', url: '/api/auth/password-reset/request', headers: XHR, payload: { email }, remoteAddress });
+    expect((await ask('203.0.113.1')).statusCode).toBe(204);
+    expect((await ask('203.0.113.2', 'FLOODED@example.com')).statusCode).toBe(204);
+    expect((await ask('203.0.113.3')).statusCode).toBe(204);
+    const limited = await ask('203.0.113.4');
+    expect(limited.statusCode).toBe(429);
+    expect(Number(limited.headers['retry-after'])).toBeGreaterThan(3500);
+    expect(limited.json().message).toBe('Rate limit exceeded, retry in 60 minutes');
+    expect(send).toHaveBeenCalledTimes(3);
+    // The same for an email without an account, so the limit doesn't tell which emails have one.
+    for (const address of ['203.0.113.5', '203.0.113.6', '203.0.113.7'])
+      expect((await ask(address, 'ghost@example.com')).statusCode).toBe(204);
+    expect((await ask('203.0.113.8', 'ghost@example.com')).statusCode).toBe(429);
+
+    expect((await confirm(tokenFrom(send.mock.calls[2][0].text.match(/https:\/\/\S+/)?.[0] as string), 'flooded-new')).statusCode).toBe(
+      204,
+    );
+    expect((await ask('203.0.113.9')).statusCode).toBe(204);
   });
 
   it('answers 204 for unknown emails without sending anything', async () => {

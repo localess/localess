@@ -21,6 +21,7 @@ Run [`check`](check.md) after changing configuration to see what is enabled.
 | `PORT` | `3000` | Listen port |
 | `HOST` | `0.0.0.0` | Listen address |
 | `LOCALESS_PUBLIC_URL` | the request's origin | Public origin, e.g. `https://cms.example.com`. Used for OAuth callback URLs and password reset links. Set it whenever a proxy sits in front. **Required with `LOCALESS_SMTP_URL`**: reset emails always link to it, never to the request's `Host` / `X-Forwarded-Host` (which the caller chooses), and the server refuses to start without it |
+| `LOCALESS_TRUST_PROXY` | `loopback,linklocal,uniquelocal` | The proxies whose `X-Forwarded-For` / `-Proto` / `-Host` are believed: comma-separated IPs, CIDRs, or `loopback` (127.0.0.0/8, ::1), `linklocal` (169.254.0.0/16, fe80::/10), `uniquelocal` (10/8, 172.16/12, 192.168/16, fc00::/7); `none` for none. The client address (login rate limit, sessions) is the last address in `X-Forwarded-For` that isn't one of them. A proxy on a public address (a cloud load balancer, Cloudflare) must be listed. `true` (trust everything) is refused: it lets any client choose its address. See [Production](production.md) |
 | `LOCALESS_STATIC_DIR` | `apps/web/dist/browser` in the checkout | Angular build to serve. Empty string → serve the API only |
 | `LOCALESS_LOG_LEVEL` | `log` | `fatal`, `error`, `warn`, `log`, `debug`, `verbose`. `debug` and up include the embedded Postgres log |
 
@@ -78,6 +79,11 @@ the first sign-in). Blank values count as unset. See [The first administrator](o
 | `LOCALESS_AUTH_AUTO_REGISTER` | `false` | `true` creates an account (with no role) on the first OAuth sign-in of an unknown email |
 | `LOCALESS_GOOGLE_CLIENT_ID` / `LOCALESS_GOOGLE_CLIENT_SECRET` | – | Google OAuth client |
 | `LOCALESS_MICROSOFT_CLIENT_ID` / `LOCALESS_MICROSOFT_CLIENT_SECRET` | – | Microsoft Entra ID app registration |
+
+Per email address, whatever IPs the attempts come from (fixed, in memory per instance): after 10 failed sign-ins in 15
+minutes the email is refused (429, the right password too) until the 15 minutes are over, and a successful sign-in
+starts the count again; at most 3 reset emails per address an hour. Both count emails without an account the same way,
+and a completed password reset clears both.
 
 Email + password sign-in is always available. Sessions are an HttpOnly cookie with a 30-day sliding
 expiry; role and permission changes apply on the user's next request.

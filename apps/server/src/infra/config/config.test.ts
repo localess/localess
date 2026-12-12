@@ -109,6 +109,19 @@ describe('loadConfig: OAuth providers', () => {
     expect(config.smtp).toEqual({ url: 'smtp://mail:25', from: 'Localess <no-reply@localhost>' });
   });
 
+  it('trusts proxies on the local and private networks by default, only the ones listed, or none', () => {
+    expect(loadConfig({}).trustProxy).toEqual(['loopback', 'linklocal', 'uniquelocal']);
+    expect(loadConfig({ LOCALESS_TRUST_PROXY: ' 10.0.0.5, 173.245.48.0/20 ,2400:cb00::/32' }).trustProxy).toEqual([
+      '10.0.0.5',
+      '173.245.48.0/20',
+      '2400:cb00::/32',
+    ]);
+    expect(loadConfig({ LOCALESS_TRUST_PROXY: 'none' }).trustProxy).toBe(false);
+    for (const value of ['true', '*', '', 'none,loopback', '10.0.0.0/33', '10.0.0.0/8/1', 'proxy.local']) {
+      expect(() => loadConfig({ LOCALESS_TRUST_PROXY: value }), value).toThrow(/LOCALESS_TRUST_PROXY must list IPs, CIDRs/);
+    }
+  });
+
   it('requires the public URL when SMTP is set, so reset emails never link to the request Host', () => {
     expect(() => loadConfig({ LOCALESS_SMTP_URL: 'smtp://mail:25' })).toThrow(
       /LOCALESS_PUBLIC_URL is required when LOCALESS_SMTP_URL is set/,

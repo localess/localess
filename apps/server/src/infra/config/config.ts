@@ -1,3 +1,4 @@
+import { isIP } from 'node:net';
 import { resolve } from 'node:path';
 
 import { INSTANCE_COLORS, type InstanceLabel, type IntegrationId, PASSWORD_MIN_LENGTH, type TranslatePrimary } from '@localess/shared';
@@ -37,6 +38,10 @@ const envSchema = z
     ),
     // Public origin (https://cms.example.com). Used for OAuth callbacks and reset links; defaults to the request's origin.
     // Required when LOCALESS_SMTP_URL is set: reset emails always link to it.
+    // The proxies whose X-Forwarded-For / -Proto / -Host are believed: comma-separated IPs, CIDRs, or `loopback`,
+    // `linklocal`, `uniquelocal` (127/8, 169.254/16, the private ranges, and their IPv6 counterparts); `none` for none.
+    // The client address (login rate limits, sessions) is the last one in X-Forwarded-For that isn't one of them.
+    LOCALESS_TRUST_PROXY: z.string().default('loopback,linklocal,uniquelocal'),
     LOCALESS_PUBLIC_URL: z.string().url().optional(),
     // Shown on the login page.
     LOCALESS_LOGIN_MESSAGE: z.string().default(''),
@@ -95,6 +100,8 @@ const envSchema = z
     LOCALESS_STATIC_DIR: z.string().default(resolve(import.meta.dirname, '../../../../web/dist/browser')),
   })
   .superRefine((env, ctx) => {
+    const trustProxy = parseTrustProxy(env.LOCALESS_TRUST_PROXY);
+    if (typeof trustProxy === 'string') ctx.addIssue({ code: 'custom', path: ['LOCALESS_TRUST_PROXY'], message: trustProxy });
     // A reset email built from the request's origin would link to whatever Host / X-Forwarded-Host the caller sent.
     if (env.LOCALESS_SMTP_URL && !env.LOCALESS_PUBLIC_URL) {
       ctx.addIssue({
@@ -105,6 +112,34 @@ const envSchema = z
       });
     }
   });
+
+const TRUST_PROXY_NAMES = ['loopback', 'linklocal', 'uniquelocal'];
+
+/**
+ * LOCALESS_TRUST_PROXY as Fastify's `trustProxy`: the list, or false for `none`; a string is why it's refused. No `true`:
+ * trusting every hop lets any client choose its address by sending X-Forwarded-For.
+ */
+function parseTrustProxy(value: string): string[] | false | string {
+  const entries = value
+    .split(',')
+    .map(it => it.trim())
+    .filter(Boolean);
+  if (entries.length === 1 && entries[0] === 'none') return false;
+  const invalid = entries.filter(it => !TRUST_PROXY_NAMES.includes(it) && !isIpOrCidr(it));
+  if (!entries.length || invalid.length) {
+    const got = invalid.length ? invalid.map(it => `'${it}'`).join(', ') : 'nothing';
+    return `LOCALESS_TRUST_PROXY must list IPs, CIDRs or ${TRUST_PROXY_NAMES.join(', ')} (or be none); got ${got}. Trusting every proxy (true) is not offered: it lets any client choose its address.`;
+  }
+  return entries;
+}
+
+function isIpOrCidr(value: string): boolean {
+  const [ip, prefix, ...rest] = value.split('/');
+  const version = isIP(ip);
+  if (!version || rest.length) return false;
+  if (prefix === undefined) return true;
+  return /^\d{1,3}$/.test(prefix) && Number(prefix) <= (version === 4 ? 32 : 128);
+}
 
 export interface AppConfig {
   port: number;
@@ -143,6 +178,8 @@ export interface AppConfig {
    * each undefined for the default (`FirstAdminService`). Undefined: none is created (the CLI, tests).
    */
   firstAdmin: { email?: string; password?: string } | undefined;
+  /** LOCALESS_TRUST_PROXY, as Fastify's `trustProxy`: the trusted proxy addresses, or false for none. */
+  trustProxy: string[] | false;
   /** LOCALESS_PUBLIC_URL without a trailing slash. Always set when `smtp` is (the env schema requires it). */
   publicUrl: string | undefined;
   loginMessage: string;
@@ -245,6 +282,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     storageDir: resolve(parsed.LOCALESS_STORAGE_DIR ?? resolve(dataDir, 'storage')),
     staticDir: parsed.LOCALESS_STATIC_DIR ? resolve(parsed.LOCALESS_STATIC_DIR) : undefined,
     firstAdmin: { email: parsed.LOCALESS_ADMIN_EMAIL, password: parsed.LOCALESS_ADMIN_PASSWORD },
+    trustProxy: parseTrustProxy(parsed.LOCALESS_TRUST_PROXY) as string[] | false,
     publicUrl: parsed.LOCALESS_PUBLIC_URL?.replace(/\/+$/, ''),
     loginMessage: parsed.LOCALESS_LOGIN_MESSAGE,
     instance: parsed.LOCALESS_INSTANCE_NAME?.trim()

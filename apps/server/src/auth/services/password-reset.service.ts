@@ -11,6 +11,7 @@ import { PasswordResetTokenRepository } from '../repositories/password-reset-tok
 import { hashPassword } from '../utils/password.js';
 import { hashToken } from '../utils/token-hash.js';
 import { SessionService } from './session.service.js';
+import { SignInThrottleService } from './sign-in-throttle.service.js';
 
 export const RESET_TOKEN_TTL_MS = 60 * 60 * 1000;
 export const RESET_PATH = '/auth/reset/confirm';
@@ -24,6 +25,7 @@ export class PasswordResetService {
     private readonly authUserRepository: AuthUserRepository,
     private readonly sessionService: SessionService,
     private readonly mailService: MailService,
+    private readonly signInThrottleService: SignInThrottleService,
     @Inject(APP_CONFIG) private readonly config: AppConfig,
   ) {}
 
@@ -57,7 +59,8 @@ export class PasswordResetService {
 
   /**
    * Sets the new password (the user's own: no change required any more), burns the token, and signs the user out
-   * everywhere. The generated first admin's `initial-admin-password` file goes with the password it held.
+   * everywhere. The generated first admin's `initial-admin-password` file goes with the password it held, and the
+   * email's failed sign-ins and reset requests with it (the owner proved it is theirs).
    */
   async confirm(token: string, password: string): Promise<void> {
     const userId = await this.passwordResetTokenRepository.consume(hashToken(token), new Date());
@@ -65,6 +68,8 @@ export class PasswordResetService {
     await this.authUserRepository.setPasswordHash(userId, await hashPassword(password));
     await this.sessionService.revokeAllForUser(userId);
     const user = await this.authUserRepository.findById(userId);
-    if (user) await removeInitialAdminFile(this.config.dataDir, user.email);
+    if (!user) return;
+    this.signInThrottleService.clear(user.email);
+    await removeInitialAdminFile(this.config.dataDir, user.email);
   }
 }

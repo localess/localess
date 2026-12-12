@@ -11,10 +11,16 @@ load balancer) in front and:
 
 - Set `LOCALESS_PUBLIC_URL` to the public `https://` origin. OAuth redirect URIs and password reset
   links are built from it.
-- Forward `X-Forwarded-For`, `X-Forwarded-Proto` and `X-Forwarded-Host`. The server trusts these
-  headers (`trustProxy` is on), so session cookies get the `Secure` flag and the login rate limit
-  sees real client IPs. Because the headers are trusted, do **not** expose the server port directly
-  to the internet — only the proxy should reach it.
+- Forward `X-Forwarded-For`, `X-Forwarded-Proto` and `X-Forwarded-Host`, so session cookies get the
+  `Secure` flag and the login rate limit sees real client IPs. The server believes these headers only
+  from the proxies `LOCALESS_TRUST_PROXY` lists: by default `loopback,linklocal,uniquelocal`, a proxy on
+  the same machine or a private network (Compose, Kubernetes, a proxy next to the server). It reads
+  `X-Forwarded-For` from the right and stops at the first address that isn't a trusted proxy, so a
+  client can't choose its address by sending the header itself, through the proxy or directly.
+- A proxy on a public address (a cloud load balancer, or Cloudflare in front of the server with no
+  proxy of your own) is not trusted by default: list its addresses or ranges in `LOCALESS_TRUST_PROXY`,
+  or every visitor shares its address and its login rate limit. Trusting every proxy (`true`) is not
+  offered.
 - Do not buffer `/api/app/events` and `/api/app/spaces/<id>/events`: they are Server-Sent Events streams that keep the admin UI live.
   (nginx: `proxy_buffering off;` and a long `proxy_read_timeout` for that location.)
 - Allow request bodies up to `LOCALESS_UPLOAD_MAX_MB` (default 1024 MB) on the upload routes, or
