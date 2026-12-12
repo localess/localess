@@ -16,6 +16,7 @@ dist/
 coverage/
 pnpm-lock.yaml
 apps/web/src/app/shared/generated/
+apps/server/drizzle/meta/
 apps/e2e/test-results/
 apps/e2e/playwright-report/
 apps/e2e/demo-videos/

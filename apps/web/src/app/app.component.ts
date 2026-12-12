@@ -28,6 +28,9 @@ export class AppComponent {
   private hideLoadingScreen(): void {
     const screen = this.document.getElementById('ll-boot');
     if (!screen) return;
+    // Out of the accessibility tree at once: while it fades it is no longer a status (and a page's own role="status",
+    // shown in the same moment, stays the only one).
+    screen.setAttribute('aria-hidden', 'true');
     screen.classList.add('ll-boot-done');
     setTimeout(() => screen.remove(), 300);
   }
