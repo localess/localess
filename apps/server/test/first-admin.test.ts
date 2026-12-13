@@ -2,9 +2,11 @@ import { mkdtemp, readFile, rm, stat } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
+import { Logger } from '@nestjs/common';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { PasswordResetService } from '../src/auth/services/password-reset.service.js';
+import { APP_CONFIG, type AppConfig } from '../src/infra/config/config.js';
 import { spaces, tokens, userCredentials, users } from '../src/infra/database/schema.js';
 import { FirstAdminRepository } from '../src/modules/users/repositories/first-admin.repository.js';
 import { firstAdminBanner, FirstAdminService } from '../src/modules/users/services/first-admin.service.js';
@@ -71,6 +73,25 @@ describe('first admin', () => {
     expect(await t.db.$count(users)).toBe(1);
     expect(await t.db.$count(spaces)).toBe(1);
     expect(await t.db.$count(tokens)).toBe(1);
+  });
+
+  it('is created once when several instances boot on an empty database at the same moment; none fails to boot', async () => {
+    dataDir = await mkdtemp(join(tmpdir(), 'localess-test-data-'));
+    t = await createTestApp();
+    const config: AppConfig = { ...t.app.get<AppConfig>(APP_CONFIG), dataDir, firstAdmin: { email: 'root@example.com' } };
+    const warn = vi.spyOn(Logger.prototype, 'warn');
+    // Three instances: each its own service, all on the one database.
+    const instances = [1, 2, 3].map(() => new FirstAdminService(config, t!.app.get(FirstAdminRepository)));
+
+    await Promise.all(instances.map(it => it.onApplicationBootstrap()));
+
+    expect(await t.db.select({ email: users.email }).from(users)).toEqual([{ email: 'root@example.com' }]);
+    expect(await t.db.$count(spaces)).toBe(1);
+    expect(await t.db.$count(tokens)).toBe(1);
+    // One banner, and the file holds the password of the admin that exists.
+    expect(warn.mock.calls.filter(([message]) => String(message).startsWith('Created the first admin'))).toHaveLength(1);
+    const [, password] = /^password: (.+)$/m.exec(await readFile(join(dataDir, INITIAL_ADMIN_FILE), 'utf8'))!;
+    await expect(login(t, 'root@example.com', password)).resolves.toContain('localess_session=');
   });
 
   it('is generated without LOCALESS_ADMIN_*: the sign-in is in the data directory until the password is changed', async () => {

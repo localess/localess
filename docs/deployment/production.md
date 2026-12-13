@@ -74,6 +74,9 @@ One instance is the default and is enough for most installs. The design allows m
   instances the memory headroom.
 - **Sessions** are stored in Postgres, so no sticky sessions are needed — except that each SSE
   connection naturally stays on the instance that opened it.
+- **The first admin** is created by one instance only, even when several start together on an empty database (the
+  check and the insert run under an advisory lock; the others boot on). With a generated password, the banner is in
+  that instance's log and `initial-admin-password` in its data directory.
 
 ## Email and sign-in
 

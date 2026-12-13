@@ -19,6 +19,12 @@ export interface FirstAdmin {
   passwordChangeRequired?: boolean;
 }
 
+function assertAdminPassword(password: string): void {
+  if (password.length < PASSWORD_MIN_LENGTH) {
+    throw new Error(`The admin password must be at least ${PASSWORD_MIN_LENGTH} characters`);
+  }
+}
+
 /** 24 characters of base64url: 144 random bits. */
 export function generatePassword(): string {
   return randomBytes(18).toString('base64url');
@@ -72,15 +78,26 @@ export class FirstAdminService implements OnApplicationBootstrap {
 
   async onApplicationBootstrap(): Promise<void> {
     const admin = this.config.firstAdmin;
+    // The usual boot: users exist, nothing to hash.
     if (!admin || (await this.firstAdminRepository.countUsers()) > 0) return;
     const email = admin.email ?? DEFAULT_ADMIN_EMAIL;
+    const password = admin.password ?? generatePassword();
+    assertAdminPassword(password);
+    // Checked again under a lock: of instances booting at the same moment on an empty database, one creates the admin.
+    const created = await this.firstAdminRepository.createFirstAdmin({
+      email,
+      displayName: DEFAULT_ADMIN_NAME,
+      passwordHash: await hashPassword(password),
+      passwordChangeRequired: true,
+    });
+    if (!created) {
+      this.logger.debug('The first admin was created by another instance');
+      return;
+    }
     if (admin.password) {
-      await this.create({ email, password: admin.password, passwordChangeRequired: true });
       this.logger.log(`Created the first admin ${email} (password from LOCALESS_ADMIN_PASSWORD) and the "Hello World" space`);
       return;
     }
-    const password = generatePassword();
-    await this.create({ email, password, passwordChangeRequired: true });
     const file = await writeInitialAdminFile(this.config.dataDir, email, password).catch((error: unknown) => {
       this.logger.warn(`Could not write the initial admin password to ${this.config.dataDir}: ${String(error)}`);
       return undefined;
@@ -90,9 +107,7 @@ export class FirstAdminService implements OnApplicationBootstrap {
   }
 
   async create(admin: FirstAdmin): Promise<{ userId: string; spaceId: string }> {
-    if (admin.password.length < PASSWORD_MIN_LENGTH) {
-      throw new Error(`The admin password must be at least ${PASSWORD_MIN_LENGTH} characters`);
-    }
+    assertAdminPassword(admin.password);
     if (await this.firstAdminRepository.existsEmail(admin.email)) {
       throw new ConflictException(`A user with the email ${admin.email} already exists`);
     }

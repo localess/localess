@@ -8,6 +8,11 @@ import { spaceLocales, spaces, userCredentials, users } from '../../../infra/dat
 import { isUniqueViolation, type Transaction, transaction, USERS_EMAIL_INDEX } from '../../../infra/database/transaction.js';
 import { createPreviewToken } from '../../../shared/data-rules/space-tokens.js';
 
+// Arbitrary constant shared by every Localess instance (as the migration lock), so concurrent boots create one first admin.
+const FIRST_ADMIN_LOCK_ID = 7_210_432;
+
+type NewAdmin = { email: string; displayName: string; passwordHash: string; passwordChangeRequired: boolean };
+
 /**
  * The first administrator and the starter space. Needs the database only (no events): the CLI (`admin:create`) runs
  * it without the HTTP app.
@@ -26,14 +31,23 @@ export class FirstAdminRepository {
   }
 
   /**
+   * The boot's first admin: created only while the database has no users, checked under a lock in the same transaction,
+   * so instances booting at the same moment on an empty database create one (the others get `undefined` and boot on).
+   */
+  createFirstAdmin(admin: NewAdmin): Promise<{ userId: string; spaceId: string } | undefined> {
+    return transaction(this.db, undefined, async t => {
+      await t.execute(sql`select pg_advisory_xact_lock(${FIRST_ADMIN_LOCK_ID})`);
+      if ((await t.$count(users)) > 0) return undefined;
+      return this.insertWithStarterSpace(admin, t);
+    });
+  }
+
+  /**
    * The admin with an argon2id password (`passwordChangeRequired`: to be replaced at first sign-in), and the "Hello World"
    * space with the default locale and its preview token, in one transaction. The email taken meanwhile (the service
    * checked it first) is a `ConflictException`, and nothing is created.
    */
-  async createWithStarterSpace(
-    admin: { email: string; displayName: string; passwordHash: string; passwordChangeRequired: boolean },
-    tx?: Transaction,
-  ): Promise<{ userId: string; spaceId: string }> {
+  async createWithStarterSpace(admin: NewAdmin, tx?: Transaction): Promise<{ userId: string; spaceId: string }> {
     try {
       return await this.insertWithStarterSpace(admin, tx);
     } catch (error) {
@@ -42,10 +56,7 @@ export class FirstAdminRepository {
     }
   }
 
-  private insertWithStarterSpace(
-    admin: { email: string; displayName: string; passwordHash: string; passwordChangeRequired: boolean },
-    tx?: Transaction,
-  ): Promise<{ userId: string; spaceId: string }> {
+  private insertWithStarterSpace(admin: NewAdmin, tx?: Transaction): Promise<{ userId: string; spaceId: string }> {
     return transaction(this.db, tx, async t => {
       const [user] = await t
         .insert(users)
