@@ -46,6 +46,12 @@ pnpm version:generate && pnpm build:prod && pnpm server:build
 
 ### Upgrade notes
 
+- **5.0.0: Google and Microsoft sign-in removed.** The community edition signs in with email and password only. The
+  upgrade drops the users' Google and Microsoft links and signs out everyone who has no password; their accounts, roles
+  and content stay. Give each of them a password with **Admin → Users → ⋮ → Copy password reset link** (or "Forgot
+  password?" on the login page, with SMTP). The Users list shows *No password* for them. The `LOCALESS_AUTH_*`,
+  `LOCALESS_GOOGLE_CLIENT_*` and `LOCALESS_MICROSOFT_*` variables are ignored and can be removed. See
+  [Social login](../roadmap/social-login.md).
 - **Integrations in Admin → Settings.** DeepL, Google Cloud Translation and Unsplash can now be connected in the app;
   installs that set them in the environment keep working unchanged, and their cards are read-only. An install with
   **both** `DEEPL_API_KEY` and `GOOGLE_CLOUD_PROJECT` set used to send everything to DeepL; it now sends Google the

@@ -9,8 +9,7 @@ The server is ready to sit behind ordinary web infrastructure. What a public ins
 The server speaks plain HTTP. Put a TLS-terminating reverse proxy (nginx, Caddy, Traefik, a cloud
 load balancer) in front and:
 
-- Set `LOCALESS_PUBLIC_URL` to the public `https://` origin. OAuth redirect URIs and password reset
-  links are built from it.
+- Set `LOCALESS_PUBLIC_URL` to the public `https://` origin. Password reset links are built from it.
 - Forward `X-Forwarded-For`, `X-Forwarded-Proto` and `X-Forwarded-Host`, so session cookies get the
   `Secure` flag and the login rate limit sees real client IPs. The server believes these headers only
   from the proxies `LOCALESS_TRUST_PROXY` lists: by default `loopback,linklocal,uniquelocal`, a proxy on

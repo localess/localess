@@ -74,7 +74,7 @@ test.describe('Admin → Users', () => {
       const email = newEmail();
       cleanup.user(email);
 
-      // Pre-check: no such user; no box until a password is typed (none is needed for Google or Microsoft), then ticked.
+      // Pre-check: no such user; no box until a password is typed (none is needed: a reset link can set it), then ticked.
       await users.goto(email);
       await expect(users.row(email)).toHaveCount(0);
       expect(await api.findUserByEmail(email)).toBeUndefined();

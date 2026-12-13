@@ -58,7 +58,7 @@ Thank you for considering sponsoring us on GitHub!
 - Publish your changes with instant application.
 - CDN-ready public API (versioned URLs and `Cache-Control` headers, so any CDN or caching proxy can serve it).
 - Easy way to migrate or back data with Import / Export feature.
-- User Management with granular permissions; email + password, Google and Microsoft sign-in.
+- User Management with roles; email + password sign-in.
 - Integration via API with any kind of application and language.
 
 ## Getting Started

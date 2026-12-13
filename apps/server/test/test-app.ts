@@ -114,7 +114,7 @@ export async function login(t: TestApp, email: string, password: string): Promis
   return sessionCookie(response);
 }
 
-/** A user to seed: no password for one who signs in with Google or Microsoft only; no role: no access yet. */
+/** A user to seed: no password for one who must set it with a reset link; no role: no access yet. */
 export interface TestUserSeed {
   email: string;
   password?: string;

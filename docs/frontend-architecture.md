@@ -26,7 +26,7 @@ apps/web/src/
     app.component.*        ← root shell
     core/                  ← app-wide: api/ (runtime config, SSE, liveQuery, apiInterceptor), services/, stores/, guards/, error handlers, HTTP interceptors, title strategy, utils
     features/              ← all authenticated feature routes (lazy-loaded)
-    auth/                  ← AuthModule: login/ (email + Google / Microsoft redirect), reset/ (request link), reset-confirm/ (set new password), password-change/ (first sign-in with a password someone else chose)
+    auth/                  ← AuthModule: login/ (email + password), reset/ (request link), reset-confirm/ (set new password), password-change/ (first sign-in with a password someone else chose)
     shared/                ← reusable UI: components, pipes, directives, cross-feature validators, UI model helpers
   environments/            ← build-time constants only (appName, production, version)
   assets/                  ← static files (version.json, icons)
@@ -78,7 +78,7 @@ The SPA is served by the NestJS server on the same origin as the API, so every c
 - **`ChangeEventsService`** (`core/api/change-events.service.ts`) — one shared `EventSource` per stream, closed with its last subscriber: `GET /api/app/events` (spaces, users) or `GET /api/app/spaces/:spaceId/events` (everything in the space, the space itself included). `TaskNotifierService` listens to the selected space and to every space where a task the user started still runs. Events are `{ spaceId, entity, id?, op }`; after a reconnect it emits a resync event (`entity: '*'`) because events sent while disconnected are lost. The server sends each user only events for data they may read (`apps/server/src/modules/events/utils/event-access.ts`).
 - **Error toasts** — `apiErrorMessage(error, fallback)` (`core/utils/api-error.ts`) turns a failed request into the action's message plus the server's reason (`{ message }`), e.g. "Document can not be moved: 'blog/home' is already used"; without a reason the plain fallback stays. `uploadErrorMessage` (413 → "the file is too large") and `translateErrorMessage` (412 → translation not configured) build on it.
 - **`liveQuery(scope, fetch)`** (`core/api/live-query.ts`) — the replacement for Firestore's `collectionData`/`docData`: fetches once, then refetches (debounced 100 ms) whenever a matching change event arrives. A fetch failing with a network error, 502, 503 or 504 (a deploy or restart) is retried with backoff (1 s doubling to 30 s) until the server answers, so open pages catch up instead of going stale; other errors (403, 404, 500 …) reach the subscriber, and a newer change event cancels a pending retry. Services return these long-lived Observables, so components did not change.
-- **Auth** — email/password via `POST /api/auth/login`; Google / Microsoft are full-page redirects to `/api/auth/oauth/{google,microsoft}` (no popups); sign-out is `POST /api/auth/logout`. `UserStore` reads the session from `GET /api/auth/me`. A user whose password someone
+- **Auth** — email/password via `POST /api/auth/login`; sign-out is `POST /api/auth/logout`. `UserStore` reads the session from `GET /api/auth/me`. A user whose password someone
   else chose (`User.passwordChangeRequired`: generated on first boot, `LOCALESS_ADMIN_PASSWORD`, Add User) is sent to
   `/auth/password` by the login page and by `authGuard()`; the server refuses every other App API call (403
   `PASSWORD_CHANGE_REQUIRED`) until the password is changed.
@@ -145,8 +145,7 @@ if one feature uses it, it lives in that feature.
   (`search`, `move`, `createDocument` / `createFolder` over `create`, `createFile` / `importFile` over `upload`,
   `create<Kind>Task` over `create` / `createImport`, `poll` over `findOne`, `translate` / `translateBatch` over
   `translateText`, `isKeyTaken`, `firstValue`), but calls the controller-named method or the same endpoint, never under
-  another name in its place. URL builders that make no request are named for the URL (`TaskService.downloadUrl`,
-  `AuthApiService.oauthUrl`).
+  another name in its place. URL builders that make no request are named for the URL (`TaskService.downloadUrl`).
 - **`stores/`** — the 4 NgRx Signal stores (see [frontend-state.md](frontend-state.md))
 - **`guards/`** — `roleGuard`, `spaceSelectionGuard`, the dirty-form (unsaved changes) guard
 - **`utils/content-data.ts`** — `normalizeContent`, `copyBlock`: the shape documents are loaded, compared and saved in
@@ -190,14 +189,14 @@ The server sets browser security headers on every non-API response (`apps/server
 
 How the CSP is built:
 
-- **Scripts** allow only `'self'`, with no `'unsafe-inline'`. That is why the theme bootstrap lives in `apps/web/src/scripts/theme-init.js` rather than an inline `<script>` in `index.html`. OAuth sign-in is a full-page redirect, so no identity-provider scripts are needed.
+- **Scripts** allow only `'self'`, with no `'unsafe-inline'`. That is why the theme bootstrap lives in `apps/web/src/scripts/theme-init.js` rather than an inline `<script>` in `index.html`. There is no identity-provider sign-in, so no third-party scripts are needed.
 - **The one inline handler** in the production `index.html` is `onload="this.media='all'"`, which Angular's critical-CSS inlining adds. It is allowed by its hash through `'unsafe-hashes'`. If Angular changes that handler, the hash must be updated. A production build plus `grep onload apps/web/dist/browser/index.html` shows the current one.
 - **Styles** need `'unsafe-inline'`: Angular component styles, Spartan and the inlined critical CSS all depend on it. Google Fonts are allowed for styles and fonts.
 - **Connections** allow `'self'` plus `https://api.github.com` (the release check).
 - **Frames** allow `https:` plus `http://localhost` / `http://127.0.0.1`, because visual-editor preview environments can be any site.
 - **Adding a new external origin** (a script CDN, an API the browser calls directly, a font host) means adding it to the matching directive in `static-site.ts`, or the browser reports it, and after the switch blocks it.
 
-**Switching to enforcing.** Watch the browser console in production for `[Report Only]` CSP messages, especially on login with Google or Microsoft, the Open API page (Stoplight Elements), the contents editor with preview, and assets with Unsplash. Once it stays clean, rename the header key `content-security-policy-report-only` to `content-security-policy` in `static-site.ts` and redeploy the server.
+**Switching to enforcing.** Watch the browser console in production for `[Report Only]` CSP messages, especially on the Open API page (Stoplight Elements), the contents editor with preview, and assets with Unsplash. Once it stays clean, rename the header key `content-security-policy-report-only` to `content-security-policy` in `static-site.ts` and redeploy the server.
 
 ## Implementation Files
 

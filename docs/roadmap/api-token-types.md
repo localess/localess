@@ -77,7 +77,7 @@ The global `AuthGuard` reads an auth-kind marker instead of the URL:
 | Marker | Routes | `AuthGuard` does |
 |---|---|---|
 | none (default) | `/api/app/**`, `/api/auth/me`, … | session + `@Require*` + CSRF header on unsafe methods |
-| `@Public()` | health, login, OAuth, config, CDN assets | nothing |
+| `@Public()` | health, login, config, CDN assets | nothing |
 | `@CdnToken(rule)` | CDN controllers | skips; `CdnTokenGuard` runs |
 | `@ManagementToken()` | Management controllers (class level) | skips; `ManagementTokenGuard` runs |
 

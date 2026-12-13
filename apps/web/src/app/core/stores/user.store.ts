@@ -17,10 +17,8 @@ export interface UserState {
   emailVerified: boolean;
   role: UserRole | undefined;
   photoUrl: string | undefined;
-  // How they sign in: a password, and the linked OAuth logins
+  /** Whether the user has a password (without one, only a reset link sets it). */
   hasPassword: boolean;
-  hasGoogleLogin: boolean;
-  hasMicrosoftLogin: boolean;
   /** The password was chosen by someone else: the server refuses everything but changing it (`/auth/password`). */
   passwordChangeRequired: boolean;
   // Authenticated
@@ -38,8 +36,6 @@ export const initialState: UserState = {
   role: undefined,
   photoUrl: undefined,
   hasPassword: false,
-  hasGoogleLogin: false,
-  hasMicrosoftLogin: false,
   passwordChangeRequired: false,
   isAuthenticated: false,
   loaded: false,
@@ -70,8 +66,6 @@ export function userToState(user: User): Partial<UserState> {
     photoUrl: user.photoUrl || undefined,
     role: user.role,
     hasPassword: user.hasPassword === true,
-    hasGoogleLogin: user.identities?.some(it => it.provider === 'google') ?? false,
-    hasMicrosoftLogin: user.identities?.some(it => it.provider === 'microsoft') ?? false,
     passwordChangeRequired: user.passwordChangeRequired === true,
     isAuthenticated: true,
     loaded: true,

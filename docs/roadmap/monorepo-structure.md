@@ -30,7 +30,7 @@ localess/
 │       ├── drizzle/
 │       └── src/
 │           ├── infra/          # config, database, storage, mail, events, static, health, http (+ v1 plumbing)
-│           ├── auth/           # sessions, OAuth, guards, users, api-tokens
+│           ├── auth/           # sessions, guards, users, api-tokens
 │           ├── modules/<feature>/   # module + service + /api/app controller + /api/cdn/v1 controller + feature logic
 │           └── cli/            # commands, check, firebase-import
 ├── packages/

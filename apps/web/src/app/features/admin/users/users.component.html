@@ -48,14 +48,10 @@
         <td llCell *llCellDef="let element">
           @if (element.hasPassword) {
             <ng-icon name="lucideMail" hlmTooltip="Email & Password" role="img" aria-hidden="false" aria-label="Email & Password" />
-          }
-          @for (identity of element.identities ?? []; track identity.provider) {
-            <ng-icon
-              name="lucideShieldCheck"
-              [hlmTooltip]="loginLabel(identity.provider)"
-              role="img"
-              aria-hidden="false"
-              [attr.aria-label]="loginLabel(identity.provider)" />
+          } @else {
+            <span class="text-muted-foreground text-sm" hlmTooltip="Can't sign in yet: copy a password reset link (⋮) and send it to them"
+              >No password</span
+            >
           }
         </td>
       </ng-container>

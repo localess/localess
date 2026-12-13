@@ -2,11 +2,9 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { ActivatedRoute, convertToParamMap } from '@angular/router';
 import { AppConfigService, DEFAULT_APP_CONFIG } from '@core/api/app-config.service';
 import type { PublicAppConfig } from '@localess/shared';
 import { UserStore } from '@core/stores/user.store';
-import { of } from 'rxjs';
 import { vi } from 'vitest';
 
 import { LoginComponent } from './login.component';
@@ -14,11 +12,7 @@ import { LoginComponent } from './login.component';
 describe('LoginComponent', () => {
   let http: HttpTestingController;
 
-  function setup(
-    config: Partial<PublicAppConfig['auth']> = {},
-    query: Record<string, string> = {},
-    instance?: PublicAppConfig['instance'],
-  ) {
+  function setup(config: Partial<PublicAppConfig['auth']> = {}, instance?: PublicAppConfig['instance']) {
     const signedIn = vi.fn();
     TestBed.configureTestingModule({
       providers: [
@@ -30,7 +24,6 @@ describe('LoginComponent', () => {
             config: signal({ ...DEFAULT_APP_CONFIG, auth: { ...DEFAULT_APP_CONFIG.auth, ...config }, ...(instance ? { instance } : {}) }),
           },
         },
-        { provide: ActivatedRoute, useValue: { queryParamMap: of(convertToParamMap(query)) } },
         { provide: UserStore, useValue: { signedIn, isAuthenticated: signal(false), email: signal(undefined) } },
       ],
     });
@@ -45,10 +38,8 @@ describe('LoginComponent', () => {
 
   afterEach(() => http.verify());
 
-  it('offers the providers and message the server reports', () => {
-    const { component } = setup({ providers: ['GOOGLE'], loginMessage: 'Maintenance tonight' });
-    expect(component.isGoogleAuthEnabled()).toBe(true);
-    expect(component.isMicrosoftAuthEnabled()).toBe(false);
+  it('shows the message the server reports', () => {
+    const { component } = setup({ loginMessage: 'Maintenance tonight' });
     expect(component.message()).toBe('Maintenance tonight');
   });
 
@@ -57,7 +48,7 @@ describe('LoginComponent', () => {
   });
 
   it('reads the instance label from the runtime config', () => {
-    const { component } = setup({}, {}, { name: 'Test', color: 'destructive' });
+    const { component } = setup({}, { name: 'Test', color: 'destructive' });
     expect(component.instanceLabel()).toEqual({ name: 'Test', color: 'destructive' });
   });
 
@@ -74,8 +65,8 @@ describe('LoginComponent', () => {
     component.loginWithEmailAndPassword();
     const request = http.expectOne({ method: 'POST', url: '/api/auth/login' });
     expect(request.request.body).toEqual({ email: 'me@example.com', password: 'secret' });
-    request.flush({ user: { id: 'u1', email: 'me@example.com', providers: ['password'] } });
-    expect(signedIn).toHaveBeenCalledWith({ id: 'u1', email: 'me@example.com', providers: ['password'] });
+    request.flush({ user: { id: 'u1', email: 'me@example.com', hasPassword: true } });
+    expect(signedIn).toHaveBeenCalledWith({ id: 'u1', email: 'me@example.com', hasPassword: true });
     expect(redirect).toHaveBeenCalledWith('/features');
   });
 
@@ -122,19 +113,5 @@ describe('LoginComponent', () => {
     const { component } = setup();
     component.loginWithEmailAndPassword();
     http.expectNone('/api/auth/login');
-  });
-
-  it('redirects to the provider sign-in', () => {
-    const { component, redirect } = setup({ providers: ['GOOGLE', 'MICROSOFT'] });
-    component.loginWith('microsoft');
-    expect(redirect).toHaveBeenCalledWith('/api/auth/oauth/microsoft?returnTo=%2Ffeatures');
-  });
-
-  it('explains provider sign-in errors passed back as ?error=', () => {
-    expect(setup({}, { error: 'no-account' }).component.oauthError()).toMatch(/no Localess account/);
-  });
-
-  it('falls back to a generic message for unknown error codes', () => {
-    expect(setup({}, { error: 'weird' }).component.oauthError()).toMatch(/failed/);
   });
 });

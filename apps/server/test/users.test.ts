@@ -69,7 +69,6 @@ describe('user management', () => {
         displayName: 'New Admin',
         role: 'ADMIN',
         hasPassword: true,
-        identities: [],
       });
       // The credential is answered as a flag only: never its hash nor its algorithm.
       for (const answer of [response.body, (await call(adminCookie, 'GET', `/api/app/users/${response.json().id}`)).body]) {
@@ -84,10 +83,10 @@ describe('user management', () => {
       expect(response.json()).not.toHaveProperty('role');
     });
 
-    it('adds a user without a password, for Google or Microsoft sign-in', async () => {
-      const response = await call(adminCookie, 'POST', '/api/app/users', { email: 'oauth-only@example.com', role: 'VIEWER' });
+    it('adds a user without a password, who sets one with a reset link', async () => {
+      const response = await call(adminCookie, 'POST', '/api/app/users', { email: 'no-password@example.com', role: 'VIEWER' });
       expect(response.statusCode).toBe(201);
-      expect(response.json()).toMatchObject({ email: 'oauth-only@example.com', role: 'VIEWER', hasPassword: false });
+      expect(response.json()).toMatchObject({ email: 'no-password@example.com', role: 'VIEWER', hasPassword: false });
       expect(response.json()).not.toHaveProperty('passwordChangeRequired');
     });
 

@@ -31,7 +31,6 @@ One line per check, marked `✓` (ok), `!` (warning — optional feature off or 
 ✓ admin user: 1 admin(s)
 ✓ storage: writable (/data/storage)
 ✓ ffmpeg: available (video thumbnails)
-✓ oauth sign-in: email + password only
 ! password reset email: no SMTP — admins create reset links in Admin → Users
 ✓ DeepL: env (DEEPL_API_KEY)
 ! Google Cloud Translation: off (connect it in Admin → Settings → Integrations, or set GOOGLE_CLOUD_PROJECT)
@@ -45,12 +44,11 @@ One line per check, marked `✓` (ok), `!` (warning — optional feature off or 
 | `admin user` | ✓ / ✗ | ✗ means nobody can administer the install: run `admin:create --email <email>` |
 | `storage` | ✓ / ✗ | Writes and deletes a probe file in the storage directory. ✗: the directory is missing, read-only, or owned by another user (the image runs as `node`) |
 | `ffmpeg` | ✓ / ! | ! : video thumbnails will fail. Install ffmpeg or set `LOCALESS_FFMPEG_PATH` |
-| `oauth sign-in` | ✓ / ! | Lists enabled providers. ! names each provider listed in `LOCALESS_AUTH_PROVIDERS` that is missing its client id/secret or (Microsoft) a tenant |
 | `password reset email` | ✓ / ! | ! : no `LOCALESS_SMTP_URL`; admins hand out reset links instead |
 | `DeepL`, `Google Cloud Translation`, `Unsplash` | ✓ / ! | ✓ `env (<variable>)` or `UI` (saved in Admin → Settings and working). ! : `off`, `UI, switched off`, `UI (not verified)` (saved without a test; clears on the first successful call), `key rejected`, `quota reached`, or `key unreadable` (saved with another secret: enter it again, or restore `LOCALESS_SECRET_KEY` / `secret.key`) |
 | `secret key` | ✓ / ! | ✓ `LOCALESS_SECRET_KEY`, or not needed yet. ! : the key is the generated `secret.key`: keep the data directory persistent and back the file up apart from the database |
 | `trusted proxies` | ✓ | The proxies whose `X-Forwarded-*` headers are believed (`LOCALESS_TRUST_PROXY`), or `none` |
-| `public url` | ! | Only shown when `LOCALESS_PUBLIC_URL` is unset. Set it behind a reverse proxy so OAuth callbacks and reset links use the public origin. With `LOCALESS_SMTP_URL` it is required: the server and the CLI refuse to start without it |
+| `public url` | ! | Only shown when `LOCALESS_PUBLIC_URL` is unset. Set it behind a reverse proxy so reset links use the public origin. With `LOCALESS_SMTP_URL` it is required: the server and the CLI refuse to start without it |
 
 Warnings are fine for features you do not use. See [Configuration](configuration.md) for every
 variable.

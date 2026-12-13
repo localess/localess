@@ -66,7 +66,7 @@ Before the first start, edit the `localess` environment in `docker-compose.yml`:
 - Optionally change the Postgres password — in both `DATABASE_URL` and the `postgres` service's
   `POSTGRES_PASSWORD`, before the first start (Postgres only applies it when initialising its volume).
 - Uncomment or add whatever else you need from [Configuration](configuration.md) — DeepL, Unsplash,
-  SMTP, OAuth.
+  SMTP.
 
 Then:
 

@@ -20,7 +20,7 @@ Run [`check`](check.md) after changing configuration to see what is enabled.
 |----------|---------|---------|
 | `PORT` | `3000` | Listen port |
 | `HOST` | `0.0.0.0` | Listen address |
-| `LOCALESS_PUBLIC_URL` | the request's origin | Public origin, e.g. `https://cms.example.com`. Used for OAuth callback URLs and password reset links. Set it whenever a proxy sits in front. **Required with `LOCALESS_SMTP_URL`**: reset emails always link to it, never to the request's `Host` / `X-Forwarded-Host` (which the caller chooses), and the server refuses to start without it |
+| `LOCALESS_PUBLIC_URL` | the request's origin | Public origin, e.g. `https://cms.example.com`. Used for password reset links. Set it whenever a proxy sits in front. **Required with `LOCALESS_SMTP_URL`**: reset emails always link to it, never to the request's `Host` / `X-Forwarded-Host` (which the caller chooses), and the server refuses to start without it |
 | `LOCALESS_TRUST_PROXY` | `loopback,linklocal,uniquelocal` | The proxies whose `X-Forwarded-For` / `-Proto` / `-Host` are believed: comma-separated IPs, CIDRs, or `loopback` (127.0.0.0/8, ::1), `linklocal` (169.254.0.0/16, fe80::/10), `uniquelocal` (10/8, 172.16/12, 192.168/16, fc00::/7); `none` for none. The client address (login rate limit, sessions) is the last address in `X-Forwarded-For` that isn't one of them. A proxy on a public address (a cloud load balancer, Cloudflare) must be listed. `true` (trust everything) is refused: it lets any client choose its address. See [Production](production.md) |
 | `LOCALESS_STATIC_DIR` | `apps/web/dist/browser` in the checkout | Angular build to serve. Empty string → serve the API only |
 | `LOCALESS_LOG_LEVEL` | `log` | `fatal`, `error`, `warn`, `log`, `debug`, `verbose`. `debug` and up include the embedded Postgres log |
@@ -73,52 +73,16 @@ the first sign-in). Blank values count as unset. See [The first administrator](o
 |----------|---------|---------|
 | `LOCALESS_LOGIN_MESSAGE` | `''` | Text shown on the login page |
 | `LOCALESS_LOGIN_RATE_LIMIT` | `10` | Login and password-reset attempts per client IP per minute |
-| `LOCALESS_AUTH_PROVIDERS` | `''` | OAuth providers to offer, comma-separated: `GOOGLE`, `MICROSOFT` |
-| `LOCALESS_AUTH_CUSTOM_DOMAIN` | `''` | Google: Workspace domain (sent as `hd` and **verified** on the returned token). Microsoft: the tenant (domain or tenant id) — **required** for Microsoft |
-| `LOCALESS_AUTH_AUTO_REGISTER` | `false` | `true` creates an account (with no role) on the first OAuth sign-in of an unknown email |
-| `LOCALESS_GOOGLE_CLIENT_ID` / `LOCALESS_GOOGLE_CLIENT_SECRET` | – | Google OAuth client |
-| `LOCALESS_MICROSOFT_CLIENT_ID` / `LOCALESS_MICROSOFT_CLIENT_SECRET` | – | Microsoft Entra ID app registration |
 
 Per email address, whatever IPs the attempts come from (fixed, in memory per instance): after 10 failed sign-ins in 15
 minutes the email is refused (429, the right password too) until the 15 minutes are over, and a successful sign-in
 starts the count again; at most 3 reset emails per address an hour. Both count emails without an account the same way,
 and a completed password reset clears both.
 
-Email + password sign-in is always available. Sessions are an HttpOnly cookie with a 30-day sliding
+Sign-in is by email and password. Google and Microsoft sign-in were removed from the community edition in 5.0.0
+([Social login](../roadmap/social-login.md)); a user added without a password gets one from a reset link (Admin → Users
+→ ⋮ → Copy password reset link, or "Forgot password?" with SMTP). Sessions are an HttpOnly cookie with a 30-day sliding
 expiry; role and permission changes apply on the user's next request.
-
-### Google
-
-1. In Google Cloud console → *APIs & Services → Credentials*, create an **OAuth client ID** of type
-   *Web application*.
-2. Add the authorised redirect URI `<LOCALESS_PUBLIC_URL>/api/auth/oauth/google/callback`.
-3. Set `LOCALESS_AUTH_PROVIDERS=GOOGLE`, `LOCALESS_GOOGLE_CLIENT_ID`, `LOCALESS_GOOGLE_CLIENT_SECRET`,
-   and optionally `LOCALESS_AUTH_CUSTOM_DOMAIN=example.com` to accept only that Workspace domain.
-
-### Microsoft
-
-1. In Microsoft Entra ID → *App registrations*, register an app (single tenant) with a **Web**
-   redirect URI `<LOCALESS_PUBLIC_URL>/api/auth/oauth/microsoft/callback`, and create a client secret.
-2. Set `LOCALESS_AUTH_PROVIDERS=MICROSOFT` (or `GOOGLE,MICROSOFT`), `LOCALESS_MICROSOFT_CLIENT_ID`,
-   `LOCALESS_MICROSOFT_CLIENT_SECRET`, and `LOCALESS_AUTH_CUSTOM_DOMAIN` to your tenant domain or id.
-3. Under *Token configuration* → *Add optional claim* → **ID** token, add `email` and `xms_edov`.
-   A user's first Microsoft sign-in links (or, with `LOCALESS_AUTH_AUTO_REGISTER`, creates) an
-   account only when the token carries `email` with `xms_edov: true`, meaning the domain owner
-   verified the address; otherwise it is refused with `email-not-verified`. Once linked, later
-   sign-ins match the Microsoft identity, not the email.
-
-Multi-tenant Microsoft sign-in is not supported. Note that `LOCALESS_AUTH_CUSTOM_DOMAIN` is shared:
-with both providers enabled it is the Google Workspace domain *and* the Microsoft tenant.
-
-### Who may sign in with OAuth
-
-OAuth only signs in **existing** users, matched by verified email: invite them first in
-**Admin → Users**, with the password left empty. If they were added with a password still to be changed, their first
-Google or Microsoft sign-in deletes it rather than asking them to change a password they may never have been told. With `LOCALESS_AUTH_AUTO_REGISTER=true`, unknown users get an account with no
-role — they can sign in but see nothing until an admin grants access.
-
-A provider listed in `LOCALESS_AUTH_PROVIDERS` but missing its client id/secret (or, for Microsoft,
-a tenant) is not offered; the server logs why on boot and `check` reports it.
 
 ## Password reset email
 

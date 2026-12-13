@@ -18,7 +18,7 @@ export class MeController {
     return this.meService.updateProfile(user, body);
   }
 
-  /** Needs the current password, or a recent sign-in without one (403 `RECENT_SIGN_IN_REQUIRED`); signs out every other session. */
+  /** Needs the current password (403 otherwise: a borrowed session can't move the account); signs out every other session. */
   @Put('email')
   async updateEmail(
     @CurrentUser() user: UserEntity,

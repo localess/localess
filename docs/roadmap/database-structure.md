@@ -9,7 +9,6 @@ keep, what to move. Decisions are listed per table; open items are under [To do]
 users (id PK): email (unique on lower(email)), email_verified, display_name, photo_url, disabled, role,
        created_at, updated_at
 user_credentials (user_id PK → users CASCADE): password_hash, hash_algo, updated_at
-user_identities (PK provider + provider_subject, user_id → users CASCADE): created_at
 sessions (id = sha256 of the cookie, user_id → users CASCADE): expires_at, last_seen_at, user_agent, ip, created_at
 password_reset_tokens (token_hash PK, user_id → users CASCADE): expires_at, used_at, created_at
 ```
@@ -18,7 +17,8 @@ password_reset_tokens (token_hash PK, user_id → users CASCADE): expires_at, us
 |---|---|
 | `sessions`, `password_reset_tokens` | **Cleaned up** by `AuthCleanupService` at start and every hour: sessions past `expires_at`, reset tokens used or expired over a day ago (a link that expired recently still answers "expired"). |
 | `users.lock` (Firebase) | **Dropped in 5.0.0**: a locked user could sign in but not change their own profile, email or password, for a shared demo login. There is no column, no API and no UI for it. Blocking someone is `disabled` (no sign-in, sessions deleted); a shared login is better replaced by separate Viewer accounts, and an email or password change already needs the current password or a recent sign-in. |
-| `users.email_verified` | **Kept as information**: the address was confirmed by an identity provider (an OIDC sign-in) or set by the first-admin seed; an email change resets it. There is no verification email, and sign-in does not depend on it (OIDC linking checks the provider's own claim). |
+| `users.email_verified` | **Kept as information**: the address was confirmed by an identity provider (an OIDC sign-in, until 5.0.0) or set by the first-admin seed; an email change resets it. There is no verification email, and sign-in does not depend on it. |
+| `user_identities` (Google / Microsoft sign-in links) | **Dropped in 5.0.0** with social login (migration `0002_remove_social_login`, which also ends the sessions of users left without a password). See [Social login](social-login.md). |
 | `user_credentials.hash_algo` | One value (`argon2id`) today; the column leaves room for a future algorithm and rehash on sign-in. |
 
 ## `tokens`
@@ -332,7 +332,7 @@ server-only lists), plus a CHECK built from the same list:
 | Column | Values |
 |---|---|
 | `users.role` | `USER_ROLES` (`ADMIN`, `DEVELOPER`, `EDITOR`, `TRANSLATOR`, `VIEWER`) |
-| `user_credentials.hash_algo`, `user_identities.provider` | `HASH_ALGORITHMS`, `OAUTH_PROVIDERS` |
+| `user_credentials.hash_algo` | `HASH_ALGORITHMS` |
 | `contents.kind`, `assets.kind`, `schemas.type` | `ContentKind`, `AssetKind`, `SchemaType` |
 | `tasks.kind`, `tasks.status`, `tasks.type`, `task_logs.level` | `TaskKind`, `TaskStatus`, `TRANSLATION_IMPORT_FORMATS`, `TaskLogLevel` |
 | `webhooks.events` | `WebHookEvent` (every element) |
@@ -342,7 +342,7 @@ server-only lists), plus a CHECK built from the same list:
 **Casing:** UPPERCASE, the same value in the database, TypeScript and both APIs, never mapped between layers. The
 role (`admin`/`custom` → `ADMIN`/`CUSTOM`) and webhook log values (`success`/`failure`, `timeout`/`network`/`http`)
 were lowercase and now follow the rule. Exceptions, because they name external things rather than states of ours:
-OAuth providers (`google`, `microsoft`: also in `/api/auth/google`), the password hash algorithm (`argon2id`), import
+the password hash algorithm (`argon2id`), import
 file formats (`flat-json`), webhook event names (`content.published`: part of the webhook contract), and translation
 snapshot versions (`draft`, `published`: as the public API spells them, `?version=draft`).
 

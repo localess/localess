@@ -59,7 +59,7 @@ current role:
 
 | Decorator | Passes when |
 |---|---|
-| `@Public()` | always (login, OAuth, `/api/config`, the public `/api/cdn/v1` API, health) |
+| `@Public()` | always (login, password reset, `/api/config`, the public `/api/cdn/v1` API, health) |
 | `@RequireRole('ADMIN')` | the role is the one named |
 | `@RequireRole(CONTENT_WRITERS)` | the role is in the list (one of `roles.ts`, or an inline `['ADMIN', 'EDITOR']`) |
 | `@SignedIn()` | any signed-in session, even without a role (`GET /api/auth/me`, the profile writes under `/api/app/me`) |
@@ -116,7 +116,7 @@ this.userStore.isRoleAdmin();   // boolean signal
 ## Access Lifecycle
 
 1. An admin invites a user → `POST /api/app/users` creates the `users` row with its `role` (or none)
-2. The user signs in (password, or Google/Microsoft OAuth) → a session row is created; the cookie holds only a random
+2. The user signs in with their password → a session row is created; the cookie holds only a random
    value whose hash is stored
 3. An admin changes the role → `PATCH /api/app/users/:id { role }`
 4. **The server applies it on the user's next request** — every request re-reads the row through the session

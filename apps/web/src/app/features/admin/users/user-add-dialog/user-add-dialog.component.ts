@@ -35,7 +35,7 @@ export class UserAddDialogComponent {
 
   form: FormGroup = this.fb.group({
     email: this.fb.control('', [Validators.required, Validators.minLength(2), Validators.email]),
-    // Optional: someone who signs in with Google or Microsoft needs none.
+    // Optional: a password reset link can set it.
     password: this.fb.control('', [Validators.minLength(6)]),
     passwordChangeRequired: this.fb.control(true, { nonNullable: true }),
     displayName: this.fb.control('', [Validators.minLength(2)]),

@@ -205,9 +205,8 @@ All tables are defined in `apps/server/src/infra/database/schema.ts` (Drizzle; m
 
 ```
 settings                          single row: global UI settings
-users                             role, permissions, lock, disabled
+users                             role, disabled
   user_credentials                password hash (argon2id)
-  user_identities                 Google / Microsoft sign-in links
   sessions, password_reset_tokens
 locales                           every locale a space can use (seeded by migrations, read-only API)
 spaces                            default_locale_id

@@ -12,7 +12,7 @@ src/
   infra/     technical plumbing: config, database (connection, schema, migrations, transaction()), storage, events, http
   shared/    what every module may use: services (mail, webhook delivery), models, transformers, data rules, utils
   modules/   independent features, each with its own layers
-  auth/      sessions, OAuth, password reset, guard, decorators, token checks: cross-cutting, layered like a module
+  auth/      sessions, password reset, guard, decorators, token checks: cross-cutting, layered like a module
 ```
 
 ## Modules are independent
@@ -36,15 +36,15 @@ like a module, and it imports no feature module:
 ```
 auth/
   auth.module.ts  api-token.module.ts  auth.guard.ts  decorators.ts  request-context.ts
-  controllers/   auth.controller.ts  oauth.controller.ts  app-config.controller.ts
-  services/      auth.service.ts  session.service.ts  password-reset.service.ts  oauth.service.ts  token-auth.service.ts
+  controllers/   auth.controller.ts  app-config.controller.ts
+  services/      auth.service.ts  session.service.ts  password-reset.service.ts  token-auth.service.ts
   repositories/  session.repository.ts  password-reset-token.repository.ts  auth-user.repository.ts  api-token.repository.ts
-  utils/         password.ts  session-cookie.ts  token-hash.ts  public-url.ts  oauth-providers.ts  api-token.ts
+  utils/         password.ts  session-cookie.ts  token-hash.ts  public-url.ts  api-token.ts
 ```
 
 `AuthModule` exports `AuthService` (re-checking a password), `SessionService` (signing a user out) and
-`PasswordResetService` (reset links) for the users module. Auth reads and writes `users`, `user_credentials` and
-`user_identities` with its own `AuthUserRepository` (sign-in, OAuth, reset); Admin → Users and the own profile are the
+`PasswordResetService` (reset links) for the users module. Auth reads and writes `users` and `user_credentials`
+with its own `AuthUserRepository` (sign-in, reset); Admin → Users and the own profile are the
 users module's, with their own `UserRepository`.
 
 ## Layers
@@ -135,7 +135,7 @@ update(spaceId: string, id: string, values: TranslationUpdate, tx?: Transaction)
 | | | `content-snapshots.ts`: `lockContents`, `dropContentDrafts`, `dropContentLinks`, `dropContentLocale`: whoever writes contents, a space's locales or its default locale drops the snapshots it makes stale under the contents lock (contents, spaces, the content import task, the Firebase import) |
 | | | `storage-deletions.ts`: `scheduleAssetFilesDeletion`, `scheduleSpaceFilesDeletion`, `guardUpload`, `releaseUploadGuards` (every module that deletes rows with stored files, or stores a file before its row) |
 | `shared/queries/` | Queries several modules build on (plain functions taking the database or a transaction) | `content-tree.query.ts`, `asset-tree.query.ts` (the trees' paths and subtrees) |
-| | | `user.query.ts`: `USER_SIGN_IN` (the `with` of every user the App API answers: `identities`, and the credential's key for `hasPassword`), `UserWithSignIn`; for `toUser` in auth and users |
+| | | `user.query.ts`: `USER_SIGN_IN` (the `with` of every user the App API answers: the credential's key for `hasPassword`), `UserWithSignIn`; for `toUser` in auth and users |
 | | | `schema.query.ts`: `applySchemaPushPlan`, the write of a schema push plan (the CLI push in schemas, the schema import task), inside the caller's transaction; `lockSchemaReferences`, which locks the schemas written fields refer to (schemas, the schema import task) |
 | `shared/http/` | Request plumbing that knows the domain | `space-id.ts`: resolves a legacy (Firestore) space id and answers 503 while a space imports; `space-exists.pipe.ts`: `@Param('spaceId', SpaceExistsPipe)`, 404 before the handler for an unknown space (the SSE stream of a space: once its handler returns, the 200 is sent). No controllers: every endpoint lives in a module (the SSE change streams are `modules/events/`) |
 | `shared/utils/` | Pure functions several modules use | `webhook-request.ts` (SSRF-checked requests: webhook delivery, the Firebase client); `paging.ts` (`offsetOf`, `toPage`, `containsPattern`, `escapeLike`: see [Pagination](pagination.md)) |

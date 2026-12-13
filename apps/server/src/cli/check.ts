@@ -58,12 +58,6 @@ export async function runChecks(config: AppConfig, db: Database, storage: Storag
     add('ffmpeg', 'warn', 'not found — video thumbnails will fail (install ffmpeg or set LOCALESS_FFMPEG_PATH)');
   }
 
-  const providers = Object.keys(config.auth.providers);
-  add(
-    'oauth sign-in',
-    config.auth.misconfigured.length ? 'warn' : 'ok',
-    [providers.length ? `enabled: ${providers.join(', ')}` : 'email + password only', ...config.auth.misconfigured].join('; '),
-  );
   add(
     'password reset email',
     config.smtp ? 'ok' : 'warn',

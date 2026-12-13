@@ -47,7 +47,7 @@ src/
   main.ts · cli.ts · app.module.ts · app.factory.ts
   infra/        config, database (Drizzle schema, migrations, embedded Postgres), storage,
                 events (pg_notify; served as SSE by modules/events), static (SPA), health, http (App API helpers; v1/ public API plumbing)
-  auth/         sign-in, layered like a module (controllers/, services/, repositories/, utils/): sessions, OAuth,
+  auth/         sign-in, layered like a module (controllers/, services/, repositories/, utils/): sessions,
                 password reset, the guard and decorators, ApiTokenModule (v1 token check)
   shared/       SharedModule (global): mail, webhook delivery; transformers, data rules, shared utils
   modules/      independent features, a folder per layer inside (controllers/, services/, repositories/,
@@ -84,16 +84,11 @@ is read with its own query); infrastructure modules (database, storage, events) 
 | `LOCALESS_TASK_CONCURRENCY` | `1` | Tasks one instance runs at once (a space never runs two) |
 | `LOCALESS_STATIC_DIR` | `../web/dist/browser` (i.e. `apps/web/dist/browser`) | Angular build to serve; empty → API only |
 | `LOCALESS_LOG_LEVEL` | `log` | `fatal`…`verbose`; `debug` includes the embedded Postgres log |
-| `LOCALESS_PUBLIC_URL` | request origin | Public origin for OAuth callbacks and reset links; required with `LOCALESS_SMTP_URL` |
+| `LOCALESS_PUBLIC_URL` | request origin | Public origin for reset links; required with `LOCALESS_SMTP_URL` |
 | `LOCALESS_TRUST_PROXY` | `loopback,linklocal,uniquelocal` | Proxies whose `X-Forwarded-*` are believed (IPs, CIDRs, those names, or `none`) |
 | `LOCALESS_ADMIN_EMAIL` / `LOCALESS_ADMIN_PASSWORD` | `admin@localess.local` / generated | The first admin, created on boot while there are no users; a generated password is logged and written to `$LOCALESS_DATA_DIR/initial-admin-password`. Changed at the first sign-in |
 | `LOCALESS_LOGIN_MESSAGE` | `''` | Message on the login page |
 | `LOCALESS_LOGIN_RATE_LIMIT` | `10` | Login / reset attempts per client IP per minute (per email, fixed: 10 failed sign-ins per 15 minutes, 3 reset emails per hour) |
-| `LOCALESS_AUTH_PROVIDERS` | `''` | `GOOGLE,MICROSOFT` |
-| `LOCALESS_AUTH_CUSTOM_DOMAIN` | `''` | Google Workspace domain (`hd`, verified); Microsoft tenant (required for Microsoft) |
-| `LOCALESS_AUTH_AUTO_REGISTER` | `false` | Create a role-less account on first OAuth sign-in |
-| `LOCALESS_GOOGLE_CLIENT_ID` / `_SECRET` | – | Google OAuth client; redirect URI `<origin>/api/auth/oauth/google/callback` |
-| `LOCALESS_MICROSOFT_CLIENT_ID` / `_SECRET` | – | Entra ID app; redirect URI `<origin>/api/auth/oauth/microsoft/callback` |
 | `LOCALESS_SMTP_URL` / `LOCALESS_SMTP_FROM` | – | Enables password reset emails (needs `LOCALESS_PUBLIC_URL`); otherwise admins create reset links |
 
 ## Authentication
@@ -108,8 +103,7 @@ is read with its own query); infrastructure modules (database, storage, events) 
 |---|---|
 | `POST /api/auth/login` · `POST /api/auth/logout` · `GET /api/auth/me` | Email + password session |
 | `POST /api/auth/password-reset/request` · `…/confirm` | Reset by email (link → `/auth/reset/confirm?token=`) |
-| `GET /api/auth/oauth/:provider[?returnTo=]` · `…/callback` | Google / Microsoft (code + PKCE); errors → `/auth/login?error=` |
-| `GET /api/config` | Runtime settings for the SPA (providers, login message) |
+| `GET /api/config` | Runtime settings for the SPA (login message, integrations) |
 | `GET/PATCH /api/app/me` · `PUT /api/app/me/email` · `PUT /api/app/me/password` | Own profile |
 | `GET/POST /api/app/users` · `GET/PATCH/DELETE /api/app/users/:id` · `POST …/:id/password-reset-link` | User management |
 

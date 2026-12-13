@@ -59,7 +59,7 @@ pnpm --filter @localess/web add <pkg>         # add to one workspace; versions u
 - **State**: NgRx Signals (`@ngrx/signals`)
 - **Backend**: NestJS 12 on Fastify (`apps/server/`, ESM), serving the API and the built SPA from one port
 - **Database**: Postgres via Drizzle ORM; migrations in `apps/server/drizzle` run on every boot; `embedded-postgres` starts a local one when `DATABASE_URL` is unset
-- **Auth**: Session cookies + argon2id passwords, Google/Microsoft via OIDC (`apps/server/src/auth`)
+- **Auth**: Session cookies + argon2id passwords (`apps/server/src/auth`); Google/Microsoft sign-in was removed in 5.0.0 ([docs/roadmap/social-login.md](docs/roadmap/social-login.md))
 - **Storage**: Local disk driver (`apps/server/src/infra/storage`); an S3-compatible driver is an open decision (see docs/deployment/production.md)
 - **UI**: Spartan/Helm component library (`packages/ui/`); Angular Material remains only as residual providers in `app.config.ts`
 - **Styling**: Tailwind CSS 4 + SCSS
@@ -103,7 +103,7 @@ apps/web/src/app/
 ├── features/      # Lazy-loaded feature routes; each owns the services, validators and models only it uses
 │   ├── admin/     # Space & user administration
 │   └── spaces/    # Main workspace: contents, translations, schemas, assets, tasks, dashboard
-├── auth/          # Auth: login (Email, Google, Microsoft), reset
+├── auth/          # Auth: login (email + password), reset, first-sign-in password change
 └── app.config.ts  # Root provider configuration (HTTP, interceptors, runtime config)
 
 apps/server/src/   # NestJS server: infra/ (config, database, storage, events, http), auth/, modules/<feature>/ (service + /api/app, /api/cdn/v1 and /api/management/v1 controllers), cli/ — see apps/server/README.md
@@ -124,7 +124,7 @@ Three NgRx Signal stores initialized at app startup:
 
 ### Services Pattern
 
-Domain services (in `core/services/`; services used by one feature live in that feature) call the App API (`/api/app/**`, session cookie + `X-Requested-With` header added by `apiInterceptor`). Live data uses `liveQueryWith(events, scope, fetch)`: the server publishes change events (`pg_notify` → SSE at `/api/app/events`) and the client refetches. The CDN API is served at `/api/cdn/v1/**` (`?token=`) and the Management API at `/api/management/v1/**` (`Authorization: Bearer`), both with API tokens. Runtime config (login providers, etc.) comes from `GET /api/config`.
+Domain services (in `core/services/`; services used by one feature live in that feature) call the App API (`/api/app/**`, session cookie + `X-Requested-With` header added by `apiInterceptor`). Live data uses `liveQueryWith(events, scope, fetch)`: the server publishes change events (`pg_notify` → SSE at `/api/app/events`) and the client refetches. The CDN API is served at `/api/cdn/v1/**` (`?token=`) and the Management API at `/api/management/v1/**` (`Authorization: Bearer`), both with API tokens. Runtime config (login message, integrations, etc.) comes from `GET /api/config`.
 
 ## Angular Code Conventions
 
@@ -160,7 +160,7 @@ After every code change, always run the following in order:
 
 Two Angular build configurations: `development` and `production`. In development, `pnpm dev` (or `pnpm start` alone) proxies `/api` to the server on :3000 (`apps/web/proxy.conf.cjs`). Server configuration is environment variables only — every one is listed with its default in [apps/server/.env.example](apps/server/.env.example); see also [apps/server/README.md](apps/server/README.md) and [docs/deployment/configuration.md](docs/deployment/configuration.md).
 
-There is no in-app setup wizard. The first start (only when no users exist) seeds an admin from `LOCALESS_ADMIN_EMAIL` / `LOCALESS_ADMIN_PASSWORD`, or `admin@localess.local` with a generated password printed in the log and written to `.data/initial-admin-password`; or run `pnpm localess admin:create --email <email>`. A password someone else chose (generated, from the environment, or typed by an admin in Add User, where it is optional) must be changed at the first sign-in (a Google or Microsoft sign-in deletes it instead): the server answers 403 `PASSWORD_CHANGE_REQUIRED` to everything but `PUT /api/app/me/password` until then (`AuthGuard`, `@AllowBeforePasswordChange`), and the web shows `/auth/password`. Local data (embedded Postgres, uploaded files) lives in `.data` at the repo root (unless `LOCALESS_DATA_DIR` is set) and persists across restarts; delete it to start from scratch.
+There is no in-app setup wizard. The first start (only when no users exist) seeds an admin from `LOCALESS_ADMIN_EMAIL` / `LOCALESS_ADMIN_PASSWORD`, or `admin@localess.local` with a generated password printed in the log and written to `.data/initial-admin-password`; or run `pnpm localess admin:create --email <email>`. A password someone else chose (generated, from the environment, or typed by an admin in Add User, where it is optional) must be changed at the first sign-in: the server answers 403 `PASSWORD_CHANGE_REQUIRED` to everything but `PUT /api/app/me/password` until then (`AuthGuard`, `@AllowBeforePasswordChange`), and the web shows `/auth/password`. Local data (embedded Postgres, uploaded files) lives in `.data` at the repo root (unless `LOCALESS_DATA_DIR` is set) and persists across restarts; delete it to start from scratch.
 
 ## Project Knowledge Base
 
@@ -195,6 +195,7 @@ Detailed documentation lives in `docs/`. Read the relevant file when working on 
 | Space export and backups (TODO) — a whole space as one `.localess.zip` (entity state, no published versions) vs in-app backups with restore points; both on the Tasks engine, one task per space; what is decided and what is open | [docs/roadmap/space-export-backup.md](docs/roadmap/space-export-backup.md) | Exporting or importing a whole space, backups, restore |
 | Search for contents and assets (TODO) — none today; `?name=` stays a name prefix, search gets its own parameter; fields, matching, index, scope to decide | [docs/roadmap/search.md](docs/roadmap/search.md) | Contents or Assets lists, the pickers, the `?name=` filter of the App API |
 | Reference field Path setting (TODO) — stored but unused by the picker since 2024; options: filter, open in folder, remove | [docs/roadmap/reference-path-filter.md](docs/roadmap/reference-path-filter.md) | Reference / References fields, the references picker dialog |
+| Social login (Google, Microsoft) — removed from the community edition in 5.0.0: what went, migration `0002`, users without a password, how to bring it back | [docs/roadmap/social-login.md](docs/roadmap/social-login.md) | Sign-in, `apps/server/src/auth/`, the login page, Admin → Users |
 | Database structure review — per-table decisions (locales, default locale, environments), open TODOs | [docs/roadmap/database-structure.md](docs/roadmap/database-structure.md) | `apps/server/src/infra/database/schema.ts`, new tables or columns, space locales/environments |
 | End-to-end tests (Playwright) — how a run works, fixtures, error guard, page objects, conventions; the test plan (what is covered, planned, bugs found); the product videos (`demos/`); the e2e skills (`writing-localess-e2e-tests`: one test or covering a whole feature; `playwright-best-practices`) and the Playwright Test Agents (`.claude/agents/`, drafts only) | [apps/e2e/README.md](apps/e2e/README.md), [apps/e2e/TEST-PLAN.md](apps/e2e/TEST-PLAN.md) | Any `apps/e2e/` test, or any UI change to a covered flow (labels, button names, dialogs, toasts are what the tests look for) |
 | Frontend testing — Vitest setup (`test.isolate: true`), HttpTestingController + ChangeEventsService stub pattern for services | [docs/testing.md](docs/testing.md) | Any new/edited `*.spec.ts`, `apps/web/src/test-setup.ts` |
@@ -202,7 +203,7 @@ Detailed documentation lives in `docs/`. Read the relevant file when working on 
 | **Deployment & self-hosting** | | |
 | Deployment overview, requirements, ways to run, first admin, CLI | [docs/deployment/overview.md](docs/deployment/overview.md) | Any deployment/self-hosting question |
 | Docker image & Compose | [docs/deployment/docker.md](docs/deployment/docker.md) | `Dockerfile`, `docker-compose.yml` |
-| Every environment variable, OAuth provider setup | [docs/deployment/configuration.md](docs/deployment/configuration.md) | `apps/server/src/infra/config/`, login providers, storage |
+| Every environment variable | [docs/deployment/configuration.md](docs/deployment/configuration.md) | `apps/server/src/infra/config/`, sign-in, storage |
 | Reverse proxy, CDN, backups, multiple instances | [docs/deployment/production.md](docs/deployment/production.md) | Production hardening, scaling |
 | Upgrades, migrations on boot, backup/restore, rollback | [docs/deployment/updates.md](docs/deployment/updates.md) | Releases, `apps/server/drizzle/` |
 | Health check CLI (`pnpm localess:check`) vs `/api/health` | [docs/deployment/check.md](docs/deployment/check.md) | `apps/server/src/cli/check.ts`, `apps/server/src/infra/health/`, diagnosing a broken install |

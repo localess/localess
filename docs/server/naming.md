@@ -54,7 +54,7 @@ Other files: `<name>.transformer.ts` with `to<Model>(entity)` functions (`toSpac
 
 - **Rule:** a service, repository, runner or dispatcher injected in a constructor is named after its class, in
   camelCase: `private readonly spaceRepository: SpaceRepository`, `private readonly spaceLocaleService:
-  SpaceLocaleService` (an acronym stays lowercase: `oauthService: OAuthService`). An injection token keeps its short
+  SpaceLocaleService`. An injection token keeps its short
   name: `@Inject(DATABASE) db`, `@Inject(APP_CONFIG) config`, `@Inject(STORAGE_DRIVER) storage`.
 - **Why:** where a class uses several repositories or services (`SpaceLocaleService` reads the space through
   `spaceRepository` and writes through `spaceLocaleRepository`), each call says which one it goes through.
@@ -163,4 +163,4 @@ Other files: `<name>.transformer.ts` with `to<Model>(entity)` functions (`toSpac
   `defaultLocale` and `spaceLocales`; the sidebar `IdName[]` (`GET /spaces/names`); the Visual Editor `IdNameUrl[]`
   (`GET /spaces/:spaceId/environments/names`).
 - **Don't:** a computed field for the web's convenience (`importStatus`, `legacyId`, a flattened `locales`).
-- **Reworked so far:** spaces, webhooks (`Webhook` answers `hasSecret`, never the secret), users (`User` with its `identities` and `hasPassword`, never the credential), translations, plugins (`UnsplashSearchResult` / `UnsplashRandomResult`: Unsplash's bodies, the rate limit as numbers), tasks (`Task`: `params` typed per kind, `file`, `startedAt` / `finishedAt`, `createdBy` the user who started it; never the worker's lock or heartbeat; progress travels in events, errors in the logs). The other models keep their shapes until their module is reworked.
+- **Reworked so far:** spaces, webhooks (`Webhook` answers `hasSecret`, never the secret), users (`User` with `hasPassword`, never the credential), translations, plugins (`UnsplashSearchResult` / `UnsplashRandomResult`: Unsplash's bodies, the rate limit as numbers), tasks (`Task`: `params` typed per kind, `file`, `startedAt` / `finishedAt`, `createdBy` the user who started it; never the worker's lock or heartbeat; progress travels in events, errors in the logs). The other models keep their shapes until their module is reworked.

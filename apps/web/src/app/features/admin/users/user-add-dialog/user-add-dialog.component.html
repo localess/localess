@@ -13,7 +13,9 @@
   <div hlmField>
     <label hlmFieldLabel for="password">Password</label>
     <input hlmInput id="password" type="password" formControlName="password" autocomplete="off" class="w-full" />
-    <hlm-field-description>Optional: leave it empty for someone who signs in with Google or Microsoft.</hlm-field-description>
+    <hlm-field-description
+      >Optional: leave it empty, then copy a password reset link (⋮ in the list) and send it to them.</hlm-field-description
+    >
     @if (form.controls['password'].errors; as errors) {
       <hlm-field-error>{{ fe.errors(errors) }}</hlm-field-error>
     }

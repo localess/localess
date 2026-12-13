@@ -21,7 +21,7 @@ describe('UserAddDialogComponent', () => {
     expect(component.form.value).toEqual({ email: '', password: '', passwordChangeRequired: true, displayName: '', role: '' });
   });
 
-  it('is valid with an email alone: the password is optional, for Google or Microsoft sign-in', () => {
+  it('is valid with an email alone: the password is optional (a reset link sets it)', () => {
     const { component } = setup();
 
     component.form.patchValue({ email: 'user@example.com' });
@@ -31,11 +31,11 @@ describe('UserAddDialogComponent', () => {
 
   it('sends no password and no passwordChangeRequired when the password is empty', () => {
     const { component, close } = setup();
-    component.form.patchValue({ email: 'oauth@example.com', role: 'VIEWER' });
+    component.form.patchValue({ email: 'no-password@example.com', role: 'VIEWER' });
 
     component.save();
 
-    expect(close).toHaveBeenCalledWith({ email: 'oauth@example.com', displayName: '', role: 'VIEWER' });
+    expect(close).toHaveBeenCalledWith({ email: 'no-password@example.com', displayName: '', role: 'VIEWER' });
   });
 
   it('is valid once email and password meet their requirements', () => {

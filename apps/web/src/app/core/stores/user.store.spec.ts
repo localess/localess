@@ -14,7 +14,6 @@ const user: User = {
   disabled: false,
   role: 'EDITOR',
   hasPassword: true,
-  identities: [{ provider: 'google', createdAt: '2026-01-02T00:00:00.000Z' }],
   createdAt: '2026-01-01T00:00:00.000Z',
   updatedAt: '2026-01-01T00:00:00.000Z',
 };
@@ -41,8 +40,6 @@ describe('UserStore', () => {
     expect(store.role()).toBe('EDITOR');
     expect(store.isRoleAdmin()).toBe(false);
     expect(store.hasPassword()).toBe(true);
-    expect(store.hasGoogleLogin()).toBe(true);
-    expect(store.hasMicrosoftLogin()).toBe(false);
     expect(JSON.parse(localStorage.getItem('LL-USER-STATE')!)).toEqual({ isAuthenticated: true });
   });
 

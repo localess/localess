@@ -6,8 +6,6 @@ import { zBoolean } from '@localess/shared/zod';
 import type { LogLevel } from '@nestjs/common';
 import { z } from 'zod';
 
-import type { OAuthProviderId } from './oauth-providers.js';
-
 export const APP_CONFIG = Symbol('APP_CONFIG');
 
 /** An env var set to an empty string (`LOCALESS_ADMIN_PASSWORD=` in a Compose file) counts as unset. */
@@ -36,7 +34,7 @@ const envSchema = z
       blankAsUnset,
       z.string().min(PASSWORD_MIN_LENGTH, `LOCALESS_ADMIN_PASSWORD must be at least ${PASSWORD_MIN_LENGTH} characters`).optional(),
     ),
-    // Public origin (https://cms.example.com). Used for OAuth callbacks and reset links; defaults to the request's origin.
+    // Public origin (https://cms.example.com). Used for reset links; defaults to the request's origin.
     // Required when LOCALESS_SMTP_URL is set: reset emails always link to it.
     // The proxies whose X-Forwarded-For / -Proto / -Host are believed: comma-separated IPs, CIDRs, or `loopback`,
     // `linklocal`, `uniquelocal` (127/8, 169.254/16, the private ranges, and their IPv6 counterparts); `none` for none.
@@ -48,18 +46,6 @@ const envSchema = z
     // The label that tells installations apart (for example production and test); unset or blank: no label.
     LOCALESS_INSTANCE_NAME: z.string().max(100).optional(),
     LOCALESS_INSTANCE_COLOR: z.enum(INSTANCE_COLORS).default('primary'),
-    // Comma-separated OAuth providers to offer: GOOGLE, MICROSOFT. Each also needs its client id + secret.
-    LOCALESS_AUTH_PROVIDERS: z.string().default(''),
-    // Google: required `hd` (Workspace domain). Microsoft: the tenant (domain or id) — required for Microsoft.
-    LOCALESS_AUTH_CUSTOM_DOMAIN: z.string().default(''),
-    // Create an account (with no role) on first OAuth sign-in instead of requiring an existing user.
-    LOCALESS_AUTH_AUTO_REGISTER: zBoolean.default(false),
-    LOCALESS_GOOGLE_CLIENT_ID: z.string().optional(),
-    LOCALESS_GOOGLE_CLIENT_SECRET: z.string().optional(),
-    LOCALESS_GOOGLE_ISSUER: z.string().url().default('https://accounts.google.com'),
-    LOCALESS_MICROSOFT_CLIENT_ID: z.string().optional(),
-    LOCALESS_MICROSOFT_CLIENT_SECRET: z.string().optional(),
-    LOCALESS_MICROSOFT_ISSUER: z.string().url().optional(),
     // smtp(s)://user:pass@host:port — enables password reset emails. Without it admins copy reset links instead.
     LOCALESS_SMTP_URL: z.string().optional(),
     LOCALESS_SMTP_FROM: z.string().default('Localess <no-reply@localhost>'),
@@ -180,64 +166,10 @@ export interface AppConfig {
   loginMessage: string;
   /** LOCALESS_INSTANCE_NAME / LOCALESS_INSTANCE_COLOR; undefined when the instance is not named. */
   instance: InstanceLabel | undefined;
-  auth: {
-    customDomain: string;
-    autoRegister: boolean;
-    providers: Partial<Record<OAuthProviderId, OAuthProviderConfig>>;
-    /** Listed in LOCALESS_AUTH_PROVIDERS but not usable, with the reason (logged on boot). */
-    misconfigured: string[];
-  };
   smtp: { url: string; from: string } | undefined;
 }
 
-export type { OAuthProviderId };
-
-export interface OAuthProviderConfig {
-  issuer: string;
-  clientId: string;
-  clientSecret: string;
-}
-
 const LOG_LEVELS: LogLevel[] = ['fatal', 'error', 'warn', 'log', 'debug', 'verbose'];
-
-function oauthProviders(parsed: z.infer<typeof envSchema>): AppConfig['auth'] {
-  const requested = parsed.LOCALESS_AUTH_PROVIDERS.split(',')
-    .map(it => it.trim().toUpperCase())
-    .filter(Boolean);
-  const providers: AppConfig['auth']['providers'] = {};
-  const misconfigured: string[] = [];
-  const domain = parsed.LOCALESS_AUTH_CUSTOM_DOMAIN.trim();
-
-  if (requested.includes('GOOGLE')) {
-    if (parsed.LOCALESS_GOOGLE_CLIENT_ID && parsed.LOCALESS_GOOGLE_CLIENT_SECRET) {
-      providers.google = {
-        issuer: parsed.LOCALESS_GOOGLE_ISSUER,
-        clientId: parsed.LOCALESS_GOOGLE_CLIENT_ID,
-        clientSecret: parsed.LOCALESS_GOOGLE_CLIENT_SECRET,
-      };
-    } else {
-      misconfigured.push('GOOGLE needs LOCALESS_GOOGLE_CLIENT_ID and LOCALESS_GOOGLE_CLIENT_SECRET');
-    }
-  }
-  if (requested.includes('MICROSOFT')) {
-    // Single-tenant only: multi-tenant ("common") would mean trusting emails no tenant admin vouches for.
-    const issuer =
-      parsed.LOCALESS_MICROSOFT_ISSUER ?? (domain && domain !== '*' ? `https://login.microsoftonline.com/${domain}/v2.0` : undefined);
-    if (!parsed.LOCALESS_MICROSOFT_CLIENT_ID || !parsed.LOCALESS_MICROSOFT_CLIENT_SECRET) {
-      misconfigured.push('MICROSOFT needs LOCALESS_MICROSOFT_CLIENT_ID and LOCALESS_MICROSOFT_CLIENT_SECRET');
-    } else if (!issuer) {
-      misconfigured.push('MICROSOFT needs a tenant in LOCALESS_AUTH_CUSTOM_DOMAIN (multi-tenant sign-in is not supported)');
-    } else {
-      providers.microsoft = {
-        issuer,
-        clientId: parsed.LOCALESS_MICROSOFT_CLIENT_ID,
-        clientSecret: parsed.LOCALESS_MICROSOFT_CLIENT_SECRET,
-      };
-    }
-  }
-  // '*' was the "any domain" value of the Firebase-era setting.
-  return { customDomain: domain === '*' ? '' : domain, autoRegister: parsed.LOCALESS_AUTH_AUTO_REGISTER, providers, misconfigured };
-}
 
 /** Integrations whose lock variable is set, with all their values from env (never mixed with the UI's). */
 function integrationEnv(parsed: z.infer<typeof envSchema>): AppConfig['integrationEnv'] {
@@ -282,7 +214,6 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     instance: parsed.LOCALESS_INSTANCE_NAME?.trim()
       ? { name: parsed.LOCALESS_INSTANCE_NAME.trim(), color: parsed.LOCALESS_INSTANCE_COLOR }
       : undefined,
-    auth: oauthProviders(parsed),
     smtp: parsed.LOCALESS_SMTP_URL ? { url: parsed.LOCALESS_SMTP_URL, from: parsed.LOCALESS_SMTP_FROM } : undefined,
     logLevels: LOG_LEVELS.slice(0, LOG_LEVELS.indexOf(parsed.LOCALESS_LOG_LEVEL) + 1),
   };

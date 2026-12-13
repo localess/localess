@@ -30,7 +30,7 @@ Displays one page of users (`ll-table`, `ll-paginator`), paged, sorted and searc
 
 **Injected services:** `HlmDialogService`, `ChangeDetectorRef`, `NotificationService`, `UserService`, `Injector`
 
-The **Sign-in** column shows how each user signs in: a mail icon when they have a password (`hasPassword`), a shield per linked OAuth login (`identities`: Google, Microsoft).
+The **Sign-in** column shows a mail icon when the user has a password (`hasPassword`), and *No password* otherwise: such a user can't sign in until they open a password reset link (⋮ → Copy password reset link).
 
 **Key behaviour:**
 - `loadData()` — fetches all users via `UserService`
@@ -38,7 +38,7 @@ The **Sign-in** column shows how each user signs in: a mail icon when they have 
 - `openAddDialog()` — opens `UserAddDialogComponent`
 - `openEditDialog(user)` — opens `UserDialogComponent` to change the role
 - `openDeleteDialog(user)` — opens `ConfirmationDialogComponent`, then deletes
-- `toggleDisabled(user)` — **Disable** (after a confirmation) or **Enable** via `UserService.updateStatus()` (`PATCH /api/app/users/:id/status` `{ disabled }`). Disabling deletes the user's sessions, so they are signed out at once; password and OAuth sign-in are refused while `users.disabled` is set, and the list shows them as *inactive*. Offered on every user but the caller's own account (`canChangeStatus()`); the server refuses that too (403). Replaces the Firebase Authentication console's "Disable account". There is no **Lock** since 5.0.0: Firebase's locked user could sign in but not change their own profile, email or password (for a shared demo login); give such people their own Viewer accounts instead ([Database structure](../../roadmap/database-structure.md#users-and-sign-in)).
+- `toggleDisabled(user)` — **Disable** (after a confirmation) or **Enable** via `UserService.updateStatus()` (`PATCH /api/app/users/:id/status` `{ disabled }`). Disabling deletes the user's sessions, so they are signed out at once; sign-in is refused while `users.disabled` is set, and the list shows them as *inactive*. Offered on every user but the caller's own account (`canChangeStatus()`); the server refuses that too (403). Replaces the Firebase Authentication console's "Disable account". There is no **Lock** since 5.0.0: Firebase's locked user could sign in but not change their own profile, email or password (for a shared demo login); give such people their own Viewer accounts instead ([Database structure](../../roadmap/database-structure.md#users-and-sign-in)).
 - `copyPasswordResetLink(user)` — calls `UserService.createPasswordResetLink()` (`POST /api/app/users/:id/password-reset-link`) and copies the returned one-hour reset link to the clipboard. This is how passwords get reset when the server has no SMTP configured. Admins only, as every route of the page
 
 The list is live: `UserService.findAll(params)` is a `liveQuery` that reads the current page again on `users` change events from the SSE stream. There is no "Sync" action any more — the role lives only in the `users` table, so there is nothing to sync.
@@ -52,12 +52,11 @@ via `POST /api/app/users`.
 Form fields: `email`, `password` (optional), `passwordChangeRequired` (**Change password at first sign-in**, ticked by
 default, shown once a password is typed), `displayName`, `role` (None or one of the five)
 
-Without a password the user signs in with Google or Microsoft (or a reset link sets their first password); nothing but
-`email`, `displayName` and `role` is sent. The admin knows a password they typed, so by default the user must choose
+Without a password, nothing but `email`, `displayName` and `role` is sent, and the user can't sign in yet: copy a
+password reset link (⋮ → **Copy password reset link**) and send it to them, and it sets their first password. The admin knows a password they typed, so by default the user must choose
 their own at the first sign-in: they see only the "Choose a new password" form (`/auth/password`) and the server
 refuses everything else (403 `PASSWORD_CHANGE_REQUIRED`) until then. Unticked, the password is the user's from the
-start. A first sign-in with Google or Microsoft instead deletes a password still to be changed (it was only a handover,
-and the provider proved who they are), so the user goes straight into the app; one the user chose stays.
+start.
 
 ### UserDialogComponent
 Changes an existing user's role.

@@ -6,7 +6,7 @@ import { catchError, filter, firstValueFrom, of, Subscription } from 'rxjs';
 import { ChangeEventsService } from './change-events.service';
 
 export const DEFAULT_APP_CONFIG: PublicAppConfig = {
-  auth: { providers: [], loginMessage: '', passwordResetByEmail: false },
+  auth: { loginMessage: '', passwordResetByEmail: false },
   plugins: { unsplash: false },
   translate: { enabled: false, sourceLocales: [], targetLocales: [] },
 };

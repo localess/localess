@@ -177,7 +177,7 @@ delete). Concretely:
     stored in `sessions`. Sliding expiry.
   - CSRF: `SameSite=Lax` + require `X-Requested-With`/custom header on non-GET `/api/app/**` (Angular
     interceptor adds it).
-- **Google / Microsoft**: OIDC authorization-code + PKCE via `openid-client`:
+- **Google / Microsoft** (removed from the community edition in 5.0.0, [Social login](social-login.md)): OIDC authorization-code + PKCE via `openid-client`:
   `GET /api/auth/oauth/:provider` → redirect → `/api/auth/oauth/:provider/callback`. `hd` (Google) and
   `tenant` (Microsoft) come from `LOCALESS_AUTH_CUSTOM_DOMAIN`, and the server **verifies** the `hd`/`tid`
   claim (Firebase only passed it as a hint). Redirect flow replaces `signInWithPopup`.
@@ -360,7 +360,8 @@ phases 3–5 land together.
   delete with `canGrant` + outrank), own profile (`/api/app/me`), password reset (email via SMTP, or
   admin-created links), Google / Microsoft OIDC (`openid-client`, PKCE + state + nonce),
   `GET /api/config`, first admin via `admin:create` CLI or `LOCALESS_ADMIN_*` on boot. Tests run the
-  OAuth flow against a real local OIDC issuer (`oauth2-mock-server`).
+  OAuth flow against a real local OIDC issuer (`oauth2-mock-server`). (Google / Microsoft sign-in was removed
+  from the community edition in 5.0.0: [Social login](social-login.md).)
   Decisions taken: Microsoft sign-in requires a tenant (`LOCALESS_AUTH_CUSTOM_DOMAIN`); multi-tenant
   would mean linking accounts by emails no tenant admin vouches for. OAuth never creates accounts
   unless `LOCALESS_AUTH_AUTO_REGISTER=true`. Importing Firebase password hashes (`firebase-scrypt`)

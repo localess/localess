@@ -22,7 +22,7 @@ State is managed with **NgRx Signals** (`@ngrx/signals`). Four global signal sto
 
 **File:** `apps/web/src/app/core/stores/user.store.ts`
 
-Reads the session from `GET /api/auth/me` (via `load()`, run in `onInit`). The response carries the user's identity, linked sign-in providers and `role`, read from the `users` row — there are no token claims.
+Reads the session from `GET /api/auth/me` (via `load()`, run in `onInit`). The response carries the user's identity, whether they have a password and `role`, read from the `users` row — there are no token claims.
 
 ```typescript
 // Key state
@@ -31,7 +31,7 @@ Reads the session from `GET /api/auth/me` (via `load()`, run in `onInit`). The r
   role: UserRole | undefined,   // ADMIN, DEVELOPER, EDITOR, TRANSLATOR, VIEWER
   isAuthenticated: boolean,
   loaded: boolean,            // the /api/auth/me check has answered at least once
-  hasPassword, hasGoogleLogin, hasMicrosoftLogin   // from the user's hasPassword and identities
+  hasPassword                                      // from the user's hasPassword
 }
 
 // Key computed
@@ -43,7 +43,7 @@ signedIn(user)    // patches the user state, persists isAuthenticated: true (als
 signedOut()       // resets to the initial state with loaded: true, persists isAuthenticated: false
 ```
 
-Auth providers supported: **Email/Password**, **Google**, **Microsoft**.
+Sign-in: **email and password** only (Google and Microsoft were removed in 5.0.0, [Social login](roadmap/social-login.md)).
 
 `role` drives every route guard (`roleGuard` waits for `loaded`) and the `hasRole` pipe. `MeService` calls `load()` again after profile, email or password changes, and the `apiInterceptor` calls `signedOut()` on a `401` from the app API. A role change made by an admin reaches the server immediately and the UI on the next `load()` (e.g. a reload).
 

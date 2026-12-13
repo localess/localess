@@ -1,9 +1,7 @@
-import { eq } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { SessionService } from '../src/auth/services/session.service.js';
 import { SESSION_COOKIE } from '../src/auth/utils/session-cookie.js';
-import { sessions } from '../src/infra/database/schema.js';
 import { MailService } from '../src/shared/services/mail.service.js';
 import { createTestApp, createUser, login, TestApp, XHR } from './test-app.js';
 
@@ -53,7 +51,8 @@ describe('own profile', () => {
 
   it('changes the email with the current password, refusing one that is taken', async () => {
     const cookie = await login(t, 'me@example.com', 'new-pass');
-    expect((await call(cookie, 'PUT', '/api/app/me/email', { email: 'moved@example.com' })).statusCode).toBe(403);
+    expect((await call(cookie, 'PUT', '/api/app/me/email', { email: 'moved@example.com' })).statusCode).toBe(400);
+    expect((await call(cookie, 'PUT', '/api/app/me/email', { email: 'moved@example.com', currentPassword: 'wrong' })).statusCode).toBe(403);
     expect((await call(cookie, 'PUT', '/api/app/me/email', { email: 'TAKEN@example.com', currentPassword: 'new-pass' })).statusCode).toBe(
       409,
     );
@@ -63,57 +62,39 @@ describe('own profile', () => {
     await expect(login(t, 'moved@example.com', 'new-pass')).resolves.toContain('localess_session=');
   });
 
-  it('changes the email of an account without a password only soon after signing in, ends other sessions, tells the old address', async () => {
-    const user = await createUser(t, { email: 'oauth-only@example.com', role: 'VIEWER' });
+  it('ends the other sessions and tells the old address when the email changes', async () => {
+    const user = await createUser(t, { email: 'mover@example.com', password: 'mover-pass', role: 'VIEWER' });
+    // Sessions made directly: this file's sign-ins stay under the login rate limit.
     const signIn = async () => `${SESSION_COOKIE}=${(await t.app.get(SessionService).create(user.id)).token}`;
-    const stale = await signIn();
-    await t.db
-      .update(sessions)
-      .set({ createdAt: new Date(Date.now() - 11 * 60 * 1000) })
-      .where(eq(sessions.userId, user.id));
     const other = await signIn();
-
-    // A session signed in 11 minutes ago can't: a borrowed one would point the account at another address.
-    const refused = await call(stale, 'PUT', '/api/app/me/email', { email: 'oauth-moved@example.com' });
-    expect(refused.statusCode).toBe(403);
-    expect(refused.json()).toMatchObject({ error: 'RECENT_SIGN_IN_REQUIRED', message: 'Sign in again to change your email' });
-
+    const current = await signIn();
     const mail = t.app.get(MailService);
     vi.spyOn(mail, 'enabled', 'get').mockReturnValue(true);
     const send = vi.spyOn(mail, 'send').mockResolvedValue();
-    const fresh = await signIn();
-    const moved = await call(fresh, 'PUT', '/api/app/me/email', { email: 'oauth-moved@example.com' });
-    expect(moved.statusCode).toBe(200);
-    expect(moved.json()).toMatchObject({ email: 'oauth-moved@example.com', emailVerified: false });
 
-    // The other sessions end; the old address is told where the account went.
-    expect((await call(fresh, 'GET', '/api/auth/me')).statusCode).toBe(200);
-    expect((await call(stale, 'GET', '/api/auth/me')).statusCode).toBe(401);
+    const moved = await call(current, 'PUT', '/api/app/me/email', { email: 'moved-away@example.com', currentPassword: 'mover-pass' });
+    expect(moved.statusCode).toBe(200);
+    expect((await call(current, 'GET', '/api/auth/me')).statusCode).toBe(200);
     expect((await call(other, 'GET', '/api/auth/me')).statusCode).toBe(401);
     await mail.whenIdle();
     expect(send).toHaveBeenCalledOnce();
-    expect(send.mock.calls[0][0]).toMatchObject({ to: 'oauth-only@example.com', subject: 'Your Localess email was changed' });
-    expect(send.mock.calls[0][0].text).toContain('to oauth-moved@example.com');
+    expect(send.mock.calls[0][0]).toMatchObject({ to: 'mover@example.com', subject: 'Your Localess email was changed' });
+    expect(send.mock.calls[0][0].text).toContain('to moved-away@example.com');
     vi.restoreAllMocks();
   });
 
-  it('sets a first password on an account without one only soon after signing in', async () => {
+  it('refuses email and password changes on an account without a password: only a reset link sets one', async () => {
+    // Such a session predates 5.0.0's removal of Google and Microsoft sign-in (migration 0002 ends them all).
     const user = await createUser(t, { email: 'no-password@example.com', role: 'VIEWER' });
-    const signIn = async () => `${SESSION_COOKIE}=${(await t.app.get(SessionService).create(user.id)).token}`;
-    const stale = await signIn();
-    await t.db
-      .update(sessions)
-      .set({ createdAt: new Date(Date.now() - 11 * 60 * 1000) })
-      .where(eq(sessions.userId, user.id));
+    const cookie = `${SESSION_COOKIE}=${(await t.app.get(SessionService).create(user.id)).token}`;
 
-    const refused = await call(stale, 'PUT', '/api/app/me/password', { newPassword: 'borrowed-pass' });
-    expect(refused.statusCode).toBe(403);
-    expect(refused.json()).toMatchObject({ error: 'RECENT_SIGN_IN_REQUIRED', message: 'Sign in again to set a password' });
+    expect((await call(cookie, 'PUT', '/api/app/me/password', { newPassword: 'borrowed-pass' })).statusCode).toBe(400);
+    const password = await call(cookie, 'PUT', '/api/app/me/password', { currentPassword: 'anything', newPassword: 'borrowed-pass' });
+    expect(password.statusCode).toBe(403);
+    expect(password.json()).toMatchObject({ message: 'Current password is incorrect' });
+    const email = await call(cookie, 'PUT', '/api/app/me/email', { email: 'elsewhere@example.com', currentPassword: 'anything' });
+    expect(email.statusCode).toBe(403);
     await expect(login(t, 'no-password@example.com', 'borrowed-pass')).rejects.toThrow();
-
-    const fresh = await signIn();
-    expect((await call(fresh, 'PUT', '/api/app/me/password', { newPassword: 'own-pass' })).statusCode).toBe(204);
-    await expect(login(t, 'no-password@example.com', 'own-pass')).resolves.toContain('localess_session=');
   });
 
   it('is open to a signed-in user without a role (@SignedIn), as is who is signed in', async () => {

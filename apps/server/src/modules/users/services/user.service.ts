@@ -33,7 +33,7 @@ export class UserService {
   /**
    * Adds a user with the role given (none: no access yet); the email is free (409 otherwise). With a password, the
    * admin chose it, so the user must replace it at first sign-in unless `passwordChangeRequired` is `false`; without
-   * one, the user signs in with Google or Microsoft (or a reset link sets their first password).
+   * one, a password reset link sets their first password.
    */
   async create(input: UserAdd): Promise<User> {
     if (await this.userRepository.existsByEmail(input.email)) throw new ConflictException('A user with this email already exists');
