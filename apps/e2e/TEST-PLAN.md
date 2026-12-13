@@ -83,6 +83,7 @@ the UI, then the table (also after a reload), the API, and what the user can now
 | Email, display name and password of another user | Not a feature: the admin sets them when inviting; later only a reset link (the user changes their own in Me) | ➖ |
 | Users are for admins only: a developer has no Users link and the route sends them back; every other role gets 403 on every user route, nothing changed | UI + API | ✅ `admin/users`, `api/user-management` |
 | Translator sees translations only; guards redirect elsewhere | UI | ✅ `auth/permissions` |
+| Draft / Published JSON and Links (they need an API token) for developers only; a More menu left empty is hidden (viewer, translator, editor, developer) | UI | ✅ `auth/permissions` |
 | User without a role is asked to contact an administrator | UI | ✅ `auth/permissions` |
 | A viewer reads, and the API refuses their writes | API | ✅ `api/permissions` |
 | Role matrix: every App API route × each role, no role, no session (401 / 403 / let through, never a 5xx) | API, routes and their lists read from the server's `@RequireRole` | ✅ `api/role-matrix` |
@@ -422,6 +423,7 @@ regression test.
 | Deep links in a browser with only the session cookie landed on the welcome page | `authGuard` waits for the session check instead of a flag cached in localStorage |
 | A page opened or reloaded while the server restarted (no answer, a proxy's 502/503) landed on the login page, as if signed out | Only a 401 signs out; other failures of the session check are retried, with a message on the loading screen |
 | Translators got "Lost connection…" toasts and endless 403 retries for documents and schemas | `SpaceStore` only listens to what the user may read |
+| Every role but developers saw Draft / Published JSON and Links items that always failed ("Tokens could not be loaded": the tokens endpoint is for developers) | The items are shown to developers only; an empty More menu is hidden |
 | An install without internet access (or a GitHub rate limit) threw an uncaught error on every page | The release check handles its error |
 | The webhook detail page threw NG0951 and never paginated its logs | The paginator query is optional and wired when it appears |
 | Translation labels: the label rules were applied to the list, not each label: a single label made Save disabled (no message), while duplicates, labels with spaces and 1-character labels were accepted | Each label is checked when it is entered, with the reason shown; the list only keeps the server's limit (Add and Edit dialogs) |

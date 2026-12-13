@@ -87,8 +87,9 @@ answers only the kinds the user may start, and another kind's task, logs or file
 
 The guard waits until `UserStore.loaded()` (the `GET /api/auth/me` check has answered), so a deep link opened in a new
 tab is decided on the real role; a role outside the list is redirected to `/features`. Every section has its guard:
-Translations, Contents, Assets, Schemas (`ANY_ROLE`), Tasks (`TRANSLATORS`), Developers and Settings
-(`DEVELOPERS`), Admin → Users and Admin → Spaces (`ADMINS`).
+Translations, Contents, Assets, Schemas (`ANY_ROLE`), Tasks (`TRANSLATORS`; its sidebar link is `CONTENT_WRITERS`: the
+page lists imports and exports only, a translator reaches a Translate Locale task through its **View task** link, see
+[Tasks](features/spaces/tasks.md)), Developers and Settings (`DEVELOPERS`), Admin → Users and Admin → Spaces (`ADMINS`).
 
 ---
 
@@ -103,6 +104,11 @@ Translations, Contents, Assets, Schemas (`ANY_ROLE`), Tasks (`TRANSLATORS`), Dev
 @if ('CONTENT_WRITERS' | hasRole | async) { <button>Publish</button> }
 @if (item.role | hasRole | async) { ... }   <!-- a RoleListName, or undefined: shown to everyone signed in -->
 ```
+
+A control that calls an endpoint is shown to the roles that endpoint lets in. The **Draft / Published *locale* JSON**
+items (Translations and the document editor, More menu) and Contents → More → **Links** look up an API token
+(`GET …/tokens`, `DEVELOPERS`), so they are `'DEVELOPERS' | hasRole`; a More button whose menu would be empty for the
+role is not shown (Contents for all but developers, Translations for a viewer).
 
 ### Component code
 

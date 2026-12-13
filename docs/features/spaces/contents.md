@@ -430,6 +430,6 @@ renders identically, and flagging it would disable WYSIWYG for most documents.
 | --------------------- | ------------------------------------------------------ |
 | `ContentService`      | CRUD, publish, unpublish, move, clone via `/api/app/spaces/:s/contents` (reads are live) |
 | `SchemaService`       | Load schemas for picker + editor field rendering       |
-| `SpaceTokenService`   | API token for CDN preview links                        |
+| `SpaceTokenService`   | API token for CDN preview links (developers only: the Draft / Published JSON and Links items) |
 | `NotificationService` | Snackbar feedback                                      |
 | `SpaceStore`          | Current space, `contentPath` for breadcrumb navigation |
