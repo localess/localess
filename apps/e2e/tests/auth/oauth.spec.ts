@@ -58,6 +58,25 @@ test.describe('Sign in with Google or Microsoft', () => {
     });
   }
 
+  test('a user added with a password to change signs in with Google straight into the app; that password goes', async ({
+    signedOutPage,
+    api,
+    createUser,
+  }) => {
+    const user = await createUser({ role: 'VIEWER', passwordChangeRequired: true });
+    // Pre-check: a password someone else chose, still to be changed.
+    expect(await api.findUserByEmail(user.email)).toMatchObject({ hasPassword: true, passwordChangeRequired: true });
+
+    // Action
+    const page = await signedOutPage();
+    const login = await signInWith(page, 'Google', { email: user.email });
+
+    // Post-check: in the app, not on "Choose a new password"; the handed-over password is gone.
+    await login.expectSignedIn();
+    expect(await me(page)).toMatchObject({ email: user.email, hasPassword: false, identities: [{ provider: 'google' }] });
+    expect(await me(page)).not.toHaveProperty('passwordChangeRequired');
+  });
+
   test('an email with no account is refused, with the reason on the login page', async ({ signedOutPage, api }) => {
     const email = `${uniqueId('stranger-')}@e2e.localess.test`;
     const page = await signedOutPage();

@@ -84,6 +84,13 @@ describe('user management', () => {
       expect(response.json()).not.toHaveProperty('role');
     });
 
+    it('adds a user without a password, for Google or Microsoft sign-in', async () => {
+      const response = await call(adminCookie, 'POST', '/api/app/users', { email: 'oauth-only@example.com', role: 'VIEWER' });
+      expect(response.statusCode).toBe(201);
+      expect(response.json()).toMatchObject({ email: 'oauth-only@example.com', role: 'VIEWER', hasPassword: false });
+      expect(response.json()).not.toHaveProperty('passwordChangeRequired');
+    });
+
     it('rejects a duplicate email', async () => {
       const response = await call(adminCookie, 'POST', '/api/app/users', { email: 'READER@example.com', password: 'secret1' });
       expect(response.statusCode).toBe(409);

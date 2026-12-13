@@ -3,7 +3,7 @@ import type { LightMyRequestResponse } from 'fastify';
 import { OAuth2Server } from 'oauth2-mock-server';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
-import { userIdentities, users } from '../src/infra/database/schema.js';
+import { userCredentials, userIdentities, users } from '../src/infra/database/schema.js';
 import { freePort } from './free-port.js';
 import { createTestApp, createUser, sessionCookie, TestApp } from './test-app.js';
 
@@ -107,6 +107,44 @@ describe('OAuth sign-in', () => {
       expect(response.headers.location).toBe('/features');
       const me = await t.request({ method: 'GET', url: '/api/auth/me', headers: { cookie: sessionCookie(response) } });
       expect(me.json().user.email).toBe('Alice@Example.com');
+    });
+
+    it('drops a password someone else chose, so the first OAuth sign-in is not held on "Choose a new password"', async () => {
+      const added = await createUser(t, { email: 'handed@example.com', password: 'admin-typed', role: 'VIEWER' });
+      await t.db.update(userCredentials).set({ passwordChangeRequired: true }).where(eq(userCredentials.userId, added.id));
+      claims = { sub: 'google-sub-handed', email: 'handed@example.com', email_verified: true };
+
+      const response = await signIn(t);
+      expect(response.headers.location).toBe('/features');
+      const cookie = sessionCookie(response);
+      const me = await t.request({ method: 'GET', url: '/api/auth/me', headers: { cookie } });
+      expect(me.json().user).toMatchObject({ email: 'handed@example.com', hasPassword: false });
+      expect(me.json().user).not.toHaveProperty('passwordChangeRequired');
+      // Not held on the password form: other routes answer.
+      const spaces = await t.request({
+        method: 'GET',
+        url: '/api/app/spaces/names',
+        headers: { cookie, 'x-requested-with': 'XMLHttpRequest' },
+      });
+      expect(spaces.statusCode, spaces.body).toBe(200);
+      expect(await t.db.select().from(userCredentials).where(eq(userCredentials.userId, added.id))).toEqual([]);
+      // The handed-over password no longer signs in.
+      const login = await t.request({
+        method: 'POST',
+        url: '/api/auth/login',
+        headers: { 'x-requested-with': 'XMLHttpRequest' },
+        payload: { email: 'handed@example.com', password: 'admin-typed' },
+      });
+      expect(login.statusCode).toBe(401);
+    });
+
+    it('keeps a password the user chose', async () => {
+      const own = await createUser(t, { email: 'own@example.com', password: 'my-own-pass', role: 'VIEWER' });
+      claims = { sub: 'google-sub-own', email: 'own@example.com', email_verified: true };
+      const response = await signIn(t);
+      const me = await t.request({ method: 'GET', url: '/api/auth/me', headers: { cookie: sessionCookie(response) } });
+      expect(me.json().user).toMatchObject({ email: 'own@example.com', hasPassword: true });
+      expect(await t.db.select().from(userCredentials).where(eq(userCredentials.userId, own.id))).toHaveLength(1);
     });
 
     it('refuses unknown accounts', async () => {

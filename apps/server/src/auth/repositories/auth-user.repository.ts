@@ -67,6 +67,20 @@ export class AuthUserRepository {
     });
   }
 
+  /**
+   * Deletes the user's password while it still has to be changed (someone else chose it); one the user chose stays.
+   * Whether one was deleted.
+   */
+  deleteCredentialAwaitingChange(userId: string, tx?: Transaction): Promise<boolean> {
+    return transaction(this.db, tx, async t => {
+      const deleted = await t
+        .delete(userCredentials)
+        .where(and(eq(userCredentials.userId, userId), eq(userCredentials.passwordChangeRequired, true)))
+        .returning({ userId: userCredentials.userId });
+      return deleted.length > 0;
+    });
+  }
+
   /** Sets (or replaces) the user's argon2id password hash: one they chose, so no change is required any more. */
   setPasswordHash(userId: string, passwordHash: string, tx?: Transaction): Promise<void> {
     return transaction(this.db, tx, async t => {

@@ -4,6 +4,7 @@ import * as client from 'openid-client';
 import { APP_CONFIG, type AppConfig, OAuthProviderId } from '../../infra/config/config.js';
 import type { UserEntity } from '../../shared/entities/user.entity.js';
 import { errorMessage } from '../../shared/utils/error-message.js';
+import { removeInitialAdminFile } from '../../shared/utils/initial-admin-file.js';
 import { AuthUserRepository } from '../repositories/auth-user.repository.js';
 
 /** What we keep between the redirect to the provider and its callback (in an HttpOnly cookie). */
@@ -174,6 +175,18 @@ export class OAuthService implements OnModuleInit {
       this.verifiedEmail(provider, claims);
     }
     if (user.disabled) throw new OAuthError('disabled', 'This account is disabled');
+    await this.dropHandedOverPassword(user);
     return user;
+  }
+
+  /**
+   * A password someone else chose (Add User, the first admin) is only a handover: signing in through the provider
+   * proved who the user is, so it goes, instead of holding them on "Choose a new password" with a current password
+   * they may never have been told. A password the user chose stays; they can add one later under Me.
+   */
+  private async dropHandedOverPassword(user: UserEntity): Promise<void> {
+    if (await this.authUserRepository.deleteCredentialAwaitingChange(user.id)) {
+      await removeInitialAdminFile(this.config.dataDir, user.email);
+    }
   }
 }

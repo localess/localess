@@ -46,14 +46,18 @@ The list is live: `UserService.findAll(params)` is a `liveQuery` that reads the 
 ## Dialogs
 
 ### UserAddDialogComponent
-Creates a new user (row in `users`, argon2id password in `user_credentials`) with its role (or none) via `POST /api/app/users`.
+Creates a new user (row in `users`, argon2id password in `user_credentials` when one is given) with its role (or none)
+via `POST /api/app/users`.
 
-Form fields: `email`, `password`, `passwordChangeRequired` (**Change password at first sign-in**, ticked by default),
-`displayName`, `role` (None or one of the five)
+Form fields: `email`, `password` (optional), `passwordChangeRequired` (**Change password at first sign-in**, ticked by
+default, shown once a password is typed), `displayName`, `role` (None or one of the five)
 
-The admin knows the password they typed, so by default the user must choose their own at the first sign-in: they see
-only the "Choose a new password" form (`/auth/password`) and the server refuses everything else (403
-`PASSWORD_CHANGE_REQUIRED`) until then. Unticked, the password is the user's from the start.
+Without a password the user signs in with Google or Microsoft (or a reset link sets their first password); nothing but
+`email`, `displayName` and `role` is sent. The admin knows a password they typed, so by default the user must choose
+their own at the first sign-in: they see only the "Choose a new password" form (`/auth/password`) and the server
+refuses everything else (403 `PASSWORD_CHANGE_REQUIRED`) until then. Unticked, the password is the user's from the
+start. A first sign-in with Google or Microsoft instead deletes a password still to be changed (it was only a handover,
+and the provider proved who they are), so the user goes straight into the app; one the user chose stays.
 
 ### UserDialogComponent
 Changes an existing user's role.

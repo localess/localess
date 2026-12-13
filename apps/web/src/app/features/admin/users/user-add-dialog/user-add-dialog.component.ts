@@ -35,7 +35,8 @@ export class UserAddDialogComponent {
 
   form: FormGroup = this.fb.group({
     email: this.fb.control('', [Validators.required, Validators.minLength(2), Validators.email]),
-    password: this.fb.control('', [Validators.required, Validators.minLength(6)]),
+    // Optional: someone who signs in with Google or Microsoft needs none.
+    password: this.fb.control('', [Validators.minLength(6)]),
     passwordChangeRequired: this.fb.control(true, { nonNullable: true }),
     displayName: this.fb.control('', [Validators.minLength(2)]),
     role: this.fb.control<string>(NO_ROLE, { nonNullable: true }),
@@ -45,9 +46,20 @@ export class UserAddDialogComponent {
 
   protected readonly roleControl = this.form.controls['role'] as FormControl<string>;
 
-  /** None (`NO_ROLE`) is answered as `null`. */
+  /** Whether a password is typed: only then is "Change password at first sign-in" asked. */
+  protected get hasPassword(): boolean {
+    return Boolean(this.form.controls['password'].value);
+  }
+
+  /** None (`NO_ROLE`) is answered as `null`; without a password, neither it nor `passwordChangeRequired` is sent. */
   save(): void {
-    const { role, ...rest } = this.form.value as Omit<UserAddDialogResult, 'role'> & { role: string };
-    this.dialogRef.close({ ...rest, role: (role || null) as UserRole | null });
+    const { role, password, passwordChangeRequired, ...rest } = this.form.value as Required<Omit<UserAddDialogResult, 'role'>> & {
+      role: string;
+    };
+    this.dialogRef.close({
+      ...rest,
+      ...(password ? { password, passwordChangeRequired } : {}),
+      role: (role || null) as UserRole | null,
+    });
   }
 }

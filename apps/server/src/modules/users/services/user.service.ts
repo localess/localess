@@ -31,14 +31,15 @@ export class UserService {
   }
 
   /**
-   * Adds a user with a password and the role given (none: no access yet); the email is free (409 otherwise). The admin
-   * chose the password, so the user must replace it at first sign-in unless `passwordChangeRequired` is `false`.
+   * Adds a user with the role given (none: no access yet); the email is free (409 otherwise). With a password, the
+   * admin chose it, so the user must replace it at first sign-in unless `passwordChangeRequired` is `false`; without
+   * one, the user signs in with Google or Microsoft (or a reset link sets their first password).
    */
   async create(input: UserAdd): Promise<User> {
     if (await this.userRepository.existsByEmail(input.email)) throw new ConflictException('A user with this email already exists');
     const id = await this.userRepository.create(
       { email: input.email, emailVerified: false, displayName: input.displayName || null, role: input.role ?? null },
-      { hash: await hashPassword(input.password), changeRequired: input.passwordChangeRequired ?? true },
+      input.password ? { hash: await hashPassword(input.password), changeRequired: input.passwordChangeRequired ?? true } : undefined,
     );
     return this.findOne(id);
   }

@@ -113,7 +113,8 @@ with both providers enabled it is the Google Workspace domain *and* the Microsof
 ### Who may sign in with OAuth
 
 OAuth only signs in **existing** users, matched by verified email: invite them first in
-**Admin → Users**. With `LOCALESS_AUTH_AUTO_REGISTER=true`, unknown users get an account with no
+**Admin → Users**, with the password left empty. If they were added with a password still to be changed, their first
+Google or Microsoft sign-in deletes it rather than asking them to change a password they may never have been told. With `LOCALESS_AUTH_AUTO_REGISTER=true`, unknown users get an account with no
 role — they can sign in but see nothing until an admin grants access.
 
 A provider listed in `LOCALESS_AUTH_PROVIDERS` but missing its client id/secret (or, for Microsoft,

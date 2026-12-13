@@ -74,13 +74,16 @@ test.describe('Admin → Users', () => {
       const email = newEmail();
       cleanup.user(email);
 
-      // Pre-check: no such user; the box is ticked when the dialog opens.
+      // Pre-check: no such user; no box until a password is typed (none is needed for Google or Microsoft), then ticked.
       await users.goto(email);
       await expect(users.row(email)).toHaveCount(0);
       expect(await api.findUserByEmail(email)).toBeUndefined();
       await page.getByRole('button', { name: 'Add User' }).click();
       const form = await dialog(page, 'Add User');
-      await expect(form.getByRole('checkbox', { name: 'Change password at first sign-in' })).toBeChecked();
+      const changeRequired = form.getByRole('checkbox', { name: 'Change password at first sign-in' });
+      await expect(changeRequired).toHaveCount(0);
+      await form.getByLabel('Password', { exact: true }).fill('given-password');
+      await expect(changeRequired).toBeChecked();
       await form.getByRole('button', { name: 'Cancel' }).click();
       await expect(form).toBeHidden();
 
