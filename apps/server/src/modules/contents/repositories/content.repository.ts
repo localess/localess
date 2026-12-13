@@ -43,7 +43,8 @@ export interface NewContent {
   name: string;
   slug: string;
   schema?: string;
-  data?: ContentData;
+  /** A document's data (a clone) with the ids it points to, worked out by the service (`contentRefs`). */
+  data?: ContentDataValues;
 }
 
 export type ContentMove = { name?: string; slug?: string; parentId?: string | null };
@@ -166,7 +167,8 @@ export class ContentRepository {
           name: values.name,
           slug: values.slug,
           schema: values.kind === 'DOCUMENT' ? values.schema : null,
-          data: values.kind === 'DOCUMENT' ? (values.data ?? null) : null,
+          // The data and the ids it points to go together (`shared/data-rules/content-refs.ts`).
+          ...(values.kind === 'DOCUMENT' && values.data ? values.data : { data: null, assets: null, links: null, references: null }),
         }),
       );
       if (inserted === TAKEN) throw new ConflictException(contentErrors.taken(await this.pathAt(t, spaceId, parentId, values.slug)));
