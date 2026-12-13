@@ -49,6 +49,15 @@ export class SessionService {
     return { id, user: row.user, passwordChangeRequired: row.passwordChangeRequired };
   }
 
+  /**
+   * The user of a session that is still valid (not expired, revoked or disabled), read without extending it: for a long
+   * request, such as a change stream, to check it may carry on. `undefined` otherwise.
+   */
+  async findUser(sessionId: string): Promise<UserEntity | undefined> {
+    const row = await this.sessionRepository.findActive(sessionId, new Date());
+    return row && !row.user.disabled ? row.user : undefined;
+  }
+
   async revoke(sessionId: string): Promise<void> {
     await this.sessionRepository.delete(sessionId);
   }

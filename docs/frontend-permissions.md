@@ -70,7 +70,9 @@ depend on the body live in the service: creating or deleting a task needs the ro
 (`modules/tasks/utils/task-roles.ts`: schema tasks `DEVELOPERS`, metadata regeneration `ADMINS`, Translate Locale
 `TRANSLATORS`, translation import and export `CONTENT_WRITERS`). The same map decides what a user reads: the task list
 answers only the kinds the user may start, and another kind's task, logs or file answer 404. The change streams (`/api/app/events`, `/api/app/spaces/:spaceId/events`) send each entity's events to the roles that may read it, except a task's own events (its row, its progress), which reach every role like `GET …/tasks/active`: every screen tells everyone what a task is about to change
-(`modules/events/utils/event-access.ts`). CSRF: every non-GET request authenticated by the session cookie must carry
+(`modules/events/utils/event-access.ts`), with the role the stream was opened with; a stream ends when that access changes
+(signed out, disabled, deleted, another role), so the browser reconnects with the new role or stops on 401
+(`EventStreamService`). CSRF: every non-GET request authenticated by the session cookie must carry
 `X-Requested-With` (added by the Angular `apiInterceptor`).
 
 ### Frontend (navigation only)
