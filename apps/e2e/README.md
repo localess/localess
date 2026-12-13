@@ -183,7 +183,8 @@ web fonts): runs don't depend on the internet, and the app is checked as an inst
 - **Set up through the API, act through the UI, check both.** Only the flow under test goes through the browser.
   After the toast, check that the change was really saved: reload, or read it back through the API or the CDN.
 - **A toast proves little when the same message just appeared** (two saves in a row, three folders): the wait can
-  match the previous one. Confirm the result instead: the new row in the list, or `expect.poll` on the API.
+  match the previous one. Confirm the result instead: the new row in the list, `expect.poll` on the API, or wait for
+  the server's answer to the save (`page.waitForResponse`, as `WebhooksPage.save` does).
 - **Own your data.** Use `space` / `createUser`; give anything else unique names (`uniqueName`, `uniqueId`). Never
   change the seeded admin or the "Hello World" space: tests run in parallel.
 - **Locate by role, label and text**, the way a user finds things. An icon-only button needs an `aria-label` (it
