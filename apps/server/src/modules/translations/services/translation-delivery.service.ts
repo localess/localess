@@ -1,4 +1,4 @@
-import { isTranslationKey, type TranslationUpdateResponse, WebhookEvent } from '@localess/shared';
+import { isTranslationKey, type TranslationActionResponse, WebhookEvent } from '@localess/shared';
 import { Injectable } from '@nestjs/common';
 
 import type { SpaceWithLocales } from '../../../shared/entities/space.entity.js';
@@ -8,23 +8,12 @@ import { WebhookDispatcher } from '../../../shared/services/webhook-dispatcher.s
 import { translationsByKey } from '../../../shared/transformers/translation.transformer.js';
 import { TranslationRepository } from '../repositories/translation.repository.js';
 import { TranslationSnapshotRepository } from '../repositories/translation-snapshot.repository.js';
-import { planTranslationUpdate, storedLocaleValues } from '../utils/translation.utils.js';
-
-export type TranslationPushType = 'add-missing' | 'update-existing' | 'delete-missing-key' | 'delete-missing-value';
-
-/** Per-type verb labels used for response messages. */
-const PUSH_VERBS: Record<TranslationPushType, { verb: string; past: string; noun: [string, string] }> = {
-  'add-missing': { verb: 'add', past: 'Added', noun: ['translation', 'translations'] },
-  'update-existing': { verb: 'update', past: 'Updated', noun: ['translation', 'translations'] },
-  // Removes the whole translation, in every locale.
-  'delete-missing-key': { verb: 'delete', past: 'Deleted', noun: ['translation key', 'translation keys'] },
-  // Removes only the pushed locale's value; other locales keep theirs.
-  'delete-missing-value': { verb: 'remove', past: 'Removed', noun: ['locale value', 'locale values'] },
-};
+import { storedLocaleValues } from '../utils/translation.utils.js';
 
 /**
- * Translations on the public v1 API: the maps per stage and locale (translation_snapshots), the raw stored values for
- * the CLI, and the CLI's push. The caller has checked that `locale` is one of the space's locales.
+ * Translations on the v1 APIs: the maps per stage and locale (translation_snapshots) for the CDN; the stored values, the
+ * keys and the translation actions (create, update, delete by key) for the Management API. The caller has checked that
+ * `locale` is one of the space's locales.
  */
 @Injectable()
 export class TranslationDeliveryService {
@@ -60,46 +49,52 @@ export class TranslationDeliveryService {
     return storedLocaleValues(translationsByKey(await this.translationRepository.findAllInByteOrder(spaceId)), locale);
   }
 
+  /** Every key of the space, in byte order, whatever its form. */
+  findKeys(spaceId: string): Promise<string[]> {
+    return this.translationRepository.findKeysInByteOrder(spaceId);
+  }
+
   /**
-   * The CLI's push of one locale's values, in one transaction; `dryRun` only reports what it would change. Fires
-   * `translation.changed` after commit, as an edit in the app does. Keys it would create outside the key rule refuse
-   * the whole push (`invalidKeys`), dry run or not; existing keys are updated whatever their form.
+   * New keys with this locale's value, in one transaction; a key the space has is skipped. Keys outside the key rule
+   * refuse the whole request (`invalidKeys`) before anything is written.
    */
-  async push(
+  async create(
     spaceId: string,
     locale: string,
-    type: TranslationPushType,
     values: Record<string, string>,
-    dryRun?: boolean,
-  ): Promise<TranslationUpdateResponse | { invalidKeys: string[] }> {
-    // add-missing / update-existing only need the pushed keys; the delete types need every key.
-    const rows =
-      type === 'delete-missing-key' || type === 'delete-missing-value'
-        ? await this.translationRepository.findAllInByteOrder(spaceId)
-        : await this.translationRepository.findByKeys(spaceId, Object.getOwnPropertyNames(values));
-    const plan = planTranslationUpdate(translationsByKey(rows), locale, values);
-    const actionable = {
-      'add-missing': plan.creates,
-      'update-existing': plan.updates,
-      'delete-missing-key': plan.keyDeletes,
-      'delete-missing-value': plan.valueDeletes,
-    }[type];
-    if (type === 'add-missing') {
-      const invalidKeys = actionable.filter(key => !isTranslationKey(key));
-      if (invalidKeys.length) return { invalidKeys };
-    }
-    const { verb, past } = PUSH_VERBS[type];
-    const noun = PUSH_VERBS[type].noun[actionable.length === 1 ? 0 : 1];
+  ): Promise<TranslationActionResponse | { invalidKeys: string[] }> {
+    const sent = Object.keys(values);
+    const invalidKeys = sent.filter(key => !isTranslationKey(key));
+    if (invalidKeys.length) return { invalidKeys };
+    return this.answer(spaceId, 'created', sent, await this.translationRepository.insertKeys(spaceId, locale, values));
+  }
 
-    if (actionable.length === 0) return { message: `No ${PUSH_VERBS[type].noun[1]} to ${verb}`, ids: [], dryRun };
-    if (dryRun) return { message: `[DryRun] Would ${verb} ${actionable.length} ${noun}`, ids: actionable, dryRun: true };
+  /** This locale's value of existing keys, whatever their form; an unknown key or an equal value is skipped. */
+  async update(spaceId: string, locale: string, values: Record<string, string>): Promise<TranslationActionResponse> {
+    return this.answer(
+      spaceId,
+      'updated',
+      Object.keys(values),
+      await this.translationRepository.updateLocaleByKeys(spaceId, locale, values),
+    );
+  }
 
-    const pick = () => Object.fromEntries(actionable.map(key => [key, values[key]]));
-    if (type === 'add-missing') await this.translationRepository.insertKeys(spaceId, locale, pick());
-    else if (type === 'update-existing') await this.translationRepository.updateLocaleByKeys(spaceId, locale, pick());
-    else if (type === 'delete-missing-value') await this.translationRepository.deleteLocaleByKeys(spaceId, locale, actionable);
-    else await this.translationRepository.deleteByKeys(spaceId, actionable);
-    this.webhookDispatcher.dispatch(spaceId, WebhookEvent.TRANSLATION_CHANGED);
-    return { message: `${past} ${actionable.length} ${noun}`, ids: actionable };
+  /** Whole keys, in every locale; an unknown key is skipped, a key listed twice counts once. */
+  async remove(spaceId: string, keys: string[]): Promise<TranslationActionResponse> {
+    const sent = [...new Set(keys)];
+    return this.answer(spaceId, 'deleted', sent, await this.translationRepository.deleteByKeys(spaceId, sent));
+  }
+
+  /**
+   * The answer, both lists in the order sent, and `translation.changed` (after commit, as an edit in the app) when
+   * something was written.
+   */
+  private answer(spaceId: string, verb: 'created' | 'updated' | 'deleted', sent: string[], written: string[]): TranslationActionResponse {
+    const done = new Set(written);
+    const keys = sent.filter(key => done.has(key));
+    const skipped = sent.filter(key => !done.has(key));
+    if (keys.length) this.webhookDispatcher.dispatch(spaceId, WebhookEvent.TRANSLATION_CHANGED);
+    const message = keys.length ? `${keys.length} ${keys.length === 1 ? 'key' : 'keys'} ${verb}` : `No keys ${verb}`;
+    return { message, keys, skipped };
   }
 }

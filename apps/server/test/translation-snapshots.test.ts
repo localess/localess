@@ -49,8 +49,8 @@ describe('translation snapshots', () => {
   const push = (values: Record<string, string>, locale = 'de') =>
     t.request({
       method: 'POST',
-      url: `/api/management/v1/spaces/${S1}/translations/${locale}`,
-      payload: { type: 'update-existing', values },
+      url: `/api/management/v1/spaces/${S1}/translations/${locale}/update`,
+      payload: { values },
       headers: { authorization: `Bearer ${TOKEN_MANAGEMENT}` },
     });
 

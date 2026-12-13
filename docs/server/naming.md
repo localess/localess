@@ -121,7 +121,7 @@ Other files: `<name>.transformer.ts` with `to<Model>(entity)` functions (`toSpac
   dropped in silence); a query schema is `z.object` (a link may carry parameters of its own: a cache-buster, a
   tracking tag). A field kept for clients of an older build is listed in the schema, as `content.zod.ts` does with
   `assets` / `links` / `references`, never let through by loose parsing. Every App API body; the files an import
-  reads (`zTranslationFileEntry`) and the v1 Management API (`zTranslationPush`) keep their own.
+  reads (`zTranslationFileEntry`) and the v1 Management API (`zTranslationValuesCreate`, …) keep their own.
 - **Rule, by what the route does** (the entity is the controller's, a sub-entity included):
 
   | Route | Model | Example |

@@ -73,47 +73,17 @@ describe('management API', () => {
       });
     });
 
-    it('returns the published file the CDN serves with ?version=published, not cached', async () => {
-      const response = await get(`${base}/translations/de?version=published`);
+    it('ignores ?version: the stored values, whatever is asked', async () => {
+      expect((await get(`${base}/translations/de?version=published`)).json()).toEqual({ greeting: 'Hallo' });
+    });
+
+    it('lists every key in byte order, whatever its form', async () => {
+      await t.db.insert(translations).values({ id: newUuid(), spaceId: S1, key: 'Legacy key', locales: {} });
+      const response = await get(`${base}/translations/keys`);
       expect(response.statusCode).toBe(200);
       expect(response.headers['cache-control']).toBe('no-store');
-      expect(response.json()).toEqual({ farewell: 'Bye', greeting: 'Hallo' });
-      const cdn = await get(`/api/cdn/v1/spaces/${S1}/translations/de?cv=3&token=${TOKEN_READ}`, null);
-      expect(response.json()).toEqual(cdn.json());
-    });
-
-    it('returns the draft file, gaps filled from the default locale, with ?version=draft', async () => {
-      const response = await get(`${base}/translations/de?version=draft`);
-      expect(response.statusCode).toBe(200);
-      expect(response.headers['cache-control']).toBe('no-store');
-      expect(response.json()).toEqual({ farewell: 'Bye', greeting: 'Hallo', 'new.key': 'New (draft only)' });
-    });
-
-    it('answers 400 for another version and for a locale the space does not have', async () => {
-      const bad = await get(`${base}/translations/de?version=preview`);
-      expect(bad.statusCode).toBe(400);
-      expect(bad.headers['cache-control']).toBe('no-store');
-      expect(bad.json()).toEqual({
-        details: 'version must be one of: published, draft',
-        message: 'Unsupported version',
-        status: 'INVALID_ARGUMENT',
-      });
-      expect((await get(`${base}/translations/fr?version=published`)).statusCode).toBe(400);
-    });
-
-    it('answers 404 Translations not found for the published file of a space that never published', async () => {
-      const spaceId = newUuid();
-      const token = newApiToken(TokenType.MANAGEMENT);
-      await insertSpace(t.db, { id: spaceId, name: 'Unpublished', locales: [{ id: 'en', name: 'English' }] });
-      await t.db.insert(tokens).values(tokenRow(spaceId, TokenType.MANAGEMENT, token, 'unpublished'));
-      const response = await get(`/api/management/v1/spaces/${spaceId}/translations/en?version=published`, token);
-      expect(response.statusCode).toBe(404);
-      expect(response.headers['cache-control']).toBe('no-store');
-      expect(response.json()).toEqual({
-        message: 'Translations not found',
-        status: 'NOT_FOUND',
-        details: 'This space has not published its translations yet.',
-      });
+      expect(response.json()).toEqual(['Legacy key', 'farewell', 'greeting', 'new.key']);
+      await t.db.delete(translations).where(eq(translations.key, 'Legacy key'));
     });
 
     it('exports schemas without timestamps or nulls', async () => {
@@ -138,8 +108,10 @@ describe('management API', () => {
     });
   });
 
-  describe('translation push', () => {
-    const push = (payload: unknown, value: string | null = TOKEN_MANAGEMENT) => post(`${base}/translations/de`, payload, value);
+  describe('translation actions', () => {
+    const create = (values: unknown, value: string | null = TOKEN_MANAGEMENT) => post(`${base}/translations/de/create`, { values }, value);
+    const update = (values: unknown) => post(`${base}/translations/de/update`, { values });
+    const remove = (keys: unknown) => post(`${base}/translations/delete`, { keys });
     let dispatch: MockInstance<WebhookDispatcher['dispatch']>;
     let publish: MockInstance<EventService['publish']>;
 
@@ -152,7 +124,7 @@ describe('management API', () => {
       publish.mockClear();
     });
 
-    /** A push that wrote something fires translation.changed and refreshes open editors; others notify nobody. */
+    /** A write that changed something fires translation.changed and refreshes open editors, once; others notify nobody. */
     const expectNotified = (notified: boolean) => {
       if (notified) {
         expect(dispatch.mock.calls).toEqual([[S1, WebhookEvent.TRANSLATION_CHANGED]]);
@@ -164,69 +136,125 @@ describe('management API', () => {
     };
 
     it('authenticates with the Bearer header only', async () => {
-      expect((await post(`${base}/translations/de`, { type: 'add-missing', values: {} }, null)).statusCode).toBe(401);
-      expect((await post(`${base}/translations/de?token=${TOKEN_MANAGEMENT}`, { type: 'add-missing', values: {} }, null)).statusCode).toBe(
-        401,
-      );
-      expect((await push({ type: 'add-missing', values: {} }, TOKEN_PUBLIC)).statusCode).toBe(401);
+      expect((await create({}, null)).statusCode).toBe(401);
+      expect((await post(`${base}/translations/de/create?token=${TOKEN_MANAGEMENT}`, { values: {} }, null)).statusCode).toBe(401);
+      expect((await create({}, TOKEN_PUBLIC)).statusCode).toBe(401);
     });
 
     it('rejects a malformed space id (ported)', async () => {
-      expect((await post('/api/management/v1/spaces/S1%2Fx/translations/en', {})).statusCode).toBe(400);
+      expect((await post('/api/management/v1/spaces/S1%2Fx/translations/en/create', {})).statusCode).toBe(400);
     });
 
-    it('validates the body and the locale', async () => {
-      const bad = await push({ type: 'replace-everything', values: {} });
-      expect(bad.statusCode).toBe(400);
-      expect(bad.json()).toMatchObject({ message: 'Bad request body', status: 'INVALID_ARGUMENT', details: expect.anything() });
-      expect((await post(`${base}/translations/fr`, { type: 'add-missing', values: {} })).statusCode).toBe(400);
-    });
-
-    it('reports a dry run without writing, with status 200 like the Express endpoint', async () => {
-      await buildDrafts(t, S1);
-      const response = await push({ type: 'add-missing', values: { 'brand.new': 'Neu' }, dryRun: true });
-      expect(response.statusCode).toBe(200);
-      expect(response.json()).toEqual({ message: '[DryRun] Would add 1 translation', ids: ['brand.new'], dryRun: true });
-      expect(await translation('brand.new')).toBeUndefined();
-      expect(await draftSnapshots(t.db, S1)).not.toEqual([]);
+    it('validates the body and the locale, writing nothing', async () => {
+      const empty = await create({ 'brand.empty': '' });
+      expect(empty.statusCode).toBe(400);
+      expect(empty.json()).toMatchObject({ message: 'Bad request body', status: 'INVALID_ARGUMENT', details: expect.anything() });
+      expect((await update({ greeting: '' })).statusCode).toBe(400);
+      const locale = await post(`${base}/translations/fr/create`, { values: {} });
+      expect(locale.statusCode).toBe(400);
+      expect(locale.json()).toMatchObject({ message: 'Locale not supported by this space' });
+      expect((await post(`${base}/translations/fr/update`, { values: {} })).statusCode).toBe(400);
+      expect((await remove([])).statusCode).toBe(400);
+      expect(await translation('brand.empty')).toBeUndefined();
       expectNotified(false);
     });
 
-    it('adds missing keys and drops the draft maps', async () => {
+    it('creates new keys only, skipping existing ones, and drops the draft maps', async () => {
       await buildDrafts(t, S1);
-      const response = await push({ type: 'add-missing', values: { 'brand.new': 'Neu', greeting: 'ignored, exists' } });
-      expect(response.json()).toEqual({ message: 'Added 1 translation', ids: ['brand.new'] });
+      const response = await create({ 'brand.new': 'Neu', greeting: 'x', farewell: 'x' });
+      expect(response.statusCode).toBe(200);
+      expect(response.json()).toEqual({ message: '1 key created', keys: ['brand.new'], skipped: ['greeting', 'farewell'] });
       expect(await translation('brand.new')).toMatchObject({ locales: { de: 'Neu' } });
       expect((await translation('greeting')).locales).toEqual({ en: 'Hello', de: 'Hallo' });
+      expect((await translation('farewell')).locales).toEqual({ en: 'Bye' });
       expect(await draftSnapshots(t.db, S1)).toEqual([]);
       expectNotified(true);
     });
 
-    it('refuses to add keys outside the key rule, naming them, even on a dry run', async () => {
-      for (const dryRun of [true, false]) {
-        const response = await push({ type: 'add-missing', values: { 'ok.key': 'x', 'bad key': 'x', 'trailing.': 'x' }, dryRun });
-        expect(response.statusCode).toBe(400);
-        expect(response.json()).toMatchObject({ status: 'INVALID_ARGUMENT', details: { keys: ['bad key', 'trailing.'] } });
-      }
+    it('creates keys that differ only in case', async () => {
+      expect((await create({ 'Brand.new': 'X' })).json()).toEqual({ message: '1 key created', keys: ['Brand.new'], skipped: [] });
+      await t.db.delete(translations).where(eq(translations.key, 'Brand.new'));
+    });
+
+    it('refuses keys outside the key rule, naming them, and writes nothing', async () => {
+      const response = await create({ 'ok.key': 'x', 'bad key': 'x', 'trailing.': 'x' });
+      expect(response.statusCode).toBe(400);
+      expect(response.json()).toMatchObject({
+        message: 'Invalid translation keys',
+        status: 'INVALID_ARGUMENT',
+        details: { keys: ['bad key', 'trailing.'] },
+      });
       expect(await translation('ok.key')).toBeUndefined();
       expectNotified(false);
     });
 
-    it('updates existing keys whatever their form (imported keys are kept as they are)', async () => {
-      await t.db.insert(translations).values({ id: newUuid(), spaceId: S1, key: 'legacy key', locales: { en: 'Old' } });
-      const response = await push({ type: 'update-existing', values: { 'legacy key': 'Alt' } });
-      expect(response.json()).toEqual({ message: 'Updated 1 translation', ids: ['legacy key'] });
-      await t.db.delete(translations).where(eq(translations.key, 'legacy key'));
-      dispatch.mockClear();
-      publish.mockClear();
+    it('skips a key created concurrently instead of failing', async () => {
+      const answers = await Promise.all([create({ 'race.key': 'A' }), create({ 'race.key': 'A' })]);
+      expect(answers.map(it => it.statusCode)).toEqual([200, 200]);
+      expect(answers.map(it => it.json()).sort((x, y) => y.keys.length - x.keys.length)).toEqual([
+        { message: '1 key created', keys: ['race.key'], skipped: [] },
+        { message: 'No keys created', keys: [], skipped: ['race.key'] },
+      ]);
+      await t.db.delete(translations).where(eq(translations.key, 'race.key'));
     });
 
-    it('updates only the pushed locale of existing keys', async () => {
-      const response = await push({ type: 'update-existing', values: { greeting: 'Servus', farewell: 'Tschüss', unknown: 'x' } });
-      expect(response.json().ids.sort()).toEqual(['farewell', 'greeting']);
+    it('does not deadlock when two requests write the same keys in opposite order', async () => {
+      const keys = Array.from({ length: 300 }, (_, i) => `order.k${String(i).padStart(3, '0')}`);
+      const values = (list: string[], value: string) => Object.fromEntries(list.map(key => [key, value]));
+      for (let round = 0; round < 3; round++) {
+        const created = await Promise.all([create(values(keys, 'A')), create(values([...keys].reverse(), 'A'))]);
+        expect(created.map(it => it.statusCode)).toEqual([200, 200]);
+        expect(created.flatMap(it => it.json().keys).sort()).toEqual(keys);
+        const updated = await Promise.all([update(values(keys, `B${round}`)), update(values([...keys].reverse(), `C${round}`))]);
+        expect(updated.map(it => it.statusCode)).toEqual([200, 200]);
+        const deleted = await Promise.all([remove(keys), remove([...keys].reverse())]);
+        expect(deleted.map(it => it.statusCode)).toEqual([200, 200]);
+        expect(deleted.flatMap(it => it.json().keys).sort()).toEqual(keys);
+      }
+    });
+
+    it('creates, updates and deletes 20 000 keys in one request (more than one query can carry)', async () => {
+      const keys = Array.from({ length: 20_000 }, (_, i) => `perf.k${i}`);
+      const created = await create(Object.fromEntries(keys.map(key => [key, 'v'])));
+      expect(created.statusCode).toBe(200);
+      expect(created.json().keys).toHaveLength(20_000);
+      const updated = await update(Object.fromEntries(keys.map(key => [key, 'w'])));
+      expect(updated.statusCode).toBe(200);
+      expect(updated.json().keys).toHaveLength(20_000);
+      const deleted = await remove(keys);
+      expect(deleted.statusCode).toBe(200);
+      expect(deleted.json().keys).toHaveLength(20_000);
+      expect(deleted.json().message).toBe('20000 keys deleted');
+    });
+
+    it('says when there is nothing to create', async () => {
+      expect((await create({ greeting: 'x' })).json()).toEqual({ message: 'No keys created', keys: [], skipped: ['greeting'] });
+      expect((await create({})).json()).toEqual({ message: 'No keys created', keys: [], skipped: [] });
+      expectNotified(false);
+    });
+
+    it('updates existing keys, filling a missing value, skipping unknown keys and equal values', async () => {
+      await buildDrafts(t, S1);
+      const response = await update({ greeting: 'Servus', farewell: 'Tschüss', unknown: 'x', 'brand.new': 'Neu' });
+      expect(response.statusCode).toBe(200);
+      expect(response.json()).toEqual({ message: '2 keys updated', keys: ['greeting', 'farewell'], skipped: ['unknown', 'brand.new'] });
       expect((await translation('greeting')).locales).toEqual({ en: 'Hello', de: 'Servus' });
       expect((await translation('farewell')).locales).toEqual({ en: 'Bye', de: 'Tschüss' });
+      expect(await translation('unknown')).toBeUndefined();
+      expect(await draftSnapshots(t.db, S1)).toEqual([]);
       expectNotified(true);
+    });
+
+    it('updates a key whatever its form (imported keys are kept as they are)', async () => {
+      await t.db.insert(translations).values({ id: newUuid(), spaceId: S1, key: 'legacy key', locales: { en: 'Old' } });
+      expect((await update({ 'legacy key': 'Alt' })).json()).toEqual({ message: '1 key updated', keys: ['legacy key'], skipped: [] });
+      expect((await translation('legacy key')).locales).toEqual({ en: 'Old', de: 'Alt' });
+      await t.db.delete(translations).where(eq(translations.key, 'legacy key'));
+    });
+
+    it('says when there is nothing to update', async () => {
+      expect((await update({ greeting: 'Servus' })).json()).toEqual({ message: 'No keys updated', keys: [], skipped: ['greeting'] });
+      expectNotified(false);
     });
 
     it('is visible immediately in draft translations', async () => {
@@ -235,26 +263,34 @@ describe('management API', () => {
       expect(response.json()).toMatchObject({ greeting: 'Servus', 'brand.new': 'Neu' });
     });
 
-    it('removes only this locale for keys missing from the payload (delete-missing-value)', async () => {
-      const response = await push({ type: 'delete-missing-value', values: { greeting: 'Servus', 'brand.new': 'Neu' } });
-      expect(response.json()).toEqual({ message: 'Removed 1 locale value', ids: ['farewell'] });
-      expect((await translation('farewell')).locales).toEqual({ en: 'Bye' });
-      expectNotified(true);
-    });
-
-    it('deletes whole keys missing from the payload (delete-missing-key)', async () => {
-      const response = await push({ type: 'delete-missing-key', values: { greeting: 'x', farewell: 'x', 'brand.new': 'x' } });
-      expect(response.json()).toEqual({ message: 'Deleted 1 translation key', ids: ['new.key'] });
+    it('deletes whole keys in every locale, skipping unknown ones', async () => {
+      const response = await remove(['new.key', 'gone']);
+      expect(response.statusCode).toBe(200);
+      expect(response.json()).toEqual({ message: '1 key deleted', keys: ['new.key'], skipped: ['gone'] });
       expect(await translation('new.key')).toBeUndefined();
       expectNotified(true);
     });
 
-    it('says when there is nothing to do', async () => {
-      expect((await push({ type: 'add-missing', values: { greeting: 'x' } })).json()).toEqual({
-        message: 'No translations to add',
-        ids: [],
-      });
+    it('says when there is nothing to delete', async () => {
+      expect((await remove(['gone'])).json()).toEqual({ message: 'No keys deleted', keys: [], skipped: ['gone'] });
       expectNotified(false);
+    });
+
+    // Fastify refuses a `__proto__` key before zod could drop it, so a sent key never goes missing from the answer.
+    it('refuses a __proto__ key, writing nothing', async () => {
+      const response = await t.request({
+        method: 'POST',
+        url: `${base}/translations/de/update`,
+        payload: '{"values":{"__proto__":"x","greeting":"Proto"}}',
+        headers: { ...bearer(), 'content-type': 'application/json' },
+      });
+      expect(response.statusCode).toBe(400);
+      expect((await translation('greeting')).locales.de).not.toBe('Proto');
+      expectNotified(false);
+    });
+
+    it('no longer has the single push route', async () => {
+      expect((await post(`${base}/translations/de`, { type: 'add-missing', values: {} })).statusCode).toBe(404);
     });
   });
 
@@ -432,7 +468,7 @@ describe('management API', () => {
     });
 
     it('needs no X-Requested-With on POST (no cookie)', async () => {
-      expect((await post(`${base}/translations/de`, { type: 'add-missing', values: { greeting: 'x' } })).statusCode).toBe(200);
+      expect((await post(`${base}/translations/de/create`, { values: { greeting: 'x' } })).statusCode).toBe(200);
     });
 
     it('no longer serves the old dev-tools URLs', async () => {

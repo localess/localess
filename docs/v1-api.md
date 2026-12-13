@@ -117,54 +117,56 @@ ignored and the untransformed image was returned; it now returns `400 invalid-ar
 | `GET`  | `/api/management/v1/spaces/:spaceId/open-api`             | OpenAPI 3.0 JSON spec generated from schemas |
 | `GET`  | `/api/management/v1/spaces/:spaceId/schemas`              | `SchemaExport[]` (id + type-specific fields, no timestamps) |
 | `POST` | `/api/management/v1/spaces/:spaceId/schemas`              | `zSchemaPushSchema` (schema push, below) |
-| `GET`  | `/api/management/v1/spaces/:spaceId/translations/:locale` | `Record<string, string>`. No `version`: the values stored for `locale`, **without** fallback filling (keys with no or an empty value are absent), used by `localess translation pull --raw`. `?version=published` / `?version=draft`: the file the CDN API serves for that locale (gaps filled from the default locale; `404` "Translations not found" when nothing was published), used by `localess translation pull` / `--draft` and `diff`, so the CLI needs only its management token. `400` for another `version` or a locale not in the space |
-| `POST` | `/api/management/v1/spaces/:spaceId/translations/:locale` | `zTranslationPush` (translation push, below) |
+| `GET`  | `/api/management/v1/spaces/:spaceId/translations/keys`   | `string[]`: every key of the space, in byte order, whatever its form. `404` for an unknown space |
+| `GET`  | `/api/management/v1/spaces/:spaceId/translations/:locale` | `Record<string, string>`: the values stored for `locale`, **without** fallback filling (keys with no or an empty value are absent); used by `localess translation pull`, `diff` and `push`. `400` for a locale not in the space. Any query parameter is ignored (`?version` was removed before 5.0.0: read the CDN API for the file sites are served) |
+| `POST` | `/api/management/v1/spaces/:spaceId/translations/:locale/create` | `zTranslationValuesCreate` → `TranslationActionResponse` (translation actions, below) |
+| `POST` | `/api/management/v1/spaces/:spaceId/translations/:locale/update` | `zTranslationValuesUpdate` → `TranslationActionResponse` |
+| `POST` | `/api/management/v1/spaces/:spaceId/translations/delete`  | `zTranslationKeysDelete` → `TranslationActionResponse` |
+Planned (not built yet): publishing translations from the API, see [Management API: what is planned](roadmap/management-api.md).
 
 These were the dev-tools (`?token=` with `DEV_TOOLS`) and manage (`X-API-KEY`) routes under `/api/v1`; the old URLs now answer 404. `GET …/translations/:locale/values` lost its `/values` suffix. A space that is being imported (or whose import failed) answers `503` here too, but only after the token is checked: a caller without the space's management token gets the usual 401 and learns nothing about the import. (On the CDN API the 503 comes first, from the `space-id.ts` hook.)
 
 > **Breaking change (v3.3):** `GET /schemas` previously returned `Record<schemaId, Schema>` with raw Firestore timestamps. It now returns a `SchemaExport[]` array — the same shape the push endpoint accepts and the export zip contains.
 
-### Translation push (`POST …/translations/:locale`)
+### Translation actions (`POST …/translations/…`)
 
-**Request body (`zTranslationPush`):**
+Three writes, one operation each, by explicit keys. The caller (the CLI's `translation push`) reads the keys and the
+stored values, compares them with its file and sends only what it plans to change; `--dry-run` stops before sending, so
+there is no server-side dry run.
 
-```typescript
-{
-  type: 'add-missing' | 'update-existing' | 'delete-missing-key' | 'delete-missing-value';
-  dryRun?: boolean;
-  values: Record<string, string>; // translationId → value
-}
-```
+| Route                          | Body                         | Writes                                                                 | Skips                                                     |
+|--------------------------------|------------------------------|------------------------------------------------------------------------|-----------------------------------------------------------|
+| `…/translations/:locale/create` | `{ values: { key: value } }` | New keys (type `STRING`) with a value in `:locale` only                | Keys the space has (with or without a value in `:locale`), a key created concurrently |
+| `…/translations/:locale/update` | `{ values: { key: value } }` | `:locale`'s value of existing keys, whether it differs or is missing   | Keys the space doesn't have, values equal to the stored one |
+| `…/translations/delete`         | `{ keys: string[] }`         | Whole keys, with their values in every locale                          | Keys the space doesn't have                               |
 
-**Operation types:**
+**Validation, before any write** (`400 invalid-argument`, nothing written, nothing fired):
 
-| Type                   | Behavior                                                                                                   |
-|------------------------|------------------------------------------------------------------------------------------------------------|
-| `add-missing`          | Creates new `translations` rows for IDs that don't exist yet                                                |
-| `update-existing`      | Updates `locales->{locale}` (`jsonb_set`) for IDs that already exist                                                |
-| `delete-missing-key`   | Deletes the whole translation row — **every locale's value** — for each ID **not** in `values`             |
-| `delete-missing-value` | Removes only `locales.{locale}` for each ID **not** in `values` that has a value there; other locales keep theirs |
+- the body (`Bad request body`, zod issues in `details`): every value a non-empty string of at most 10,000 characters
+  (an empty value would be stored, then left out of the stored-values read, so the CLI would fill it again on every
+  run; clearing a value is not an action), `keys` a non-empty list of non-empty strings;
+- `create` / `update`: `:locale` one of the space's locales (`Locale not supported by this space`);
+- `create`: every key within the key rule (`Invalid translation keys`, `details: { keys }`; see
+  [translations.md](features/spaces/translations.md#keys-and-values)). `update` and `delete` take existing keys
+  whatever their form: keys imported from older installs may not follow today's rule.
 
-`:locale` scopes everything except `delete-missing-key`, which deletes keys across the space whatever locale is pushed —
-run it with a complete file (normally the source locale). The former `delete-missing` was split into these two and is
-no longer accepted.
+`{ values: {} }` is a valid no-op. An unknown field is ignored (the bodies are tolerant, like the import files).
 
-Returns `400 invalid-argument` (`Locale not supported by this space`) when `:locale` is not one of the space's locales,
-and `400 invalid-argument` (`Invalid translation keys`, `details: { keys }`) when `add-missing` would create keys outside
-the key rule (see [translations.md](features/spaces/translations.md#keys-and-values)); nothing is written, dry run or not.
-Each value is at most 10,000 characters.
-
-**Response:**
+**Response (`TranslationActionResponse`), always `200`:**
 
 ```typescript
 {
-  message: string;  // e.g. "Added 1 translation", "[DryRun] Would delete 3 translation keys", "Removed 2 locale values", "No translations to update"
-  ids: string[];    // only the IDs `type` wrote (or, on a dry run, would write)
-  dryRun?: true;
+  message: string;   // "1 key created", "2 keys updated", "No keys deleted"
+  keys: string[];    // what was written, in the order sent
+  skipped: string[]; // what was sent but not written, in the order sent
 }
 ```
 
-`update-existing` only lists (and writes) IDs whose value for `:locale` actually differs; identical values are skipped.
+**Side effects:** each request is one transaction. Keys are written in key order, so two requests sharing keys wait
+for each other instead of deadlocking; inserts and deletes go in chunks of 1,000 keys (a query carries at most 65,535
+parameters), an update is one statement per key. When something was written it drops the space's draft translation snapshots (the next draft request
+builds them under a new `cv`), publishes one `translations` change event, and dispatches one `translation.changed`
+webhook after commit. When everything was skipped: no event, no webhook.
 
 ### Schema push (`POST …/schemas`)
 
@@ -193,7 +195,7 @@ Unlike the import Task, push rejects (400 `invalid-argument`) a `SCHEMA`/`SCHEMA
 }
 ```
 
-Each push is one Postgres transaction (Firestore used to commit in 500-write batches). Translation operations drop the space's draft translation snapshots, so the next draft request builds them under a new `cv`; schema push writes through `applySchemaPushPlan()` (`apps/server/src/shared/queries/schema.query.ts`, shared with the schema import task) in `SchemaRepository.applyPushPlan`; it moves no content `cv` (a content draft keeps the schemas it was built with until its document changes). With `dryRun: true` on either endpoint the write is skipped and only the affected IDs are returned. Both endpoints answer `200` (not Nest's POST default of `201`), as the Express app did.
+Each push is one Postgres transaction (Firestore used to commit in 500-write batches). Schema push writes through `applySchemaPushPlan()` (`apps/server/src/shared/queries/schema.query.ts`, shared with the schema import task) in `SchemaRepository.applyPushPlan`; it moves no content `cv` (a content draft keeps the schemas it was built with until its document changes). With `dryRun: true` the write is skipped and only the affected IDs are returned. It answers `200` (not Nest's POST default of `201`), as the Express app did.
 
 ---
 
@@ -267,7 +269,7 @@ Tokens are not imported from Firebase; every space starts with an Auto Generated
 |----------------------------------------------------------|-------------------------------------------------------------------------------------------|
 | `apps/server/src/modules/contents/controllers/content.cdn.controller.ts` | CDN — links, documents by slug and id, `resolve*` options                                  |
 | `apps/server/src/modules/translations/controllers/translation.cdn.controller.ts` | CDN translations                                                                 |
-| `apps/server/src/modules/translations/controllers/translation.management.controller.ts` | Management — stored values, translation push                              |
+| `apps/server/src/modules/translations/controllers/translation.management.controller.ts` | Management — keys, stored values, translation actions                     |
 | `apps/server/src/modules/assets/controllers/asset.cdn.controller.ts` | CDN — asset delivery (transformed, original, download): ETag/304, Range, headers          |
 | `apps/server/src/modules/schemas/controllers/schema.management.controller.ts` | Management — OpenAPI, schema export, schema push                                 |
 | `apps/server/src/modules/spaces/controllers/space.management.controller.ts` | Management — space metadata                                                        |

@@ -3,7 +3,7 @@ import { expect, test, uniqueName } from '../support/fixtures';
 const bearer = (token: string) => ({ Authorization: `Bearer ${token}` });
 
 test.describe('Management API', () => {
-  test('reads the space and pushes translations with a management token @smoke', async ({ api, space, newClient }) => {
+  test('reads the space and creates translations with a management token @smoke', async ({ api, space, newClient }) => {
     const { token } = await api.createToken(space.id, { name: 'CI', type: 'management' });
     expect(token).toMatch(/^mgt_/);
     // No session cookie: the token alone authenticates.
@@ -14,10 +14,11 @@ test.describe('Management API', () => {
     expect(info.status()).toBe(200);
     expect(await info.json()).toMatchObject({ id: space.id, name: space.name });
 
-    const push = await client.post(`${base}/translations/en`, {
-      data: { type: 'add-missing', values: { 'cli.pushed': 'From the CLI' } },
+    const create = await client.post(`${base}/translations/en/create`, {
+      data: { values: { 'cli.pushed': 'From the CLI' } },
     });
-    expect(push.status(), await push.text()).toBe(200);
+    expect(create.status(), await create.text()).toBe(200);
+    expect(await create.json()).toEqual({ message: '1 key created', keys: ['cli.pushed'], skipped: [] });
 
     const values = await client.get(`${base}/translations/en`);
     expect(await values.json()).toMatchObject({ 'cli.pushed': 'From the CLI' });

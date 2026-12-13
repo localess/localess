@@ -156,7 +156,7 @@ translations (id PK, space_id → spaces CASCADE, key unique per space): locales
 | Column / rule | Decision |
 |---|---|
 | `type` | **Dropped**, with `TranslationType`: translations are plain text. `PLURAL` and `ARRAY` (JSON inside the string, no editor, unchecked) had no users. Export files no longer carry `type`; older files with it still import. The Firebase import drops it and keeps the value as stored. |
-| `key` | **One rule** (`isTranslationKey`, `@localess/shared`), checked where a key is created or renamed: App API, CLI push `add-missing`, import tasks. Existing keys are updated whatever their form; the Firebase import keeps keys as they are. |
+| `key` | **One rule** (`isTranslationKey`, `@localess/shared`), checked where a key is created or renamed: App API, the Management API's `translations/:locale/create`, import tasks. Existing keys are updated whatever their form; the Firebase import keeps keys as they are. |
 | `locales` values | **At most 10,000 characters** (`TRANSLATION_VALUE_MAX_LENGTH`) on every write path and in the editor. |
 | `labels`, `description` | Keep (empty stored as null). |
 

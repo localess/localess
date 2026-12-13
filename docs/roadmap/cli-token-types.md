@@ -3,7 +3,11 @@
 > Status: done in `localess-js` 5.0.0 (`160c950` CLI: the Management API, Bearer, management-token warning, 5.0.0
 > version gate, hints, docs; `380a30c` SDK: the CDN API at `/api/cdn/v1`; `e9c5ad7` SDK: token types in error hints;
 > `e825809` `/links` drafts). The CLI 5.x refuses an older platform and points to `@localess/cli@4`. Kept as the record
-> of what changed. Related: [API token types](api-token-types.md) · [Auth Tokens](../auth-tokens.md) · [V1 API](../v1-api.md)
+> of what changed. **D1 was reversed (2026-12-13):** the Management API no longer serves the CDN files
+> (`?version=published|draft` was removed before 5.0.0); `translation pull` and `diff` read the stored values, and
+> `push` uses the translation actions — see [V1 API](../v1-api.md#translation-actions-post-translations) and the design in
+> [docs/superpowers/specs/2026-12-13-management-translation-actions-design.md](../superpowers/specs/2026-12-13-management-translation-actions-design.md).
+> Related: [API token types](api-token-types.md) · [Auth Tokens](../auth-tokens.md) · [V1 API](../v1-api.md)
 
 The server now has three token types (`public`, `preview`, `management`), the CDN API (`/api/cdn/v1`, `?token=`) and the
 Management API (`/api/management/v1`, `Authorization: Bearer`, management tokens only; the CDN refuses them). The CLI and the
@@ -14,7 +18,7 @@ repository unless stated otherwise.
 
 ### D1. `translation pull` (published and `--draft`) with a management token
 
-> **Decided: option 1, implemented on the server.** `GET /api/management/v1/spaces/:id/translations/:locale?version=published|draft`
+> **Decided: option 1, implemented on the server, later reversed (see the status above).** `GET /api/management/v1/spaces/:id/translations/:locale?version=published|draft`
 > returns the CDN's file for the locale; without `version` the stored values, as before ([V1 API](../v1-api.md#management-api)).
 
 `packages/cli/src/commands/translation/source.ts` `fetchTranslations` reads published and draft files through the **CDN**

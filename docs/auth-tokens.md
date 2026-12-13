@@ -10,7 +10,7 @@ API tokens give programs access to one space. There are three types, and the typ
 |---|---|---|---|---|---|
 | `public` | `pub_` | CDN API (`/api/cdn/v1`) | `?token=` | Published content, links and translations | Safe in browser code: websites, apps, static builds |
 | `preview` | `prv_` | CDN API (`/api/cdn/v1`) | `?token=` | Published and drafts (`?version=draft`) | Preview sites, the Visual Editor, staging; not a production site |
-| `management` | `mgt_` | Management API (`/api/management/v1`) | `Authorization: Bearer` | The space, schemas (pull, push, OpenAPI), translation values and push | Secret: servers and CI only |
+| `management` | `mgt_` | Management API (`/api/management/v1`) | `Authorization: Bearer` | The space, schemas (pull, push, OpenAPI), translation keys, values and actions | Secret: servers and CI only |
 
 On the CDN a `preview` token can do everything a `public` one can. The CDN refuses management tokens (before any lookup: a
 management value doesn't belong in a URL), and the Management API accepts only management tokens. There is no cookie-based

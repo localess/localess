@@ -35,13 +35,22 @@ export const zTranslationFile = z.array(zTranslationFileEntry);
 /** A flat export file: one locale's values by key. */
 export const zTranslationFlatFile = z.record(z.string(), zTranslationValue);
 
-/** `POST /api/management/v1/spaces/:spaceId/translations/:locale`: the CLI's push. */
-export const zTranslationPush = z.object({
-  dryRun: z.boolean().optional(),
-  type: z.enum(['add-missing', 'update-existing', 'delete-missing-key', 'delete-missing-value']),
-  values: z.record(z.string(), zTranslationValue),
-});
-export type TranslationPush = z.infer<typeof zTranslationPush>;
+// The Management API's translation actions: explicit keys, one operation each. A value is never empty: an empty one would
+// be stored, then left out of the stored-values read, so the CLI would try to fill it again on every run.
+
+const zTranslationActionValues = z.record(z.string(), zTranslationValue.min(1));
+
+/** `POST /api/management/v1/spaces/:spaceId/translations/:locale/create`: new keys, with this locale's value. */
+export const zTranslationValuesCreate = z.object({ values: zTranslationActionValues });
+export type TranslationValuesCreate = z.infer<typeof zTranslationValuesCreate>;
+
+/** `POST /api/management/v1/spaces/:spaceId/translations/:locale/update`: this locale's value of existing keys. */
+export const zTranslationValuesUpdate = z.object({ values: zTranslationActionValues });
+export type TranslationValuesUpdate = z.infer<typeof zTranslationValuesUpdate>;
+
+/** `POST /api/management/v1/spaces/:spaceId/translations/delete`: whole keys, in every locale, whatever their form. */
+export const zTranslationKeysDelete = z.object({ keys: z.array(z.string().min(1)).min(1) });
+export type TranslationKeysDelete = z.infer<typeof zTranslationKeysDelete>;
 
 // App API requests: strict, an unknown field is a 400.
 

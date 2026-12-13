@@ -92,8 +92,8 @@ users, are gone; the Firebase import keeps such a value as the text it was store
 
 - **Key rule** (`TRANSLATION_KEY_PATTERN`, `isTranslationKey` in `@localess/shared`): a letter first, then letters,
   digits, `-`, `_` or `.`, ending in a letter or digit, at most 150 characters. The add and rename dialogs use it, and
-  the server checks it wherever a key is created or renamed: the App API (400), the CLI push `add-missing` (400 naming
-  the keys, dry run too) and the import tasks (ERROR naming the keys, nothing written). Existing keys are updated
+  the server checks it wherever a key is created or renamed: the App API (400), the Management API's
+  `translations/:locale/create` (400 naming the keys) and the import tasks (ERROR naming the keys, nothing written). Existing keys are updated
   whatever their form, so keys imported from Firebase keep working.
 - **Value limit** (`TRANSLATION_VALUE_MAX_LENGTH`): 10,000 characters per locale, on every write (App API, CLI push,
   import files) and in the editor.

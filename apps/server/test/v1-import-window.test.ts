@@ -60,8 +60,8 @@ describe('v1 API while a space is being imported from Firebase', () => {
         // The Management API too: the CLI can't push into a space that is being imported.
         const manage = await t.request({
           method: 'POST',
-          url: `/api/management/v1/spaces/${S1}/translations/en`,
-          payload: { type: 'add-missing', values: {} },
+          url: `/api/management/v1/spaces/${S1}/translations/en/create`,
+          payload: { values: {} },
           headers: { authorization: `Bearer ${TOKEN_MANAGEMENT}` },
         });
         expect(manage.statusCode).toBe(503);
