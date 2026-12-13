@@ -615,6 +615,18 @@ export function generateOpenApi(schemasById: Map<string, Schema>): OpenAPIObject
               },
             },
             {
+              name: 'version',
+              in: 'query',
+              description:
+                'Links version: `published` (the default) lists every folder and the published documents only; `draft` (needs a preview token) lists every folder and document, published or not.',
+              required: false,
+              schema: {
+                type: 'string',
+                enum: ['published', 'draft'],
+                example: 'draft',
+              },
+            },
+            {
               name: 'cv',
               in: 'query',
               description: 'Cache version.',

@@ -31,7 +31,7 @@ Content delivery with cache-busting and asset transformation. All content/transl
 **Notable behaviors:**
 
 - **Published vs draft** — Published documents and translations are read from the `content_snapshots` / `translation_snapshots` rows written on publish. A draft (`?version=draft`) is a snapshot too, built from the live rows on the first draft request after a change, so a draft exists for every document, even one never saved after import. Each answers to its own `cv`, its build time, separate per document, locale and stage ([CDN & Caching](cdn-caching.md#content-cv-the-snapshots-built_at)).
-- **`/links`** — Lists every folder and the **published** documents; with `version=draft` (which needs a preview token, like a document draft) every folder and document. Each list answers to its own `cv`.
+- **`/links`** — Lists every folder and the **published** documents; with `version=draft` (which needs a preview token, like a document draft) every folder and document. Each list answers to its own `cv`. Firebase listed every document and ignored `version`, so a preview site on an SDK from before 5.0.0 (whose `getLinks()` never sends `version`) now lists published documents only; `@localess/client` for 5.0.0 sends `version=draft` when the client is created with `version: 'draft'`, or per call. The generated OpenAPI documents the parameter.
 - **`version`** — `published` (the same as leaving it out) or `draft`; only `draft` needs a preview token. Any other
   value (empty, `Draft`, repeated) answers `400` "Unsupported version" before the token is looked up, cached for an hour.
   Until 5.0.0 any value needed a preview token and anything but `draft` served published.

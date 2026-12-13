@@ -378,6 +378,10 @@ phases 3–5 land together.
   Behaviour changes, all deliberate:
   - `GET /links?parentSlug=blog` no longer includes sibling folders sharing the prefix
     (`blog-archive`); the Firestore range query matched them.
+  - `GET /links` lists every folder and the **published** documents only; `version=draft` (a preview
+    token) lists every document. Firebase listed every document whatever `version` said. The SDK's
+    `getLinks()` sends `version=draft` for a client created with `version: 'draft'` (`@localess/client`
+    after 4.x; earlier SDKs never ask for drafts, so their preview sites list published documents only).
   - Drafts always exist and reflect the current schemas (they were snapshots written on save, absent
     for never-edited documents). Translation and schema pushes bump the space version accordingly.
   - The "Publish first" 404s keyed on a missing `cache.json` can't happen; unpublished content now
