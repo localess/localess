@@ -60,7 +60,7 @@ and the server so the 10 duplicated model files collapse into one set.
 
 | Table | Key columns | Replaces |
 |---|---|---|
-| `users` | `id`, `email` (unique, citext), `email_verified`, `display_name`, `photo_url`, `role` (`admin`/`custom`/null), `permissions text[]`, `lock`, `disabled`, timestamps | `users/{uid}` **and** Auth custom claims (one source of truth — no more sync trigger) |
+| `users` | `id`, `email` (unique, citext), `email_verified`, `display_name`, `photo_url`, `role` (`admin`/`custom`/null), `permissions text[]`, `lock`, `disabled`, timestamps (as built: one `role`, no `permissions`, no `lock`, see [Database structure](database-structure.md#users-and-sign-in)) | `users/{uid}` **and** Auth custom claims (one source of truth — no more sync trigger) |
 | `user_credentials` | `user_id`, `password_hash`, `hash_algo` (`argon2id` / `firebase-scrypt`) | Firebase Auth password store |
 | `user_identities` | `user_id`, `provider` (`google`/`microsoft`), `provider_subject`, unique(provider, subject) | Auth `providerData` |
 | `sessions` | `id` (hash of cookie), `user_id`, `expires_at`, `last_seen_at`, `user_agent`, `ip` | ID tokens |
@@ -166,7 +166,7 @@ Cross-cutting replacements: Remote Config server template → env vars; `FIREBAS
 ## 3. Authentication: Firebase Auth → NestJS auth
 
 **Session cookies, not bearer JWTs.** The SPA is served from the same origin, `<img>` asset URLs and
-`EventSource` can't send headers, and a DB session can be revoked immediately (role change, lock,
+`EventSource` can't send headers, and a DB session can be revoked immediately (role change, disable,
 delete). Concretely:
 
 - `AuthModule` with plain Nest guards (no Passport needed for local login):
@@ -320,7 +320,7 @@ One-shot, idempotent `localess import:firebase` using `firebase-admin` (read-onl
    Store as `hash_algo = 'firebase-scrypt'`; verify with a Firebase-scrypt implementation on login and
    **re-hash to argon2id on first successful login**. Users keep their passwords. Google/Microsoft
    identities map from `providerUserInfo` (`providerId`, `rawId`). Role/permissions/lock from custom
-   claims (fall back to the `users/{uid}` doc).
+   claims (fall back to the `users/{uid}` doc). *(Not done: users are not imported, and `lock` was dropped.)*
 4. Bump every space's `content_version`/`translation_version` once.
 
 Cutover: freeze edits → final delta import → switch DNS → keep the Firebase project read-only for a

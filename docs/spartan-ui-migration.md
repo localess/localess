@@ -166,7 +166,7 @@ providers: [provideIcons({ lucideCircleX })],
 
 ## `mat-checkbox` (boolean toggle) → `hlm-switch`
 
-For a simple boolean form control (e.g. `autoTranslate`, `lock`), use `hlm-switch` with `formControlName` directly. Reserve `hlm-checkbox`
+For a simple boolean form control (e.g. `autoTranslate`), use `hlm-switch` with `formControlName` directly. Reserve `hlm-checkbox`
 for multi-select lists managed manually via `[checked]` + `(checkedChange)`.
 
 ```html
