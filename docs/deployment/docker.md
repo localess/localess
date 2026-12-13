@@ -4,6 +4,17 @@
 
 ## The image
 
+Each release is published as `ghcr.io/localess/localess`, for `linux/amd64` and `linux/arm64` under the same tag
+(Docker pulls the one that matches the host). The arm64 build is new in 5.0.0 and not yet covered by CI's tests.
+
+| Tag (for example) | Points at | Use |
+|-----|-----------|-----|
+| `5.0.0` | That release, never moves | Production: pin it, and change it to upgrade |
+| `5.0` | The latest `5.0.x` patch | Patch updates on every pull |
+| `5` | The latest `5.x.y` | Minor updates on every pull |
+| `latest` | The latest release | Trials; not for production (an upgrade happens whenever the image is pulled) |
+| `edge` | The `main` branch, unreleased | Testing only |
+
 The root `Dockerfile` is a multi-stage build: it builds the Angular app and the server, then copies
 both into a `node:24-slim` runtime with `ffmpeg` (video thumbnails) and `perl` (ExifTool metadata).
 
@@ -18,23 +29,27 @@ both into a `node:24-slim` runtime with `ffmpeg` (video thumbnails) and `perl` (
 CI builds the image and runs the end-to-end smoke suite against it, as a single container with the embedded
 Postgres (job `e2e-docker` in `.github/workflows/build.yml`; see [apps/e2e/README.md](../../apps/e2e/README.md)). The
 Compose setup's external Postgres is covered by the `e2e-postgres` job (the whole suite, the server not in a container).
+A `v*.*.*` tag (and every push to `main`, as `edge`) publishes the image (`.github/workflows/docker-build.yml`).
 
-Build it from the repository root:
-
-```bash
-docker build -t localess .
-```
+To build it yourself instead, see [Building from source](#building-from-source).
 
 ---
 
 ## Docker Compose
 
-The recommended setup: Localess plus a dedicated Postgres container. The root `docker-compose.yml`
-defines two services:
+The recommended setup: Localess plus a dedicated Postgres container. Download the `docker-compose.yml` of the
+release into an empty directory (no clone needed):
+
+```bash
+mkdir localess && cd localess
+curl -fsSLO https://raw.githubusercontent.com/localess/localess/v5.0.0/docker-compose.yml
+```
+
+It defines two services:
 
 | Service | Image | State | Notes |
 |---------|-------|-------|-------|
-| `localess` | built from `.` | volume `localess-data` → `/data` (files) | Port `3000:3000`; `DATABASE_URL=postgres://localess:localess@postgres:5432/localess` |
+| `localess` | `ghcr.io/localess/localess:5.0.0` | volume `localess-data` → `/data` (files) | Port `3000:3000`; `DATABASE_URL=postgres://localess:localess@postgres:5432/localess` |
 | `postgres` | `postgres:18` | its own volume | The database |
 
 `localess` waits for Postgres to report healthy, and both restart `unless-stopped`. The Postgres port
@@ -56,7 +71,7 @@ Before the first start, edit the `localess` environment in `docker-compose.yml`:
 Then:
 
 ```bash
-docker compose up -d --build
+docker compose up -d
 docker compose logs -f localess              # migrations, the first admin's email and generated password, "listening"
 docker compose exec localess node server/dist/cli.js check
 ```
@@ -65,9 +80,8 @@ Open `http://localhost:3000` (or your `LOCALESS_PUBLIC_URL`) and sign in with th
 (also in `docker compose exec localess cat /data/initial-admin-password`). Localess asks for a new password straight
 away; once it is changed the file is deleted.
 
-Secrets do not have to live in the Compose file: Compose reads an `../../apps/server/.env` file next to
-`docker-compose.yml` for `${VAR}` substitution, or you can add an `env_file:` entry to the
-`localess` service.
+Secrets do not have to live in the Compose file: Compose reads a `.env` file next to `docker-compose.yml` for
+`${VAR}` substitution, or you can add an `env_file:` entry to the `localess` service.
 
 ---
 
@@ -81,7 +95,7 @@ docker run -d --name localess \
   -p 3000:3000 \
   -v localess-data:/data \
   -e LOCALESS_PUBLIC_URL=https://cms.example.com \
-  localess
+  ghcr.io/localess/localess:5.0.0
 docker logs localess                         # the first admin's email and generated password
 ```
 
@@ -107,6 +121,22 @@ With the embedded database, the CLI finds the cluster the running server already
 `/data/pgdata` and attaches to it (leaving it running when it exits); with the server stopped, it
 starts the cluster itself. The image has no `pg_dump`; to dump the embedded database see
 [Backups](updates.md#backups).
+
+---
+
+## Building from source
+
+To run unreleased code, or to change the image, build it from a clone of the repository:
+
+```bash
+git clone https://github.com/localess/localess.git && cd localess
+docker build -t localess .                   # then `docker run … localess` as above
+```
+
+With Compose, replace `image: ghcr.io/localess/localess:…` in `docker-compose.yml` with `build: .` and start with
+`docker compose up -d --build`. To build the other architecture as well (an amd64 image on an Apple Silicon Mac, or
+the reverse), use `docker buildx build --platform linux/amd64,linux/arm64`; the one that is not native builds under
+emulation and takes several times longer.
 
 ---
 

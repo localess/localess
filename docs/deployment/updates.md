@@ -4,24 +4,33 @@
 
 ## Upgrading
 
-An upgrade is: new code, restart. Pending database migrations apply automatically on boot.
+An upgrade is: new image, restart. Pending database migrations apply automatically on boot. The release notes
+on GitHub list the versions; the image tags are described in [Docker](docker.md#the-image).
 
-**Docker Compose**
+**Docker Compose** — change the version in `docker-compose.yml` (`image: ghcr.io/localess/localess:<new version>`),
+then:
 
 ```bash
-git pull
-docker compose up -d --build
+docker compose pull
+docker compose up -d
 docker compose logs -f localess
 docker compose exec localess node server/dist/cli.js check
 ```
 
-**Single container** — rebuild (or pull) the image, then replace the container on the same volume:
+For new settings, compare your `docker-compose.yml` with the new release's
+(`https://raw.githubusercontent.com/localess/localess/v<new version>/docker-compose.yml`); the upgrade notes below
+list the ones that matter.
+
+**Single container** — pull the new tag, then replace the container on the same volume:
 
 ```bash
-git pull && docker build -t localess .
+docker pull ghcr.io/localess/localess:<new version>
 docker stop localess && docker rm localess
-docker run -d --name localess -p 3000:3000 -v localess-data:/data … localess
+docker run -d --name localess -p 3000:3000 -v localess-data:/data … ghcr.io/localess/localess:<new version>
 ```
+
+**Built from source** (see [Building from source](docker.md#building-from-source)) — `git pull`, then
+`docker compose up -d --build`, or `docker build -t localess .` and replace the container as above.
 
 **Bare Node**
 
@@ -115,9 +124,10 @@ backups smaller. Task archives under `tasks/` are temporary export/import files.
 Because migrations only go forward, a newer schema may not work with older code. To roll back an
 upgrade:
 
-1. Stop Localess.
+1. Stop Localess (`docker compose down`, or `docker stop localess`).
 2. Restore the database backup taken before the upgrade (files too, if anything was uploaded since).
-3. Start the previous image / checkout.
+3. Start the previous version: put its tag back in `docker-compose.yml` and `docker compose up -d` (or `docker run …`
+   with the previous tag); built from source or bare Node, check out the previous release tag and build it.
 
 If the upgrade contained no migrations (nothing new in `apps/server/drizzle/`), starting the previous
 version is enough.

@@ -2,8 +2,10 @@
 # For a single container with the embedded database instead, see docs/deployment/docker.md.
 services:
   localess:
-    build: .
-    # image: ghcr.io/localess/localess:latest
+    # The released image. To upgrade, change the version and run `docker compose pull && docker compose up -d`
+    # (back up first: docs/deployment/updates.md). To build from a clone of the repository instead, replace
+    # `image:` with `build: .` and start with `docker compose up -d --build`.
+    image: ghcr.io/localess/localess:5.0.0
     ports:
       - '3000:3000'
     environment:
@@ -15,8 +17,9 @@ services:
       # sign-in. To choose them (first boot only; remove afterwards):
       # LOCALESS_ADMIN_EMAIL: you@example.com
       # LOCALESS_ADMIN_PASSWORD: ...
-      # Optional features — see apps/server/README.md for every setting. DeepL, Google and Unsplash can also be
-      # connected in Admin → Settings → Integrations instead (the keys saved there are encrypted with /data/secret.key).
+      # Optional features, every setting: https://github.com/localess/localess/blob/main/docs/deployment/configuration.md
+      # DeepL, Google and Unsplash can also be connected in Admin → Settings → Integrations instead (the keys saved
+      # there are encrypted with /data/secret.key).
       # DEEPL_API_KEY: ...
       # UNSPLASH_API_KEY: ...
       # Reset emails link to LOCALESS_PUBLIC_URL above: set it to the origin users reach before enabling SMTP.

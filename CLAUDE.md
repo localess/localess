@@ -23,7 +23,7 @@ pnpm server:dev        # the server part alone; `pnpm start` the Angular part al
 pnpm build             # Default build
 pnpm build:prod        # Production build (apps/web/dist/browser, served by the server)
 pnpm server:build      # Compile the server (apps/server/dist; builds packages/shared first)
-docker compose up      # Server + Postgres 18 from the Dockerfile
+docker compose up      # Server (released image ghcr.io/localess/localess:<version>) + Postgres 18; `build: .` instead of `image:` to use the Dockerfile
 
 # Code quality
 pnpm lint              # ESLint check: web (angular-eslint), server, shared and e2e (typescript-eslint, type-aware, imports sorted); the server's also type-checks its tests

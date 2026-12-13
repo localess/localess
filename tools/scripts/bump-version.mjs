@@ -8,6 +8,8 @@
  *   - apps/web/src/environments/environment.ts
  *   - apps/web/src/environments/environment.prod.ts
  *   - apps/server/src/modules/schemas/utils/open-api.ts
+ *   - the released image (ghcr.io/localess/localess:X.Y.Z) and the release's docker-compose.yml download
+ *     (raw.githubusercontent.com/localess/localess/vX.Y.Z/…) in docker-compose.yml, README.md and docs/deployment/docker.md
  */
 
 import { readdirSync, readFileSync, writeFileSync } from 'fs';
@@ -80,5 +82,13 @@ for (const rel of ['apps/web/src/environments/environment.ts', 'apps/web/src/env
 
 // open-api.ts — match the single `version: '4.1.0'` app-version line
 replaceInFile(resolve(ROOT, 'apps/server/src/modules/schemas/utils/open-api.ts'), versionLinePattern, versionLineReplacement);
+
+// The image the docs and docker-compose.yml point at, and the docker-compose.yml of that release — match:
+//   ghcr.io/localess/localess:5.0.0   raw.githubusercontent.com/localess/localess/v5.0.0/docker-compose.yml
+// (the moving tags 5.0, 5, latest and edge are left alone).
+const imagePattern = /(ghcr\.io\/localess\/localess:|raw\.githubusercontent\.com\/localess\/localess\/v)\d+\.\d+\.\d+\b/g;
+for (const rel of ['docker-compose.yml', 'README.md', 'docs/deployment/docker.md']) {
+  replaceInFile(resolve(ROOT, rel), imagePattern, `$1${newVersion}`);
+}
 
 console.log(`\nDone. New version: ${newVersion}`);
