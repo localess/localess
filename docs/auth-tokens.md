@@ -99,7 +99,10 @@ Guards throw `V1Error`; `V1ExceptionFilter` writes the v1 body `{ details?, mess
 const TOKEN_CACHE_TTL_MS = 5 * 60 * 1000;  // 5 minutes
 ```
 
-- Cache key: `{spaceId}:{sha256(value)}` (the value itself is never kept); each entry remembers the row's UUID.
+- Cache key: `{spaceId}:{sha256(value)}` (the value itself is never kept); each entry remembers the row's UUID. The
+  space id is lowercased: Postgres matches a UUID in any case, so `/spaces/0190ABCD-…` finds the token too, and change
+  events carry the stored (lowercase) id. Keyed by the URL's spelling, a revoked token kept working there for 5 minutes
+  (fixed in 5.0.0).
 - On a miss: `tokens` read, cached for the TTL; an unknown token drops the entry.
 - **Invalidated through change events:** every token create/update/regenerate/delete emits a `tokens` change event (with the
   UUID) inside its transaction. Events travel over Postgres `LISTEN/NOTIFY`, so every instance drops the entry at once.
