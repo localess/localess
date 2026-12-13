@@ -2,6 +2,8 @@ import { Logger } from '@nestjs/common';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, MockInstance, vi } from 'vitest';
 
 import { PasswordResetService } from '../src/auth/services/password-reset.service.js';
+import { SessionService } from '../src/auth/services/session.service.js';
+import { SESSION_COOKIE } from '../src/auth/utils/session-cookie.js';
 import { passwordResetTokens } from '../src/infra/database/schema.js';
 import type { UserEntity } from '../src/shared/entities/user.entity.js';
 import { MailMessage, MailService } from '../src/shared/services/mail.service.js';
@@ -160,6 +162,76 @@ describe('password reset', () => {
     expect(response.statusCode).toBe(201);
     expect(response.json().url).toMatch(/^https:\/\/cms\.example\.com\/auth\/reset\/confirm\?token=/);
     expect((await confirm(tokenFrom(response.json().url), 'from-admin')).statusCode).toBe(204);
+  });
+
+  describe('voids the unused links of a user', () => {
+    let n = 0;
+    /** A user of its own per test, a link for them, and a session (made directly: no sign-in counts toward the limits). */
+    async function withLink(password = 'own-pass') {
+      const user = await createUser(t, { email: `voided-${++n}@example.com`, password, role: 'VIEWER' });
+      const link = async () => tokenFrom((await t.app.get(PasswordResetService).createLink(user, 'https://cms.example.com')).url);
+      const cookie = `${SESSION_COOKIE}=${(await t.app.get(SessionService).create(user.id)).token}`;
+      return { user, token: await link(), link, cookie };
+    }
+    const put = (cookie: string, url: string, payload: object) => t.request({ method: 'PUT', url, headers: { ...XHR, cookie }, payload });
+    /** From an address of the test's own: the confirm route's per-client limit counts the whole file otherwise. */
+    const confirm = (token: string, password: string) =>
+      t.request({
+        method: 'POST',
+        url: '/api/auth/password-reset/confirm',
+        headers: XHR,
+        payload: { token, password },
+        remoteAddress: `198.51.100.${n}`,
+      });
+    const voided = async (token: string) => {
+      const response = await confirm(token, 'taken-over');
+      expect(response.statusCode).toBe(400);
+      expect(response.json().message).toBe('This reset link is invalid or has expired');
+    };
+
+    it('when the email changes: the link went to the old address', async () => {
+      const { token, link, cookie } = await withLink();
+      expect((await put(cookie, '/api/app/me/email', { email: `moved-${n}@example.com`, currentPassword: 'own-pass' })).statusCode).toBe(
+        200,
+      );
+      await voided(token);
+      expect((await confirm(await link(), 'after-move')).statusCode).toBe(204);
+    });
+
+    it('when the user changes their password', async () => {
+      const { token, link, cookie } = await withLink();
+      expect((await put(cookie, '/api/app/me/password', { currentPassword: 'own-pass', newPassword: 'new-own-pass' })).statusCode).toBe(
+        204,
+      );
+      await voided(token);
+      expect((await confirm(await link(), 'after-change')).statusCode).toBe(204);
+    });
+
+    it('when another of their links is used', async () => {
+      const { token, link } = await withLink();
+      expect((await confirm(await link(), 'from-the-other-link')).statusCode).toBe(204);
+      await voided(token);
+    });
+
+    it('when the user is disabled', async () => {
+      const { user, token } = await withLink();
+      const cookie = `${SESSION_COOKIE}=${(await t.app.get(SessionService).create(admin.id)).token}`;
+      const disabled = await t.request({
+        method: 'PATCH',
+        url: `/api/app/users/${user.id}/status`,
+        headers: { ...XHR, cookie },
+        payload: { disabled: true },
+      });
+      expect(disabled.statusCode).toBe(200);
+      await voided(token);
+    });
+
+    it("but not another user's", async () => {
+      const first = await withLink();
+      const second = await withLink();
+      expect((await confirm(first.token, 'first-reset')).statusCode).toBe(204);
+      expect((await confirm(second.token, 'second-reset')).statusCode).toBe(204);
+    });
   });
 
   it('hands out reset links to admins only', async () => {

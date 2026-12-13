@@ -5,6 +5,7 @@ import { DATABASE, type Database } from '../../infra/database/database.module.js
 import { isUuid } from '../../infra/database/id.js';
 import { userCredentials, users } from '../../infra/database/schema.js';
 import { type Transaction, transaction } from '../../infra/database/transaction.js';
+import { voidPasswordResetLinks } from '../../shared/data-rules/password-reset-links.js';
 import type { UserEntity } from '../../shared/entities/user.entity.js';
 import type { UserCredentialEntity } from '../../shared/entities/user-credential.entity.js';
 import { USER_SIGN_IN, type UserWithSignIn } from '../../shared/queries/user.query.js';
@@ -39,9 +40,13 @@ export class AuthUserRepository {
     return this.db.query.users.findFirst({ where: eq(users.id, userId), with: USER_SIGN_IN });
   }
 
-  /** Sets (or replaces) the user's argon2id password hash: one they chose, so no change is required any more. */
+  /**
+   * Sets (or replaces) the user's argon2id password hash: one they chose, so no change is required any more. Their
+   * other unused reset links go (the one just used is already marked).
+   */
   setPasswordHash(userId: string, passwordHash: string, tx?: Transaction): Promise<void> {
     return transaction(this.db, tx, async t => {
+      await voidPasswordResetLinks(t, userId);
       await t
         .insert(userCredentials)
         .values({ userId, passwordHash, hashAlgo: 'argon2id' })
