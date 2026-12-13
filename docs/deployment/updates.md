@@ -41,6 +41,10 @@ pnpm version:generate && pnpm build:prod && pnpm server:build
 # restart the process (systemctl restart localess, …)
 ```
 
+Users stay signed in through the restart: sessions live in the database. A tab opened or reloaded while the server is
+down shows "The server is unavailable. Retrying…" on its loading screen and opens the page asked for once the server
+answers; tabs already open reconnect on their own.
+
 **Take a backup before every upgrade** (below). Migrations are forward-only: there is no
 "migrate down", so the backup is your way back.
 

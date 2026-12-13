@@ -31,6 +31,7 @@ Reads the session from `GET /api/auth/me` (via `load()`, run in `onInit`). The r
   role: UserRole | undefined,   // ADMIN, DEVELOPER, EDITOR, TRANSLATOR, VIEWER
   isAuthenticated: boolean,
   loaded: boolean,            // the /api/auth/me check has answered at least once
+  unreachable: boolean,       // the check failed without an answer about the session and is being retried
   hasPassword                                      // from the user's hasPassword
 }
 
@@ -38,7 +39,10 @@ Reads the session from `GET /api/auth/me` (via `load()`, run in `onInit`). The r
 isRoleAdmin: computed(() => role() === 'ADMIN')
 
 // Key methods
-load()            // GET /api/auth/me → signedIn(user), or signedOut() on error (401 = no session)
+load()            // GET /api/auth/me → signedIn(user); signedOut() on 401 (no session) or another 4xx;
+                  // no answer, 408, 429 or 5xx (a restart) → unreachable: true, retried after 1 s, 2 s, 4 s, then every
+                  // 10 s with loaded still false, so the guards wait and a deep link is kept. AppComponent shows
+                  // "The server is unavailable. Retrying…" on the loading screen (#ll-boot in index.html) meanwhile.
 signedIn(user)    // patches the user state, persists isAuthenticated: true (also called by the login form)
 signedOut()       // resets to the initial state with loaded: true, persists isAuthenticated: false
 ```

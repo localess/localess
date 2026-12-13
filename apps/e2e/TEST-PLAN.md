@@ -51,6 +51,7 @@ the API, not only by the toast.
 | A password someone else chose (Add User): signing in opens only "Choose a new password", the app (also a deep link) sends back to it, the API refuses everything (403) even for an admin; the new password opens everything, the old one stops working | UI + API + the user's session | ✅ `auth/password-change` |
 | "Choose a new password" refuses a wrong current password and the same password again (nothing changes), and Sign out leaves | UI + API | ✅ `auth/password-change` |
 | Deep link opens in a browser that only has the session cookie | UI | ✅ `auth/deep-link` |
+| A page opened while the server restarts (the session check answers 503) waits, says so on the loading screen, then opens signed in on the page asked for | UI | ✅ `auth/deep-link` |
 | Logout ends the session | UI + API | ✅ `auth/logout` |
 | Reset link from an admin sets a new password; old one stops working | UI | ✅ `auth/password-reset` |
 | Invalid or used reset link is refused | UI | ✅ `auth/password-reset` |
@@ -419,6 +420,7 @@ regression test.
 | A space name being typed in Settings → General was overwritten by live updates (and Save sent the old name) | Only an untouched form follows live updates |
 | A never-saved document opened by deep link showed an editor without fields | New document data takes its schema from the document, not the (maybe not yet loaded) schema list |
 | Deep links in a browser with only the session cookie landed on the welcome page | `authGuard` waits for the session check instead of a flag cached in localStorage |
+| A page opened or reloaded while the server restarted (no answer, a proxy's 502/503) landed on the login page, as if signed out | Only a 401 signs out; other failures of the session check are retried, with a message on the loading screen |
 | Translators got "Lost connection…" toasts and endless 403 retries for documents and schemas | `SpaceStore` only listens to what the user may read |
 | An install without internet access (or a GitHub rate limit) threw an uncaught error on every page | The release check handles its error |
 | The webhook detail page threw NG0951 and never paginated its logs | The paginator query is optional and wired when it appears |
