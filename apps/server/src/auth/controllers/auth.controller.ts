@@ -79,7 +79,7 @@ export class AuthController {
   ): Promise<void> {
     const wait = this.signInThrottleService.takeResetRequest(body.email);
     if (wait) throw tooManyRequests(reply, wait);
-    await this.passwordResetService.request(body.email);
+    this.passwordResetService.request(body.email);
   }
 
   @Public()

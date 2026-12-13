@@ -1,11 +1,20 @@
+import { Logger } from '@nestjs/common';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, MockInstance, vi } from 'vitest';
 
+import { PasswordResetService } from '../src/auth/services/password-reset.service.js';
 import { passwordResetTokens } from '../src/infra/database/schema.js';
 import type { UserEntity } from '../src/shared/entities/user.entity.js';
 import { MailMessage, MailService } from '../src/shared/services/mail.service.js';
 import { createTestApp, createUser, login, TestApp, XHR } from './test-app.js';
 
 const tokenFrom = (url: string) => new URL(url).searchParams.get('token') as string;
+
+/** A reset request, once the email it starts in the background is done. */
+async function resetRequest(t: TestApp, options: Parameters<TestApp['request']>[0]) {
+  const response = await t.request(options);
+  await t.app.get(PasswordResetService).whenIdle();
+  return response;
+}
 
 describe('password reset', () => {
   let t: TestApp;
@@ -27,7 +36,7 @@ describe('password reset', () => {
   afterAll(() => t?.close());
 
   const requestReset = (email: string) =>
-    t.request({ method: 'POST', url: '/api/auth/password-reset/request', headers: XHR, payload: { email } });
+    resetRequest(t, { method: 'POST', url: '/api/auth/password-reset/request', headers: XHR, payload: { email } });
   const confirm = (token: string, password: string) =>
     t.request({ method: 'POST', url: '/api/auth/password-reset/confirm', headers: XHR, payload: { token, password } });
 
@@ -49,7 +58,7 @@ describe('password reset', () => {
   });
 
   it('links to LOCALESS_PUBLIC_URL whatever Host or X-Forwarded-Host the request carries', async () => {
-    const response = await t.request({
+    const response = await resetRequest(t, {
       method: 'POST',
       url: '/api/auth/password-reset/request',
       headers: { ...XHR, host: 'evil.example', 'x-forwarded-host': 'evil.example', 'x-forwarded-proto': 'https' },
@@ -64,7 +73,7 @@ describe('password reset', () => {
 
   it('sends one address at most 3 reset emails an hour, whatever client asks, until a reset is done', async () => {
     const ask = (remoteAddress: string, email = 'flooded@example.com') =>
-      t.request({ method: 'POST', url: '/api/auth/password-reset/request', headers: XHR, payload: { email }, remoteAddress });
+      resetRequest(t, { method: 'POST', url: '/api/auth/password-reset/request', headers: XHR, payload: { email }, remoteAddress });
     expect((await ask('203.0.113.1')).statusCode).toBe(204);
     expect((await ask('203.0.113.2', 'FLOODED@example.com')).statusCode).toBe(204);
     expect((await ask('203.0.113.3')).statusCode).toBe(204);
@@ -82,6 +91,41 @@ describe('password reset', () => {
       204,
     );
     expect((await ask('203.0.113.9')).statusCode).toBe(204);
+  });
+
+  it('answers the same 204 whether the email has an account and whatever SMTP does, logging a failure', async () => {
+    const logged = vi.spyOn(Logger.prototype, 'error').mockImplementation(() => {});
+    send.mockRejectedValueOnce(new Error('550 mailbox unavailable'));
+    expect((await requestReset('manager@example.com')).statusCode).toBe(204);
+    expect((await requestReset('nobody-at-all@example.com')).statusCode).toBe(204);
+    expect(send).toHaveBeenCalledOnce();
+    const lines = logged.mock.calls.map(([message]) => String(message));
+    expect(lines).toEqual([expect.stringMatching(/^Password reset email to user \S+ failed: 550 mailbox unavailable$/)]);
+    expect(lines.join()).not.toContain('manager@example.com');
+    logged.mockRestore();
+  });
+
+  it('answers before the email is sent, so a slow SMTP server takes no longer than an unknown email', async () => {
+    let finish: () => void = () => {};
+    send.mockImplementationOnce(() => new Promise<void>(resolve => (finish = resolve)));
+    const response = await t.request({
+      method: 'POST',
+      url: '/api/auth/password-reset/request',
+      headers: XHR,
+      payload: { email: 'manager@example.com' },
+    });
+    expect(response.statusCode).toBe(204);
+    await vi.waitFor(() => expect(send).toHaveBeenCalledOnce());
+    let idle = false;
+    const whenIdle = t.app
+      .get(PasswordResetService)
+      .whenIdle()
+      .then(() => (idle = true));
+    await new Promise(resolve => setTimeout(resolve, 20));
+    expect(idle).toBe(false);
+    finish();
+    await whenIdle;
+    expect(idle).toBe(true);
   });
 
   it('answers 204 for unknown emails without sending anything', async () => {
@@ -141,7 +185,7 @@ describe('password reset without SMTP', () => {
 
   it('accepts the request but sends nothing and creates no token', async () => {
     const send = vi.spyOn(t.app.get(MailService), 'send');
-    const response = await t.request({
+    const response = await resetRequest(t, {
       method: 'POST',
       url: '/api/auth/password-reset/request',
       headers: XHR,

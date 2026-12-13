@@ -129,6 +129,11 @@ a tenant) is not offered; the server logs why on boot and `check` reports it.
 Without SMTP, users cannot reset their own password; an admin uses **Admin → Users → Copy password
 reset link** and passes the link on.
 
+The "forgot password" form answers at once with the same `204` for every email, with an account or not: the lookup and
+the email run in the background, so neither the time it takes nor an SMTP failure tells which emails have accounts. A
+failed send is only logged (`Password reset email to user <id> failed: …`): check the log when a user says no email
+came.
+
 ## Integrations: environment or Admin → Settings
 
 DeepL, Google Cloud Translation and Unsplash can be connected two ways:
