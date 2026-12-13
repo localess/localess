@@ -109,7 +109,7 @@ ignored and the untransformed image was returned; it now returns `400 invalid-ar
 
 ## Management API
 
-`Authorization: Bearer mgt_…` on every route (`spaces`, `schemas` and `translations` management controllers). Every response, errors included, is `Cache-Control: no-store` (set by the guard, and by an `onSend` hook in `apps/server/src/app.factory.ts` for errors answered before it: invalid JSON, an unsupported content type, an oversized body, an unknown route); the token is read from the database on every request.
+`Authorization: Bearer mgt_…` on every route (`spaces`, `schemas` and `translations` management controllers). Every response, errors included, is `Cache-Control: no-store` (set by the guard, and by an `onSend` hook in `apps/server/src/infra/http/response-headers.ts` for errors answered before it: invalid JSON, an unsupported content type, an oversized body, an unknown route); the token is read from the database on every request.
 
 | Method | Path                                                  | Body / Response |
 |--------|-------------------------------------------------------|-----------------|

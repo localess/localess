@@ -132,7 +132,10 @@ function (and still answers on its old path `/api/v1`, deprecated), with `public
 
 What the SPA used Firestore, Storage and the callables for. Session cookie + `X-Requested-With` on
 writes; the roles on each route (`@RequireRole`, see `src/modules/*/*.controller.ts`). Responses keep the
-Firestore document shapes plus `id`, with ISO timestamps and absent (not null) optional fields.
+Firestore document shapes plus `id`, with ISO timestamps and absent (not null) optional fields. Every response under
+`/api/app`, `/api/auth` and `/api/config` is `Cache-Control: no-store` unless the route set its own (asset files);
+over HTTPS every response carries HSTS (`infra/http/response-headers.ts`, see
+[docs/frontend-architecture.md](../../docs/frontend-architecture.md#security-headers)).
 
 | Area | Endpoints |
 |---|---|

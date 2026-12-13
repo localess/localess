@@ -205,16 +205,24 @@ function watchContext(page: Page, lifecycle: { tearingDown: boolean }): Promise<
   return errors;
 }
 
-/** Collects a page's uncaught errors, errors reported to Angular's ErrorHandler and server errors (5xx) of its API calls. */
+/**
+ * Collects a page's uncaught errors, errors reported to Angular's ErrorHandler, server errors (5xx) of its API calls and
+ * Content Security Policy violations (a new origin the app's CSP doesn't allow: add it in `static-site.ts`).
+ */
 function watchAppErrors(page: Page, lifecycle: { tearingDown: boolean }, errors: Promise<string>[]): void {
   page.on('pageerror', error => {
     if (lifecycle.tearingDown) return;
     errors.push(Promise.resolve(`uncaught ${error.name}: ${error.message} @ ${page.url()}\n${error.stack ?? ''}`));
   });
   page.on('console', message => {
+    if (lifecycle.tearingDown) return;
     // ErrorHandler logs console.error('ERROR', error); the text alone is a minified class name.
-    if (!lifecycle.tearingDown && message.type() === 'error' && message.text().startsWith('ERROR')) {
+    if (message.type() === 'error' && message.text().startsWith('ERROR')) {
       errors.push(describeConsoleError(message.args()).then(text => `ErrorHandler: ${text} @ ${page.url()}`));
+    }
+    // The browser logs every CSP violation, blocked or (report-only) not: "Refused to … Content Security Policy …".
+    if (message.text().includes('Content Security Policy')) {
+      errors.push(Promise.resolve(`CSP: ${message.text()} @ ${page.url()}`));
     }
   });
   // A server error the app handles quietly (no toast, an empty list) still means something broke.

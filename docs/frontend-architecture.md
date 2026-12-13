@@ -181,22 +181,27 @@ The server sets browser security headers on every non-API response (`apps/server
 
 | Header | Value |
 |---|---|
-| `Content-Security-Policy-Report-Only` | The app's CSP. **Report-only for now:** browsers log violations to the console but block nothing. |
-| `X-Frame-Options` | `SAMEORIGIN`. Enforced now, because `frame-ancestors` has no effect in report-only mode. |
+| `Content-Security-Policy` | The app's CSP, enforced: the browser blocks what it doesn't allow. |
+| `X-Frame-Options` | `SAMEORIGIN` (the same as `frame-ancestors 'self'`, for older browsers). |
 | `X-Content-Type-Options` | `nosniff` |
 | `Referrer-Policy` | `strict-origin-when-cross-origin` |
 | `Permissions-Policy` | `camera=(), microphone=(), geolocation=()` |
 
+Every response, API included, gets two more from `apps/server/src/infra/http/response-headers.ts`:
+
+| Header | When |
+|---|---|
+| `Strict-Transport-Security: max-age=31536000` | Over HTTPS only (`request.protocol`, which follows `X-Forwarded-Proto` from the proxies `LOCALESS_TRUST_PROXY` lists). One year, this host only: no `includeSubDomains`, no `preload`. A plain-HTTP install sends none. |
+| `Cache-Control: no-store` | `/api/app/**`, `/api/auth/**` and `/api/config`, unless the route set its own (asset files and thumbnails are `private, immutable`); and every `/api/management/**` response. |
+
 How the CSP is built:
 
-- **Scripts** allow only `'self'`, with no `'unsafe-inline'`. That is why the theme bootstrap lives in `apps/web/src/scripts/theme-init.js` rather than an inline `<script>` in `index.html`. There is no identity-provider sign-in, so no third-party scripts are needed.
-- **The one inline handler** in the production `index.html` is `onload="this.media='all'"`, which Angular's critical-CSS inlining adds. It is allowed by its hash through `'unsafe-hashes'`. If Angular changes that handler, the hash must be updated. A production build plus `grep onload apps/web/dist/browser/index.html` shows the current one.
+- **Scripts** allow `'self'` and the inline scripts of the built `index.html` by hash, with no `'unsafe-inline'` and no `'unsafe-hashes'` (no inline event handlers are allowed). The server reads `index.html` at startup and hashes each inline `<script>` (`inlineScriptHashes()`); today that is the one Angular's critical-CSS inlining adds to switch the stylesheet from `media="print"` to `all`. A new Angular release that changes it needs no change here. The theme bootstrap is a file (`apps/web/src/scripts/theme-init.js`), not inline. There is no identity-provider sign-in, so no third-party scripts are needed.
+- **Inline event handlers** (`onload="…"`) are blocked. Angular used one for the stylesheet switch before it moved to an inline script; if a build brings one back, the stylesheet stays `media="print"` and the app is unstyled. The e2e error guard fails any test that logs a CSP violation, so a full e2e run on a production build catches it.
 - **Styles** need `'unsafe-inline'`: Angular component styles, Spartan and the inlined critical CSS all depend on it. Google Fonts are allowed for styles and fonts.
-- **Connections** allow `'self'` plus `https://api.github.com` (the release check).
+- **Connections** allow `'self'` and any `https:` site: an upload from a link and an Unsplash import are downloaded by the browser before they are uploaded, and the release check calls `api.github.com`. A link to a plain `http:` file can't be uploaded that way.
 - **Frames** allow `https:` plus `http://localhost` / `http://127.0.0.1`, because visual-editor preview environments can be any site.
-- **Adding a new external origin** (a script CDN, an API the browser calls directly, a font host) means adding it to the matching directive in `static-site.ts`, or the browser reports it, and after the switch blocks it.
-
-**Switching to enforcing.** Watch the browser console in production for `[Report Only]` CSP messages, especially on the Open API page (Stoplight Elements), the contents editor with preview, and assets with Unsplash. Once it stays clean, rename the header key `content-security-policy-report-only` to `content-security-policy` in `static-site.ts` and redeploy the server.
+- **Adding a new external origin** (a script CDN, an API the browser calls directly, a font host) means adding it to the matching directive in `contentSecurityPolicy()` in `static-site.ts`, or the browser blocks it. The e2e suite reports a violation as a test failure (`watchAppErrors` in `apps/e2e/tests/support/fixtures.ts`), but only for the pages it visits.
 
 ## Implementation Files
 

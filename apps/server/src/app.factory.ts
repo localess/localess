@@ -9,7 +9,7 @@ import { FastifyAdapter, NestFastifyApplication } from '@nestjs/platform-fastify
 import { AppModule } from './app.module.js';
 import { AppConfig } from './infra/config/config.js';
 import { DATABASE, type Database } from './infra/database/database.module.js';
-import { isManagementApiUrl } from './infra/http/v1/api-paths.js';
+import { registerResponseHeaders } from './infra/http/response-headers.js';
 import { registerCdnCors } from './infra/http/v1/cdn-cors.js';
 import { SpaFallbackFilter } from './infra/static/spa-fallback.filter.js';
 import { registerStaticSite } from './infra/static/static-site.js';
@@ -45,11 +45,8 @@ export async function createApp(config: AppConfig): Promise<NestFastifyApplicati
   registerSpaceIdResolution(fastify, new SpaceIdResolver(app.get<Database>(DATABASE)));
   // `Access-Control-Allow-Origin: *` on the CDN API, the same for every origin (see registerCdnCors); no CORS elsewhere.
   registerCdnCors(fastify);
-  // The Management API is live data: nothing under it may be cached, errors answered before its guard (bad JSON, an
-  // unsupported content type, an oversized body, an unknown route) included. The guard sets the same header.
-  fastify.addHook('onSend', async (request, reply) => {
-    if (isManagementApiUrl(request.url)) void reply.header('cache-control', 'no-store');
-  });
+  // HSTS over HTTPS; `no-store` on the Management API and on the session API (/api/app, /api/auth, /api/config).
+  registerResponseHeaders(fastify);
   // Asset and import uploads: one file per request, streamed to storage.
   await app.register(fastifyMultipart, { limits: { files: 1, fileSize: config.uploadMaxBytes, fields: 20, fieldSize: 64 * 1024 } });
   // Validates every `@Body` / `@Query` / `@Param` that declares `{ schema: zX }` (the module's models/) and hands the

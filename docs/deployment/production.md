@@ -24,6 +24,10 @@ load balancer) in front and:
   (nginx: `proxy_buffering off;` and a long `proxy_read_timeout` for that location.)
 - Allow request bodies up to `LOCALESS_UPLOAD_MAX_MB` (default 1024 MB) on the upload routes, or
   lower that variable to match your proxy.
+- The server sends `Strict-Transport-Security: max-age=31536000` on every response it sees as HTTPS, so
+  `X-Forwarded-Proto: https` from a trusted proxy is what turns it on. It covers this host only (no
+  `includeSubDomains`, no `preload`); add those at the proxy if the whole domain is HTTPS. Once a browser has seen the
+  header it refuses plain HTTP to the host for a year, so serve the install over HTTPS before you rely on it.
 
 ## A CDN in front of `/api/cdn/v1`
 
@@ -33,8 +37,8 @@ the public API, including image transformations, reaches the server unless somet
 The API already sends CDN-ready `Cache-Control` headers and uses versioned (`cv`) URLs, so any CDN or
 caching proxy (Cloudflare, Fastly, CloudFront, nginx `proxy_cache`, Varnish) can cache `/api/cdn/**`
 by full URL including the query string, and the legacy CDN path `/api/v1/**` (asset URLs and SDKs from before
-5.0.0) the same way. Do **not** cache `/api/auth/**` or `/api/app/**` — they are per-user — nor
-`/api/management/**`, which answers `no-store` anyway. The CDN API answers `Access-Control-Allow-Origin: *` on every
+5.0.0) the same way. Do **not** cache `/api/auth/**`, `/api/app/**` or `/api/config` — they are per-user and answer `no-store` — nor
+`/api/management/**`, which answers `no-store` too. The CDN API answers `Access-Control-Allow-Origin: *` on every
 response and does not vary on `Origin`, so the CDN needs no rule for `Origin` or CORS headers. How the headers and redirects work: [CDN Caching](../cdn-caching.md).
 
 Image transforms (`?w=`, `?f=`, …) run in the request and are not stored on the server: every combination of
