@@ -54,7 +54,7 @@ email or set a password. An account without a password has nothing to confirm wi
 a password reset link. Until 5.0.0, Google and Microsoft accounts without a password could do both from a session signed
 in within the last 10 minutes (`RECENT_SIGN_IN_REQUIRED`); that went with [social login](../roadmap/social-login.md).
 
-> There is no confirm field and no verification email is sent. A wrong current password is answered with 403 (not 401, which would sign the user out); `MeComponent` shows the server's message in the error toast.
+> There is no confirm field and no verification email is sent (to decide: [Confirming a new email address](../roadmap/email-confirmation.md)). A wrong current password is answered with 403 (not 401, which would sign the user out); `MeComponent` shows the server's message in the error toast.
 
 ## Services Used
 
