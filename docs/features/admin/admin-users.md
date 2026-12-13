@@ -52,6 +52,10 @@ via `POST /api/app/users`.
 Form fields: `email`, `password` (optional), `passwordChangeRequired` (**Change password at first sign-in**, ticked by
 default, shown once a password is typed), `displayName`, `role` (None or one of the five)
 
+An email another user has (whatever its case) is refused with 409 *A user with this email already exists*. The server
+checks it first, and the unique index on `lower(email)` decides when two requests for one address pass that check at
+once (`UserRepository` turns the violation into the same 409; nothing of the losing request is saved).
+
 Without a password, nothing but `email`, `displayName` and `role` is sent, and the user can't sign in yet: copy a
 password reset link (⋮ → **Copy password reset link**) and send it to them, and it sets their first password. The admin knows a password they typed, so by default the user must choose
 their own at the first sign-in: they see only the "Choose a new password" form (`/auth/password`) and the server

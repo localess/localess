@@ -1,11 +1,11 @@
 import { DEFAULT_LOCALE } from '@localess/shared';
-import { Inject, Injectable } from '@nestjs/common';
+import { ConflictException, Inject, Injectable } from '@nestjs/common';
 import { sql } from 'drizzle-orm';
 
 import { DATABASE, type Database } from '../../../infra/database/database.module.js';
 import { newUuid } from '../../../infra/database/id.js';
 import { spaceLocales, spaces, userCredentials, users } from '../../../infra/database/schema.js';
-import { type Transaction, transaction } from '../../../infra/database/transaction.js';
+import { isUniqueViolation, type Transaction, transaction, USERS_EMAIL_INDEX } from '../../../infra/database/transaction.js';
 import { createPreviewToken } from '../../../shared/data-rules/space-tokens.js';
 
 /**
@@ -27,9 +27,22 @@ export class FirstAdminRepository {
 
   /**
    * The admin with an argon2id password (`passwordChangeRequired`: to be replaced at first sign-in), and the "Hello World"
-   * space with the default locale and its preview token, in one transaction.
+   * space with the default locale and its preview token, in one transaction. The email taken meanwhile (the service
+   * checked it first) is a `ConflictException`, and nothing is created.
    */
-  createWithStarterSpace(
+  async createWithStarterSpace(
+    admin: { email: string; displayName: string; passwordHash: string; passwordChangeRequired: boolean },
+    tx?: Transaction,
+  ): Promise<{ userId: string; spaceId: string }> {
+    try {
+      return await this.insertWithStarterSpace(admin, tx);
+    } catch (error) {
+      if (isUniqueViolation(error, USERS_EMAIL_INDEX)) throw new ConflictException(`A user with the email ${admin.email} already exists`);
+      throw error;
+    }
+  }
+
+  private insertWithStarterSpace(
     admin: { email: string; displayName: string; passwordHash: string; passwordChangeRequired: boolean },
     tx?: Transaction,
   ): Promise<{ userId: string; spaceId: string }> {

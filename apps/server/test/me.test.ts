@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { SessionService } from '../src/auth/services/session.service.js';
 import { SESSION_COOKIE } from '../src/auth/utils/session-cookie.js';
+import { UserRepository } from '../src/modules/users/repositories/user.repository.js';
 import { MailService } from '../src/shared/services/mail.service.js';
 import { createTestApp, createUser, login, TestApp, XHR } from './test-app.js';
 
@@ -47,6 +48,17 @@ describe('own profile', () => {
     expect((await call(current, 'GET', '/api/app/me')).statusCode).toBe(404);
     await expect(login(t, 'me@example.com', 'new-pass')).resolves.toContain('localess_session=');
     await expect(login(t, 'me@example.com', 'old-pass')).rejects.toThrow();
+  });
+
+  it('answers 409, not 500, when the new email is taken between the check and the update, and changes nothing', async () => {
+    const cookie = await login(t, 'taken@example.com', 'whatever');
+    vi.spyOn(UserRepository.prototype, 'existsByEmail').mockResolvedValueOnce(false);
+    const response = await call(cookie, 'PUT', '/api/app/me/email', { email: 'ME@example.com', currentPassword: 'whatever' });
+    expect(response.statusCode).toBe(409);
+    expect(response.json().message).toBe('A user with this email already exists');
+    // Still signed in with the old address, and the session kept.
+    expect((await call(cookie, 'GET', '/api/auth/me')).json()).toMatchObject({ user: { email: 'taken@example.com' } });
+    vi.restoreAllMocks();
   });
 
   it('changes the email with the current password, refusing one that is taken', async () => {

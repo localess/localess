@@ -39,7 +39,8 @@ Displays the current user's profile card — avatar, name, email, email-verified
 Form: `displayName`, `photoUrl` (plain URL text field — no upload; an http(s) URL, `''` clears it). The Me bodies are strict: an unknown field is a 400.
 
 ### MeEmailDialogComponent
-Form: `currentPassword` and `newEmail`, both required. Calls `MeService.updateEmail()` (`PUT /api/app/me/email`); `UserStore` takes the user it answers. The server checks the current password, rejects an address another user already has (409), and marks the new address unverified. It then signs out every other session of the user, voids their unused password reset links (they went to the old address) and, with SMTP, tells the old address where the account went ("Your Localess email was changed", sent in the background).
+Form: `currentPassword` and `newEmail`, both required. Calls `MeService.updateEmail()` (`PUT /api/app/me/email`); `UserStore` takes the user it answers. The server checks the current password, rejects an address another user already has (409, also when another request takes it at the same moment: the unique
+index decides, see [Admin → Users](admin/admin-users.md)), and marks the new address unverified. It then signs out every other session of the user, voids their unused password reset links (they went to the old address) and, with SMTP, tells the old address where the account went ("Your Localess email was changed", sent in the background).
 
 ### MePasswordDialogComponent
 Form: `currentPassword` and `newPassword` (min length 6), both required. Calls `MeService.updatePassword()` (`PUT /api/app/me/password`). Changing the password signs out every other session of the user and voids their unused password reset links.

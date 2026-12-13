@@ -119,7 +119,9 @@ update(spaceId: string, id: string, values: TranslationUpdate, tx?: Transaction)
   only fire for committed data.
 - **Checks:** business validation (a value only for a space locale) is the service's. Integrity is the database's and
   the repository's: unique keys and foreign keys are constraints, and the repository turns a violation into an error
-  (`ConflictException`), or answers `undefined` for a row that is not there, which the service turns into a 404.
+  (`ConflictException`; `isUniqueViolation(error, '<index>')` names the index, so no other violation is mistaken for
+  it). A service may check first for a friendlier or cheaper answer (a free email before hashing a password), but two
+  requests can both pass that check: the constraint decides. Or it answers `undefined` for a row that is not there, which the service turns into a 404.
 
 ## Shared
 
