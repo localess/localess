@@ -185,9 +185,19 @@ export const test = base.extend<Fixtures>({
   },
 });
 
+/**
+ * How many cleanup steps run at once: a test that made 101 spaces would otherwise open 101 connections together, and
+ * several such tests in parallel overflow the server's queue of pending connections (128 on macOS): `ECONNRESET`.
+ */
+const CLEANUP_CONCURRENCY = 10;
+
 /** Runs every cleanup step, even when one fails, then fails with all their errors (a leak should not go unseen). */
 async function settleAll(steps: (() => Promise<unknown>)[]): Promise<void> {
-  const failed = (await Promise.allSettled(steps.map(step => step()))).filter(it => it.status === 'rejected');
+  const results: PromiseSettledResult<unknown>[] = [];
+  for (let i = 0; i < steps.length; i += CLEANUP_CONCURRENCY) {
+    results.push(...(await Promise.allSettled(steps.slice(i, i + CLEANUP_CONCURRENCY).map(step => step()))));
+  }
+  const failed = results.filter(it => it.status === 'rejected');
   expect(
     failed.map(it => String(it.reason)),
     'cleanup',
