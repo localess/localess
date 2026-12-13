@@ -1,6 +1,6 @@
 import { ANY_ROLE, hasRole } from '@localess/shared';
 import { Injectable, Logger, MessageEvent } from '@nestjs/common';
-import { exhaustMap, filter, from, interval, map, merge, Observable, share, take, takeUntil } from 'rxjs';
+import { filter, from, interval, map, merge, Observable, share, switchMap, take, takeUntil } from 'rxjs';
 
 import { SessionService } from '../../../auth/services/session.service.js';
 import { type ChangeEvent, EventService } from '../../../infra/events/event.service.js';
@@ -44,7 +44,9 @@ export class EventStreamService {
     const events = this.eventService.stream();
     const heartbeat = interval(this.heartbeatMs).pipe(share());
     const accessChanged = merge(heartbeat, events.pipe(filter(event => event.entity === 'users' && event.id === user.id))).pipe(
-      exhaustMap(() => from(this.stillAllowed(sessionId, listener))),
+      // A newer trigger replaces a check still running: that one may have read the session before the change it comes
+      // from was committed, so only the latest answer counts.
+      switchMap(() => from(this.stillAllowed(sessionId, listener))),
       filter(allowed => !allowed),
       take(1),
     );
