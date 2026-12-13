@@ -197,6 +197,20 @@ is what video players and resumed downloads need.
 
 ---
 
+## CORS
+
+Every CDN API response (`/api/cdn/v1/**` and `/api/v1/**`: JSON, `cv` redirects, assets, errors) carries
+`Access-Control-Allow-Origin: *`, whether or not the request has an `Origin`, and no `Vary: Origin`
+(`apps/server/src/infra/http/v1/cdn-cors.ts`). Shared caches key on the URL only (Cloudflare ignores `Vary: Origin`,
+CloudFront leaves `Origin` out of its key by default): with an echoed origin, as up to 4.x, an SSR or build fetch (no
+`Origin`) primed the cache with no CORS header, and a browser reading the same `cv` URL was blocked until the next
+publish; two sites on one space blocked each other. With `*` the answer is the same for everyone, so a CDN needs no
+`Origin` rule. The CDN API takes no cookies (the token is in the query), and `*` keeps browsers from sending any.
+
+Preflights (the SDK sends `X-Localess-Agent` and `Content-Type: application/json`, so browsers ask first) are answered
+`204` before routing: `GET, HEAD`, the requested headers, `Access-Control-Max-Age: 86400`. The App API and the
+Management API send no CORS headers.
+
 ## Response Compression
 
 `apps/server/src/app.factory.ts` registers `@fastify/compress` (gzip/deflate) for the whole server, so

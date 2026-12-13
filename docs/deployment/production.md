@@ -35,7 +35,8 @@ The API already sends CDN-ready `Cache-Control` headers and uses versioned (`cv`
 caching proxy (Cloudflare, Fastly, CloudFront, nginx `proxy_cache`, Varnish) can cache `/api/cdn/**`
 by full URL including the query string, and the legacy CDN path `/api/v1/**` (asset URLs and SDKs from before
 5.0.0) the same way. Do **not** cache `/api/auth/**` or `/api/app/**` — they are per-user — nor
-`/api/management/**`, which answers `no-store` anyway. How the headers and redirects work: [CDN Caching](../cdn-caching.md).
+`/api/management/**`, which answers `no-store` anyway. The CDN API answers `Access-Control-Allow-Origin: *` on every
+response and does not vary on `Origin`, so the CDN needs no rule for `Origin` or CORS headers. How the headers and redirects work: [CDN Caching](../cdn-caching.md).
 
 Image transforms (`?w=`, `?f=`, …) run in the request and are not stored on the server: every combination of
 parameters is its own URL, and storing them would let anyone who sees one image URL fill the disk. The CDN is what keeps

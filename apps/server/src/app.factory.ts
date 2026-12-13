@@ -1,6 +1,5 @@
 import fastifyCompress from '@fastify/compress';
 import fastifyCookie from '@fastify/cookie';
-import fastifyCors from '@fastify/cors';
 import fastifyMultipart from '@fastify/multipart';
 import fastifyRateLimit from '@fastify/rate-limit';
 import { HttpException, HttpStatus, Logger, StandardSchemaValidationPipe } from '@nestjs/common';
@@ -10,7 +9,8 @@ import { FastifyAdapter, NestFastifyApplication } from '@nestjs/platform-fastify
 import { AppModule } from './app.module.js';
 import { AppConfig } from './infra/config/config.js';
 import { DATABASE, type Database } from './infra/database/database.module.js';
-import { isCdnApiUrl, isManagementApiUrl } from './infra/http/v1/api-paths.js';
+import { isManagementApiUrl } from './infra/http/v1/api-paths.js';
+import { registerCdnCors } from './infra/http/v1/cdn-cors.js';
 import { SpaFallbackFilter } from './infra/static/spa-fallback.filter.js';
 import { registerStaticSite } from './infra/static/static-site.js';
 import { registerSpaceIdResolution, SpaceIdResolver } from './shared/http/space-id.js';
@@ -43,11 +43,8 @@ export async function createApp(config: AppConfig): Promise<NestFastifyApplicati
   });
   await app.register(fastifyCookie);
   registerSpaceIdResolution(fastify, new SpaceIdResolver(app.get<Database>(DATABASE)));
-  // The CDN API (and its legacy /api/v1 path) is called from customer sites, so it reflects any origin (as
-  // `cors({ origin: true })` did). The cookie-authenticated app API and the Management API get no CORS headers.
-  await app.register(fastifyCors, {
-    delegator: (request, callback) => callback(null, { origin: isCdnApiUrl(request.url) }),
-  });
+  // `Access-Control-Allow-Origin: *` on the CDN API, the same for every origin (see registerCdnCors); no CORS elsewhere.
+  registerCdnCors(fastify);
   // The Management API is live data: nothing under it may be cached, errors answered before its guard (bad JSON, an
   // unsupported content type, an oversized body, an unknown route) included. The guard sets the same header.
   fastify.addHook('onSend', async (request, reply) => {

@@ -130,7 +130,7 @@ function (and still answers on its old path `/api/v1`, deprecated), with `public
   caches them); only the platform thumbnail and preview are kept, under `spaces/{s}/assets/{id}/renditions/`, and
   deleted with the asset. There is no CDN in front any more — put one (or a caching reverse proxy) in front for
   production; the headers are CDN-ready.
-- CORS reflects any origin on the CDN API (`/api/cdn/v1/**` and its legacy path `/api/v1/**`) only.
+- CORS only on the CDN API (`/api/cdn/v1/**` and its legacy path `/api/v1/**`): `Access-Control-Allow-Origin: *` on every response, the same for every origin (`infra/http/v1/cdn-cors.ts`).
 
 ## App API (`/api/app`)
 

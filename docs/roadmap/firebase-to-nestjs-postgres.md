@@ -113,7 +113,7 @@ code, called inside the same transaction as the write that used to fire the trig
 
 | Today | Kind | New home |
 |---|---|---|
-| `publicv1` | Express app | `PublicApiModule` — identical routes under `/api/v1`, Fastify controllers. Express `cors`/`compression`/`json` → `@fastify/cors`, `@fastify/compress`, built-in body parser (5 MB limit). |
+| `publicv1` | Express app | `PublicApiModule` — identical routes under `/api/v1`, Fastify controllers. Express `cors`/`compression`/`json` → `@fastify/cors` (replaced in 5.0.0 by `Access-Control-Allow-Origin: *`, `infra/http/v1/cdn-cors.ts`), `@fastify/compress`, built-in body parser (5 MB limit). |
 | `content-publish` / `content-unpublish` | callable | `POST /api/app/spaces/:s/contents/:id/publish` / `…/unpublish` → upsert/delete `content_published` rows, set `published_at`, bump `content_version`, enqueue webhook. |
 | `content-onupdate` (draft JSON + folder slug cascade) | trigger | Drafts: **computed on read** for `?version=draft` (locale extraction from `contents.data`, now a DB read rather than a Storage file). Slug cascade: in `ContentService.update/move`. `content.changed` webhook from the service. |
 | `content-ondelete` | trigger | `ContentService.delete`: cascade by `parent_slug`, FK cascade on `content_published`, webhook. |

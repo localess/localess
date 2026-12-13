@@ -513,11 +513,47 @@ describe('v1 CDN API', () => {
       expect(response.headers['content-encoding']).toBeUndefined();
     });
 
-    it('allows cross-origin reads of the public API only', async () => {
+    it('allows cross-origin reads of the public API only: `*`, the same for every origin and none', async () => {
       const origin = { origin: 'https://www.customer.example' };
-      const api = await get(`/api/cdn/v1/spaces/${S1}/links?cv=7&token=${TOKEN_PUBLIC}`, origin);
-      expect(api.headers['access-control-allow-origin']).toBe('https://www.customer.example');
+      // A shared cache keys on the URL only: what an SSR fetch (no Origin) primes must serve every site.
+      const redirect = await get(`/api/cdn/v1/spaces/${S1}/links?token=${TOKEN_PUBLIC}`, origin);
+      const versioned = redirect.headers.location as string;
+      const responses = [
+        redirect,
+        await get(versioned, origin),
+        await get(versioned),
+        await get(versioned, { origin: 'https://shop.customer.example' }),
+        await get(`/api/cdn/v1/spaces/${S1}/links?token=${TOKEN_MANAGEMENT}`, origin),
+      ];
+      expect(responses.map(it => it.statusCode)).toEqual([302, 200, 200, 200, 401]);
+      for (const response of responses) {
+        expect(response.headers['access-control-allow-origin']).toBe('*');
+        expect(response.headers['access-control-allow-credentials']).toBeUndefined();
+        expect(String(response.headers['vary'] ?? '')).not.toMatch(/origin/i);
+      }
       const app = await get('/api/auth/me', origin);
+      expect(app.headers['access-control-allow-origin']).toBeUndefined();
+    });
+
+    it("answers the SDK's preflight (custom headers, JSON content type)", async () => {
+      const response = await t.request({
+        method: 'OPTIONS',
+        url: `/api/cdn/v1/spaces/${S1}/links?token=${TOKEN_PUBLIC}`,
+        headers: {
+          origin: 'https://www.customer.example',
+          'access-control-request-method': 'GET',
+          'access-control-request-headers': 'content-type,x-localess-agent,x-localess-agent-version',
+        },
+      });
+      expect(response.statusCode).toBe(204);
+      expect(response.headers['access-control-allow-origin']).toBe('*');
+      expect(response.headers['access-control-allow-methods']).toMatch(/GET/);
+      expect(response.headers['access-control-allow-headers']).toBe('content-type,x-localess-agent,x-localess-agent-version');
+      const app = await t.request({
+        method: 'OPTIONS',
+        url: '/api/auth/me',
+        headers: { origin: 'https://www.customer.example', 'access-control-request-method': 'GET' },
+      });
       expect(app.headers['access-control-allow-origin']).toBeUndefined();
     });
   });
@@ -545,7 +581,8 @@ describe('v1 CDN API', () => {
     it('checks tokens and allows cross-origin reads as the current path does', async () => {
       expect((await get(`/api/v1/spaces/${S1}/links?token=${TOKEN_MANAGEMENT}`)).statusCode).toBe(401);
       const api = await get(`/api/v1/spaces/${S1}/links?cv=7&token=${TOKEN_PUBLIC}`, { origin: 'https://www.customer.example' });
-      expect(api.headers['access-control-allow-origin']).toBe('https://www.customer.example');
+      expect(api.headers['access-control-allow-origin']).toBe('*');
+      expect((await get(`/api/v1/spaces/${S1}/links?cv=7&token=${TOKEN_PUBLIC}`)).headers['access-control-allow-origin']).toBe('*');
     });
   });
 });
