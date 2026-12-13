@@ -85,18 +85,24 @@ test.describe('Schemas → create', () => {
     await expect(form.getByRole('button', { name: 'Save' })).toBeEnabled();
 
     // Action → post-check, for each invalid ID: its message, Save disabled.
-    const pattern = 'Should contain only a-z, A-Z, and 0-9. Should start with a-z or A-Z and end with a-z or A-Z or 0-9.';
+    const pattern =
+      'Should contain only a-z, A-Z, 0-9, dot (.), hyphen (-) and underscore (_). Should start with a letter and end with a letter or a digit.';
     for (const [invalid, message] of [
       ['Content', 'The value is already reserved.'],
       ['Translations', 'The value is already reserved.'],
       ['1Page', pattern],
       ['P', 'Minimum length is 2.'],
       ['with space', pattern],
-      ['with-dash', pattern],
-      ['with_underscore', pattern],
+      ['Page-', pattern],
+      ['_Page', pattern],
     ]) {
       await id.fill(invalid);
       await test.step(invalid, () => expectRefused(form, id, message));
+    }
+    // The rule the server checks: -, _ and . inside a name are fine.
+    for (const valid of ['hero-banner', 'hero_banner', 'blog.post']) {
+      await id.fill(valid);
+      await expect(form.getByRole('button', { name: 'Save' }), valid).toBeEnabled();
     }
 
     // Cancel

@@ -23,6 +23,16 @@ describe('SchemaValidator', () => {
     it('is valid for a well-formed id', () => {
       expect(new FormControl('MySchema', SchemaValidator.ID).valid).toBe(true);
     });
+
+    it('takes the names the server takes: -, _ and . inside, a letter first, a letter or digit last', () => {
+      for (const name of ['hero-banner', 'hero_banner', 'blog.post', 'h1']) {
+        expect(new FormControl(name, SchemaValidator.ID).valid, name).toBe(true);
+      }
+      for (const name of ['1card', 'card-', '-card', 'card!']) {
+        expect(new FormControl(name, SchemaValidator.ID).hasError('pattern'), name).toBe(true);
+      }
+      expect(new FormControl('x'.repeat(51), SchemaValidator.ID).hasError('maxlength')).toBe(true);
+    });
   });
 
   describe('TYPE', () => {

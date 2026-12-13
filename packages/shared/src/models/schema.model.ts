@@ -8,6 +8,28 @@ export enum SchemaType {
 
 export type Schema = SchemaComponent | SchemaEnum;
 
+/**
+ * A schema's name (the App API, the push, the `.localess.zip` import and the web dialog check the same rule): a letter
+ * first, then letters, digits, `-`, `_` and `.`, a letter or digit last; 2 to {@link SCHEMA_NAME_MAX_LENGTH} characters;
+ * not one of {@link RESERVED_SCHEMA_NAMES}.
+ */
+export const SCHEMA_NAME_PATTERN = /^[a-zA-Z][a-zA-Z0-9_.-]*[a-zA-Z0-9]$/;
+export const SCHEMA_NAME_MAX_LENGTH = 50;
+/** The fixed component names of the generated OpenAPI spec, compared case-insensitively: a schema would collide. */
+export const RESERVED_SCHEMA_NAMES = [
+  'Translations',
+  'Links',
+  'ContentMetadata',
+  'ContentReference',
+  'ContentRichText',
+  'ContentLink',
+  'ContentData',
+  'ContentAsset',
+  'Content',
+];
+
+export const isReservedSchemaName = (name: string): boolean => RESERVED_SCHEMA_NAMES.some(it => it.toLowerCase() === name.toLowerCase());
+
 export interface SchemaBase {
   /** Row id (UUIDv7), used by the App API only. */
   id: string;

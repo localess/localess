@@ -74,6 +74,14 @@ Editor for `ENUM` schemas. Each entry has a `name` (display) and `value` (stored
 | `ImportDialogComponent` | Pick a `.localess.zip` / `.lls.zip` → an import task |
 | `ConfirmationDialogComponent` | Delete confirmation |
 
+**The ID (a schema's `name`)** follows one rule wherever a schema is made: the dialogs (`SchemaValidator.ID`), the App
+API create and rename, the push (Management API, `localess-js`) and the `.localess.zip` import all check `zSchemaName`
+(`@localess/shared`): a letter first, then letters, digits, `-`, `_` and `.`, a letter or digit last, 2 to 50
+characters, and not a name of the generated OpenAPI spec's fixed components (`Content`, `Links`, `Translations`, …,
+`RESERVED_SCHEMA_NAMES`, whatever the case). So a space's export always imports again. The dialogs suggest PascalCase
+from the display name (and **Normalize ID**), but take any name the rule allows. Names stored before 5.0.0 are kept as
+they are; only a new name or a rename is checked.
+
 ## Services Used
 
 | Service | Purpose |

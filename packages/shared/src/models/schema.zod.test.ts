@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
-import { zSchemaCreate, zSchemaExportArraySchema, zSchemaPushSchema, zSchemaRename, zSchemaUpdate } from './schema.zod.js';
+import { zSchemaLine } from './localess-file.zod.js';
+import { zSchemaCreate, zSchemaExportArraySchema, zSchemaName, zSchemaPushSchema, zSchemaRename, zSchemaUpdate } from './schema.zod.js';
 
 const valid = [
   {
@@ -99,5 +100,30 @@ describe('App API schema requests', () => {
     expect(zSchemaRename.safeParse({ name: 'card', id: 'x' }).success).toBe(false);
     expect(zSchemaCreate.safeParse({ name: 'card', type: 'NODE', displayName: 'Card' }).success).toBe(true);
     expect(zSchemaUpdate.safeParse({ fields: [{ name: 'title', kind: 'TEXT', displayName: 'Title' }], labels: ['ui'] }).success).toBe(true);
+  });
+});
+
+describe('zSchemaName: one rule for the App API, the push and the import', () => {
+  const ACCEPTED = ['card', 'Card', 'hero-banner', 'hero_banner', 'blog.post', 'h1', 'x'.repeat(50)];
+  const REFUSED = ['Content', 'content', 'TRANSLATIONS', 'a', '1', '1card', 'a-', 'a_', '-a', 'my card', 'card!', 'x'.repeat(51), ''];
+
+  it('accepts and refuses the same names wherever a name comes from', () => {
+    const ways = {
+      name: (name: string) => zSchemaName.safeParse(name).success,
+      create: (name: string) => zSchemaCreate.safeParse({ name, type: 'NODE' }).success,
+      rename: (name: string) => zSchemaRename.safeParse({ name }).success,
+      push: (name: string) => zSchemaPushSchema.safeParse({ type: 'upsert', schemas: [{ id: name, type: 'NODE' }] }).success,
+      export: (name: string) => zSchemaExportArraySchema.safeParse([{ id: name, type: 'NODE' }]).success,
+      file: (name: string) => zSchemaLine.safeParse({ name, type: 'NODE' }).success,
+    };
+    for (const [way, accepts] of Object.entries(ways)) {
+      for (const name of ACCEPTED) expect(accepts(name), `${way} accepts ${name}`).toBe(true);
+      for (const name of REFUSED) expect(accepts(name), `${way} refuses ${name}`).toBe(false);
+    }
+  });
+
+  it('says why', () => {
+    expect(zSchemaName.safeParse('Content').error?.issues[0].message).toBe('Reserved schema name');
+    expect(zSchemaName.safeParse('1card').error?.issues[0].message).toMatch(/^Schema names start with a letter/);
   });
 });

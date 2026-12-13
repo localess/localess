@@ -1,33 +1,33 @@
 import { z } from 'zod';
 
 import { zLabels } from './common.zod.js';
-import { AssetFileType, SchemaFieldKind, SchemaType } from './schema.model.js';
+import {
+  AssetFileType,
+  isReservedSchemaName,
+  SCHEMA_NAME_MAX_LENGTH,
+  SCHEMA_NAME_PATTERN,
+  SchemaFieldKind,
+  SchemaType,
+} from './schema.model.js';
 
 const FIELD_NAME_PATTERN = /^[a-z]+[a-zA-Z0-9_]*[a-zA-Z0-9]+$/;
-const ID_PATTERN = /^[a-zA-Z]+[a-zA-Z0-9-_.]*[a-zA-Z0-9]+$/;
-// Reserved ids collide with the fixed component names in the generated OpenAPI spec.
-const RESERVED_SCHEMA_IDS = [
-  'Translations',
-  'Links',
-  'ContentMetadata',
-  'ContentReference',
-  'ContentRichText',
-  'ContentLink',
-  'ContentData',
-  'ContentAsset',
-  'Content',
-];
 const RESERVED_FIELD_NAMES = ['_id', '_schema'];
+
+/**
+ * A schema's name, one rule for every way one is made (App API create and rename, the push, the `.localess.zip`
+ * import): an export always imports again. `SCHEMA_NAME_PATTERN` (`schema.model.ts`) says what it is.
+ */
+export const zSchemaName = z
+  .string()
+  .min(2)
+  .max(SCHEMA_NAME_MAX_LENGTH)
+  .regex(SCHEMA_NAME_PATTERN, 'Schema names start with a letter, then letters, digits, -, _ and ., and end with a letter or digit')
+  .refine(name => !isReservedSchemaName(name), { message: 'Reserved schema name' });
 
 export const schemaTypeSchema = z.enum(SchemaType);
 
 export const schemaBaseSchema = z.object({
-  id: z
-    .string()
-    .min(2)
-    .max(50)
-    .regex(ID_PATTERN)
-    .refine(id => !RESERVED_SCHEMA_IDS.some(it => it.toLowerCase() === id.toLowerCase()), { message: 'Reserved schema id' }),
+  id: zSchemaName,
   type: schemaTypeSchema,
   displayName: z.string().max(50).optional(),
   description: z.string().max(250).optional(),
@@ -218,8 +218,6 @@ export const zSchemaPushSchema = z
   });
 
 // App API requests.
-
-const zSchemaName = z.string().regex(/^[A-Za-z0-9_-]{1,120}$/, 'Schema names are letters, digits, - and _');
 
 /** `GET /api/app/spaces/:spaceId/schemas?type=`. */
 export const zSchemaTypeFilter = z.enum(SchemaType).optional();

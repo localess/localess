@@ -41,7 +41,21 @@ describe('app API: schemas', () => {
     ids['page'] = response.json().id;
     expect((await editor.post(base, { name: 'page', type: 'NODE' })).statusCode).toBe(409);
     expect((await editor.post(base, { name: 'bad name!', type: 'NODE' })).statusCode).toBe(400);
-    expect((await editor.post('/api/app/spaces/missing/schemas', { name: 'x', type: 'NODE' })).statusCode).toBe(404);
+    expect((await editor.post('/api/app/spaces/missing/schemas', { name: 'xx', type: 'NODE' })).statusCode).toBe(404);
+  });
+
+  it('takes the names an export imports again: the push and import rule, on create and rename', async () => {
+    for (const name of ['Content', 'content', 'Translations', '1', '1card', 'a', 'card-', 'x'.repeat(51), 'my card']) {
+      const created = await editor.post(base, { name, type: 'NODE' });
+      expect(created.statusCode, name).toBe(400);
+      expect((await editor.put(`${base}/${ids['page']}/name`, { name })).statusCode, name).toBe(400);
+    }
+    expect((await editor.post(base, { name: 'Content', type: 'NODE' })).json().message).toEqual(['name: Reserved schema name']);
+    for (const name of ['hero-banner', 'hero_banner', 'blog.post', 'x'.repeat(50)]) {
+      const created = await editor.post(base, { name, type: 'NODE' });
+      expect(created.statusCode, name).toBe(201);
+      expect((await editor.delete(`${base}/${created.json().id}`)).statusCode).toBe(204);
+    }
   });
 
   it('can be read by any role, ordered by name and filtered by type', async () => {
