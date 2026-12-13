@@ -116,7 +116,7 @@ ignored and the untransformed image was returned; it now returns `400 invalid-ar
 | `GET`  | `/api/management/v1/spaces/:spaceId`                      | `{ id, name, locales, defaultLocale, createdAt, updatedAt }` — `locales` in the space's order; `defaultLocale` was `localeFallback` before the self-hosted version |
 | `GET`  | `/api/management/v1/spaces/:spaceId/open-api`             | OpenAPI 3.0 JSON spec generated from schemas |
 | `GET`  | `/api/management/v1/spaces/:spaceId/schemas`              | `SchemaExport[]` (id + type-specific fields, no timestamps) |
-| `POST` | `/api/management/v1/spaces/:spaceId/schemas`              | `zSchemaPushSchema` (schema push, below) |
+| `POST` | `/api/management/v1/spaces/:spaceId/schemas`              | `zSchemaPush` → `SchemaPushResponse` (schema push, below): creates and updates |
 | `GET`  | `/api/management/v1/spaces/:spaceId/translations/keys`   | `string[]`: every key of the space, in byte order, whatever its form. `404` for an unknown space |
 | `GET`  | `/api/management/v1/spaces/:spaceId/translations/:locale` | `Record<string, string>`: the values stored for `locale`, **without** fallback filling (keys with no or an empty value are absent); used by `localess translation pull`, `diff` and `push`. `400` for a locale not in the space. Any query parameter is ignored (`?version` was removed before 5.0.0: read the CDN API for the file sites are served) |
 | `POST` | `/api/management/v1/spaces/:spaceId/translations/:locale/create` | `zTranslationValuesCreate` → `TranslationActionResponse` (translation actions, below) |
@@ -170,32 +170,55 @@ webhook after commit. When everything was skipped: no event, no webhook.
 
 ### Schema push (`POST …/schemas`)
 
-Synchronous schema write used by `@localess/cli`'s `schema push`.
+Synchronous schema write used by `@localess/cli`'s `schema push`. It **creates and updates only**: schemas the push
+leaves out are kept (delete them in the app; deleting from the API is a TODO in
+[Management API: what is planned](roadmap/management-api.md)). There is no server dry run: the CLI diffs and checks
+against `GET …/schemas` and sends nothing with `--dry-run`.
 
-**Request body (`zSchemaPushSchema`):**
-
-```typescript
-{
-  type: 'upsert' | 'sync'; // sync = upsert + delete schemas absent from the payload
-  dryRun?: boolean;
-  schemas: SchemaExport[]; // same shape as the schema export/import zip format
-}
-```
-
-Unlike the import Task, push rejects (400 `invalid-argument`) a `SCHEMA`/`SCHEMAS` field whose `schemas` list is missing or empty — the editor could add no block to it. Imports still accept such fields, since existing spaces and their exports may hold them. Returns `404 not-found` when the space does not exist. Upserts reuse the import Task's change detection (`isSchemaChanged`, key-order-insensitive), preserve `createdAt`, and clear absent optionals. `sync` mode refuses (400 `failed-precondition`, listing offenders) to delete a schema still referenced by a surviving schema's `SCHEMA`/`SCHEMAS` refs or `OPTION`/`OPTIONS` source, or one that contents use as their document schema (`Cannot delete schema 'page': used by 4 contents`; checked again under lock when applied). Pushed fields must keep the rules across fields, checked against the schemas as the push leaves them (`Schema 'page': field 'hero' allows 'gone', which does not exist`): unique field names, a previewable `previewField` among them, `schemas` naming NODE schemas, `source` an ENUM. A schema keeps its type, as in the app: a push that changes the type of an existing schema is refused (400 `failed-precondition`, `Schema 'card': its type is NODE and can't change to ROOT. Use a new name, or delete the schema first.`), since documents need a ROOT schema, `SCHEMA`/`SCHEMAS` fields a NODE and `OPTION`/`OPTIONS` fields an ENUM, and schemas outside the push that use it are not checked again. To change a type, delete the schema (a `sync` push that leaves it out, refused while it is in use) and push it again.
-
-**Response:**
+**Request body (`zSchemaPush`, strict):**
 
 ```typescript
 {
-  message: string;
-  counts: { created: number; updated: number; deleted: number; unchanged: number };
-  ids: { created: string[]; updated: string[]; deleted: string[] };
-  dryRun?: true;
+  schemas: SchemaExport[]; // same shape as the schema export/import zip format; [] is a no-op
 }
 ```
 
-Each push is one Postgres transaction (Firestore used to commit in 500-write batches). Schema push writes through `applySchemaPushPlan()` (`apps/server/src/shared/queries/schema.query.ts`, shared with the schema import task) in `SchemaRepository.applyPushPlan`; it moves no content `cv` (a content draft keeps the schemas it was built with until its document changes). With `dryRun: true` the write is skipped and only the affected IDs are returned. It answers `200` (not Nest's POST default of `201`), as the Express app did.
+Any other key is refused with `400 invalid-argument "Bad request body"`, the pre-5.0.0 `type` (`upsert` / `sync`) and
+`dryRun` included, so an older CLI's dry run never writes. Unlike the import Task, push also rejects (400
+`invalid-argument`) a `SCHEMA`/`SCHEMAS` field whose `schemas` list is missing or empty — the editor could add no block
+to it. Imports still accept such fields, since existing spaces and their exports may hold them. Returns `404 not-found`
+when the space does not exist.
+
+**Checks** (before any write; any error answers `400 failed-precondition "Referential integrity check failed"` with
+`details: { errors: string[] }` and writes nothing):
+
+- A schema keeps its type, as in the app: `Schema 'card': its type is NODE and can't change to ROOT. Use a new name, or delete the schema in the app first.`
+  Documents need a ROOT schema, `SCHEMA`/`SCHEMAS` fields a NODE and `OPTION`/`OPTIONS` fields an ENUM, and schemas
+  outside the push that use it are not checked again. To change a type, delete the schema in the app and push it again.
+- Created and updated schemas keep the rules across fields, checked against the schemas as the push leaves them
+  (`Schema 'page': field 'hero' allows 'gone', which does not exist`): unique field names, a previewable
+  `previewField` among them, `schemas` naming NODE schemas, `source` an ENUM.
+- In the write transaction the schemas the written fields refer to are locked (`lockSchemaReferences`); one renamed,
+  deleted or retyped in the app since the plan answers the same 400 (`Schema 'gone' was renamed or deleted meanwhile`).
+
+**Response (`SchemaPushResponse`):**
+
+```typescript
+{
+  message: string; // "Created 1, updated 2 schemas (5 unchanged)"
+  counts: { created: number; updated: number; unchanged: number };
+  ids: { created: string[]; updated: string[] }; // schema names, in the order of the push
+}
+```
+
+Upserts reuse the import Task's change detection (`isSchemaChanged`, key-order-insensitive), preserve `createdAt`, and
+clear absent optionals. Each push is one Postgres transaction, written through `applySchemaPushPlan()`
+(`apps/server/src/shared/queries/schema.query.ts`, shared with the schema import task) in
+`SchemaRepository.applyPushPlan`. When it created or updated any schema it publishes **one** `schemas` change event
+without an id (as the import does), so every open schema view refetches: the space's schema list (`SpaceStore`), the
+Schemas page and any open schema editor. A push that changes nothing writes nothing and publishes nothing. There is no
+schema webhook. It moves no content `cv` (a content draft keeps the schemas it was built with until its document
+changes). It answers `200` (not Nest's POST default of `201`), as the Express app did.
 
 ---
 

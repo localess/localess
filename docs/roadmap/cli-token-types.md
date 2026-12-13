@@ -7,6 +7,9 @@
 > (`?version=published|draft` was removed before 5.0.0); `translation pull` and `diff` read the stored values, and
 > `push` uses the translation actions — see [V1 API](../v1-api.md#translation-actions-post-translations) and the design in
 > [docs/superpowers/specs/2026-12-13-management-translation-actions-design.md](../superpowers/specs/2026-12-13-management-translation-actions-design.md).
+> **Schema push (2026-12-13):** `POST …/schemas` takes `{ schemas }` only (strict; `type` and `dryRun` are refused) and
+> creates and updates; `schema push` lost `--delete` and `--yes`, and its `--dry-run` is local — see the design in
+> [docs/superpowers/specs/2026-12-13-management-schema-push-design.md](../superpowers/specs/2026-12-13-management-schema-push-design.md).
 > Related: [API token types](api-token-types.md) · [Auth Tokens](../auth-tokens.md) · [V1 API](../v1-api.md)
 
 The server now has three token types (`public`, `preview`, `management`), the CDN API (`/api/cdn/v1`, `?token=`) and the

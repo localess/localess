@@ -33,7 +33,7 @@ async function exported(client: APIRequestContext, spaceId: string): Promise<Sch
   return response.json();
 }
 
-function push(client: APIRequestContext, spaceId: string, data: { type: 'upsert' | 'sync'; dryRun?: boolean; schemas: SchemaExportDto[] }) {
+function push(client: APIRequestContext, spaceId: string, data: { schemas: SchemaExportDto[] }) {
   return client.post(`/api/management/v1/spaces/${spaceId}/schemas`, { data });
 }
 
@@ -61,7 +61,7 @@ test.describe('Management API → schemas', () => {
     }
   });
 
-  test('a dry run reports the plan and changes nothing; the push then creates and updates', async ({ api, space, playwright, baseURL }) => {
+  test('a push creates and updates; a repeat push reports them unchanged', async ({ api, space, playwright, baseURL }) => {
     await api.createSchema(space.id, { name: 'page', type: 'ROOT', displayName: 'Page', fields: [{ name: 'title', kind: 'TEXT' }] });
     await api.createSchema(space.id, { name: 'footer', type: 'NODE', displayName: 'Footer' });
     const client = await managementClient(api, space.id, playwright, baseURL);
@@ -77,64 +77,44 @@ test.describe('Management API → schemas', () => {
         { id: 'card', type: 'NODE', displayName: 'Card' } as SchemaExportDto,
       ];
 
-      // Action 1: dry run. Post-check: counts and ids, nothing stored.
-      const dry = await push(client, space.id, { type: 'upsert', dryRun: true, schemas });
-      expect(dry.status(), await dry.text()).toBe(200);
-      expect(await dry.json()).toMatchObject({
-        dryRun: true,
-        counts: { created: 1, updated: 1, deleted: 0, unchanged: 1 },
-        ids: { created: ['card'], updated: ['page'], deleted: [] },
-      });
-      expect([...(await stored(api, space.id)).keys()].sort()).toEqual(['footer', 'page']);
-      expect((await stored(api, space.id)).get('page')?.fields?.map(it => it.name)).toEqual(['title']);
-
-      // Action 2: the push. Post-check: the App API and the next export.
-      const real = await push(client, space.id, { type: 'upsert', schemas });
+      // Action 1: the push. Post-check: the answer, the App API and the next export.
+      const real = await push(client, space.id, { schemas });
       expect(real.status(), await real.text()).toBe(200);
-      expect(await real.json()).toMatchObject({ counts: { created: 1, updated: 1, deleted: 0, unchanged: 1 } });
-      expect((await real.json()).dryRun).toBeUndefined();
+      expect(await real.json()).toEqual({
+        message: 'Created 1, updated 1 schemas (1 unchanged)',
+        counts: { created: 1, updated: 1, unchanged: 1 },
+        ids: { created: ['card'], updated: ['page'] },
+      });
       const after = await stored(api, space.id);
       expect([...after.keys()].sort()).toEqual(['card', 'footer', 'page']);
       expect(after.get('page')?.fields?.map(it => it.name)).toEqual(['title', 'summary']);
       expect((await exported(client, space.id)).find(it => it.id === 'card')).toMatchObject({ type: 'NODE', displayName: 'Card' });
 
-      // The same push again changes nothing.
-      expect(await (await push(client, space.id, { type: 'upsert', schemas })).json()).toMatchObject({
-        counts: { created: 0, updated: 0, deleted: 0, unchanged: 3 },
+      // Action 2: the same push again. Post-check: nothing changes.
+      expect(await (await push(client, space.id, { schemas })).json()).toMatchObject({
+        counts: { created: 0, updated: 0, unchanged: 3 },
       });
     } finally {
       await client.dispose();
     }
   });
 
-  test('sync deletes the schemas the push leaves out, but not one that contents use', async ({ api, space, playwright, baseURL }) => {
+  test('a push keeps the schemas it leaves out', async ({ api, space, playwright, baseURL }) => {
     await api.createSchema(space.id, { name: 'page', type: 'ROOT', displayName: 'Page', fields: [{ name: 'title', kind: 'TEXT' }] });
     await api.createSchema(space.id, { name: 'legacy', type: 'NODE' });
-    await api.createSchema(space.id, { name: 'article', type: 'ROOT', fields: [{ name: 'title', kind: 'TEXT' }] });
-    await api.createDocument(space.id, { name: 'News', slug: 'news', schema: 'article' });
     const client = await managementClient(api, space.id, playwright, baseURL);
     try {
-      // Action 1: sync without legacy and article. Post-check: refused (article is used), nothing deleted.
-      const refused = await push(client, space.id, { type: 'sync', schemas: [page()] });
-      expect(refused.status()).toBe(400);
-      expect(await refused.json()).toMatchObject({
-        status: 'FAILED_PRECONDITION',
-        details: { errors: ["Cannot delete schema 'article': used by 1 content"] },
-      });
-      expect([...(await stored(api, space.id)).keys()].sort()).toEqual(['article', 'legacy', 'page']);
-
-      // Action 2: keep article. Post-check: only legacy goes.
-      const article = (await exported(client, space.id)).find(it => it.id === 'article')!;
-      const synced = await push(client, space.id, { type: 'sync', schemas: [page(), article] });
-      expect(synced.status(), await synced.text()).toBe(200);
-      expect(await synced.json()).toMatchObject({ counts: { deleted: 1 }, ids: { deleted: ['legacy'] } });
-      expect([...(await stored(api, space.id)).keys()].sort()).toEqual(['article', 'page']);
+      // Action: push only page. Post-check: legacy is still there.
+      const response = await push(client, space.id, { schemas: [page()] });
+      expect(response.status(), await response.text()).toBe(200);
+      expect([...(await stored(api, space.id)).keys()].sort()).toEqual(['legacy', 'page']);
+      expect((await exported(client, space.id)).map(it => it.id).sort()).toEqual(['legacy', 'page']);
     } finally {
       await client.dispose();
     }
   });
 
-  test('refuses an invalid push: a body that does not parse, a block field without schemas, a missing reference', async ({
+  test('refuses an invalid push: the pre-5.0.0 body, a block field without schemas, a missing reference', async ({
     api,
     space,
     playwright,
@@ -142,13 +122,12 @@ test.describe('Management API → schemas', () => {
   }) => {
     const client = await managementClient(api, space.id, playwright, baseURL);
     try {
-      expect((await client.post(`/api/management/v1/spaces/${space.id}/schemas`, { data: { type: 'merge', schemas: [] } })).status()).toBe(
-        400,
-      );
-      const noBlocks = await push(client, space.id, { type: 'upsert', schemas: [page([{ name: 'body', kind: 'SCHEMAS', schemas: [] }])] });
+      const old = await client.post(`/api/management/v1/spaces/${space.id}/schemas`, { data: { type: 'upsert', schemas: [page()] } });
+      expect(old.status()).toBe(400);
+      expect((await old.json()).message).toBe('Bad request body');
+      const noBlocks = await push(client, space.id, { schemas: [page([{ name: 'body', kind: 'SCHEMAS', schemas: [] }])] });
       expect(noBlocks.status()).toBe(400);
       const missing = await push(client, space.id, {
-        type: 'upsert',
         schemas: [page([{ name: 'body', kind: 'SCHEMAS', schemas: ['gone'] }])],
       });
       expect(missing.status()).toBe(400);

@@ -245,6 +245,13 @@ export enum AssetFileType {
 // Export and Import (files, the public API, the SDK and Code as Source): a schema is identified by its name,
 // carried as `id`; the row UUID never leaves the App API.
 export type SchemaExport = SchemaComponentExport | SchemaEnumExport;
+
+/** Answer of `POST /api/management/v1/spaces/:spaceId/schemas`: schema names, in the order of the push. */
+export interface SchemaPushResponse {
+  message: string;
+  counts: { created: number; updated: number; unchanged: number };
+  ids: { created: string[]; updated: string[] };
+}
 export type SchemaComponentExport = Omit<SchemaComponent, 'id' | 'name' | 'createdAt' | 'updatedAt'> & { /** The name. */ id: string };
 
 export type SchemaEnumExport = Omit<SchemaEnum, 'id' | 'name' | 'createdAt' | 'updatedAt'> & { /** The name. */ id: string };

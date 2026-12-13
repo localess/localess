@@ -95,6 +95,6 @@ they are; only a new name or a rename is checked.
 Schemas can also be managed code-first with `@localess/schema` + `@localess/cli`:
 
 - `localess schema pull` — generates TypeScript definition files from the space (`GET /api/management/v1/spaces/:spaceId/schemas`, management token in `Authorization: Bearer`).
-- `localess schema push` — writes code-defined schemas back (`POST /api/management/v1/spaces/:spaceId/schemas`, management token in `Authorization: Bearer`). Upsert by default; `--delete` enables full sync.
+- `localess schema push` — writes code-defined schemas back (`POST /api/management/v1/spaces/:spaceId/schemas`, management token in `Authorization: Bearer`): creates and updates only, schemas left out of the code are kept (delete them here, in the app). `--dry-run` is checked and printed by the CLI and sends nothing. A push that changed something refreshes open schema views (one `schemas` change event).
 
 See [V1 API](../../v1-api.md) for the endpoint contract.

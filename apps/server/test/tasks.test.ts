@@ -273,7 +273,7 @@ describe('task worker: exports and imports', () => {
         problems: [
           {
             path: 'schemas.colors',
-            message: "Schema 'colors': its type is ENUM and can't change to NODE. Use a new name, or delete the schema first.",
+            message: "Schema 'colors': its type is ENUM and can't change to NODE. Use a new name, or delete the schema in the app first.",
           },
         ],
       });

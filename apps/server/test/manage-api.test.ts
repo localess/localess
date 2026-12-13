@@ -1,12 +1,15 @@
-import { TokenType, WebhookEvent } from '@localess/shared';
+import { SchemaFieldKind, SchemaType, TokenType, WebhookEvent } from '@localess/shared';
 import { and, eq } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, MockInstance, vi } from 'vitest';
 
 import { newUuid } from '../src/infra/database/id.js';
 import { schemas, tokens, translations } from '../src/infra/database/schema.js';
 import { EventService } from '../src/infra/events/event.service.js';
+import { SchemaRepository } from '../src/modules/schemas/repositories/schema.repository.js';
+import { SchemaService } from '../src/modules/schemas/services/schema.service.js';
 import { WebhookDispatcher } from '../src/shared/services/webhook-dispatcher.service.js';
 import { newApiToken } from '../src/shared/utils/api-token-format.js';
+import type { SchemaPushPlan } from '../src/shared/utils/schema.utils.js';
 import { S1, S2 } from './ids.js';
 import { seedContent, seedSpace, seedTranslations, TOKEN_MANAGEMENT, TOKEN_PUBLIC, TOKEN_READ, tokenRow } from './seed.js';
 import { buildDrafts, createTestApp, draftSnapshots, insertSpace, TestApp } from './test-app.js';
@@ -298,15 +301,26 @@ describe('management API', () => {
     const push = (payload: unknown) => post(`${base}/schemas`, payload);
     const card = { id: 'card', type: 'NODE', fields: [{ name: 'heading', kind: 'TEXT' }] };
     const color = { id: 'color', type: 'ENUM', values: [{ name: 'Red', value: 'red' }] };
+    let publish: MockInstance<EventService['publish']>;
+    const events = () => publish.mock.calls.map(([event]) => event);
+    const names = async () =>
+      (await t.db.select({ name: schemas.name }).from(schemas).where(eq(schemas.spaceId, S1))).map(it => it.name).sort();
 
-    it('upserts: creates new schemas, updates changed ones, keeps the rest, bumping the content version', async () => {
+    beforeAll(() => {
+      publish = vi.spyOn(t.app.get(EventService), 'publish');
+    });
+    beforeEach(() => {
+      publish.mockClear();
+    });
+
+    it('creates new schemas, updates changed ones, keeps the rest, in one event', async () => {
       const page = { id: 'page', type: 'ROOT', displayName: 'Page', fields: [{ name: 'title', kind: 'TEXT', translatable: true }] };
-      const response = await push({ type: 'upsert', schemas: [page, card, color] });
+      const response = await push({ schemas: [page, card, color] });
       expect(response.statusCode).toBe(200);
       expect(response.json()).toEqual({
-        message: 'Created 2, updated 1, deleted 0 schemas (0 unchanged)',
-        counts: { created: 2, updated: 1, deleted: 0, unchanged: 0 },
-        ids: { created: ['card', 'color'], updated: ['page'], deleted: [] },
+        message: 'Created 2, updated 1 schemas (0 unchanged)',
+        counts: { created: 2, updated: 1, unchanged: 0 },
+        ids: { created: ['card', 'color'], updated: ['page'] },
       });
       const rows = await t.db.select().from(schemas).where(eq(schemas.spaceId, S1));
       expect(rows.find(it => it.name === 'page')).toMatchObject({
@@ -314,43 +328,45 @@ describe('management API', () => {
         fields: [{ name: 'title', kind: 'TEXT', translatable: true }],
       });
       expect(rows.find(it => it.name === 'color')).toMatchObject({ type: 'ENUM', values: [{ name: 'Red', value: 'red' }], fields: null });
+      expect(events()).toEqual([{ spaceId: S1, entity: 'schemas', op: 'updated' }]);
     });
 
-    it('reports unchanged schemas on a repeat push', async () => {
-      const response = await push({ type: 'upsert', schemas: [card], dryRun: true });
-      expect(response.json()).toMatchObject({ counts: { created: 0, updated: 0, deleted: 0, unchanged: 1 }, dryRun: true });
-    });
-
-    it('refuses a sync that would delete a schema still referenced', async () => {
-      const page = { id: 'page', type: 'ROOT', fields: [{ name: 'cards', kind: 'SCHEMAS', schemas: ['card'] }] };
-      const response = await push({ type: 'sync', schemas: [page] });
-      expect(response.statusCode).toBe(400);
-      expect(response.json()).toEqual({
-        details: { errors: ["Cannot delete schema 'card': still referenced by 'page' field 'cards'"] },
-        message: 'Referential integrity check failed',
-        status: 'FAILED_PRECONDITION',
+    it('writes nothing and publishes nothing on a repeat push or an empty one', async () => {
+      const repeat = await push({ schemas: [card] });
+      expect(repeat.json()).toEqual({
+        message: 'Created 0, updated 0 schemas (1 unchanged)',
+        counts: { created: 0, updated: 0, unchanged: 1 },
+        ids: { created: [], updated: [] },
       });
+      expect((await push({ schemas: [] })).statusCode).toBe(200);
+      expect(events()).toEqual([]);
     });
 
-    it('refuses a sync that would delete the schema of contents', async () => {
-      const response = await push({ type: 'sync', schemas: [card] });
-      expect(response.statusCode).toBe(400);
-      expect(response.json().details).toEqual({ errors: ["Cannot delete schema 'page': used by 4 contents"] });
+    it('keeps the schemas the push leaves out', async () => {
+      await push({ schemas: [card] });
+      expect(await names()).toEqual(['card', 'color', 'page']);
     });
 
-    it('syncs: deletes schemas absent from the payload', async () => {
-      const page = { id: 'page', type: 'ROOT', fields: [{ name: 'title', kind: 'TEXT', translatable: true }] };
-      const response = await push({ type: 'sync', schemas: [page, card] });
-      expect(response.json().ids.deleted).toEqual(['color']);
-      const rows = await t.db.select({ name: schemas.name }).from(schemas).where(eq(schemas.spaceId, S1));
-      expect(rows.map(it => it.name).sort()).toEqual(['card', 'page']);
+    it('refuses the old type and dryRun keys, writing nothing', async () => {
+      const fresh = { id: 'fresh', type: 'NODE' };
+      for (const body of [
+        { type: 'upsert', schemas: [fresh] },
+        { dryRun: true, schemas: [fresh] },
+      ]) {
+        const response = await push(body);
+        expect(response.statusCode).toBe(400);
+        expect(response.json().message).toBe('Bad request body');
+      }
+      expect(await names()).toEqual(['card', 'color', 'page']);
+      expect(events()).toEqual([]);
     });
 
     it('refuses fields that break a rule across fields, naming the schema', async () => {
       const page = { id: 'page', type: 'ROOT', fields: [{ name: 'hero', kind: 'SCHEMA', schemas: ['gone'] }] };
-      const response = await push({ type: 'upsert', schemas: [page] });
+      const response = await push({ schemas: [page] });
       expect(response.statusCode).toBe(400);
       expect(response.json().details).toEqual({ errors: ["Schema 'page': field 'hero' allows 'gone', which does not exist"] });
+      expect(events()).toEqual([]);
     });
 
     it('refuses a type change, writing nothing', async () => {
@@ -362,18 +378,55 @@ describe('management API', () => {
           { name: 'note', kind: 'TEXT' },
         ],
       };
-      const response = await push({ type: 'upsert', schemas: [page, { ...card, type: 'ROOT' }] });
+      const response = await push({ schemas: [page, { ...card, type: 'ROOT' }] });
       expect(response.statusCode).toBe(400);
       expect(response.json().details).toEqual({
-        errors: ["Schema 'card': its type is NODE and can't change to ROOT. Use a new name, or delete the schema first."],
+        errors: ["Schema 'card': its type is NODE and can't change to ROOT. Use a new name, or delete the schema in the app first."],
       });
       const rows = await t.db.select().from(schemas).where(eq(schemas.spaceId, S1));
       expect(rows.find(it => it.name === 'card')?.type).toBe('NODE');
       expect(rows.find(it => it.name === 'page')?.fields).toEqual([{ name: 'title', kind: 'TEXT', translatable: true }]);
+      expect(events()).toEqual([]);
+    });
+
+    it('writes nothing when a referenced schema went since the plan', async () => {
+      const plan = {
+        creates: [{ id: 'teaser', type: SchemaType.NODE, fields: [{ name: 'tile', kind: SchemaFieldKind.SCHEMA, schemas: ['gone'] }] }],
+        updates: [],
+        unchanged: [],
+        errors: [],
+      } satisfies SchemaPushPlan;
+      expect(await t.app.get(SchemaRepository).applyPushPlan(S1, plan)).toEqual(['gone']);
+      expect(await names()).toEqual(['card', 'color', 'page']);
+      expect(events()).toEqual([]);
+    });
+
+    it('answers 400 over HTTP when a referenced schema went between the plan and the write', async () => {
+      // The plan passes (as if 'gone' existed when it was made); the write's lock finds it missing.
+      const service = t.app.get(SchemaService);
+      const planPush = service.planPush.bind(service);
+      const spy = vi.spyOn(service, 'planPush').mockImplementation(async (...args) => {
+        const plan = await planPush(...args);
+        return plan && { ...plan, errors: [] };
+      });
+      try {
+        const teaser = { id: 'teaser', type: 'NODE', fields: [{ name: 'tile', kind: 'SCHEMA', schemas: ['gone'] }] };
+        const response = await push({ schemas: [teaser] });
+        expect(response.statusCode).toBe(400);
+        expect(response.json()).toEqual({
+          details: { errors: ["Schema 'gone' was renamed or deleted meanwhile"] },
+          message: 'Referential integrity check failed',
+          status: 'FAILED_PRECONDITION',
+        });
+      } finally {
+        spy.mockRestore();
+      }
+      expect(await names()).toEqual(['card', 'color', 'page']);
+      expect(events()).toEqual([]);
     });
 
     it('validates the body', async () => {
-      const response = await push({ type: 'sync', schemas: [{ id: 'x', type: 'ROOT', fields: [{ name: 'n', kind: 'SCHEMA' }] }] });
+      const response = await push({ schemas: [{ id: 'x', type: 'ROOT', fields: [{ name: 'n', kind: 'SCHEMA' }] }] });
       expect(response.statusCode).toBe(400);
     });
   });

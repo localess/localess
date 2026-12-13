@@ -1,4 +1,5 @@
-import { zSchemaPushSchema } from '@localess/shared/zod';
+import type { SchemaPushResponse } from '@localess/shared';
+import { zSchemaPush } from '@localess/shared/zod';
 import { Controller, Get, HttpCode, Post, Req, Res } from '@nestjs/common';
 import type { FastifyReply, FastifyRequest } from 'fastify';
 
@@ -13,7 +14,7 @@ const NO_STORE = 'no-store';
 
 /**
  * Schemas on the Management API (`Authorization: Bearer` with a management token), for the CLI: the OpenAPI document,
- * the schema export and the schema push.
+ * the schema export and the schema push (create and update).
  */
 @ManagementToken()
 @Controller(MANAGEMENT_SPACE_ROUTE)
@@ -45,51 +46,33 @@ export class SchemaManagementController {
     void reply.send(exported);
   }
 
+  /** Creates and updates schemas (schemas left out are kept); all or nothing. */
   @Post('schemas')
   @HttpCode(200)
   async pushSchemas(@Req() request: FastifyRequest, @Res() reply: FastifyReply): Promise<void> {
     const { spaceId } = request.params as Params;
-    const body = zSchemaPushSchema.safeParse(request.body);
+    const body = zSchemaPush.safeParse(request.body);
     if (!body.success) {
       sendV1Error(reply, 400, 'invalid-argument', 'Bad request body', { details: body.error });
       return;
     }
-    const { dryRun, type, schemas: pushed } = body.data;
-    const plan = await this.schemaService.planPush(spaceId, pushed, type);
+    const plan = await this.schemaService.planPush(spaceId, body.data.schemas);
     if (!plan) {
       sendV1Error(reply, 404, 'not-found', 'Not found');
       return;
     }
-    if (plan.errors.length > 0) {
-      sendV1Error(reply, 400, 'failed-precondition', 'Referential integrity check failed', { details: { errors: plan.errors } });
-      return;
-    }
-    const ids = { created: plan.creates.map(it => it.id), updated: plan.updates.map(it => it.id), deleted: plan.deletes };
-    const counts = {
-      created: ids.created.length,
-      updated: ids.updated.length,
-      deleted: ids.deleted.length,
-      unchanged: plan.unchanged.length,
-    };
-    if (dryRun) {
-      void reply.send({
-        message: `[DryRun] Would create ${counts.created}, update ${counts.updated}, delete ${counts.deleted} schemas (${counts.unchanged} unchanged)`,
-        counts,
-        ids,
-        dryRun: true,
-      });
-      return;
-    }
-    // Schemas shape the draft output (locale extraction), so content drafts change too: the content version moves.
-    const errors = await this.schemaService.applyPush(spaceId, plan);
+    const errors = plan.errors.length > 0 ? plan.errors : await this.schemaService.applyPush(spaceId, plan);
     if (errors.length > 0) {
       sendV1Error(reply, 400, 'failed-precondition', 'Referential integrity check failed', { details: { errors } });
       return;
     }
-    void reply.send({
-      message: `Created ${counts.created}, updated ${counts.updated}, deleted ${counts.deleted} schemas (${counts.unchanged} unchanged)`,
+    const ids = { created: plan.creates.map(it => it.id), updated: plan.updates.map(it => it.id) };
+    const counts = { created: ids.created.length, updated: ids.updated.length, unchanged: plan.unchanged.length };
+    const answer: SchemaPushResponse = {
+      message: `Created ${counts.created}, updated ${counts.updated} schemas (${counts.unchanged} unchanged)`,
       counts,
       ids,
-    });
+    };
+    void reply.send(answer);
   }
 }

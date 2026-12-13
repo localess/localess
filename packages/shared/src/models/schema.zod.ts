@@ -194,12 +194,14 @@ export const schemaSchema = z.union([schemaComponentSchema, schemaEnumSchema]);
 
 export const zSchemaExportArraySchema = z.array(schemaSchema);
 
-// Push only: a SCHEMA/SCHEMAS field must allow at least one schema, or the editor can add no block.
-// Imports keep accepting such fields, since existing spaces and their exports may already hold them.
-export const zSchemaPushSchema = z
-  .object({
-    dryRun: z.boolean().optional(),
-    type: z.enum(['upsert', 'sync']),
+/**
+ * `POST /api/management/v1/spaces/:spaceId/schemas`: creates and updates only (schemas left out are kept). Strict, so
+ * the pre-5.0.0 `type` and `dryRun` keys are refused rather than ignored: an older CLI's dry run must never write.
+ * Push only: a SCHEMA/SCHEMAS field must allow at least one schema, or the editor can add no block. Imports keep
+ * accepting such fields, since existing spaces and their exports may already hold them.
+ */
+export const zSchemaPush = z
+  .strictObject({
     schemas: zSchemaExportArraySchema,
   })
   .superRefine((push, ctx) => {
@@ -216,6 +218,7 @@ export const zSchemaPushSchema = z
       });
     });
   });
+export type SchemaPush = z.infer<typeof zSchemaPush>;
 
 // App API requests.
 

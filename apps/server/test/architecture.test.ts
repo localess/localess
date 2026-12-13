@@ -252,7 +252,7 @@ describe('server rules: request models (one definition in @localess/shared)', ()
   const SHARED = join(import.meta.dirname, '../../../packages/shared/src');
   /**
    * The App API's request schemas: every `zX` a controller validates with (`{ schema: zX }`, `zX.safeParse`). The v1
-   * Management API's (`zSchemaPushSchema`, …) are not in this rule yet.
+   * Management API's (`zSchemaPush`, …) are not in this rule yet.
    */
   const used = new Map<string, string>();
   for (const file of files.filter(it => layerOf(it) === 'controller' && !isV1(it))) {

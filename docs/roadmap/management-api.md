@@ -5,7 +5,7 @@
 > [Translations](../features/spaces/translations.md) · CLI: `@localess/cli` in the `localess-js` repository
 
 The Management API (`/api/management/v1/spaces/:spaceId`, `Authorization: Bearer mgt_…`) serves the CLI: the space,
-the OpenAPI document of its content models, schema pull and push, translation keys and stored values, and the
+the OpenAPI document of its content models, schema pull and push (create and update), translation keys and stored values, and the
 translation actions (create, update, delete by key; the CLI's `translation push` plans them).
 This page records what it should do later, one item per section, each to be decided and built on its own.
 
@@ -35,3 +35,23 @@ new strings, publish, deploy" stops there and waits for a person.
 - Whether a dry run is useful (which locales differ from what is published), or the answer is enough.
 - Whether a read-only management token (planned separately) may publish: probably not, publishing is a write.
 - Publishing per locale: the app publishes all locales together today; keep the API the same unless the app changes.
+
+## Delete schemas from the API and the CLI (TODO)
+
+**Problem.** The schema push creates and updates only. `localess schema push --delete` (a `sync` push that deleted the
+schemas the code left out) was removed before 5.0.0: a delete is refused while contents use the schema, and the
+Management API exposes no usage, so the CLI could not check a delete before sending it, nor show it in `--dry-run`.
+Schemas are deleted in the app today. Design: [schema push spec](../superpowers/specs/2026-12-13-management-schema-push-design.md).
+
+**Proposal.**
+
+- **Server:** a usage read first, e.g. the contents count per schema in `GET …/schemas` or `GET …/schemas/usage`
+  (the App API has `GET …/schemas/:schemaId/usage`: fields and contents); then `POST …/schemas/delete` with
+  `{ names: string[] }`, refused while a schema is in use (contents, or a field of a schema that stays), all or nothing,
+  one `schemas` change event.
+- **CLI:** `localess schema push --delete` again (or `schema delete <names…>`), its dry run showing what is in use.
+
+**To decide.**
+
+- Usage in the export or a route of its own; whether a delete skips used schemas (with `skipped`) or refuses the whole call.
+

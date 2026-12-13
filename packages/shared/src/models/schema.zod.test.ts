@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { zSchemaLine } from './localess-file.zod.js';
-import { zSchemaCreate, zSchemaExportArraySchema, zSchemaName, zSchemaPushSchema, zSchemaRename, zSchemaUpdate } from './schema.zod.js';
+import { zSchemaCreate, zSchemaExportArraySchema, zSchemaName, zSchemaPush, zSchemaRename, zSchemaUpdate } from './schema.zod.js';
 
 const valid = [
   {
@@ -49,24 +49,24 @@ describe('zSchemaExportArraySchema', () => {
   });
 });
 
-describe('zSchemaPushSchema', () => {
-  it('accepts upsert and sync types', () => {
-    expect(zSchemaPushSchema.safeParse({ type: 'sync', schemas: [] }).success).toBe(true);
-    expect(zSchemaPushSchema.safeParse({ type: 'upsert', dryRun: true, schemas: valid }).success).toBe(true);
+describe('zSchemaPush', () => {
+  it('accepts a list of schemas, an empty one included', () => {
+    expect(zSchemaPush.safeParse({ schemas: [] }).success).toBe(true);
+    expect(zSchemaPush.safeParse({ schemas: valid }).success).toBe(true);
   });
-  it('rejects unknown types', () => {
-    expect(zSchemaPushSchema.safeParse({ type: 'replace', schemas: [] }).success).toBe(false);
+  it('refuses the old type and dryRun keys (a strict body)', () => {
+    expect(zSchemaPush.safeParse({ type: 'upsert', schemas: [] }).success).toBe(false);
+    expect(zSchemaPush.safeParse({ dryRun: true, schemas: [] }).success).toBe(false);
   });
   it('rejects SCHEMA/SCHEMAS fields that allow no schema', () => {
-    const withField = (field: object) => ({ type: 'upsert', schemas: [{ id: 'Page', type: 'ROOT', fields: [field] }] });
+    const withField = (field: object) => ({ schemas: [{ id: 'Page', type: 'ROOT', fields: [field] }] });
 
-    expect(zSchemaPushSchema.safeParse(withField({ name: 'hero', kind: 'SCHEMA' })).success).toBe(false);
-    expect(zSchemaPushSchema.safeParse(withField({ name: 'blocks', kind: 'SCHEMAS', schemas: [] })).success).toBe(false);
-    expect(zSchemaPushSchema.safeParse(withField({ name: 'blocks', kind: 'SCHEMAS', schemas: ['Button'] })).success).toBe(true);
+    expect(zSchemaPush.safeParse(withField({ name: 'hero', kind: 'SCHEMA' })).success).toBe(false);
+    expect(zSchemaPush.safeParse(withField({ name: 'blocks', kind: 'SCHEMAS', schemas: [] })).success).toBe(false);
+    expect(zSchemaPush.safeParse(withField({ name: 'blocks', kind: 'SCHEMAS', schemas: ['Button'] })).success).toBe(true);
   });
   it('strips translatable from REFERENCE/REFERENCES/SCHEMA/SCHEMAS fields, keeping it elsewhere', () => {
-    const parsed = zSchemaPushSchema.parse({
-      type: 'upsert',
+    const parsed = zSchemaPush.parse({
       schemas: [
         {
           id: 'Page',
@@ -112,7 +112,7 @@ describe('zSchemaName: one rule for the App API, the push and the import', () =>
       name: (name: string) => zSchemaName.safeParse(name).success,
       create: (name: string) => zSchemaCreate.safeParse({ name, type: 'NODE' }).success,
       rename: (name: string) => zSchemaRename.safeParse({ name }).success,
-      push: (name: string) => zSchemaPushSchema.safeParse({ type: 'upsert', schemas: [{ id: name, type: 'NODE' }] }).success,
+      push: (name: string) => zSchemaPush.safeParse({ schemas: [{ id: name, type: 'NODE' }] }).success,
       export: (name: string) => zSchemaExportArraySchema.safeParse([{ id: name, type: 'NODE' }]).success,
       file: (name: string) => zSchemaLine.safeParse({ name, type: 'NODE' }).success,
     };

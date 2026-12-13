@@ -24,7 +24,7 @@ function schemaColumns(schema: SchemaExport) {
     : { ...base, previewField: schema.previewField || null, fields: schema.fields ?? null, values: null };
 }
 
-/** Writes a `planSchemaPush` result (CLI schema push, schema import task). */
+/** Writes a `planSchemaPush` result, its creates and updates (CLI schema push, schema import task). */
 export async function applySchemaPushPlan(tx: Transaction, spaceId: string, plan: SchemaPushPlan): Promise<void> {
   if (plan.creates.length) {
     // Exports carry the name as `id`.
@@ -35,9 +35,6 @@ export async function applySchemaPushPlan(tx: Transaction, spaceId: string, plan
       .update(schemas)
       .set({ ...schemaColumns(schema) })
       .where(and(eq(schemas.spaceId, spaceId), eq(schemas.name, schema.id)));
-  }
-  if (plan.deletes.length) {
-    await tx.delete(schemas).where(and(eq(schemas.spaceId, spaceId), inArray(schemas.name, plan.deletes)));
   }
 }
 

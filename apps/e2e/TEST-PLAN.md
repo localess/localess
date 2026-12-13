@@ -391,8 +391,8 @@ text file N is N bytes), `Nested/Deep`, `Empty`, a `Gallery` document (`support/
 | `/links`, `resolveReference`, `resolveLink` | API | ✅ `contents/delivery`, `contents/fields-relations` |
 | Management: read space, push translations | API | ✅ `api/management` @smoke |
 | Management: missing, public or foreign token refused | API | ✅ `api/management` |
-| Management: schema export; push dry run, upsert (created / updated / unchanged), sync (deletes, but not a schema contents use) | API + App API | ✅ `api/management-schemas` |
-| Management: an invalid push is refused and stores nothing; OpenAPI document of the space's schemas | API | ✅ `api/management-schemas` |
+| Management: schema export; push creates and updates (created / updated / unchanged), keeps the schemas it leaves out | API + App API | ✅ `api/management-schemas` |
+| Management: an invalid push (the pre-5.0.0 `type` / `dryRun` body included) is refused and stores nothing; OpenAPI document of the space's schemas | API | ✅ `api/management-schemas` |
 
 ### 12. Cross-cutting
 
