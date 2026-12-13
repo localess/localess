@@ -32,7 +32,7 @@ Every write follows the same shape on the server: one transaction that changes t
 `GET /api/cdn/v1/.../contents/...?version=draft` serves the document's draft snapshot in that locale, built on the first draft request after a write of the document dropped it (`ContentDeliveryRepository.findDrafts()` → `buildDocumentStorage()`), with the schemas as they are then. Consequences:
 
 - A draft exists for every document and locale (Firebase-era draft files were written on save, and absent for never-edited documents).
-- Saving, renaming or moving a document drops its drafts (a folder move, those of everything under it); its draft `cv` moves, its published one doesn't.
+- Saving, renaming or moving a document drops its drafts (a folder move, those of everything under it); its draft `cv` moves. Saving leaves its published `cv` alone; a rename or move rewrites the path (`slug`, `fullSlug`, `parentSlug`) in its published snapshots, and in those of every published document under a moved folder, and nothing else, so their published `cv` moves (`ContentRepository.movePublishedPaths`). A folder publish after a move therefore has nothing to fix: it still publishes only the documents whose data changed.
 - A schema edit drops nothing: a draft keeps the schemas it was built with until its document changes. Changing the space's default locale drops every draft; removing a locale deletes its snapshots, draft and published.
 - Writes that drop drafts and the draft builds take the space's contents lock (`lockContents` in `apps/server/src/shared/data-rules/content-snapshots.ts`), so a build never stores a document read before a write that has since committed.
 

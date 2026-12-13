@@ -42,6 +42,10 @@ Each document the API serves is a row of `content_snapshots` (`space_id, content
 - A **write of a document** (data, rename, move, a folder's move for everything under it) drops its drafts; the first
   draft request for a locale after it builds that locale's, with a new `built_at`. Published URLs stay cached while a
   team edits.
+- A **rename or move** also rewrites the path (`slug`, `fullSlug`, `parentSlug`) in the published snapshots of the
+  document, or of every published document under the folder, with a new `built_at`: their published `cv` moves, so the
+  body agrees with the path the CDN found it at and with `/links`. Nothing else in them changes: unpublished edits stay
+  unpublished.
 - **Schema and asset writes move no `cv`.** A draft keeps the schemas it was built with until its document changes.
 - **Space locales:** removing one deletes its snapshots (draft and published); changing the default locale drops every
   draft; adding one stores nothing (published requests get the default locale's snapshot until the next publish).
