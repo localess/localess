@@ -20,6 +20,8 @@ pnpm db:release     # when tagging a release: record the shipped migrations in d
 pnpm cli db:migrate
 pnpm cli check
 LOCALESS_ADMIN_PASSWORD=… pnpm cli admin:create --email admin@example.com [--name "Admin"]
+pnpm cli secret:rotate   # a new secret key in secret.key (with LOCALESS_SECRET_KEY: prints the steps)
+pnpm cli secret:reseal   # every sealed value moved to the current key (also done at boot with previous keys)
 ```
 
 From the repo root: `pnpm dev` (server + web), `pnpm server:dev`, `pnpm server:test`, `pnpm server:build`, `pnpm lint`

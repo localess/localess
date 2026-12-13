@@ -123,6 +123,7 @@ key saved in the app, if there is one.
 | `LOCALESS_TRANSLATE_PRIMARY` | – | `deepl` or `google`: the provider tried first when both are connected. Locks the choice in the app. Unset: the admin's choice, else DeepL |
 | `LOCALESS_TRANSLATE_PROVIDER` | – | `stub` echoes the input back — for development only |
 | `LOCALESS_SECRET_KEY` | – | At least 32 characters. Encrypts the keys saved in the app. Unset: generated once into `$LOCALESS_DATA_DIR/secret.key` |
+| `LOCALESS_SECRET_KEY_PREVIOUS` | – | Keys from before a rotation, comma-separated, each at least 32 characters: they still decrypt what they encrypted, never encrypt. See [Rotating the secret key](updates.md#rotating-the-secret-key) |
 
 **Machine translation with two providers:** a language pair the primary supports goes to the primary, any other pair to
 the other provider. When the primary fails on its key, its quota or the network, the request is retried on the other.
@@ -142,6 +143,10 @@ answers `412 Precondition Failed` and the UI asks the user to have an admin conn
   admin enters them again. Everything else keeps working.
 - If the data directory isn't writable and `LOCALESS_SECRET_KEY` is unset, the server still starts; integrations from
   the environment work, and saving a key in the app is refused with the reason.
+- **Rotation:** each encrypted value names the key that encrypted it (by a fingerprint, never the key), so a new key
+  can take over while the old one still decrypts: `LOCALESS_SECRET_KEY_PREVIOUS`, or the later lines of `secret.key`.
+  A server with previous keys moves every value to the current key at boot (`localess secret:reseal` by hand). The
+  steps: [Rotating the secret key](updates.md#rotating-the-secret-key).
 
 ## Background tasks and webhooks
 

@@ -71,6 +71,17 @@ const envSchema = z
     LOCALESS_UNSPLASH_API_URL: z.string().url().default('https://api.unsplash.com'),
     // Encrypts integration keys saved in the UI. Unset: generated once into $LOCALESS_DATA_DIR/secret.key.
     LOCALESS_SECRET_KEY: z.string().min(32).optional(),
+    // Keys from before a rotation, comma-separated: they still open values, never seal (`localess secret:reseal` moves them).
+    LOCALESS_SECRET_KEY_PREVIOUS: z
+      .string()
+      .optional()
+      .transform(value =>
+        (value ?? '')
+          .split(',')
+          .map(it => it.trim())
+          .filter(Boolean),
+      )
+      .refine(keys => keys.every(it => it.length >= 32), 'every key in LOCALESS_SECRET_KEY_PREVIOUS must have at least 32 characters'),
     // Largest accepted asset/import upload, in megabytes.
     LOCALESS_UPLOAD_MAX_MB: z.coerce.number().int().positive().default(1024),
     // Run export/import tasks on this instance (turn off on API-only replicas).
@@ -146,6 +157,8 @@ export interface AppConfig {
   deeplApiUrl: string | undefined;
   /** LOCALESS_SECRET_KEY; undefined: $LOCALESS_DATA_DIR/secret.key. */
   secretKey: string | undefined;
+  /** LOCALESS_SECRET_KEY_PREVIOUS: keys that open values sealed before a rotation, never seal. */
+  secretKeysPrevious: string[];
   uploadMaxBytes: number;
   taskWorker: boolean;
   /** Tasks this instance runs at once (a space never runs two). */
@@ -201,6 +214,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     unsplashApiUrl: parsed.LOCALESS_UNSPLASH_API_URL,
     deeplApiUrl: parsed.LOCALESS_DEEPL_API_URL,
     secretKey: parsed.LOCALESS_SECRET_KEY,
+    secretKeysPrevious: parsed.LOCALESS_SECRET_KEY_PREVIOUS,
     uploadMaxBytes: parsed.LOCALESS_UPLOAD_MAX_MB * 1024 * 1024,
     taskWorker: parsed.LOCALESS_TASK_WORKER,
     taskConcurrency: parsed.LOCALESS_TASK_CONCURRENCY,

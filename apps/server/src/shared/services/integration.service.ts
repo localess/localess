@@ -216,7 +216,9 @@ export class IntegrationService implements OnModuleInit, OnModuleDestroy {
     try {
       return JSON.parse(this.secretBox.open(row.secrets, row.id)) as Record<string, string>;
     } catch {
-      this.logger.warn(`The saved key of ${row.id} can't be read on this server (LOCALESS_SECRET_KEY or secret.key changed?)`);
+      this.logger.warn(
+        `The saved key of ${row.id} can't be read on this server (LOCALESS_SECRET_KEY or secret.key changed, or a rotated key missing from LOCALESS_SECRET_KEY_PREVIOUS?)`,
+      );
       return undefined;
     }
   }

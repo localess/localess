@@ -78,7 +78,7 @@ reference them.
 |------|-------|-----|
 | Database | External Postgres, or the embedded cluster in `$LOCALESS_DATA_DIR/pgdata` | `pg_dump` (or your provider's snapshots / point-in-time recovery) |
 | Files | `$LOCALESS_DATA_DIR/storage` (`/data/storage` in Docker) | Any file-level copy: `rsync`, `tar`, volume snapshots |
-| Secret key | `$LOCALESS_DATA_DIR/secret.key` (`/data/secret.key` in Docker), unless `LOCALESS_SECRET_KEY` is set | Copy it once, **apart from the database backups** (a password manager). Without it, keys saved in Admin → Settings → Integrations can't be read and must be entered again |
+| Secret key | `$LOCALESS_DATA_DIR/secret.key` (`/data/secret.key` in Docker), unless `LOCALESS_SECRET_KEY` is set | Copy it once, **apart from the database backups** (a password manager), and again after each [rotation](#rotating-the-secret-key): a backup needs the key that was current when it was taken. Without it, keys saved in Admin → Settings → Integrations can't be read and must be entered again |
 
 **Docker Compose:**
 
@@ -122,6 +122,43 @@ backups smaller. Task archives under `tasks/` are temporary export/import files.
 4. Publish (or edit) once in each space you care about. Until then the public API serves the restored data under
    the backup's `cv` values, which caches may hold from before; the next change moves the space to a `cv` that was
    never used before (versions are time-based, see [CDN caching](../cdn-caching.md#the-cv-cache-version-pattern)).
+
+### Rotating the secret key
+
+The secret key encrypts the keys saved in the app. Rotate it when it may have leaked, or as routine. Each encrypted
+value names the key that encrypted it (a fingerprint, never the key), so the new key takes over while the old one still
+decrypts what it encrypted. At boot, a server that has previous keys moves every value to the current key, in the
+background and in one transaction (a boot without previous keys runs no query for it); `check` says when the old key
+encrypts nothing any more. Nothing has to be entered again. `secret:reseal` does the same move by hand.
+
+**With the generated `secret.key`** (one instance, the default):
+
+```bash
+docker compose exec localess node server/dist/cli.js secret:rotate   # a new key on the file's first line, the old one kept below
+docker compose restart localess                                      # encrypts with the new key, moves every value to it
+docker compose exec localess node server/dist/cli.js check           # ✓ secret key rotation: … previous keys … seal nothing now
+```
+
+Then copy the new key apart from the database backups, and delete the old key's line from `secret.key` (keep a copy of
+it as well: backups taken before the rotation need it). Blank lines and lines starting with `#` are ignored.
+
+**With `LOCALESS_SECRET_KEY`** (several instances, or a key from a secret manager), in phases, so that during a rolling
+restart no instance meets a value encrypted with a key it doesn't have:
+
+1. Add the new key to `LOCALESS_SECRET_KEY_PREVIOUS` (comma-separated) on every instance and restart them: all of
+   them can now decrypt with it.
+2. Make the new key `LOCALESS_SECRET_KEY`, put the old one in `LOCALESS_SECRET_KEY_PREVIOUS`, and restart. The first
+   instance up moves every value to the new key; the others, still on step 1's settings, can decrypt it.
+3. Run `check`: nothing is left on the old key.
+4. Remove the old key from `LOCALESS_SECRET_KEY_PREVIOUS` and restart. Keep a copy for the backups taken before.
+
+With one instance, steps 1 and 2 can be one restart. `secret:rotate` with `LOCALESS_SECRET_KEY` set prints these
+steps. A value encrypted with a key the server doesn't have is left as it is, with a warning in the log (the server
+still starts) and in `check`: add that key to `LOCALESS_SECRET_KEY_PREVIOUS` and restart, or enter the value again.
+`secret:reseal` moves the values by hand (it exits 1 when one can't be decrypted); it can be run at any time.
+
+**Restoring an older backup** after a rotation: the backup's values name the key of their time. Give it back in
+`LOCALESS_SECRET_KEY_PREVIOUS` (or as a line of `secret.key`) and restart.
 
 ---
 

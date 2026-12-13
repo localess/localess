@@ -135,6 +135,8 @@ docker compose exec localess node server/dist/cli.js <command>   # in Docker
 | `db:migrate` | Apply pending migrations and exit (the server also does this on boot) |
 | `check` | Report what the install has and lacks — see [Health Check](check.md) |
 | `admin:create --email <e> [--name <n>]` | Create an administrator and the "Hello World" space |
+| `secret:rotate` | Put a new secret key first in `secret.key`; the old one still decrypts. With `LOCALESS_SECRET_KEY`, prints the steps — see [Rotating the secret key](updates.md#rotating-the-secret-key) |
+| `secret:reseal` | Encrypt every saved secret again with the current key (the server does it at boot when it has previous keys) |
 
 Shortcut: `pnpm localess:check`. Spaces from a Firebase-era install are imported in the admin UI — see [Migrating from Firebase](migrate-from-firebase.md).
 
