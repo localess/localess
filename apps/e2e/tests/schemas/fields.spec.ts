@@ -209,7 +209,8 @@ test.describe('Schemas → fields', () => {
       async response =>
         response.request().method() === 'GET' &&
         new URL(response.url()).pathname === `/api/app/spaces/${space.id}/schemas` &&
-        (await response.text()).includes('Changed elsewhere'),
+        // A refetch superseded by a newer one (live queries switch to the latest) has no body left to read.
+        (await response.text().catch(() => '')).includes('Changed elsewhere'),
     );
     await api.send('put', `/api/app/spaces/${space.id}/schemas/${other.id}`, { displayName: 'Changed elsewhere' });
     await refetched;

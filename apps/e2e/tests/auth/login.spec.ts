@@ -1,4 +1,5 @@
 import { LoginPage } from '../pages/login.page';
+import { Shell } from '../pages/shell.page';
 import { ADMIN } from '../support/env';
 import { expect, test } from '../support/fixtures';
 
@@ -26,11 +27,14 @@ test.describe('First login of the seeded admin', () => {
     await login.signIn(ADMIN.email, ADMIN.password);
     await login.expectSignedIn();
 
-    // The first admin is created together with the "Hello World" space, selected in the sidebar.
+    // The first admin is created together with the "Hello World" space. Picked rather than expected selected: with no
+    // space stored in the browser the app selects the first by name, and a parallel test's "E2E …" space sorts before it.
+    await new Shell(page).switchSpace('Hello World');
     await expect(page.getByRole('button', { name: 'Hello World' })).toBeVisible();
 
-    // The session survives a reload.
+    // The session survives a reload: the same page, signed in.
     await page.reload();
-    await expect(page).toHaveURL(/\/features\/welcome/);
+    await expect(page).toHaveURL(/\/features\/spaces\/[^/]+\/dashboard$/);
+    await expect(page.getByRole('button', { name: 'Hello World' })).toBeVisible();
   });
 });
