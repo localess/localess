@@ -42,7 +42,7 @@ Displays the current user's profile card — avatar, name, email, email-verified
 Form: `displayName`, `photoUrl` (plain URL text field — no upload; an http(s) URL, `''` clears it). The Me bodies are strict: an unknown field is a 400.
 
 ### MeEmailDialogComponent
-Form: `newEmail`, plus `currentPassword` for accounts that have a password (`UserStore.hasPassword()`). Calls `MeService.updateEmail()` (`PUT /api/app/me/email`); `UserStore` takes the user it answers. The server checks the current password, rejects an address another user already has (409), and marks the new address unverified.
+Form: `newEmail`, plus `currentPassword` for accounts that have a password (`UserStore.hasPassword()`). Calls `MeService.updateEmail()` (`PUT /api/app/me/email`); `UserStore` takes the user it answers. The server checks the current password, rejects an address another user already has (409), and marks the new address unverified. It then signs out every other session of the user and, with SMTP, tells the old address where the account went ("Your Localess email was changed", sent in the background).
 
 ### MePasswordDialogComponent
 Form: `newPassword` (min length 6), plus `currentPassword` for accounts that have a password. Calls `MeService.updatePassword()` (`PUT /api/app/me/password`). Changing the password signs out every other session of the user.
@@ -50,6 +50,12 @@ Form: `newPassword` (min length 6), plus `currentPassword` for accounts that hav
 The same `PUT /api/app/me/password` serves the first sign-in with a password someone else chose
 (`/auth/password`, `PasswordChangeComponent` in `auth/`); there the new password must differ from the current one (the
 server checks that on every change).
+
+**Accounts without a password** (Google or Microsoft only) don't get these two buttons, but the server still guards both
+routes: without a current password to check, the email or a first password is only accepted from a session signed in
+within the last 10 minutes; an older one gets 403 `RECENT_SIGN_IN_REQUIRED` ("Sign in again to change your email" / "…to
+set a password"). Otherwise a borrowed session could set a password, or move the email and reset one, and sign in on its
+own later (`MeService.confirmIdentity`, `SessionService.isRecent`).
 
 > There is no confirm field and no verification email is sent. A wrong current password is answered with 403 (not 401, which would sign the user out); `MeComponent` shows the server's message in the error toast.
 

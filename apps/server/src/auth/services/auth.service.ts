@@ -22,15 +22,16 @@ export class AuthService {
   }
 
   /**
-   * For changing email or password: re-check the current password when the account has one.
-   * 403, not 401: the session is fine, and clients treat 401 as "signed out".
+   * For changing email or password: re-check the current password when the account has one. Whether it had one (and
+   * so was checked). 403, not 401: the session is fine, and clients treat 401 as "signed out".
    */
-  async confirmCurrentPassword(user: UserEntity, currentPassword: string | undefined): Promise<void> {
+  async confirmCurrentPassword(user: UserEntity, currentPassword: string | undefined): Promise<boolean> {
     const credential = await this.authUserRepository.findCredential(user.id);
-    if (!credential) return;
+    if (!credential) return false;
     if (!currentPassword || !(await verifyPassword(credential, currentPassword)).valid) {
       throw new ForbiddenException('Current password is incorrect');
     }
+    return true;
   }
 
   /** The user as sign-in and `/api/auth/me` return it, with how they sign in. */

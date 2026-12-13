@@ -41,6 +41,12 @@ export class SessionRepository {
     });
   }
 
+  /** When the session was signed in; undefined for an unknown one. */
+  async findCreatedAt(id: string): Promise<Date | undefined> {
+    const [row] = await this.db.select({ createdAt: sessions.createdAt }).from(sessions).where(eq(sessions.id, id));
+    return row?.createdAt;
+  }
+
   delete(id: string, tx?: Transaction): Promise<void> {
     return transaction(this.db, tx, async t => {
       await t.delete(sessions).where(eq(sessions.id, id));

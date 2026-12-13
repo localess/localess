@@ -182,7 +182,7 @@ export class OAuthService implements OnModuleInit {
   /**
    * A password someone else chose (Add User, the first admin) is only a handover: signing in through the provider
    * proved who the user is, so it goes, instead of holding them on "Choose a new password" with a current password
-   * they may never have been told. A password the user chose stays; they can add one later under Me.
+   * they may never have been told. A password the user chose stays; a reset link sets one if they want it.
    */
   private async dropHandedOverPassword(user: UserEntity): Promise<void> {
     if (await this.authUserRepository.deleteCredentialAwaitingChange(user.id)) {
