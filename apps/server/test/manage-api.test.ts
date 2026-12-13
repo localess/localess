@@ -317,6 +317,25 @@ describe('management API', () => {
       expect(response.json().details).toEqual({ errors: ["Schema 'page': field 'hero' allows 'gone', which does not exist"] });
     });
 
+    it('refuses a type change, writing nothing', async () => {
+      const page = {
+        id: 'page',
+        type: 'ROOT',
+        fields: [
+          { name: 'title', kind: 'TEXT', translatable: true },
+          { name: 'note', kind: 'TEXT' },
+        ],
+      };
+      const response = await push({ type: 'upsert', schemas: [page, { ...card, type: 'ROOT' }] });
+      expect(response.statusCode).toBe(400);
+      expect(response.json().details).toEqual({
+        errors: ["Schema 'card': its type is NODE and can't change to ROOT. Use a new name, or delete the schema first."],
+      });
+      const rows = await t.db.select().from(schemas).where(eq(schemas.spaceId, S1));
+      expect(rows.find(it => it.name === 'card')?.type).toBe('NODE');
+      expect(rows.find(it => it.name === 'page')?.fields).toEqual([{ name: 'title', kind: 'TEXT', translatable: true }]);
+    });
+
     it('validates the body', async () => {
       const response = await push({ type: 'sync', schemas: [{ id: 'x', type: 'ROOT', fields: [{ name: 'n', kind: 'SCHEMA' }] }] });
       expect(response.statusCode).toBe(400);

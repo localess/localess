@@ -262,6 +262,25 @@ describe('task worker: exports and imports', () => {
       });
       expect((await t.db.select().from(schemas).where(eq(schemas.spaceId, SPACE_B))).map(s => s.name)).not.toContain('broken');
     });
+
+    it('refuses an import that changes the type of a schema, writing nothing', async () => {
+      const bytes = await localessZip('SCHEMA', [
+        { name: 'colors', type: 'NODE', fields: [{ name: 'name', kind: 'TEXT' }] },
+        { name: 'fresh', type: 'ENUM', values: [] },
+      ]);
+      expect(await importTask(SPACE_B, 'SCHEMA_IMPORT', bytes)).toMatchObject({
+        status: 'ERROR',
+        problems: [
+          {
+            path: 'schemas.colors',
+            message: "Schema 'colors': its type is ENUM and can't change to NODE. Use a new name, or delete the schema first.",
+          },
+        ],
+      });
+      const rows = await t.db.select().from(schemas).where(eq(schemas.spaceId, SPACE_B));
+      expect(rows.find(s => s.name === 'colors')?.type).toBe('ENUM');
+      expect(rows.map(s => s.name)).not.toContain('fresh');
+    });
   });
 
   describe('contents and assets', () => {

@@ -97,7 +97,7 @@ export interface SchemaPushPlan {
   deletes: string[];
   /** Schema ids present on both sides with identical content. */
   unchanged: string[];
-  /** Referential-integrity violations that must block the push. */
+  /** Violations that block the whole push: type changes, broken references, fields that don't check. */
   errors: string[];
 }
 
@@ -165,14 +165,20 @@ export function planSchemaPush(existing: Map<string, Schema>, incoming: SchemaEx
   const creates: SchemaExport[] = [];
   const updates: SchemaExport[] = [];
   const unchanged: string[] = [];
+  const errors: string[] = [];
   for (const schema of incoming) {
     const orig = existing.get(schema.id);
     if (!orig) creates.push(schema);
-    else if (isSchemaChanged(orig, schema)) updates.push(schema);
+    else if (orig.type !== schema.type) {
+      // Same rule as the App API: documents need a ROOT schema, SCHEMA/SCHEMAS fields a NODE and OPTION/OPTIONS
+      // fields an ENUM, and a schema outside the push that uses this one is never re-checked.
+      errors.push(
+        `Schema '${schema.id}': its type is ${orig.type} and can't change to ${schema.type}. Use a new name, or delete the schema first.`,
+      );
+    } else if (isSchemaChanged(orig, schema)) updates.push(schema);
     else unchanged.push(schema.id);
   }
   const deletes: string[] = [];
-  const errors: string[] = [];
   if (type === 'sync') {
     for (const id of existing.keys()) {
       if (!incomingIds.has(id)) deletes.push(id);
@@ -188,7 +194,7 @@ export function planSchemaPush(existing: Map<string, Schema>, incoming: SchemaEx
   }
   // Fields are checked against the schemas as the push leaves them (deletes are refused above when referenced).
   const types = new Map([...existing].map(([name, schema]) => [name, schema.type]));
-  for (const schema of incoming) types.set(schema.id, schema.type);
+  for (const schema of incoming) if (!types.has(schema.id)) types.set(schema.id, schema.type);
   for (const schema of [...creates, ...updates]) {
     if (schema.type === SchemaType.ENUM) continue;
     errors.push(...checkSchemaFields(schema, types).map(it => `Schema '${schema.id}': ${it}`));

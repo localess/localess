@@ -347,6 +347,48 @@ describe('planSchemaPush', () => {
   });
 });
 
+describe('planSchemaPush: a schema keeps its type', () => {
+  const types = [SchemaType.ROOT, SchemaType.NODE, SchemaType.ENUM];
+  const pairs = types.flatMap(from => types.filter(to => to !== from).map(to => [from, to] as const));
+
+  it.each(pairs)('refuses %s -> %s and writes nothing for it', (from, to) => {
+    const existing = new Map<string, Schema>([['card', { type: from, ...stored }]]);
+    const plan = planSchemaPush(existing, [{ id: 'card', type: to }], 'sync');
+    expect(plan.errors).toEqual([
+      `Schema 'card': its type is ${from} and can't change to ${to}. Use a new name, or delete the schema first.`,
+    ]);
+    expect(plan.updates).toEqual([]);
+    expect(plan.creates).toEqual([]);
+    expect(plan.unchanged).toEqual([]);
+  });
+
+  it('checks fields elsewhere in the push against the type the schema keeps', () => {
+    const existing = new Map<string, Schema>([['card', componentDoc()]]);
+    const plan = planSchemaPush(
+      existing,
+      [
+        { id: 'card', type: SchemaType.ENUM },
+        { id: 'page', type: SchemaType.ROOT, fields: [{ name: 'items', kind: SchemaFieldKind.SCHEMAS, schemas: ['card'] }] },
+      ],
+      'upsert',
+    );
+    expect(plan.errors).toHaveLength(1);
+    expect(plan.errors[0]).toContain("can't change to ENUM");
+    expect(plan.creates.map(s => s.id)).toEqual(['page']);
+  });
+
+  it('still updates a schema whose type stays and whose fields change', () => {
+    const existing = new Map<string, Schema>([['page', { type: SchemaType.ROOT, fields: [], ...stored }]]);
+    const plan = planSchemaPush(
+      existing,
+      [{ id: 'page', type: SchemaType.ROOT, fields: [{ name: 'title', kind: SchemaFieldKind.TEXT }] }],
+      'upsert',
+    );
+    expect(plan.errors).toEqual([]);
+    expect(plan.updates.map(s => s.id)).toEqual(['page']);
+  });
+});
+
 describe('checkSchemaFields', () => {
   const types = new Map([
     ['page', SchemaType.ROOT],
