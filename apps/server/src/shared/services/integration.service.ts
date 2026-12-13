@@ -50,8 +50,7 @@ function hintOf(field: IntegrationField, value: string): string {
 }
 
 /**
- * The single answer to "is this integration on, and with what values?" (docs/superpowers/specs/2026-10-29-integrations-
- * settings-design.md): env first (locked, all values from env), then the row saved in the UI, then off. Answers are
+ * The single answer to "is this integration on, and with what values?" (docs/features/admin/settings.md): env first (locked, all values from env), then the row saved in the UI, then off. Answers are
  * cached per instance and dropped on every `integrations` event, so a change on any instance applies everywhere.
  */
 @Injectable()

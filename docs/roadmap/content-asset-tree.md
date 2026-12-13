@@ -1,6 +1,6 @@
 # Content and asset trees by `parent_id`
 
-Status: **implemented** — phase 1 (contents, plan: [content-tree-plan.md](content-tree-plan.md)) and phase 2 (assets).
+Status: **implemented** — phase 1 (contents) and phase 2 (assets).
 
 ## Goal
 

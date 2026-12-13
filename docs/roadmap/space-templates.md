@@ -1,6 +1,6 @@
 # Space templates on the server, and test templates (design)
 
-> Status: built (2026-10-17): [plan](../superpowers/plans/2026-10-17-space-templates.md). Related: [Admin → Spaces](../features/admin/admin-spaces.md) ·
+> Status: built (2026-10-17). Related: [Admin → Spaces](../features/admin/admin-spaces.md) ·
 > [Translations](../features/spaces/translations.md) · [Publish flow](../publish-flow.md) ·
 > [E2E tests](../../apps/e2e/README.md), [test plan](../../apps/e2e/TEST-PLAN.md)
 

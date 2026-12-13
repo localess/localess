@@ -41,7 +41,7 @@ new strings, publish, deploy" stops there and waits for a person.
 **Problem.** The schema push creates and updates only. `localess schema push --delete` (a `sync` push that deleted the
 schemas the code left out) was removed before 5.0.0: a delete is refused while contents use the schema, and the
 Management API exposes no usage, so the CLI could not check a delete before sending it, nor show it in `--dry-run`.
-Schemas are deleted in the app today. Design: [schema push spec](../superpowers/specs/2026-12-13-management-schema-push-design.md).
+Schemas are deleted in the app today. The push as it is: [V1 API](../v1-api.md#schema-push-post-schemas).
 
 **Proposal.**
 

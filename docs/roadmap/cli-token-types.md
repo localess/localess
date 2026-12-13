@@ -5,11 +5,10 @@
 > `e825809` `/links` drafts). The CLI 5.x refuses an older platform and points to `@localess/cli@4`. Kept as the record
 > of what changed. **D1 was reversed (2026-12-13):** the Management API no longer serves the CDN files
 > (`?version=published|draft` was removed before 5.0.0); `translation pull` and `diff` read the stored values, and
-> `push` uses the translation actions — see [V1 API](../v1-api.md#translation-actions-post-translations) and the design in
-> [docs/superpowers/specs/2026-12-13-management-translation-actions-design.md](../superpowers/specs/2026-12-13-management-translation-actions-design.md).
+> `push` uses the translation actions — see [V1 API](../v1-api.md#translation-actions-post-translations).
 > **Schema push (2026-12-13):** `POST …/schemas` takes `{ schemas }` only (strict; `type` and `dryRun` are refused) and
-> creates and updates; `schema push` lost `--delete` and `--yes`, and its `--dry-run` is local — see the design in
-> [docs/superpowers/specs/2026-12-13-management-schema-push-design.md](../superpowers/specs/2026-12-13-management-schema-push-design.md).
+> creates and updates; `schema push` lost `--delete` and `--yes`, and its `--dry-run` is local — see
+> [V1 API](../v1-api.md#schema-push-post-schemas).
 > Related: [API token types](api-token-types.md) · [Auth Tokens](../auth-tokens.md) · [V1 API](../v1-api.md)
 
 The server now has three token types (`public`, `preview`, `management`), the CDN API (`/api/cdn/v1`, `?token=`) and the

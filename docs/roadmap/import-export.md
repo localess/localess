@@ -1,7 +1,7 @@
 # Import / Export
 
 **Status (2026-10-23):** Translations and Schemas import and export are on, reworked
-([design](../superpowers/specs/2026-10-23-tasks-import-export-design.md), [Tasks](../features/spaces/tasks.md)).
+([Tasks](../features/spaces/tasks.md)).
 Contents and Assets import and export are removed; they move with the full export
 ([Space export and backups](space-export-backup.md)).
 

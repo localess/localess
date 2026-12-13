@@ -1,6 +1,6 @@
 # Spaces — Tasks Module
 
-> Parent: [Spaces Overview](overview.md) · Related: [Translations](translations.md) · [Schemas](schemas.md) · [Assets](assets.md) · [Import / Export](../../roadmap/import-export.md) · Design: [2026-10-23 tasks, import and export](../../superpowers/specs/2026-10-23-tasks-import-export-design.md)
+> Parent: [Spaces Overview](overview.md) · Related: [Translations](translations.md) · [Schemas](schemas.md) · [Assets](assets.md) · [Import / Export](../../roadmap/import-export.md)
 
 ## Purpose
 

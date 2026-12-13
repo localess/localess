@@ -1,7 +1,7 @@
 # Import a space from a Firebase environment
 
 **Status:** Implemented (2026-10-10) — Firebase side on `feat/firebase-migration-api` (from `develop`), this install
-on `refactor/monorepo-structure`. Plan: [firebase-space-import-plan.md](firebase-space-import-plan.md) · **Recorded:** 2026-10-10
+on `refactor/monorepo-structure`. **Recorded:** 2026-10-10
 **Replaces:** the `import:firebase` CLI (service-account access to Firestore, Storage and Auth) and the parts of
 [firebase-migration-uuidv7.md](firebase-migration-uuidv7.md) about legacy ids and the deferred reference migration.
 

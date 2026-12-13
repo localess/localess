@@ -1,6 +1,6 @@
 # Admin — Settings Module
 
-> Parent: [Admin Overview](overview.md) · Related: [Configuration](../../deployment/configuration.md#integrations-environment-or-admin--settings) · Design: [2026-10-29 integrations settings](../../superpowers/specs/2026-10-29-integrations-settings-design.md)
+> Parent: [Admin Overview](overview.md) · Related: [Configuration](../../deployment/configuration.md#integrations-environment-or-admin--settings)
 
 ## Purpose
 

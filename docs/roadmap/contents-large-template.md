@@ -1,6 +1,6 @@
 # Test template "Contents (large)" (design)
 
-> Status: built (2026-10-17): [plan](../superpowers/plans/2026-10-17-contents-large-template.md). Builds on [Space templates](space-templates.md),
+> Status: built (2026-10-17). Builds on [Space templates](space-templates.md),
 > [Contents (all fields)](contents-template.md) and [Assets (large)](assets-template.md). Related:
 > [Contents](../features/spaces/contents.md) · [Publish flow](../publish-flow.md) · [CDN caching](../cdn-caching.md)
 
