@@ -35,6 +35,13 @@ export class AttemptCounter {
     this.entries.delete(key);
   }
 
+  /** Clears every key `matches` accepts (a walk over all of them: for rare events, such as a password reset). */
+  clearWhere(matches: (key: string) => boolean): void {
+    for (const key of this.entries.keys()) {
+      if (matches(key)) this.entries.delete(key);
+    }
+  }
+
   private prune(now: number): void {
     for (const [key, entry] of this.entries) {
       if (entry.resetAt <= now) this.entries.delete(key);

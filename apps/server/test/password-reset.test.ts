@@ -1,5 +1,5 @@
 import { Logger } from '@nestjs/common';
-import { afterAll, beforeAll, beforeEach, describe, expect, it, MockInstance, vi } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, MockInstance, onTestFinished, vi } from 'vitest';
 
 import { PasswordResetService } from '../src/auth/services/password-reset.service.js';
 import { SessionService } from '../src/auth/services/session.service.js';
@@ -57,6 +57,29 @@ describe('password reset', () => {
     await expect(login(t, 'forgetful@example.com', 'brand-new')).resolves.toContain('localess_session=');
 
     expect((await confirm(tokenFrom(url), 'another-one')).statusCode).toBe(400);
+  });
+
+  it('lets every client sign in again after a reset, the ones over the sign-in limit too', async () => {
+    // The route's own limit per client (10 a minute) would refuse first.
+    vi.stubEnv('LOCALESS_LOGIN_RATE_LIMIT', '1000');
+    onTestFinished(() => {
+      vi.unstubAllEnvs();
+    });
+    const user = await createUser(t, { email: 'locked@example.com', password: 'locked-pass', role: 'VIEWER' });
+    const signIn = (password: string, remoteAddress: string) =>
+      t.request({
+        method: 'POST',
+        url: '/api/auth/login',
+        headers: XHR,
+        payload: { email: 'locked@example.com', password },
+        remoteAddress,
+      });
+    for (let n = 1; n <= 10; n++) expect((await signIn('wrong', '203.0.113.40')).statusCode).toBe(401);
+    expect((await signIn('locked-pass', '203.0.113.40')).statusCode).toBe(429);
+
+    const { url } = await t.app.get(PasswordResetService).createLink(user, 'https://cms.example.com');
+    expect((await confirm(tokenFrom(url), 'unlocked-pass')).statusCode).toBe(204);
+    expect((await signIn('unlocked-pass', '203.0.113.40')).statusCode).toBe(200);
   });
 
   it('links to LOCALESS_PUBLIC_URL whatever Host or X-Forwarded-Host the request carries', async () => {

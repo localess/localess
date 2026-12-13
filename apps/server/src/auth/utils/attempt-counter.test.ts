@@ -23,6 +23,13 @@ describe('AttemptCounter', () => {
     expect(counter.retryAfter('a', 0)).toBe(0);
   });
 
+  it('clears every key a predicate accepts, and only those', () => {
+    const counter = new AttemptCounter(1, 60_000);
+    for (const key of ['a\n1', 'a\n2', 'ab\n1', 'b\n1']) counter.add(key, 0);
+    counter.clearWhere(key => key.startsWith('a\n'));
+    expect(['a\n1', 'a\n2', 'ab\n1', 'b\n1'].map(key => counter.retryAfter(key, 0))).toEqual([0, 0, 60, 60]);
+  });
+
   it('keeps at most maxKeys keys, dropping expired ones first, then the oldest', () => {
     const counter = new AttemptCounter(1, 1_000, 2);
     counter.add('old', 0);

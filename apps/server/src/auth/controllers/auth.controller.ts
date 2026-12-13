@@ -1,6 +1,6 @@
 import type { AuthLogin, PasswordResetConfirm, PasswordResetRequest, User } from '@localess/shared';
 import { zAuthLogin, zPasswordResetConfirm, zPasswordResetRequest } from '@localess/shared/zod';
-import { Body, Controller, Get, HttpCode, HttpException, HttpStatus, Post, Req, Res, UnauthorizedException } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, HttpException, HttpStatus, Post, Req, Res } from '@nestjs/common';
 import { RouteConfig } from '@nestjs/platform-fastify';
 import type { FastifyReply, FastifyRequest } from 'fastify';
 
@@ -48,13 +48,11 @@ export class AuthController {
     @Req() request: FastifyRequest,
     @Res({ passthrough: true }) reply: FastifyReply,
   ): Promise<{ user: User }> {
-    const wait = this.signInThrottleService.loginRetryAfter(body.email);
+    // Counted before the password is checked (argon2 takes a while): parallel guesses can't all pass the limit.
+    const wait = this.signInThrottleService.takeLoginAttempt(body.email, request.ip);
     if (wait) throw tooManyRequests(reply, wait);
-    const user = await this.authService.verifyCredentials(body.email, body.password).catch((error: unknown) => {
-      if (error instanceof UnauthorizedException) this.signInThrottleService.recordLoginFailure(body.email);
-      throw error;
-    });
-    this.signInThrottleService.clearLoginFailures(body.email);
+    const user = await this.authService.verifyCredentials(body.email, body.password);
+    this.signInThrottleService.clearLoginAttempts(body.email, request.ip);
     const { token, expiresAt } = await this.sessionService.create(user.id, { userAgent: request.headers['user-agent'], ip: request.ip });
     setSessionCookie(request, reply, token, expiresAt);
     return { user: await this.authService.toUser(user) };

@@ -74,10 +74,16 @@ the first sign-in). Blank values count as unset. See [The first administrator](o
 | `LOCALESS_LOGIN_MESSAGE` | `''` | Text shown on the login page |
 | `LOCALESS_LOGIN_RATE_LIMIT` | `10` | Login and password-reset attempts per client IP per minute |
 
-Per email address, whatever IPs the attempts come from (fixed, in memory per instance): after 10 failed sign-ins in 15
-minutes the email is refused (429, the right password too) until the 15 minutes are over, and a successful sign-in
-starts the count again; at most 3 reset emails per address an hour. Both count emails without an account the same way,
-and a completed password reset clears both.
+Per email address (fixed, in memory per instance): 10 sign-ins in 15 minutes from one client IP, and 100 from all IPs
+together. Past either, the email is refused (429, the right password too) until the 15 minutes are over: a guesser on
+one address locks only that address out, while the owner's own browser keeps its own count. A sign-in is counted when it
+starts, before the password is checked, so parallel attempts can't get past the limit; a successful sign-in starts the
+counts of that email again (from that client, and from all together). At most 3 reset emails per address an hour. All
+of them count emails without an account the same way, and a completed password reset clears them all, from every
+client.
+
+The 100 from all IPs together is the one way left to lock an account out: someone with many addresses who knows the
+email. The owner then gets back in with a reset link (by email, or from an admin), or after the 15 minutes.
 
 Sign-in is by email and password. Google and Microsoft sign-in were removed from the community edition in 5.0.0
 ([Social login](../roadmap/social-login.md)); a user added without a password gets one from a reset link (Admin → Users
