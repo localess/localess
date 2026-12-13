@@ -78,7 +78,7 @@ reference them.
 |------|-------|-----|
 | Database | External Postgres, or the embedded cluster in `$LOCALESS_DATA_DIR/pgdata` | `pg_dump` (or your provider's snapshots / point-in-time recovery) |
 | Files | `$LOCALESS_DATA_DIR/storage` (`/data/storage` in Docker) | Any file-level copy: `rsync`, `tar`, volume snapshots |
-| Secret key | `$LOCALESS_DATA_DIR/secret.key` (`/data/secret.key` in Docker), unless `LOCALESS_SECRET_KEY` is set | Copy it once, **apart from the database backups** (a password manager), and again after each [rotation](#rotating-the-secret-key): a backup needs the key that was current when it was taken. Without it, keys saved in Admin → Settings → Integrations can't be read and must be entered again |
+| Secret key | `$LOCALESS_DATA_DIR/secret.key` (`/data/secret.key` in Docker), unless `LOCALESS_SECRET_KEY` is set | Copy it once, **apart from the database backups** (a password manager), and again after each [rotation](#rotating-the-secret-key): a backup needs the key that was current when it was taken. Without it, keys saved in Admin → Settings → Integrations, and webhook secrets and header values, can't be read and must be entered again |
 
 **Docker Compose:**
 
@@ -125,7 +125,7 @@ backups smaller. Task archives under `tasks/` are temporary export/import files.
 
 ### Rotating the secret key
 
-The secret key encrypts the keys saved in the app. Rotate it when it may have leaked, or as routine. Each encrypted
+The secret key encrypts the keys saved in the app (integration keys, webhook secrets and header values). Rotate it when it may have leaked, or as routine. Each encrypted
 value names the key that encrypted it (a fingerprint, never the key), so the new key takes over while the old one still
 decrypts what it encrypted. At boot, a server that has previous keys moves every value to the current key, in the
 background and in one transaction (a boot without previous keys runs no query for it); `check` says when the old key

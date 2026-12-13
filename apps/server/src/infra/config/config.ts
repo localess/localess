@@ -69,8 +69,8 @@ const envSchema = z
     // Unsplash plugin (asset picker).
     UNSPLASH_API_KEY: z.string().optional(),
     LOCALESS_UNSPLASH_API_URL: z.string().url().default('https://api.unsplash.com'),
-    // Encrypts integration keys saved in the UI. Unset: generated once into $LOCALESS_DATA_DIR/secret.key.
-    LOCALESS_SECRET_KEY: z.string().min(32).optional(),
+    // Encrypts the keys saved in the UI (integrations, webhook secrets and headers). Unset: generated once into $LOCALESS_DATA_DIR/secret.key.
+    LOCALESS_SECRET_KEY: z.preprocess(blankAsUnset, z.string().min(32).optional()),
     // Keys from before a rotation, comma-separated: they still open values, never seal (`localess secret:reseal` moves them).
     LOCALESS_SECRET_KEY_PREVIOUS: z
       .string()

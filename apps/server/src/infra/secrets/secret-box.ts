@@ -13,8 +13,8 @@ export class SecretBoxUnavailableError extends Error {}
 export class SecretUnreadableError extends Error {}
 
 /**
- * Encrypts the integration keys saved in the UI (AES-256-GCM, a random IV per value, the integration id as associated
- * data). Protects them in a database dump or backup; not from someone who controls the server, who can read the secret.
+ * Encrypts the keys saved in the UI: integration keys, webhook secrets and header values (AES-256-GCM, a random IV per
+ * value, what the value belongs to as associated data: the integration id, `webhook:<id>:…`). Protects them in a database dump or backup; not from someone who controls the server, who can read the secret.
  *
  * Rotation: one current key seals; keys from before a rotation (LOCALESS_SECRET_KEY_PREVIOUS, the later lines of
  * secret.key) only open. Each sealed value names the key that sealed it (`v1.<keyId>.<iv>.<tag>.<data>`, the id a

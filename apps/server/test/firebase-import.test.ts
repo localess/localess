@@ -6,9 +6,11 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { newUuid } from '../src/infra/database/id.js';
 import { assets, contents, firebaseImports, schemas, tokens, translations, webhooks } from '../src/infra/database/schema.js';
+import { SECRET_BOX, type SecretBox } from '../src/infra/secrets/secret-box.js';
 import { FirebaseClient } from '../src/modules/firebase-import/utils/firebase-client.js';
 import { FirebaseImportRunner } from '../src/modules/firebase-import/workers/firebase-import.runner.js';
 import { toFirebaseImport } from '../src/shared/transformers/firebase-import.transformer.js';
+import { openWebhookHeaders, openWebhookSecret } from '../src/shared/utils/webhook-secrets.js';
 import { fakeFirebase, FakeFirebaseSpace } from './fake-firebase.js';
 import { UUID_V7 } from './ids.js';
 import { createTestApp, readSpaces, TestApp } from './test-app.js';
@@ -26,7 +28,18 @@ const site: FakeFirebaseSpace = {
     environments: [{ name: 'Preview', url: 'https://preview.example.com' }],
     createdAt: '2025-01-01T00:00:00.000Z',
   },
-  webhooks: [{ id: 'w1', name: 'Site', url: 'https://example.com/hook', enabled: true, events: ['content.published'], secret: 's' }],
+  webhooks: [
+    {
+      id: 'w1',
+      name: 'Site',
+      url: 'https://example.com/hook',
+      enabled: true,
+      events: ['content.published'],
+      secret: 's',
+      // A value that isn't text was never sent: dropped.
+      headers: { Authorization: 'Bearer fb', 'X-Count': 3 },
+    },
+  ],
   schemas: [{ id: 'page', type: 'ROOT', fields: [{ name: 'title', kind: 'TEXT', translatable: true }] }],
   translations: [
     { id: 'greeting', type: 'STRING', locales: { en: 'Hello' } },
@@ -147,10 +160,14 @@ describe('Firebase import run', () => {
     const spaceTokens = await t.db.select().from(tokens).where(eq(tokens.spaceId, space.id));
     expect(spaceTokens).toHaveLength(1);
     expect(spaceTokens[0]).toMatchObject({ type: 'preview', name: 'Auto Generated Preview Token' });
-    expect((await t.db.select().from(webhooks).where(eq(webhooks.spaceId, space.id)))[0]).toMatchObject({
-      enabled: false,
-      secret: `whsec_${Buffer.from('s').toString('base64')}`,
-    });
+    const [hook] = await t.db.select().from(webhooks).where(eq(webhooks.spaceId, space.id));
+    expect(hook.enabled).toBe(false);
+    // Stored sealed, bound to the webhook.
+    expect(hook.secret).toMatch(/^v1\./);
+    expect(JSON.stringify(hook.headers)).not.toContain('Bearer fb');
+    const box = t.app.get<SecretBox>(SECRET_BOX);
+    expect(openWebhookSecret(box, hook)).toBe(`whsec_${Buffer.from('s').toString('base64')}`);
+    expect(openWebhookHeaders(box, hook)).toEqual({ Authorization: 'Bearer fb' });
     expect((await t.db.select().from(translations).where(eq(translations.spaceId, space.id))).map(it => it.key).sort()).toEqual([
       'bye',
       'greeting',

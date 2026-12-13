@@ -10,6 +10,7 @@ Webhooks deliver HTTP POST notifications to external URLs when content or transl
 
 ```
 webhooks       (id uuid, space_id, name, url, enabled, events text[], headers jsonb, secret, created_at, updated_at)
+                — secret and each header value encrypted (see "Encrypted at rest" below); header names as they are
 webhook_logs   (id uuid, webhook_id → webhooks on delete cascade, delivery fields, created_at)
                 — execution history (not capped or pruned; one row per delivery)
 ```
@@ -67,6 +68,22 @@ webhook keeps, a value replaces, `null` keeps the one it has, a header left out 
 kept). At most 20; a name is an HTTP token, a value one line of at most 2000 characters; a name Localess sets itself
 (see [Destination restrictions](#destination-restrictions-ssrf-protection)) or one given twice (case-insensitive) is a 400,
 and so is `null` for a header that has no value.
+
+**Encrypted at rest.** The signing secret and each header value are stored encrypted with the server's secret key
+(`LOCALESS_SECRET_KEY` or the generated `secret.key`, the key that also protects integration keys:
+[Configuration](deployment/configuration.md#keys-saved-in-the-app)), so a database dump or backup doesn't give them away.
+`shared/utils/webhook-secrets.ts` seals and opens them, each bound to its webhook and field (`webhook:<id>:secret`,
+`webhook:<id>:header:<name in lower case>`): a value copied into another webhook or header doesn't decrypt, and a header
+whose name only changes case keeps its value. They are decrypted only by `WebhookDispatcher`, just before a delivery; a
+header kept on update (`null`) keeps its encrypted value. They follow a [key
+rotation](deployment/updates.md#rotating-the-secret-key) like the integration keys (`SealedValueRepository`).
+
+- Without a secret key on the server (data directory not writable and `LOCALESS_SECRET_KEY` unset), creating a signed
+  webhook, a new secret or a header value is a `503` with the reason; a webhook without them works.
+- When the server can't decrypt them (the secret key changed or was lost), a delivery sends nothing: it is logged as a
+  `SECRET` failure, "create a new secret, or enter the headers again". The URL's query values are not encrypted (the
+  list's search reads the URL); they are masked in answers and logs.
+- The Firebase import encrypts them the same way; without a secret key it leaves them out, with a warning.
 
 The URL's query values are masked the same way (`shared/utils/webhook-url.ts`): build and deploy hooks (GCP Cloud Build's
 `…:webhook?key=…&secret=…`), revalidation routes (`?secret=…`) and automation tools put their credentials there. A webhook
@@ -194,6 +211,7 @@ enum WebhookErrorType {
   TIMEOUT = 'TIMEOUT',
   NETWORK = 'NETWORK',
   HTTP = 'HTTP',
+  SECRET = 'SECRET',     // its secret or a header value can't be decrypted on this server: nothing was sent
 }
 
 interface WebhookLogBase {
@@ -216,7 +234,7 @@ interface WebhookLogSuccess extends WebhookLogBase {
 
 interface WebhookLogFailure extends WebhookLogBase {
   status: WebhookStatus.FAILURE;
-  errorType: WebhookErrorType;       // timeout | network | http
+  errorType: WebhookErrorType;       // timeout | network | http | secret
   statusCode?: number;
   statusText?: string;
   responseBody?: string;

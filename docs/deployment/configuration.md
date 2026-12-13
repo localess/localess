@@ -122,7 +122,7 @@ key saved in the app, if there is one.
 |----------|---------|---------|
 | `LOCALESS_TRANSLATE_PRIMARY` | – | `deepl` or `google`: the provider tried first when both are connected. Locks the choice in the app. Unset: the admin's choice, else DeepL |
 | `LOCALESS_TRANSLATE_PROVIDER` | – | `stub` echoes the input back — for development only |
-| `LOCALESS_SECRET_KEY` | – | At least 32 characters. Encrypts the keys saved in the app. Unset: generated once into `$LOCALESS_DATA_DIR/secret.key` |
+| `LOCALESS_SECRET_KEY` | – | At least 32 characters. Encrypts the keys saved in the app (integration keys, webhook secrets and header values). Unset: generated once into `$LOCALESS_DATA_DIR/secret.key` |
 | `LOCALESS_SECRET_KEY_PREVIOUS` | – | Keys from before a rotation, comma-separated, each at least 32 characters: they still decrypt what they encrypted, never encrypt. See [Rotating the secret key](updates.md#rotating-the-secret-key) |
 
 **Machine translation with two providers:** a language pair the primary supports goes to the primary, any other pair to
@@ -132,17 +132,23 @@ answers `412 Precondition Failed` and the UI asks the user to have an admin conn
 
 ### Keys saved in the app
 
+The integration keys of Admin → Settings → Integrations, and each webhook's signing secret and custom header values
+([Webhooks](../webhooks.md#storage)).
+
 - They are encrypted in the database (AES-256-GCM) with `LOCALESS_SECRET_KEY`, or the generated `secret.key`, and are
-  never shown again: the app shows only their last 4 characters. To change one, replace it.
+  never shown again: the app shows only an integration key's last 4 characters, and a webhook header's name. To change
+  one, replace it.
 - This protects them in a database dump or backup. It does not protect them from someone who controls the server, who
   can read the secret as they could read a `.env` file.
 - **Keep the data directory persistent** (the `/data` volume in Docker) and **back up `secret.key` apart from the
   database**, for example in a password manager. Several instances sharing one database need the same secret: set
   `LOCALESS_SECRET_KEY` on all of them.
-- If the secret is lost or changes, only the saved keys are affected: their cards say the key can't be read, and an
-  admin enters them again. Everything else keeps working.
+- If the secret is lost or changes, only the saved keys are affected: integration cards say the key can't be read, and
+  an admin enters it again; a webhook's deliveries fail as `SECRET` (nothing is sent) until it gets a new secret or its
+  headers are entered again. Everything else keeps working.
 - If the data directory isn't writable and `LOCALESS_SECRET_KEY` is unset, the server still starts; integrations from
-  the environment work, and saving a key in the app is refused with the reason.
+  the environment work, and saving a key in the app (an integration key, a webhook secret or header value) is refused
+  with the reason.
 - **Rotation:** each encrypted value names the key that encrypted it (by a fingerprint, never the key), so a new key
   can take over while the old one still decrypts: `LOCALESS_SECRET_KEY_PREVIOUS`, or the later lines of `secret.key`.
   A server with previous keys moves every value to the current key at boot (`localess secret:reseal` by hand). The

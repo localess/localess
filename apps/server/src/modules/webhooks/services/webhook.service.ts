@@ -1,12 +1,15 @@
 import type { Page, Webhook, WebhookCreate, WebhookPageable, WebhookUpdate } from '@localess/shared';
-import { BadRequestException, Inject, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, Inject, Injectable, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
 
 import { APP_CONFIG, type AppConfig } from '../../../infra/config/config.js';
+import { newUuid } from '../../../infra/database/id.js';
+import { SECRET_BOX, type SecretBox } from '../../../infra/secrets/secret-box.js';
 import type { WebhookEntity } from '../../../shared/entities/webhook.entity.js';
 import { SpaceLookupRepository } from '../../../shared/repositories/space-lookup.repository.js';
 import { toWebhook } from '../../../shared/transformers/webhook.transformer.js';
 import { toPage } from '../../../shared/utils/paging.js';
 import { checkWebhookUrl, isReservedWebhookHeader } from '../../../shared/utils/webhook-request.js';
+import { sealWebhookHeaders, sealWebhookSecret } from '../../../shared/utils/webhook-secrets.js';
 import { newWebhookSecret } from '../../../shared/utils/webhook-signature.js';
 import { unmaskWebhookUrl, WEBHOOK_URL_MASK } from '../../../shared/utils/webhook-url.js';
 import { WebhookRepository } from '../repositories/webhook.repository.js';
@@ -16,7 +19,8 @@ const nonEmpty = (headers: Record<string, string>): Record<string, string> | nul
 
 /**
  * Webhook configuration (the delivery logs: `WebhookLogService`); delivery is `WebhookDispatcher` (shared). Every route
- * checks the space first (404 "Space not found" before "Webhook not found").
+ * checks the space first (404 "Space not found" before "Webhook not found"). The signing secret and header values are
+ * stored sealed (`shared/utils/webhook-secrets.ts`): without a secret key on this server, saving one is a 503.
  */
 @Injectable()
 export class WebhookService {
@@ -24,6 +28,7 @@ export class WebhookService {
     @Inject(APP_CONFIG) private readonly config: AppConfig,
     private readonly spaceLookupRepository: SpaceLookupRepository,
     private readonly webhookRepository: WebhookRepository,
+    @Inject(SECRET_BOX) private readonly secretBox: SecretBox,
   ) {}
 
   /**
@@ -56,13 +61,18 @@ export class WebhookService {
     this.assertDeliverable(input.url);
     await this.requireSpace(spaceId);
     this.assertHeaders(Object.keys(input.headers ?? {}));
+    const headers = nonEmpty(input.headers ?? {});
     const secret = input.signed ? newWebhookSecret() : null;
+    if (headers || secret) this.assertSecretStorage();
+    // The id first: the sealed values are bound to it.
+    const id = newUuid();
     const webhookId = await this.webhookRepository.create(spaceId, {
+      id,
       name: input.name,
       url: input.url,
       events: input.events,
-      headers: nonEmpty(input.headers ?? {}),
-      secret,
+      headers: headers && sealWebhookHeaders(this.secretBox, id, headers),
+      secret: secret && sealWebhookSecret(this.secretBox, id, secret),
     });
     const webhook = toWebhook(await this.findWebhook(spaceId, webhookId));
     return secret ? { ...webhook, secret } : webhook;
@@ -82,7 +92,7 @@ export class WebhookService {
       name: input.name,
       url,
       events: input.events,
-      ...(input.headers ? { headers: this.mergeHeaders(current.headers ?? {}, input.headers) } : {}),
+      ...(input.headers ? { headers: this.mergeHeaders(current.id, current.headers ?? {}, input.headers) } : {}),
     });
     return toWebhook(await this.findWebhook(spaceId, webhookId));
   }
@@ -98,9 +108,11 @@ export class WebhookService {
    * a webhook without one starts signing.
    */
   async createSecret(spaceId: string, webhookId: string): Promise<Webhook> {
-    await this.requireWebhook(spaceId, webhookId);
+    // Sealed with the stored id: the path's may differ in case.
+    const { id } = await this.requireWebhook(spaceId, webhookId);
+    this.assertSecretStorage();
     const secret = newWebhookSecret();
-    await this.webhookRepository.update(spaceId, webhookId, { secret });
+    await this.webhookRepository.update(spaceId, webhookId, { secret: sealWebhookSecret(this.secretBox, id, secret) });
     return { ...toWebhook(await this.findWebhook(spaceId, webhookId)), secret };
   }
 
@@ -116,16 +128,33 @@ export class WebhookService {
     await this.webhookRepository.delete(spaceId, webhookId);
   }
 
-  /** The headers to store: a `null` value keeps the one the header has (a 400 when it has none). */
-  private mergeHeaders(current: Record<string, string>, input: Record<string, string | null>): Record<string, string> | null {
+  /**
+   * The headers to store, sealed: a new value is sealed, a `null` value keeps the sealed one the header has (a 400 when
+   * it has none; its seal names the header in lower case, so a name whose case changed keeps it).
+   */
+  private mergeHeaders(
+    webhookId: string,
+    current: Record<string, string>,
+    input: Record<string, string | null>,
+  ): Record<string, string> | null {
     this.assertHeaders(Object.keys(input));
+    if (Object.values(input).some(it => it !== null)) this.assertSecretStorage();
     const headers: Record<string, string> = {};
     for (const [name, value] of Object.entries(input)) {
-      const kept = value ?? Object.entries(current).find(([it]) => it.toLowerCase() === name.toLowerCase())?.[1];
+      if (value !== null) {
+        headers[name] = sealWebhookHeaders(this.secretBox, webhookId, { [name]: value })[name];
+        continue;
+      }
+      const kept = Object.entries(current).find(([it]) => it.toLowerCase() === name.toLowerCase())?.[1];
       if (kept === undefined) throw new BadRequestException(`Header ${name} has no value to keep`);
       headers[name] = kept;
     }
     return nonEmpty(headers);
+  }
+
+  /** Secrets are only stored sealed: without a key on this server (data dir not writable, no LOCALESS_SECRET_KEY), a 503. */
+  private assertSecretStorage(): void {
+    if (!this.secretBox.available) throw new ServiceUnavailableException(this.secretBox.reason);
   }
 
   /** Names Localess sets itself are refused, and a name given twice (headers are case-insensitive). */

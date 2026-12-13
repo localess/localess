@@ -9,8 +9,10 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { newUuid } from '../src/infra/database/id.js';
 import { schemas, taskLogs, tasks, tokens, webhookLogs, webhooks } from '../src/infra/database/schema.js';
 import { EventService } from '../src/infra/events/event.service.js';
+import { SECRET_BOX, type SecretBox } from '../src/infra/secrets/secret-box.js';
 import { WebhookLogCleanupService } from '../src/modules/webhooks/services/webhook-log-cleanup.service.js';
 import { newApiToken } from '../src/shared/utils/api-token-format.js';
+import { openWebhookHeaders, openWebhookSecret } from '../src/shared/utils/webhook-secrets.js';
 import { S1, S2, UUID_V7 } from './ids.js';
 import { tokenRow } from './seed.js';
 import { api, createTestApp, insertSpace, TestApp, userWithAccess, XHR } from './test-app.js';
@@ -169,10 +171,13 @@ describe('app API: tokens, webhooks, tasks, OpenAPI', () => {
   describe('webhooks', () => {
     const base = `/api/app/spaces/${S1}/webhooks`;
     let hook: { id: string };
-    const headersOf = async (id: string) =>
-      (await t.db.select({ headers: webhooks.headers }).from(webhooks).where(eq(webhooks.id, id)))[0].headers;
-    const secretOf = async (id: string) =>
-      (await t.db.select({ secret: webhooks.secret }).from(webhooks).where(eq(webhooks.id, id)))[0].secret;
+    /** The stored values, opened (they are stored sealed: webhook-secrets.test.ts). */
+    const stored = async (id: string) => (await t.db.select().from(webhooks).where(eq(webhooks.id, id)))[0];
+    const headersOf = async (id: string) => {
+      const row = await stored(id);
+      return row.headers && openWebhookHeaders(t.app.get<SecretBox>(SECRET_BOX), row);
+    };
+    const secretOf = async (id: string) => openWebhookSecret(t.app.get<SecretBox>(SECRET_BOX), await stored(id)) ?? null;
 
     it('creates enabled webhooks, refusing a URL delivery would refuse', async () => {
       expect((await manager.post(base, { name: 'Bad', url: 'http://example.com/hook', events: ['content.published'] })).statusCode).toBe(
