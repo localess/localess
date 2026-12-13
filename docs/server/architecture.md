@@ -147,6 +147,16 @@ update(spaceId: string, id: string, values: TranslationUpdate, tx?: Transaction)
 A new shared service (a queue, a message broker) goes in `shared/services/` and is added to `SharedModule`. `infra/`
 stays technical (database connection, storage drivers, events, HTTP plumbing) and knows no domain.
 
+## Shutdown
+
+Nest owns the stop signals (`enableShutdownHooks` in `app.factory.ts`); nothing else registers a `process.on('SIGTERM')`.
+`releaseShutdownSignals()` (`infra/database/embedded-postgres.ts`) removes the handler embedded-postgres registers on
+import, which stopped Postgres in parallel with the services and exited before they finished. On a stop, Nest clears the
+scheduled jobs (`beforeApplicationShutdown`), closes HTTP, then runs `onApplicationShutdown` module by module, feature
+modules first and the global ones last: work that must finish (a task, webhook deliveries, mail) waits for it there,
+and `DatabaseModule` ends the pool, then stops the embedded cluster, after everything else. The CLI closes its own
+context and keeps the library's handler.
+
 ## Naming
 
 Files, classes, methods, models, utils: [Naming](naming.md).

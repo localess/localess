@@ -9,6 +9,7 @@ import { FastifyAdapter, NestFastifyApplication } from '@nestjs/platform-fastify
 import { AppModule } from './app.module.js';
 import { AppConfig } from './infra/config/config.js';
 import { DATABASE, type Database } from './infra/database/database.module.js';
+import { releaseShutdownSignals } from './infra/database/embedded-postgres.js';
 import { registerResponseHeaders } from './infra/http/response-headers.js';
 import { registerCdnCors } from './infra/http/v1/cdn-cors.js';
 import { SpaFallbackFilter } from './infra/static/spa-fallback.filter.js';
@@ -31,6 +32,8 @@ export async function createApp(config: AppConfig): Promise<NestFastifyApplicati
     },
   );
   app.enableShutdownHooks();
+  // Postgres (when embedded) stops last, after the services, not in parallel with them.
+  releaseShutdownSignals();
   const fastify = app.getHttpAdapter().getInstance();
   // Body-less actions (publish, overview, regenerate…) are often sent with `Content-Type: application/json`
   // and no body, which Fastify rejects with 400. Treat an empty body as none; everything else keeps

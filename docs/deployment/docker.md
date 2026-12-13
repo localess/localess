@@ -103,7 +103,8 @@ Sign in with them and choose a new password (see [The first administrator](overv
 
 The embedded cluster listens on `127.0.0.1` inside the container only (port
 `LOCALESS_EMBEDDED_PG_PORT`, default `5433`) and is stopped cleanly when the container receives
-`SIGTERM` (`docker stop`). It is a real Postgres 18 cluster — back it up like one (see
+`SIGTERM` (`docker stop`): last, after the server has stopped taking requests and its running work (tasks, webhook
+deliveries, mail) has finished, so a stop logs nothing and exits with code 143. It is a real Postgres 18 cluster — back it up like one (see
 [Updates & Backups](updates.md#backups)).
 
 You can move from the embedded database to an external one later: `pg_dump` the embedded cluster

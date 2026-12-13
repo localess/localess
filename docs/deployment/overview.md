@@ -73,7 +73,7 @@ node apps/server/dist/main.js                                              # fir
 The server finds the Angular build relative to its own location; set `LOCALESS_STATIC_DIR` if you
 put it elsewhere. `LOCALESS_DATA_DIR` defaults to `.data` in the repository root (resolved from the server's own
 location, so the server and the CLI always agree); set it to an absolute path to keep data elsewhere. Run the process under a supervisor (systemd or similar) that restarts it and sends
-`SIGTERM` to stop it — the server shuts the embedded Postgres down cleanly on exit.
+`SIGTERM` to stop it — the server shuts the embedded Postgres down cleanly on exit, after its own work.
 
 ---
 

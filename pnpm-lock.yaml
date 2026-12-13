@@ -368,6 +368,9 @@ importers:
       archiver:
         specifier: ^7.0.1
         version: 7.0.1
+      async-exit-hook:
+        specifier: ^2.0.1
+        version: 2.0.1
       deepl-node:
         specifier: ^1.28.0
         version: 1.28.0(debug@4.4.3(supports-color@8.1.1))(supports-color@8.1.1)
@@ -426,6 +429,9 @@ importers:
       '@types/archiver':
         specifier: ^7.0.0
         version: 7.0.0
+      '@types/async-exit-hook':
+        specifier: ^2.0.2
+        version: 2.0.2
       '@types/fluent-ffmpeg':
         specifier: ^2.1.28
         version: 2.1.28
@@ -5131,6 +5137,9 @@ packages:
 
   '@types/archiver@7.0.0':
     resolution: {integrity: sha512-/3vwGwx9n+mCQdYZ2IKGGHEFL30I96UgBlk8EtRDDFQ9uxM1l4O5Ci6r00EMAkiDaTqD9DQ6nVrWRICnBPtzzg==}
+
+  '@types/async-exit-hook@2.0.2':
+    resolution: {integrity: sha512-RJbTNivnnn+JzNiQTtUgwo/1S6QUHwI5JfXCeUPsqZXB4LuvRwvHhbKFSS5jFDYpk8XoEAYVW2cumBOdGpXL2Q==}
 
   '@types/body-parser@1.19.6':
     resolution: {integrity: sha512-HLFeCYgz89uk22N5Qg3dvGvsv46B8GLvKKo1zKG4NybA8U2DiEO3w9lqGg29t/tfLRJpJ6iQxnVw4OnB7MoM9g==}
@@ -15901,6 +15910,8 @@ snapshots:
   '@types/archiver@7.0.0':
     dependencies:
       '@types/readdir-glob': 1.1.5
+
+  '@types/async-exit-hook@2.0.2': {}
 
   '@types/body-parser@1.19.6':
     dependencies:
