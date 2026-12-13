@@ -18,7 +18,7 @@ password_reset_tokens (token_hash PK, user_id → users CASCADE): expires_at, us
 | `sessions`, `password_reset_tokens` | **Cleaned up** by `AuthCleanupService` at start and every hour: sessions past `expires_at`, reset tokens used or expired over a day ago (a link that expired recently still answers "expired"). |
 | `users.lock` (Firebase) | **Dropped in 5.0.0**: a locked user could sign in but not change their own profile, email or password, for a shared demo login. There is no column, no API and no UI for it. Blocking someone is `disabled` (no sign-in, sessions deleted); a shared login is better replaced by separate Viewer accounts, and an email or password change already needs the current password or a recent sign-in. |
 | `users.email_verified` | **Kept as information**: the address was confirmed by an identity provider (an OIDC sign-in, until 5.0.0) or set by the first-admin seed; an email change resets it. There is no verification email, and sign-in does not depend on it. |
-| `user_identities` (Google / Microsoft sign-in links) | **Dropped in 5.0.0** with social login (migration `0002_remove_social_login`, which also ends the sessions of users left without a password). See [Social login](social-login.md). |
+| `user_identities` (Google / Microsoft sign-in links) | **Dropped in 5.0.0** with social login, before the first release (not in `0000_init.sql`; no migration drops it). See [Social login](social-login.md). |
 | `user_credentials.hash_algo` | One value (`argon2id`) today; the column leaves room for a future algorithm and rehash on sign-in. |
 
 ## `tokens`

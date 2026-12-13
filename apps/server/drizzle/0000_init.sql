@@ -247,15 +247,6 @@ CREATE TABLE "user_credentials" (
 	CONSTRAINT "user_credentials_hash_algo_check" CHECK ("user_credentials"."hash_algo" in ('argon2id'))
 );
 --> statement-breakpoint
-CREATE TABLE "user_identities" (
-	"user_id" uuid NOT NULL,
-	"provider" text NOT NULL,
-	"provider_subject" text NOT NULL,
-	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
-	CONSTRAINT "user_identities_provider_provider_subject_pk" PRIMARY KEY("provider","provider_subject"),
-	CONSTRAINT "user_identities_provider_check" CHECK ("user_identities"."provider" in ('google', 'microsoft'))
-);
---> statement-breakpoint
 CREATE TABLE "users" (
 	"id" uuid PRIMARY KEY NOT NULL,
 	"email" text NOT NULL,
@@ -288,7 +279,7 @@ CREATE TABLE "webhook_logs" (
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	CONSTRAINT "webhook_logs_event_check" CHECK ("webhook_logs"."event" in ('content.published', 'content.unpublished', 'content.changed', 'translation.published', 'translation.changed')),
 	CONSTRAINT "webhook_logs_status_check" CHECK ("webhook_logs"."status" in ('SUCCESS', 'FAILURE')),
-	CONSTRAINT "webhook_logs_error_type_check" CHECK ("webhook_logs"."error_type" in ('TIMEOUT', 'NETWORK', 'HTTP'))
+	CONSTRAINT "webhook_logs_error_type_check" CHECK ("webhook_logs"."error_type" in ('TIMEOUT', 'NETWORK', 'HTTP', 'SECRET'))
 );
 --> statement-breakpoint
 CREATE TABLE "webhooks" (
@@ -328,7 +319,6 @@ ALTER TABLE "tokens" ADD CONSTRAINT "tokens_space_id_spaces_id_fk" FOREIGN KEY (
 ALTER TABLE "translation_snapshots" ADD CONSTRAINT "translation_snapshots_space_id_spaces_id_fk" FOREIGN KEY ("space_id") REFERENCES "public"."spaces"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "translations" ADD CONSTRAINT "translations_space_id_spaces_id_fk" FOREIGN KEY ("space_id") REFERENCES "public"."spaces"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "user_credentials" ADD CONSTRAINT "user_credentials_user_id_users_id_fk" FOREIGN KEY ("user_id") REFERENCES "public"."users"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
-ALTER TABLE "user_identities" ADD CONSTRAINT "user_identities_user_id_users_id_fk" FOREIGN KEY ("user_id") REFERENCES "public"."users"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "webhook_logs" ADD CONSTRAINT "webhook_logs_webhook_id_webhooks_id_fk" FOREIGN KEY ("webhook_id") REFERENCES "public"."webhooks"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "webhooks" ADD CONSTRAINT "webhooks_space_id_spaces_id_fk" FOREIGN KEY ("space_id") REFERENCES "public"."spaces"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 CREATE UNIQUE INDEX "assets_legacy_idx" ON "assets" USING btree ("space_id","legacy_id");--> statement-breakpoint
@@ -350,7 +340,6 @@ CREATE UNIQUE INDEX "tasks_running_space_idx" ON "tasks" USING btree ("space_id"
 CREATE INDEX "tokens_space_idx" ON "tokens" USING btree ("space_id","created_at" DESC NULLS LAST);--> statement-breakpoint
 CREATE UNIQUE INDEX "translations_key_idx" ON "translations" USING btree ("space_id","key");--> statement-breakpoint
 CREATE INDEX "translations_key_bytes_idx" ON "translations" USING btree ("space_id","key" COLLATE "C");--> statement-breakpoint
-CREATE INDEX "user_identities_user_idx" ON "user_identities" USING btree ("user_id");--> statement-breakpoint
 CREATE UNIQUE INDEX "users_email_idx" ON "users" USING btree (lower("email"));--> statement-breakpoint
 CREATE INDEX "webhook_logs_webhook_idx" ON "webhook_logs" USING btree ("webhook_id","created_at" DESC NULLS LAST);--> statement-breakpoint
 CREATE INDEX "webhooks_space_idx" ON "webhooks" USING btree ("space_id","name");

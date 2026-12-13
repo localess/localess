@@ -1,12 +1,8 @@
-import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-
 import pg from 'pg';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { createTestDatabase, MIGRATION_COUNT, TestDatabase } from '../../../test/database.js';
-import { migrateDatabase, MIGRATIONS_FOLDER } from './migrate.js';
+import { migrateDatabase } from './migrate.js';
 
 const A = '00000000-0000-7000-8000-00000000000a';
 const B = '00000000-0000-7000-8000-00000000000b';
@@ -172,36 +168,5 @@ describe('migrateDatabase', () => {
       const { rows } = await pool.query(`select count(*)::int as n from ${table}`);
       expect(rows[0].n, table).toBe(0);
     }
-  });
-  it('0002 drops the Google and Microsoft links and signs out the users left without a password', async () => {
-    // The database as 5.0.0 betas left it: migrated up to 0001, with an OAuth-only user signed in.
-    const before = mkdtempSync(join(tmpdir(), 'localess-drizzle-'));
-    try {
-      cpSync(MIGRATIONS_FOLDER, before, { recursive: true });
-      const journalFile = join(before, 'meta', '_journal.json');
-      const journal = JSON.parse(readFileSync(journalFile, 'utf8')) as { entries: { tag: string }[] };
-      const upTo = journal.entries.findIndex(it => it.tag === '0002_remove_social_login');
-      writeFileSync(journalFile, JSON.stringify({ ...journal, entries: journal.entries.slice(0, upTo) }));
-      await migrateDatabase(pool, before);
-    } finally {
-      rmSync(before, { recursive: true, force: true });
-    }
-    await pool.query(`insert into users (id, email) values ($1, 'google@example.com'), ($2, 'password@example.com')`, [A, B]);
-    await pool.query(`insert into user_identities (user_id, provider, provider_subject) values ($1, 'google', 'sub-1')`, [A]);
-    await pool.query(`insert into user_credentials (user_id, password_hash, hash_algo) values ($1, 'hash', 'argon2id')`, [B]);
-    await pool.query(
-      `insert into sessions (id, user_id, expires_at) values ('google-session', $1, now() + interval '1 day'), ('password-session', $2, now() + interval '1 day')`,
-      [A, B],
-    );
-
-    await migrateDatabase(pool);
-
-    expect(await tables()).toEqual(EXPECTED_TABLES);
-    expect((await pool.query(`select id from sessions order by id`)).rows).toEqual([{ id: 'password-session' }]);
-    // The user stays: an admin sends them a password reset link.
-    expect((await pool.query(`select email from users order by email`)).rows.map(r => r.email)).toEqual([
-      'google@example.com',
-      'password@example.com',
-    ]);
   });
 });

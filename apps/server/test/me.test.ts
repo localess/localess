@@ -96,7 +96,7 @@ describe('own profile', () => {
   });
 
   it('refuses email and password changes on an account without a password: only a reset link sets one', async () => {
-    // Such a session predates 5.0.0's removal of Google and Microsoft sign-in (migration 0002 ends them all).
+    // An account added without a password (Admin → Users leaves it empty) until its reset link is used.
     const user = await createUser(t, { email: 'no-password@example.com', role: 'VIEWER' });
     const cookie = `${SESSION_COOKIE}=${(await t.app.get(SessionService).create(user.id)).token}`;
 

@@ -14,8 +14,8 @@ in another edition.
   `LOCALESS_AUTH_CUSTOM_DOMAIN`, `LOCALESS_AUTH_AUTO_REGISTER`, `LOCALESS_GOOGLE_CLIENT_ID` / `_SECRET` / `_ISSUER` and
   `LOCALESS_MICROSOFT_CLIENT_ID` / `_SECRET` / `_ISSUER` variables (ignored when set); the `oauth sign-in` line of
   `localess check`; the `openid-client` and `oauth2-mock-server` dependencies.
-- **Database:** migration `0002_remove_social_login` drops `user_identities` and deletes the sessions of users without
-  a password, who could no longer sign in. Their accounts, roles and work stay.
+- **Database:** the `user_identities` table is gone from the schema (`0000_init.sql`, regenerated before the first
+  release: no released install ever had it, so no migration drops it).
 - **Users without a password:** an admin adds them with the password left empty, then copies a password reset link
   (Admin → Users → ⋮ → **Copy password reset link**, no SMTP needed) and sends it; with SMTP, "Forgot password?" works
   too. The Users list shows *No password* until then.

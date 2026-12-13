@@ -5,29 +5,15 @@
     {
       "idx": 0,
       "version": "7",
-      "when": 1797095174176,
+      "when": 1797185547799,
       "tag": "0000_init",
       "breakpoints": true
     },
     {
       "idx": 1,
       "version": "7",
-      "when": 1797095174448,
+      "when": 1797185548004,
       "tag": "0001_locales",
-      "breakpoints": true
-    },
-    {
-      "idx": 2,
-      "version": "7",
-      "when": 1797155167445,
-      "tag": "0002_remove_social_login",
-      "breakpoints": true
-    },
-    {
-      "idx": 3,
-      "version": "7",
-      "when": 1797157928073,
-      "tag": "0003_webhook_secret_error",
       "breakpoints": true
     }
   ]
