@@ -80,7 +80,8 @@ is read with its own query); infrastructure modules (database, storage, events) 
 | `LOCALESS_TRANSLATE_PRIMARY` | – | `deepl` or `google`: tried first when both are connected |
 | `LOCALESS_TRANSLATE_PROVIDER` | – | `stub` echoes inputs (development) |
 | `UNSPLASH_API_KEY` | – | Enables the Unsplash asset picker; locks Unsplash there |
-| `LOCALESS_SECRET_KEY` | `$LOCALESS_DATA_DIR/secret.key` (generated) | Encrypts integration keys saved in the app (32+ characters) |
+| `LOCALESS_SECRET_KEY` | `$LOCALESS_DATA_DIR/secret.key` (generated) | Encrypts the keys saved in the app: integration keys, webhook secrets and header values (32+ characters) |
+| `LOCALESS_SECRET_KEY_PREVIOUS` | – | Keys from before a rotation, comma-separated (32+ characters each): they still decrypt, never encrypt |
 | `LOCALESS_WEBHOOK_ALLOW_INTERNAL` | `false` | Let webhooks reach private/loopback addresses (local development only) |
 | `LOCALESS_TASK_WORKER` | `true` | Run export/import tasks on this instance |
 | `LOCALESS_TASK_CONCURRENCY` | `1` | Tasks one instance runs at once (a space never runs two) |

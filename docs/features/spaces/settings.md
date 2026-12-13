@@ -223,6 +223,10 @@ from the server, like Locales (`GET /api/app/spaces/:s/environments`, `Page<Spac
 again), searched by name or URL through an `<ll-filter-toolbar>` (`onFilterChange()`). It reloads on the space's `spaces` change
 event. `GET …/environments/names` answers every environment as `IdNameUrl[]` (`{ id, name, url }`), in its order.
 
+An environment's URL must be `https:`, or plain `http:` on `localhost` / `127.0.0.1`: the app's CSP (`frame-src`) blocks other
+plain-`http:` addresses, and the Visual Editor then shows a blank frame (see
+[Security Headers](../../frontend-architecture.md#security-headers)).
+
 - `openAddDialog()` / `openEditDialog(environment)` — `EnvironmentDialogComponent` (name + URL, with the example URL under the field), then
   `SpaceEnvironmentService.create()` (`POST /api/app/spaces/:s/environments`, appended last) or `update()`
   (`PUT …/environments/:id`, name and URL together); both answer the `SpaceEnvironment`

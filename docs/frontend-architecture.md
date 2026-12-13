@@ -200,7 +200,8 @@ How the CSP is built:
 - **Inline event handlers** (`onload="…"`) are blocked. Angular used one for the stylesheet switch before it moved to an inline script; if a build brings one back, the stylesheet stays `media="print"` and the app is unstyled. The e2e error guard fails any test that logs a CSP violation, so a full e2e run on a production build catches it.
 - **Styles** need `'unsafe-inline'`: Angular component styles, Spartan and the inlined critical CSS all depend on it. Google Fonts are allowed for styles and fonts.
 - **Connections** allow `'self'` and any `https:` site: an upload from a link and an Unsplash import are downloaded by the browser before they are uploaded, and the release check calls `api.github.com`. A link to a plain `http:` file can't be uploaded that way.
-- **Frames** allow `https:` plus `http://localhost` / `http://127.0.0.1`, because visual-editor preview environments can be any site.
+- **Frames** allow `https:` plus `http://localhost` / `http://127.0.0.1` on any port, because visual-editor preview environments can be any site. A preview on another plain-`http:` address (a LAN address such as `http://192.168.1.20:3000`, `http://host.docker.internal:3000`) is blocked: the Visual Editor shows a blank frame. Serve it over HTTPS, or open it through `localhost`.
+- **Images and media** allow `'self'`, `data:`, `blob:` and any `https:` site: an image from a plain `http:` URL doesn't show.
 - **Adding a new external origin** (a script CDN, an API the browser calls directly, a font host) means adding it to the matching directive in `contentSecurityPolicy()` in `static-site.ts`, or the browser blocks it. The e2e suite reports a violation as a test failure (`watchAppErrors` in `apps/e2e/tests/support/fixtures.ts`), but only for the pages it visits.
 
 ## Implementation Files

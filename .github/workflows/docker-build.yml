@@ -69,6 +69,6 @@ jobs:
           labels: ${{ steps.meta.outputs.labels }}
           context: .
           # One multi-arch tag: Intel/AMD hosts pull amd64, Apple Silicon, Graviton and Ampere pull arm64.
-          # The arm64 half builds under QEMU (slower, release tags only); native ARM runners if it gets too slow.
+          # The arm64 half builds under QEMU (slower); native ARM runners if it gets too slow.
           platforms: linux/amd64,linux/arm64
           push: true
