@@ -73,7 +73,7 @@ describe('EditDocumentComponent', () => {
   });
 
   function setup(document: ContentDocument, options: { schemas?: Schema[]; selectedSpace?: Space } = {}) {
-    const schemas = options.schemas ?? [rootSchema, childSchema];
+    const schemas = signal(options.schemas ?? [rootSchema, childSchema]);
     const selectedSpace = signal(options.selectedSpace ?? space());
 
     const publish = vi.fn().mockReturnValue(of(undefined));
@@ -101,7 +101,7 @@ describe('EditDocumentComponent', () => {
           provide: SpaceStore,
           useValue: {
             documents: signal([]),
-            schemas: signal(schemas),
+            schemas,
             selectedSpace,
             locales: computed(() => (selectedSpace()?.spaceLocales ?? []).flatMap(it => (it.locale ? [it.locale] : []))),
             defaultLocale: computed(() => selectedSpace()?.defaultLocale),
@@ -117,6 +117,7 @@ describe('EditDocumentComponent', () => {
     return {
       component: fixture.componentInstance,
       fixture,
+      schemas,
       selectedSpace,
       publish,
       unpublish,
@@ -423,6 +424,20 @@ describe('EditDocumentComponent', () => {
     });
   });
 
+  it('sends the preview its content once the schemas have loaded, never without them (the page would go blank)', () => {
+    const data = { _id: 'root-id', _schema: 'root1', child: { _id: 'child-id', _schema: 'child1' } };
+    const { component, fixture, schemas } = setup(documentOf(data), { schemas: [] });
+    const sendEvent = vi.fn();
+    (component as unknown as { previewComponent: () => Partial<ContentPreviewComponent> }).previewComponent = () => ({ sendEvent });
+
+    component.onPreviewConnected();
+    expect(sendEvent).not.toHaveBeenCalled();
+
+    schemas.set([rootSchema, childSchema]);
+    fixture.detectChanges();
+    expect(sendEvent).toHaveBeenCalledExactlyOnceWith({ type: 'change', documentId: 'doc1', data });
+  });
+
   describe('schema path navigation', () => {
     it('onSchemaChange()/navigateToSchemaForwards() pushes the path and selects the child data', () => {
       const data = { _id: 'root-id', _schema: 'root1', child: { _id: 'child-id', _schema: 'child1' } };
@@ -704,6 +719,20 @@ describe('EditDocumentComponent', () => {
 
       expect(component.hoverSchemaPath()).toEqual(['root-id', 'child-id']);
       expect(component.hoverSchemaField()).toBe('title');
+    });
+
+    it("finds the nested blocks when the space's schemas load after the document (deep link)", () => {
+      const data = { _id: 'root-id', _schema: 'root1', child: { _id: 'child-id', _schema: 'child1' } };
+      const { component, fixture, schemas } = setup(documentOf(data), { schemas: [] });
+
+      schemas.set([rootSchema, childSchema]);
+      fixture.detectChanges();
+      component.onPreviewSchemaHover({ id: 'child-id' });
+
+      expect(component.hoverSchemaPath()).toEqual(['root-id', 'child-id']);
+      expect([...component.documentBlockIds()]).toEqual(['root-id', 'child-id']);
+      component.onPreviewSchemaSelect({ id: 'child-id', schema: 'child1' });
+      expect(component.schemaPath().map(it => it.contentId)).toEqual(['root-id', 'child-id']);
     });
 
     it('onPreviewSchemaLeave() clears the hover path and field', () => {

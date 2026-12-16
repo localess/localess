@@ -5,11 +5,13 @@ import {
   ChangeDetectorRef,
   Component,
   computed,
+  effect,
   inject,
   input,
   linkedSignal,
   OnInit,
   signal,
+  untracked,
   viewChild,
 } from '@angular/core';
 import { Router } from '@angular/router';
@@ -256,7 +258,18 @@ export class EditDocumentComponent implements OnInit, DirtyFormGuardComponent {
 
   isResizing = signal(false);
 
-  constructor() {}
+  constructor() {
+    // The blocks are found through the schemas, which may load after the document and the preview (and are live):
+    // without this the tree kept only the root, so hovering or clicking a block on the page did nothing in the form,
+    // and a page that connected first never got its content.
+    effect(() => {
+      this.schemaMapByName();
+      untracked(() => {
+        this.generateDocumentIdsTree();
+        this.sendCurrentContentToApp();
+      });
+    });
+  }
 
   ngOnInit(): void {
     const document = this.document();
@@ -645,6 +658,8 @@ export class EditDocumentComponent implements OnInit, DirtyFormGuardComponent {
   }
 
   private sendCurrentContentToApp(): void {
+    // Without its schema the content is extracted without any field, and the page would go blank.
+    if (!this.rootSchema()) return;
     const data = extractContent(this.documentData, this.schemaMapByName(), this.selectedLocale().id);
     this.previewComponent()?.sendEvent({ type: 'change', documentId: this.contentId(), data });
   }

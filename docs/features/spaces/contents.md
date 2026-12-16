@@ -179,6 +179,10 @@ script reads its new position from that `change`, so the page doesn't re-select 
 through `sendSelection()`. Nothing is saved: the change is an unsaved edit, like one made in the form. Adding blocks from the page isn't
 supported, because it needs a schema picker.
 
+**Schemas may load last:** the space's schemas can arrive after the document and after the preview connected. The content is
+only sent to the page once they are there, and `EditDocumentComponent` rebuilds its block tree (`documentIdsTree`) and sends
+the content again whenever they change.
+
 **Hover highlighting:** hovering a schema field in `EditDocumentSchemaComponent` fires `(schemaHover)`/`(schemaLeave)` →
 `EditDocumentComponent.onFormSchemaHover()`/`onFormSchemaLeave()` → forwarded to the app via
 `previewComponent()?.sendEvent({ type: 'hoverSchema' | 'leaveSchema', ... })`. Conversely, a `hoverSchema`/`leaveSchema` event _from_ the
