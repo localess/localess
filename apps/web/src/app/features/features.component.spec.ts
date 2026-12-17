@@ -30,6 +30,8 @@ function configureModule(overrides: {
   latestRelease?: Partial<Release> | null;
   /** ISO build date served by version.json; omit to simulate it not having loaded. */
   buildDate?: string;
+  /** What version.json calls the build; the compiled-in version when omitted. */
+  buildVersion?: string;
   /** The spaces the store holds (the space switcher's list). */
   spaces?: { id: string; name: string }[];
 }) {
@@ -51,7 +53,9 @@ function configureModule(overrides: {
           checkRemoteVersion: vi
             .fn()
             .mockReturnValue(
-              overrides.buildDate ? of({ version: environment.version, gitCommitSha: 'test', buildDate: overrides.buildDate }) : EMPTY,
+              overrides.buildDate
+                ? of({ version: overrides.buildVersion ?? environment.version, gitCommitSha: 'test', buildDate: overrides.buildDate })
+                : EMPTY,
             ),
         },
       },
@@ -191,7 +195,6 @@ describe('FeaturesComponent', () => {
     expect(fixture.componentInstance.hasNewVersion()).toBe(true);
   });
 
-  /** Tags are versions verbatim from 4.0.0 on, so the two compare without any rewriting. */
   it('reports no new version when the GitHub tag matches this build', () => {
     const fixture = configureModule({ ...whatsNewDefaults, latestRelease: { tag_name: environment.version } });
     fixture.detectChanges();
@@ -218,11 +221,12 @@ describe('FeaturesComponent', () => {
     expect(fixture.componentInstance.hasNewVersion()).toBe(false);
   });
 
-  /** `Version: 4.0.0` above `v4.1.0 available` would read as two schemes; there is only one now. */
-  it('announces the available version exactly as tagged', () => {
-    const fixture = configureModule({ ...whatsNewDefaults, latestRelease: { tag_name: NEWER_VERSION } });
+  /** Releases are tagged `v5.1.0`. `Version: 5.0.0` above `v5.1.0 available` would read as two schemes. */
+  it('announces the available version without the v of its tag', () => {
+    const fixture = configureModule({ ...whatsNewDefaults, latestRelease: { tag_name: `v${NEWER_VERSION}` } });
     fixture.detectChanges();
 
+    expect(fixture.componentInstance.hasNewVersion()).toBe(true);
     expect(fixture.componentInstance.versionTooltip()).toContain(`Version ${NEWER_VERSION} is available.`);
   });
 
@@ -315,6 +319,37 @@ describe('FeaturesComponent', () => {
     await settleVersionCheck(fixture);
 
     expect(fixture.componentInstance.versionTooltip()).toContain('This build is from');
+  });
+
+  it('names a test image and its commit, with nothing newer out', async () => {
+    const buildVersion = `${environment.version}-dev.20261217160258`;
+    const fixture = configureModule({ ...whatsNewDefaults, buildDate: '2026-12-17T16:02:58.000Z', buildVersion });
+    await settleVersionCheck(fixture);
+
+    expect(fixture.componentInstance.versionLabel()).toBe(`${environment.version} (dev)`);
+    expect(fixture.componentInstance.hasNewVersion()).toBe(false);
+    expect(fixture.componentInstance.versionTooltip()).toBe(`Pre-release ${buildVersion}, not for production. Commit test.`);
+  });
+
+  it('offers a test image the release it led to', async () => {
+    const fixture = configureModule({
+      ...whatsNewDefaults,
+      buildDate: '2026-12-17T16:02:58.000Z',
+      buildVersion: `${environment.version}-dev.20261217160258`,
+      latestRelease: { tag_name: `v${environment.version}`, published_at: '2026-12-20T16:02:58.000Z' },
+    });
+    await settleVersionCheck(fixture);
+
+    expect(fixture.componentInstance.hasNewVersion()).toBe(true);
+    expect(fixture.componentInstance.daysBehind()).toBe(3);
+  });
+
+  /** `version.json` is generated only for an image; a development checkout can hold one of an older release. */
+  it('ignores a version.json of another release', async () => {
+    const fixture = configureModule({ ...whatsNewDefaults, buildDate: '2026-06-01T00:00:00.000Z', buildVersion: '4.0.0' });
+    await settleVersionCheck(fixture);
+
+    expect(fixture.componentInstance.versionLabel()).toBe(environment.version);
   });
 
   /** Nothing to act on when current, so the tooltip stays a single sentence. */

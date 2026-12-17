@@ -1,6 +1,6 @@
 # Content and asset trees by `parent_id`
 
-Status: **implemented** — phase 1 (contents, plan: [content-tree-plan.md](content-tree-plan.md)) and phase 2 (assets).
+Status: **implemented** — phase 1 (contents) and phase 2 (assets).
 
 ## Goal
 
@@ -63,15 +63,19 @@ is reviewed with the queries that remain.
 - **By path** (public API `/contents/slugs/a/b/c`): one query walking the segments down from the root, one index probe
   per segment (`contents_slug_idx`).
 - **Snapshots** (`content_snapshots`, `content_link_snapshots`) store the computed `fullSlug` / `parentSlug` when they
-  are built, as today. A rename or move drops the drafts of the item and of everything under it, and both `/links`
-  lists; published snapshots keep the old path until the next publish, as today.
+  are built. A rename or move drops the drafts of the item and of everything under it, and both `/links` lists, and
+  rewrites the path (only `slug`, `fullSlug`, `parentSlug`, with a new `built_at`, their `cv`) in the published
+  snapshots of the item or of every published document under it, in the same transaction: the path is the tree's, so
+  the published body agrees with the path the CDN found it at, and unpublished edits stay unpublished. (Before 5.0.0
+  published snapshots kept the old path, and a folder publish skipped the documents under it, whose `updated_at` a move
+  leaves alone.)
 
 ### Operations
 
 | Operation | How |
 |---|---|
 | Create | Insert with `parent_id` (the foreign key checks the parent exists, and locks it against a delete). A slug taken under that parent is a 409 (the unique index; no pre-check race). The parent must be a folder (400). |
-| Rename | Update `slug` (and `name`) of one row. 409 when the slug is taken under the same parent. Drops the drafts of the item and of its subtree (their `fullSlug` changed), and the `/links` lists. |
+| Rename | Update `slug` (and `name`) of one row. 409 when the slug is taken under the same parent. Drops the drafts of the item and of its subtree (their `fullSlug` changed), and the `/links` lists; rewrites the path in their published snapshots (see Paths). |
 | Move a document | Update `parent_id` of one row. Same checks as create. |
 | Move a folder | Under `lockContents`: the target (and its ancestors) must not be the folder itself or under it (400 "A folder cannot be moved into itself"); then update `parent_id` of one row. |
 | Delete | Collect the subtree (recursive query on `parent_id`) for the change events and webhooks, then `delete where id = X`: the foreign key cascade removes the subtree and their snapshots. |

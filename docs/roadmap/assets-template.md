@@ -1,6 +1,6 @@
 # Test template "Assets (large)" (design)
 
-> Status: built (2026-10-17): [plan](../superpowers/plans/2026-10-17-assets-template.md). Builds on [Space templates](space-templates.md) and
+> Status: built (2026-10-17). Builds on [Space templates](space-templates.md) and
 > [Contents (all fields)](contents-template.md) (template files stored before the create transaction, keyed items).
 > Related: [Assets](../features/spaces/assets.md) · [E2E test plan](../../apps/e2e/TEST-PLAN.md)
 

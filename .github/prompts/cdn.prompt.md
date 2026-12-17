@@ -9,4 +9,4 @@ Key files:
 - `apps/server/src/modules/{contents,translations,assets}/*.public.controller.ts` — the CDN route handlers; shared plumbing in `apps/server/src/infra/http/v1/`
 - `apps/server/src/infra/http/v1/cache-control.ts` — cache TTL constants
 - `apps/server/src/auth/api-tokens/token-auth.service.ts` — token auth
-- `apps/server/src/modules/assets/asset-delivery.service.ts` — asset delivery and rendition cache
+- `apps/server/src/modules/assets/asset-delivery.service.ts` — asset delivery (transforms in the request, never stored)

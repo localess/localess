@@ -3,7 +3,7 @@ import type { ContentData } from '@localess/shared';
 /**
  * The ids a document's data points to, stored next to it (`assets`, `references`, `links`) for the CDN to resolve:
  * every ASSET and REFERENCE value, and every LINK to a document, in any locale and any block. Sorted, without
- * duplicates. Whoever writes a document's data stores these with it (the editor's save, templates); never taken from
+ * duplicates. Whoever writes a document's data stores these with it (the editor's save, a clone, templates); never taken from
  * a client.
  */
 export function contentRefs(data: ContentData): { assets: string[]; links: string[]; references: string[] } {

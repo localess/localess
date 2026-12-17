@@ -18,9 +18,14 @@ export class MeController {
     return this.meService.updateProfile(user, body);
   }
 
+  /** Needs the current password (403 otherwise: a borrowed session can't move the account); signs out every other session. */
   @Put('email')
-  async updateEmail(@CurrentUser() user: UserEntity, @Body({ schema: zMeEmailUpdate }) body: MeEmailUpdate): Promise<User> {
-    return this.meService.updateEmail(user, body);
+  async updateEmail(
+    @CurrentUser() user: UserEntity,
+    @CurrentSessionId() sessionId: string,
+    @Body({ schema: zMeEmailUpdate }) body: MeEmailUpdate,
+  ): Promise<User> {
+    return this.meService.updateEmail(user, sessionId, body);
   }
 
   /** Changing the password signs out every other session; the one route open while it must be changed. */

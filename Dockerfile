@@ -13,6 +13,11 @@ RUN npm install -g "$(node -p "require('./package.json').packageManager")"
 RUN pnpm fetch
 
 COPY . .
+# The commit the image is built from, for assets/version.json (`pnpm version:generate`); CI passes it, a local build
+# says `local-build`. Declared here, after the dependency layers, so a new commit does not invalidate them.
+ARG COMMIT_SHA
+# The version the app shows when it isn't package.json's: CI names a test image `5.0.0-dev.<date>`.
+ARG BUILD_VERSION
 # Builds the app and the server, then `pnpm deploy` writes a self-contained copy of the server to
 # /deploy/server: its build, migrations, @localess/shared and production dependencies only.
 RUN pnpm install --offline --frozen-lockfile \

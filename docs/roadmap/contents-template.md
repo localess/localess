@@ -1,6 +1,6 @@
 # Test template "Contents (all fields)" (design)
 
-> Status: built (2026-10-17): [plan](../superpowers/plans/2026-10-17-contents-template.md). Builds on [Space templates](space-templates.md) (server templates,
+> Status: built (2026-10-17). Builds on [Space templates](space-templates.md) (server templates,
 > `LOCALESS_TEST_TEMPLATES`, the `spaceTemplate` e2e fixture option). Related: [Concepts](../concepts.md) (how
 > localised values are stored) · [Publish flow](../publish-flow.md) · [Contents](../features/spaces/contents.md) ·
 > [E2E test plan](../../apps/e2e/TEST-PLAN.md)

@@ -33,10 +33,9 @@ export class FormErrorHandlerService {
             return `Should contain with a-z, A-Z, 0-9, - and underscore (_). Should start with a-z and end with a-z or A-Z or 0-9.`;
           case `^${CommonPattern.ID}$`:
             return `Should contain only a-z, A-Z, 0-9, hyphen (-), dot (.) and underscore (_). Should start with a-z or A-Z and end with a-z or A-Z or 0-9.`;
-          case `^${CommonPattern.SCHEMA_ID}$`:
-            return `Should contain only a-z, A-Z, and 0-9. Should start with a-z or A-Z and end with a-z or A-Z or 0-9.`;
           case `^${CommonPattern.ENUM_VALUE}$`:
             return `Should contain only a-z, A-Z, 0-9 and underscore (_). Should start with a-z and end with a-z or A-Z or 0-9.`;
+          // A schema name follows the same pattern (SCHEMA_NAME_PATTERN), with its own length limit.
           case String(TRANSLATION_KEY_PATTERN):
             return 'Should contain only a-z, A-Z, 0-9, dot (.), hyphen (-) and underscore (_). Should start with a letter and end with a letter or a digit.';
           case CommonPattern.SCHEMA_FIELD_NAME_TRANSLATION:

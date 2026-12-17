@@ -1,28 +1,18 @@
 import { ValidatorFn, Validators } from '@angular/forms';
+import { RESERVED_SCHEMA_NAMES, SCHEMA_NAME_MAX_LENGTH, SCHEMA_NAME_PATTERN } from '@localess/shared';
 import { CommonPattern, CommonValidator } from '@shared/validators/common.validator';
-
-const SCHEMA_RESERVED_IDS = [
-  'Translations',
-  'Links',
-  'ContentMetadata',
-  'ContentReference',
-  'ContentRichText',
-  'ContentLink',
-  'ContentData',
-  'ContentAsset',
-  'Content',
-];
 
 const SCHEMA_RESERVED_FIELD_NAMES = ['_id', '_schema'];
 
 export class SchemaValidator {
+  /** A schema's name: the rule the server checks (`zSchemaName`, @localess/shared). */
   public static ID: ValidatorFn[] = [
     Validators.required,
     CommonValidator.noSpace,
-    Validators.pattern(CommonPattern.SCHEMA_ID),
-    CommonValidator.reservedName(SCHEMA_RESERVED_IDS),
+    Validators.pattern(SCHEMA_NAME_PATTERN),
+    CommonValidator.reservedName(RESERVED_SCHEMA_NAMES),
     Validators.minLength(2),
-    Validators.maxLength(50),
+    Validators.maxLength(SCHEMA_NAME_MAX_LENGTH),
   ];
 
   public static TYPE: ValidatorFn[] = [Validators.required];

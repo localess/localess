@@ -54,6 +54,17 @@ describe('generateOpenApi', () => {
     }
   });
 
+  it('offers version=draft on every CDN read that has a draft: translations, links and contents', () => {
+    type Operation = { get?: { parameters?: { name?: string; schema?: { enum?: string[] } }[] } };
+    const paths = doc.paths as Record<string, Operation>;
+    const reads = Object.keys(paths).filter(path => /\/(translations\/\{locale\}|links|contents\/.+)$/.test(path));
+    expect(reads).toContain('/api/cdn/v1/spaces/{spaceId}/links');
+    for (const path of reads) {
+      const version = paths[path].get?.parameters?.find(param => param.name === 'version');
+      expect(version?.schema?.enum, path).toEqual(['published', 'draft']);
+    }
+  });
+
   it('every $ref resolves to a declared component', () => {
     const dangling = collectRefs(doc)
       .filter(ref => ref.startsWith('#/components/schemas/'))

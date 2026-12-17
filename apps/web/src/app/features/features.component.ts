@@ -65,7 +65,7 @@ import { LogoComponent } from '@shared/components/logo';
 import { Release } from '@shared/generated/github/models/release';
 import { ReposService } from '@shared/generated/github/services/repos.service';
 import { BreadcrumbItem } from '@shared/models/breadcrumb.model';
-import { Version } from '@shared/models/version.model';
+import { releaseOf, shortVersion, Version } from '@shared/models/version.model';
 import { HasRolePipe } from '@shared/pipes/has-role.pipe';
 import { HlmAvatarImports } from '@spartan-ng/helm/avatar';
 import { HlmBreadcrumbImports } from '@spartan-ng/helm/breadcrumb';
@@ -90,9 +90,8 @@ import { isVersionAtLeast, isVersionNewer, WHATS_NEW_DIALOG_CONTENT_CLASS } from
 import { WhatsNewDialogComponent } from './whats-new/whats-new-dialog.component';
 
 /**
- * The oldest release this build recognises. 4.0.0 is where support starts and where the tags dropped
- * their `v`, so a tag is taken as a version verbatim and anything below the floor is ignored outright
- * rather than parsed - GitHub's newest release can sit in the 3.x range for as long as it likes.
+ * The oldest release this build recognises. 4.0.0 is where support starts, so anything below the floor is
+ * ignored outright - GitHub's newest release can sit in the 3.x range for as long as it likes.
  */
 const MIN_SUPPORTED_VERSION = '4.0.0';
 
@@ -202,15 +201,27 @@ export class FeaturesComponent implements OnInit {
   isDebug = environment.debug;
   showDebugSettings = signal(false);
 
-  version = environment.version;
   /** Undefined until GitHub answers, and stays that way if it never does - the row still renders. */
   latestRelease = signal<Release | undefined>(undefined);
   currentVersion = signal<Version | undefined>(undefined);
 
-  /** Whether GitHub has published a release newer than this build. */
+  /**
+   * What this build is: a test image (`5.0.0-dev.<date>`) says so only in version.json, the version compiled in is the
+   * release it leads to. A version.json of another release is a leftover of a local build, and is ignored.
+   */
+  version = computed(() => {
+    const built = this.currentVersion()?.version;
+    return built && releaseOf(built) === releaseOf(environment.version) ? built : environment.version;
+  });
+  versionLabel = computed(() => shortVersion(this.version()));
+  isPreRelease = computed(() => this.version() !== releaseOf(this.version()));
+
+  /** Whether GitHub has published a release newer than this build: for a pre-release, the release it leads to too. */
   hasNewVersion = computed(() => {
     const tag = this.latestRelease()?.tag_name;
-    return tag ? isVersionNewer(tag, this.version) : false;
+    if (!tag) return false;
+    const release = releaseOf(this.version());
+    return isVersionNewer(tag, release) || (this.isPreRelease() && !isVersionNewer(release, tag));
   });
 
   /**
@@ -230,7 +241,11 @@ export class FeaturesComponent implements OnInit {
 
   versionTooltip = computed(() => {
     const release = this.latestRelease();
-    if (!release || !this.hasNewVersion()) return `You are on the latest version.`;
+    if (!release || !this.hasNewVersion()) {
+      if (!this.isPreRelease()) return `You are on the latest version.`;
+      const commit = this.currentVersion()?.gitCommitSha;
+      return `Pre-release ${this.version()}, not for production.${commit ? ` Commit ${commit.slice(0, 7)}.` : ''}`;
+    }
     const buildDate = this.currentVersion()?.buildDate;
     const built = buildDate ? ` This build is from ${new Date(buildDate).toLocaleDateString()}.` : '';
     const behind = this.daysBehind();
@@ -355,9 +370,10 @@ export class FeaturesComponent implements OnInit {
       .subscribe({
         next: value => {
           // A 3.x release is history, not an upgrade this build offers, so it is dropped here rather
-          // than guarded against in every computed downstream.
-          if (isVersionAtLeast(value.tag_name, MIN_SUPPORTED_VERSION)) {
-            this.latestRelease.set(value);
+          // than guarded against in every computed downstream. Tags carry a `v` (`v5.0.0`), versions don't.
+          const version = value.tag_name?.replace(/^v/, '') ?? '';
+          if (isVersionAtLeast(version, MIN_SUPPORTED_VERSION)) {
+            this.latestRelease.set({ ...value, tag_name: version });
           }
         },
         // Best effort: GitHub rate-limits anonymous calls and an install may have no internet access. Unhandled,
@@ -400,7 +416,8 @@ export class FeaturesComponent implements OnInit {
         console.log('remoteVersion', remoteVersion);
         const currentVersion = this.currentVersion();
         if (currentVersion) {
-          if (currentVersion.version !== remoteVersion.version) {
+          // Another release reloads the page; another build of the same one (each test image has its own version) asks.
+          if (releaseOf(currentVersion.version) !== releaseOf(remoteVersion.version)) {
             window.location.reload();
           } else if (currentVersion.gitCommitSha !== remoteVersion.gitCommitSha) {
             this.notificationService.info('New version is available', {

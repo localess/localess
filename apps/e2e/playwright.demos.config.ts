@@ -55,8 +55,7 @@ export default defineConfig({
       LOCALESS_ADMIN_PASSWORD: DEMO_ADMIN.initialPassword,
       LOCALESS_LOGIN_RATE_LIMIT: '10000',
       LOCALESS_LOG_LEVEL: 'warn',
-      // The start script's mock OpenID provider and mail catcher, on ports of their own (not offered in the app).
-      E2E_IDP_PORT: String(PORT + 1),
+      // The start script's mail catcher, on ports of its own.
       E2E_MAIL_PORT: String(PORT + 2),
     },
   },

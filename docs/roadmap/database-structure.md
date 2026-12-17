@@ -7,9 +7,8 @@ keep, what to move. Decisions are listed per table; open items are under [To do]
 
 ```
 users (id PK): email (unique on lower(email)), email_verified, display_name, photo_url, disabled, role,
-       lock, created_at, updated_at
+       created_at, updated_at
 user_credentials (user_id PK → users CASCADE): password_hash, hash_algo, updated_at
-user_identities (PK provider + provider_subject, user_id → users CASCADE): created_at
 sessions (id = sha256 of the cookie, user_id → users CASCADE): expires_at, last_seen_at, user_agent, ip, created_at
 password_reset_tokens (token_hash PK, user_id → users CASCADE): expires_at, used_at, created_at
 ```
@@ -17,8 +16,9 @@ password_reset_tokens (token_hash PK, user_id → users CASCADE): expires_at, us
 | Column / rule | Decision |
 |---|---|
 | `sessions`, `password_reset_tokens` | **Cleaned up** by `AuthCleanupService` at start and every hour: sessions past `expires_at`, reset tokens used or expired over a day ago (a link that expired recently still answers "expired"). |
-| `users.lock` | **Enforced by the server**: a locked user's own profile can be read but not changed (403 on the name/photo, email and password updates); the profile page hides those actions. It does not block sign-in (that is `disabled`). |
-| `users.email_verified` | **Kept as information**: the address was confirmed by an identity provider (an OIDC sign-in) or set by the first-admin seed; an email change resets it. There is no verification email, and sign-in does not depend on it (OIDC linking checks the provider's own claim). |
+| `users.lock` (Firebase) | **Dropped in 5.0.0**: a locked user could sign in but not change their own profile, email or password, for a shared demo login. There is no column, no API and no UI for it. Blocking someone is `disabled` (no sign-in, sessions deleted); a shared login is better replaced by separate Viewer accounts, and an email or password change already needs the current password or a recent sign-in. |
+| `users.email_verified` | **Kept as information**: the address was confirmed by an identity provider (an OIDC sign-in, until 5.0.0) or set by the first-admin seed; an email change resets it. There is no verification email, and sign-in does not depend on it. |
+| `user_identities` (Google / Microsoft sign-in links) | **Dropped in 5.0.0** with social login, before the first release (not in `0000_init.sql`; no migration drops it). See [Social login](social-login.md). |
 | `user_credentials.hash_algo` | One value (`argon2id`) today; the column leaves room for a future algorithm and rehash on sign-in. |
 
 ## `tokens`
@@ -156,7 +156,7 @@ translations (id PK, space_id → spaces CASCADE, key unique per space): locales
 | Column / rule | Decision |
 |---|---|
 | `type` | **Dropped**, with `TranslationType`: translations are plain text. `PLURAL` and `ARRAY` (JSON inside the string, no editor, unchecked) had no users. Export files no longer carry `type`; older files with it still import. The Firebase import drops it and keeps the value as stored. |
-| `key` | **One rule** (`isTranslationKey`, `@localess/shared`), checked where a key is created or renamed: App API, CLI push `add-missing`, import tasks. Existing keys are updated whatever their form; the Firebase import keeps keys as they are. |
+| `key` | **One rule** (`isTranslationKey`, `@localess/shared`), checked where a key is created or renamed: App API, the Management API's `translations/:locale/create`, import tasks. Existing keys are updated whatever their form; the Firebase import keeps keys as they are. |
 | `locales` values | **At most 10,000 characters** (`TRANSLATION_VALUE_MAX_LENGTH`) on every write path and in the editor. |
 | `labels`, `description` | Keep (empty stored as null). |
 
@@ -288,7 +288,7 @@ schemas PK id: space_id (FK, cascade), name (unique per space), type ROOT|NODE|E
 | Column / rule | Decision |
 |---|---|
 | `fields`, `values` | **Validated on every write path** with the shared zod schemas (`schemaFieldSchema`, `schemaEnumValueSchema`): the app's update, templates, the CLI push, the schema import task. Keys a field kind does not have are dropped. The columns are typed `SchemaField[]` / `SchemaEnumValue[]`, and `toSchema` maps them without a cast. |
-| Columns of the other type | **Not stored:** ROOT/NODE keep `fields` and `preview_field`, ENUM keeps `values`; what does not belong to the type is cleared on write (the type never changes). |
+| Columns of the other type | **Not stored:** ROOT/NODE keep `fields` and `preview_field`, ENUM keeps `values`; what does not belong to the type is cleared on write (the type never changes: the App API takes no type on update, and a push or schema import that changes it is refused). |
 | Rules across fields | **Checked on every write path** (`checkSchemaFields`, `shared/utils/schema.utils.ts`; 400 saying which): field names unique within a schema (case-sensitive); `preview_field` empty or one of its fields of a previewable kind (`SCHEMA_PREVIEW_FIELD_KINDS` in `@localess/shared`, the editor's list too); `schemas` (SCHEMA/SCHEMAS) only existing NODE schemas, a NODE may allow itself; `source` (OPTION/OPTIONS) an existing ENUM. The app update checks against the space's schemas; templates, the CLI push and the schema import task against the schemas as they will be (a push may create a NODE and a field referring to it at once). The write locks the schemas its fields refer to (`lockSchemaReferences`, `FOR SHARE`) and writes nothing when one went since the check (409), so a referenced schema can not go meanwhile; renaming a NODE that allows itself rewrites its own reference. Rows saved before keep what they have until their next save. |
 | Firebase import | An invalid field or enum value is **dropped with a warning**, the rest of the schema is imported. The rules across fields are then kept the same way, with a warning each: a field name defined again drops the later field, a block that is not a NODE leaves `schemas`, an OPTION/OPTIONS field whose `source` is not an ENUM is dropped, a preview that is not a previewable field left is cleared. |
 | Schema in use | **No rename, no delete** (409, saying where) while the schema is in use, in either of two ways: **(1)** a field of another schema refers to it, `schemas` (SCHEMA/SCHEMAS: mostly a NODE) or `source` (OPTION/OPTIONS: an ENUM); a schema referring to itself goes with it and does not count; **(2)** contents use it as their document schema, `contents.schema` (a ROOT). `contents.data` is not looked at. `GET …/schemas/:id/usage` answers `{ fields: [{ schema, field }], contents: { count, first } }` (the first five by full slug); the rename and delete dialogs show it. The CLI push (sync) refuses the same deletes. |
@@ -332,7 +332,7 @@ server-only lists), plus a CHECK built from the same list:
 | Column | Values |
 |---|---|
 | `users.role` | `USER_ROLES` (`ADMIN`, `DEVELOPER`, `EDITOR`, `TRANSLATOR`, `VIEWER`) |
-| `user_credentials.hash_algo`, `user_identities.provider` | `HASH_ALGORITHMS`, `OAUTH_PROVIDERS` |
+| `user_credentials.hash_algo` | `HASH_ALGORITHMS` |
 | `contents.kind`, `assets.kind`, `schemas.type` | `ContentKind`, `AssetKind`, `SchemaType` |
 | `tasks.kind`, `tasks.status`, `tasks.type`, `task_logs.level` | `TaskKind`, `TaskStatus`, `TRANSLATION_IMPORT_FORMATS`, `TaskLogLevel` |
 | `webhooks.events` | `WebHookEvent` (every element) |
@@ -342,7 +342,7 @@ server-only lists), plus a CHECK built from the same list:
 **Casing:** UPPERCASE, the same value in the database, TypeScript and both APIs, never mapped between layers. The
 role (`admin`/`custom` → `ADMIN`/`CUSTOM`) and webhook log values (`success`/`failure`, `timeout`/`network`/`http`)
 were lowercase and now follow the rule. Exceptions, because they name external things rather than states of ours:
-OAuth providers (`google`, `microsoft`: also in `/api/auth/google`), the password hash algorithm (`argon2id`), import
+the password hash algorithm (`argon2id`), import
 file formats (`flat-json`), webhook event names (`content.published`: part of the webhook contract), and translation
 snapshot versions (`draft`, `published`: as the public API spells them, `?version=draft`).
 

@@ -278,8 +278,6 @@ export interface UserDto {
   hasPassword?: boolean;
   /** Present while the user must still replace a password someone else chose. */
   passwordChangeRequired?: boolean;
-  /** The linked OAuth logins. */
-  identities?: { provider: 'google' | 'microsoft'; createdAt: string }[];
 }
 
 export interface SchemaFieldInput {

@@ -9,7 +9,7 @@ Localess has **two separate access systems** that should not be confused:
 | System | Used by | Stored in | Enforced by |
 |--------|---------|-----------|-------------|
 | **User roles** | CMS users (editors, admins) | `users.role` | Server guard on `/api/app/**` (`@RequireRole`) + route guards + UI |
-| **API token types** | Programmatic API consumers | `tokens` table | `TokenAuthService` on `/api/v1/**` |
+| **API token types** | Programmatic API consumers | `tokens` table | `TokenAuthService` on `/api/cdn/v1/**` |
 
 This document covers **user roles**. See [Auth Tokens](auth-tokens.md) for API tokens.
 
@@ -59,7 +59,7 @@ current role:
 
 | Decorator | Passes when |
 |---|---|
-| `@Public()` | always (login, OAuth, `/api/config`, the public `/api/v1` API, health) |
+| `@Public()` | always (login, password reset, `/api/config`, the public `/api/cdn/v1` API, health) |
 | `@RequireRole('ADMIN')` | the role is the one named |
 | `@RequireRole(CONTENT_WRITERS)` | the role is in the list (one of `roles.ts`, or an inline `['ADMIN', 'EDITOR']`) |
 | `@SignedIn()` | any signed-in session, even without a role (`GET /api/auth/me`, the profile writes under `/api/app/me`) |
@@ -70,7 +70,9 @@ depend on the body live in the service: creating or deleting a task needs the ro
 (`modules/tasks/utils/task-roles.ts`: schema tasks `DEVELOPERS`, metadata regeneration `ADMINS`, Translate Locale
 `TRANSLATORS`, translation import and export `CONTENT_WRITERS`). The same map decides what a user reads: the task list
 answers only the kinds the user may start, and another kind's task, logs or file answer 404. The change streams (`/api/app/events`, `/api/app/spaces/:spaceId/events`) send each entity's events to the roles that may read it, except a task's own events (its row, its progress), which reach every role like `GET …/tasks/active`: every screen tells everyone what a task is about to change
-(`modules/events/utils/event-access.ts`). CSRF: every non-GET request authenticated by the session cookie must carry
+(`modules/events/utils/event-access.ts`), with the role the stream was opened with; a stream ends when that access changes
+(signed out, disabled, deleted, another role), so the browser reconnects with the new role or stops on 401
+(`EventStreamService`). CSRF: every non-GET request authenticated by the session cookie must carry
 `X-Requested-With` (added by the Angular `apiInterceptor`).
 
 ### Frontend (navigation only)
@@ -85,8 +87,9 @@ answers only the kinds the user may start, and another kind's task, logs or file
 
 The guard waits until `UserStore.loaded()` (the `GET /api/auth/me` check has answered), so a deep link opened in a new
 tab is decided on the real role; a role outside the list is redirected to `/features`. Every section has its guard:
-Translations, Contents, Assets, Schemas (`ANY_ROLE`), Tasks (`TRANSLATORS`), Developers and Settings
-(`DEVELOPERS`), Admin → Users and Admin → Spaces (`ADMINS`).
+Translations, Contents, Assets, Schemas (`ANY_ROLE`), Tasks (`TRANSLATORS`; its sidebar link is `CONTENT_WRITERS`: the
+page lists imports and exports only, a translator reaches a Translate Locale task through its **View task** link, see
+[Tasks](features/spaces/tasks.md)), Developers and Settings (`DEVELOPERS`), Admin → Users and Admin → Spaces (`ADMINS`).
 
 ---
 
@@ -102,6 +105,11 @@ Translations, Contents, Assets, Schemas (`ANY_ROLE`), Tasks (`TRANSLATORS`), Dev
 @if (item.role | hasRole | async) { ... }   <!-- a RoleListName, or undefined: shown to everyone signed in -->
 ```
 
+A control that calls an endpoint is shown to the roles that endpoint lets in. The **Draft / Published *locale* JSON**
+items (Translations and the document editor, More menu) and Contents → More → **Links** look up an API token
+(`GET …/tokens`, `DEVELOPERS`), so they are `'DEVELOPERS' | hasRole`; a More button whose menu would be empty for the
+role is not shown (Contents for all but developers, Translations for a viewer).
+
 ### Component code
 
 `hasRole(user, roles)` from `@localess/shared` (one role or a list), with the role from `UserStore`:
@@ -116,7 +124,7 @@ this.userStore.isRoleAdmin();   // boolean signal
 ## Access Lifecycle
 
 1. An admin invites a user → `POST /api/app/users` creates the `users` row with its `role` (or none)
-2. The user signs in (password, or Google/Microsoft OAuth) → a session row is created; the cookie holds only a random
+2. The user signs in with their password → a session row is created; the cookie holds only a random
    value whose hash is stored
 3. An admin changes the role → `PATCH /api/app/users/:id { role }`
 4. **The server applies it on the user's next request** — every request re-reads the row through the session

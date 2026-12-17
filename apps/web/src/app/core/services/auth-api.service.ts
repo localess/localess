@@ -4,8 +4,6 @@ import { AuthLogin, MePasswordUpdate, PasswordResetConfirm, PasswordResetRequest
 import { Observable } from 'rxjs';
 import { map } from 'rxjs/operators';
 
-export type OAuthProvider = 'google' | 'microsoft';
-
 /** Session sign-in, sign-out and password reset (`/api/auth`). */
 @Injectable({ providedIn: 'root' })
 export class AuthApiService {
@@ -34,10 +32,5 @@ export class AuthApiService {
    */
   changePassword(currentPassword: string, newPassword: string): Observable<void> {
     return this.http.put<void>('/api/app/me/password', { currentPassword, newPassword } satisfies MePasswordUpdate);
-  }
-
-  /** Where the browser goes to sign in with a provider (a full-page redirect, not a popup). */
-  oauthUrl(provider: OAuthProvider, returnTo = '/features'): string {
-    return `/api/auth/oauth/${provider}?returnTo=${encodeURIComponent(returnTo)}`;
   }
 }

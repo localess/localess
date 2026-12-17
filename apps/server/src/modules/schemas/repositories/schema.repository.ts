@@ -1,6 +1,6 @@
 import { isSchemaInUse, type SchemaField, SchemaFieldKind, type SchemaType, type SchemaUsage } from '@localess/shared';
 import { ConflictException, Inject, Injectable } from '@nestjs/common';
-import { and, asc, eq, inArray, ne, sql } from 'drizzle-orm';
+import { and, asc, eq, ne, sql } from 'drizzle-orm';
 
 import { DATABASE, type Database } from '../../../infra/database/database.module.js';
 import { newUuid } from '../../../infra/database/id.js';
@@ -96,18 +96,6 @@ export class SchemaRepository {
     };
   }
 
-  /** How many contents each of `names` is the document schema of; names no content uses are left out. */
-  async countContentsBySchema(spaceId: string, names: string[], tx?: Transaction): Promise<Map<string, number>> {
-    if (!names.length) return new Map();
-    // A count per schema (`group by`): a calculation, a select.
-    const rows = await (tx ?? this.db)
-      .select({ schema: contents.schema, value: sql<number>`count(*)::int` })
-      .from(contents)
-      .where(and(eq(contents.spaceId, spaceId), inArray(contents.schema, names)))
-      .groupBy(contents.schema);
-    return new Map(rows.map(it => [it.schema!, it.value]));
-  }
-
   /** Answers the new schema's id. */
   async create(spaceId: string, values: NewSchema, tx?: Transaction): Promise<string> {
     const id = newUuid();
@@ -160,26 +148,18 @@ export class SchemaRepository {
   }
 
   /**
-   * Writes a push plan (CLI schema push). No change events, as before. Checked again under lock, writing nothing
-   * when it fails: `usedByContents`, the schemas it deletes that contents use (taken meanwhile), with their counts;
-   * `lost`, the schemas its fields refer to that are gone since it was planned.
+   * Writes a push plan (CLI schema push) in one transaction, then publishes one `schemas` change event without an id
+   * when it created or updated any (every open schema view refetches). Answers, writing nothing, the schemas its
+   * fields refer to that are gone since it was planned (the others stay locked until the commit).
    */
-  applyPushPlan(spaceId: string, plan: SchemaPushPlan, tx?: Transaction): Promise<{ usedByContents: Map<string, number>; lost: string[] }> {
+  applyPushPlan(spaceId: string, plan: SchemaPushPlan, tx?: Transaction): Promise<string[]> {
     return transaction(this.db, tx, async t => {
       const written = [...plan.creates, ...plan.updates].map(it => ({ name: it.id, fields: 'fields' in it ? it.fields : undefined }));
       const lost = await lockSchemaReferences(t, spaceId, written);
-      let usedByContents = new Map<string, number>();
-      if (plan.deletes.length) {
-        await t
-          .select({ id: schemas.id })
-          .from(schemas)
-          .where(and(eq(schemas.spaceId, spaceId), inArray(schemas.name, plan.deletes)))
-          .for('update');
-        usedByContents = await this.countContentsBySchema(spaceId, plan.deletes, t);
-      }
-      if (lost.length || usedByContents.size) return { usedByContents, lost };
+      if (lost.length) return lost;
       await applySchemaPushPlan(t, spaceId, plan);
-      return { usedByContents, lost };
+      if (written.length) await this.eventService.publish({ spaceId, entity: 'schemas', op: 'updated' }, t);
+      return [];
     });
   }
 

@@ -29,7 +29,6 @@ const EXPECTED_TABLES = [
   'translation_snapshots',
   'translations',
   'user_credentials',
-  'user_identities',
   'users',
   'webhook_logs',
   'webhooks',

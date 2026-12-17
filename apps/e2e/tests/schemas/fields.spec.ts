@@ -1,3 +1,5 @@
+import type { Request } from '@playwright/test';
+
 import { ContentsPage } from '../pages/contents.page';
 import { answerConfirm } from '../pages/dialogs';
 import { SchemasPage } from '../pages/schemas.page';
@@ -204,13 +206,19 @@ test.describe('Schemas → fields', () => {
     await schemas.closeSheet();
     await expect.poll(() => schemas.itemNames()).toEqual(['title', 'unsaved']);
 
-    // Action: a colleague saves another schema; the editor refetches the space's schemas (a live update).
-    const refetched = page.waitForResponse(
-      async response =>
-        response.request().method() === 'GET' &&
-        new URL(response.url()).pathname === `/api/app/spaces/${space.id}/schemas` &&
-        (await response.text()).includes('Changed elsewhere'),
-    );
+    // Action: a colleague saves another schema; the editor refetches the space's schemas (a live update). The editor is
+    // idle, so the next read of the list is that refetch, made after the change was stored. Waited for until it ends,
+    // its body not read: Chromium sometimes reports a read the page has used as aborted (`response.finished()` then
+    // never settles, and the body is gone).
+    const refetched = new Promise<void>(resolve => {
+      const ended = async (request: Request) => {
+        if (request.method() !== 'GET' || new URL(request.url()).pathname !== `/api/app/spaces/${space.id}/schemas`) return;
+        if ((await request.response())?.status() !== 200) return;
+        page.off('requestfinished', ended).off('requestfailed', ended);
+        resolve();
+      };
+      page.on('requestfinished', ended).on('requestfailed', ended);
+    });
     await api.send('put', `/api/app/spaces/${space.id}/schemas/${other.id}`, { displayName: 'Changed elsewhere' });
     await refetched;
     // Two frames: Angular has applied the new list (and would have reloaded the form) by then.

@@ -480,7 +480,7 @@ export function generateOpenApi(schemasById: Map<string, Schema>): OpenAPIObject
       description: 'Localess Documentation',
     },
     paths: {
-      '/api/v1/spaces/{spaceId}/translations/{locale}': {
+      '/api/cdn/v1/spaces/{spaceId}/translations/{locale}': {
         get: {
           tags: ['Translations'],
           summary: 'Get Translations',
@@ -523,11 +523,11 @@ export function generateOpenApi(schemasById: Map<string, Schema>): OpenAPIObject
             {
               name: 'version',
               in: 'query',
-              description: 'Translation version.',
+              description: 'Translation version: `published` (the default) or `draft` (needs a preview token).',
               required: false,
               schema: {
                 type: 'string',
-                enum: ['draft'],
+                enum: ['published', 'draft'],
                 example: 'draft',
               },
             },
@@ -562,7 +562,7 @@ export function generateOpenApi(schemasById: Map<string, Schema>): OpenAPIObject
           ],
         },
       },
-      '/api/v1/spaces/{spaceId}/links': {
+      '/api/cdn/v1/spaces/{spaceId}/links': {
         get: {
           tags: ['Contents'],
           summary: 'Get Links',
@@ -584,7 +584,7 @@ export function generateOpenApi(schemasById: Map<string, Schema>): OpenAPIObject
             {
               name: 'kind',
               in: 'query',
-              description: 'Content Kind. FOLDER or DOCUMENT. If not provided, it will return all.',
+              description: 'Content Kind. FOLDER or DOCUMENT. If not provided, it will return all; any other value answers 400.',
               required: false,
               schema: {
                 type: 'string',
@@ -605,12 +605,25 @@ export function generateOpenApi(schemasById: Map<string, Schema>): OpenAPIObject
             {
               name: 'excludeChildren',
               in: 'query',
-              description: 'If **true**, exclude all sub slugs, otherwise include all content under current selected **parent slug**.',
+              description:
+                'If **true**, exclude all sub slugs, otherwise include all content under current selected **parent slug**. `true` (or no value) turns it on, `false` (the default) off; any other value answers 400.',
               required: false,
               schema: {
                 type: 'boolean',
                 example: true,
                 default: false,
+              },
+            },
+            {
+              name: 'version',
+              in: 'query',
+              description:
+                'Links version: `published` (the default) lists every folder and the published documents only; `draft` (needs a preview token) lists every folder and document, published or not.',
+              required: false,
+              schema: {
+                type: 'string',
+                enum: ['published', 'draft'],
+                example: 'draft',
               },
             },
             {
@@ -654,7 +667,7 @@ export function generateOpenApi(schemasById: Map<string, Schema>): OpenAPIObject
           ],
         },
       },
-      '/api/v1/spaces/{spaceId}/contents/slugs/{contentSlug}': {
+      '/api/cdn/v1/spaces/{spaceId}/contents/slugs/{contentSlug}': {
         get: {
           tags: ['Contents'],
           summary: 'Get Content by Slug',
@@ -706,11 +719,11 @@ export function generateOpenApi(schemasById: Map<string, Schema>): OpenAPIObject
             {
               name: 'version',
               in: 'query',
-              description: 'Content version.',
+              description: 'Content version: `published` (the default) or `draft` (needs a preview token).',
               required: false,
               schema: {
                 type: 'string',
-                enum: ['draft'],
+                enum: ['published', 'draft'],
                 example: 'draft',
               },
             },
@@ -728,7 +741,7 @@ export function generateOpenApi(schemasById: Map<string, Schema>): OpenAPIObject
             {
               name: 'resolveAsset',
               in: 'query',
-              description: 'Resolve all assets.',
+              description: 'Resolve all assets. `true` (or no value) turns it on, `false` (the default) off; any other value answers 400.',
               required: false,
               schema: {
                 type: 'boolean',
@@ -738,7 +751,8 @@ export function generateOpenApi(schemasById: Map<string, Schema>): OpenAPIObject
             {
               name: 'resolveReference',
               in: 'query',
-              description: 'Resolve all references.',
+              description:
+                'Resolve all references. `true` (or no value) turns it on, `false` (the default) off; any other value answers 400.',
               required: false,
               schema: {
                 type: 'boolean',
@@ -748,7 +762,7 @@ export function generateOpenApi(schemasById: Map<string, Schema>): OpenAPIObject
             {
               name: 'resolveLink',
               in: 'query',
-              description: 'Resolve all links.',
+              description: 'Resolve all links. `true` (or no value) turns it on, `false` (the default) off; any other value answers 400.',
               required: false,
               schema: {
                 type: 'boolean',
@@ -775,7 +789,7 @@ export function generateOpenApi(schemasById: Map<string, Schema>): OpenAPIObject
           ],
         },
       },
-      '/api/v1/spaces/{spaceId}/contents/{contentId}': {
+      '/api/cdn/v1/spaces/{spaceId}/contents/{contentId}': {
         get: {
           tags: ['Contents'],
           summary: 'Get Content By ID',
@@ -827,11 +841,11 @@ export function generateOpenApi(schemasById: Map<string, Schema>): OpenAPIObject
             {
               name: 'version',
               in: 'query',
-              description: 'Content version.',
+              description: 'Content version: `published` (the default) or `draft` (needs a preview token).',
               required: false,
               schema: {
                 type: 'string',
-                enum: ['draft'],
+                enum: ['published', 'draft'],
                 example: 'draft',
               },
             },
@@ -849,7 +863,7 @@ export function generateOpenApi(schemasById: Map<string, Schema>): OpenAPIObject
             {
               name: 'resolveAsset',
               in: 'query',
-              description: 'Resolve all assets.',
+              description: 'Resolve all assets. `true` (or no value) turns it on, `false` (the default) off; any other value answers 400.',
               required: false,
               schema: {
                 type: 'boolean',
@@ -859,7 +873,8 @@ export function generateOpenApi(schemasById: Map<string, Schema>): OpenAPIObject
             {
               name: 'resolveReference',
               in: 'query',
-              description: 'Resolve all references.',
+              description:
+                'Resolve all references. `true` (or no value) turns it on, `false` (the default) off; any other value answers 400.',
               required: false,
               schema: {
                 type: 'boolean',
@@ -869,7 +884,7 @@ export function generateOpenApi(schemasById: Map<string, Schema>): OpenAPIObject
             {
               name: 'resolveLink',
               in: 'query',
-              description: 'Resolve all links.',
+              description: 'Resolve all links. `true` (or no value) turns it on, `false` (the default) off; any other value answers 400.',
               required: false,
               schema: {
                 type: 'boolean',
@@ -896,7 +911,7 @@ export function generateOpenApi(schemasById: Map<string, Schema>): OpenAPIObject
           ],
         },
       },
-      '/api/v1/spaces/{spaceId}/assets/{assetId}': {
+      '/api/cdn/v1/spaces/{spaceId}/assets/{assetId}': {
         get: {
           tags: ['Assets'],
           summary: 'Get Asset By ID',
@@ -987,7 +1002,8 @@ export function generateOpenApi(schemasById: Map<string, Schema>): OpenAPIObject
             {
               name: 'thumbnail',
               in: 'query',
-              description: 'In case you have a video or animated image like WebP/Gif, and you wish to generate thumbnail.',
+              description:
+                'In case you have a video or animated image like WebP/Gif, and you wish to generate thumbnail. `true` (or no value) turns it on, `false` (the default) off; any other value answers 400.',
               required: false,
               schema: {
                 type: 'boolean',
@@ -1016,7 +1032,7 @@ export function generateOpenApi(schemasById: Map<string, Schema>): OpenAPIObject
           },
         },
       },
-      '/api/v1/spaces/{spaceId}/assets/{assetId}/original': {
+      '/api/cdn/v1/spaces/{spaceId}/assets/{assetId}/original': {
         get: {
           tags: ['Assets'],
           summary: 'Get Asset Original',
@@ -1052,7 +1068,7 @@ export function generateOpenApi(schemasById: Map<string, Schema>): OpenAPIObject
           },
         },
       },
-      '/api/v1/spaces/{spaceId}/assets/{assetId}/download': {
+      '/api/cdn/v1/spaces/{spaceId}/assets/{assetId}/download': {
         get: {
           tags: ['Assets'],
           summary: 'Download Asset',

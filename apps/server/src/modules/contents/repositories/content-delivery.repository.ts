@@ -9,7 +9,7 @@ import { lockContents } from '../../../shared/data-rules/content-snapshots.js';
 import type { AssetEntity } from '../../../shared/entities/asset.entity.js';
 import type { ContentLinkSnapshotEntity } from '../../../shared/entities/content-link-snapshot.entity.js';
 import type { ContentSnapshotEntity } from '../../../shared/entities/content-snapshot.entity.js';
-import { type ContentWithPath, findIdByPath, folderPaths, withPaths } from '../../../shared/queries/content-tree.query.js';
+import { findIdByPath, folderPaths, withPaths } from '../../../shared/queries/content-tree.query.js';
 import { toContentMetadata } from '../../../shared/transformers/content.transformer.js';
 import { schemasByName } from '../../../shared/transformers/schema.transformer.js';
 import { buildDocumentStorage } from '../utils/content-extract.js';
@@ -18,7 +18,7 @@ export type StoredContentSnapshot = Pick<ContentSnapshotEntity, 'contentId' | 'd
 
 /**
  * The reads of the public v1 content API: the stored snapshots (`content_snapshots`, `content_link_snapshots`), built
- * when a write dropped them (content-snapshots.ts, which also explains the lock), and the link and asset targets.
+ * when a write dropped them (content-snapshots.ts, which also explains the lock), and the asset targets.
  * Callers pass ids that are UUIDs.
  */
 @Injectable()
@@ -95,15 +95,6 @@ export class ContentDeliveryRepository {
       await t.insert(contentLinkSnapshots).values(snapshot);
       return snapshot;
     });
-  }
-
-  /** Link targets, with their paths. */
-  async findContents(spaceId: string, ids: string[]): Promise<ContentWithPath[]> {
-    const rows = await this.db
-      .select()
-      .from(contents)
-      .where(and(eq(contents.spaceId, spaceId), inArray(contents.id, ids)));
-    return withPaths(rows, await folderPaths(this.db, spaceId));
   }
 
   findAssets(spaceId: string, ids: string[]): Promise<AssetEntity[]> {

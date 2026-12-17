@@ -1,18 +1,9 @@
 import type { Timestamp } from './timestamp.js';
 
-/** The OAuth providers a user may sign in with (`/api/auth/google`). */
-export const OAUTH_PROVIDERS = ['google', 'microsoft'] as const;
-export type OAuthProvider = (typeof OAUTH_PROVIDERS)[number];
-
-/** An OAuth login linked to a user (a `user_identities` row, without the provider's subject id). */
-export interface UserIdentity {
-  provider: OAuthProvider;
-  createdAt: Timestamp;
-}
-
 /**
- * A user as the App API answers it: the `users` row, with how they sign in. `identities` and `hasPassword` come with every
- * answer about a user; `hasPassword` stands for the `user_credentials` row, whose hash is never sent.
+ * A user as the App API answers it: the `users` row, with whether they have a password. `hasPassword` comes with every
+ * answer about a user and stands for the `user_credentials` row, whose hash is never sent; without one, the user can't
+ * sign in until a password reset link sets it.
  */
 export interface User {
   id: string;
@@ -23,7 +14,6 @@ export interface User {
   disabled: boolean;
   /** Absent: signed up or invited, no access yet. */
   role?: UserRole;
-  identities?: UserIdentity[];
   hasPassword?: boolean;
   /**
    * Present (`true`) while the password was chosen by someone else (generated on first boot, LOCALESS_ADMIN_PASSWORD,

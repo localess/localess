@@ -1,8 +1,7 @@
 # Pagination
 
-> Part of the [server rules](README.md). Decision records: [round 1](../superpowers/specs/2026-10-18-server-pagination-design.md)
-> (Users, Spaces), [round 2](../superpowers/specs/2026-10-19-pagination-round-2-design.md) (Tasks, webhook logs,
-> Assets, Contents).
+> Part of the [server rules](README.md). Paged in two rounds (2026-10-18: Users, Spaces; 2026-10-19: Tasks, webhook
+> logs, Assets, Contents).
 
 - **Rule:** a list that may grow is paged on the server: the endpoint answers `Page<T>` for a `Pageable` query, and the
   screen asks for one page at a time. Paging, sorting, search and filters all happen on the server.

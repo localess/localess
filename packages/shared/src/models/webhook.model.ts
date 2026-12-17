@@ -58,6 +58,8 @@ export enum WebhookErrorType {
   TIMEOUT = 'TIMEOUT',
   NETWORK = 'NETWORK',
   HTTP = 'HTTP',
+  /** Its secret or a header value can't be decrypted on this server (the secret key changed): nothing was sent. */
+  SECRET = 'SECRET',
 }
 
 /** A content event's `data`. */

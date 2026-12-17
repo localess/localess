@@ -1,8 +1,9 @@
 import { and, eq, ne } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
-import { users } from '../src/infra/database/schema.js';
+import { userCredentials, users } from '../src/infra/database/schema.js';
 import { EventService } from '../src/infra/events/event.service.js';
+import { UserRepository } from '../src/modules/users/repositories/user.repository.js';
 import { createTestApp, createUser, login, TestApp, XHR } from './test-app.js';
 
 describe('user management', () => {
@@ -69,7 +70,6 @@ describe('user management', () => {
         displayName: 'New Admin',
         role: 'ADMIN',
         hasPassword: true,
-        identities: [],
       });
       // The credential is answered as a flag only: never its hash nor its algorithm.
       for (const answer of [response.body, (await call(adminCookie, 'GET', `/api/app/users/${response.json().id}`)).body]) {
@@ -84,9 +84,33 @@ describe('user management', () => {
       expect(response.json()).not.toHaveProperty('role');
     });
 
+    it('adds a user without a password, who sets one with a reset link', async () => {
+      const response = await call(adminCookie, 'POST', '/api/app/users', { email: 'no-password@example.com', role: 'VIEWER' });
+      expect(response.statusCode).toBe(201);
+      expect(response.json()).toMatchObject({ email: 'no-password@example.com', role: 'VIEWER', hasPassword: false });
+      expect(response.json()).not.toHaveProperty('passwordChangeRequired');
+    });
+
     it('rejects a duplicate email', async () => {
       const response = await call(adminCookie, 'POST', '/api/app/users', { email: 'READER@example.com', password: 'secret1' });
       expect(response.statusCode).toBe(409);
+    });
+
+    it('answers 409, not 500, when the email is taken between the check and the insert, and creates nothing', async () => {
+      const [usersBefore, credentialsBefore] = [await t.db.$count(users), await t.db.$count(userCredentials)];
+      // Another request added it meanwhile: the early check missed it, the unique index decides.
+      vi.spyOn(UserRepository.prototype, 'existsByEmail').mockResolvedValueOnce(false);
+      const response = await call(adminCookie, 'POST', '/api/app/users', { email: 'Reader@Example.com', password: 'secret1' });
+      expect(response.statusCode).toBe(409);
+      expect(response.json().message).toBe('A user with this email already exists');
+      expect([await t.db.$count(users), await t.db.$count(userCredentials)]).toEqual([usersBefore, credentialsBefore]);
+      vi.restoreAllMocks();
+    });
+
+    it('two adds of one email at once: one is created, the other gets 409', async () => {
+      const add = () => call(adminCookie, 'POST', '/api/app/users', { email: 'twice@example.com', password: 'secret1' });
+      const statuses = (await Promise.all([add(), add()])).map(it => it.statusCode).sort();
+      expect(statuses).toEqual([201, 409]);
     });
 
     it('rejects short passwords, unknown roles and the old permission fields', async () => {

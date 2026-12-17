@@ -5,8 +5,9 @@ import { and, asc, desc, eq, ilike, ne, or, type SQL, sql } from 'drizzle-orm';
 import { DATABASE, type Database } from '../../../infra/database/database.module.js';
 import { newUuid } from '../../../infra/database/id.js';
 import { sessions, userCredentials, users } from '../../../infra/database/schema.js';
-import { type Transaction, transaction } from '../../../infra/database/transaction.js';
+import { isUniqueViolation, type Transaction, transaction, USERS_EMAIL_INDEX } from '../../../infra/database/transaction.js';
 import { EventService } from '../../../infra/events/event.service.js';
+import { voidPasswordResetLinks } from '../../../shared/data-rules/password-reset-links.js';
 import type { UserEntity } from '../../../shared/entities/user.entity.js';
 import { USER_SIGN_IN, type UserWithSignIn } from '../../../shared/queries/user.query.js';
 import { containsPattern, offsetOf } from '../../../shared/utils/paging.js';
@@ -20,6 +21,21 @@ const SORT_COLUMNS = {
 };
 
 export type UserValues = Pick<UserEntity, 'email' | 'emailVerified' | 'displayName' | 'role'>;
+
+export const EMAIL_TAKEN = 'A user with this email already exists';
+
+/**
+ * `work`, an email taken meanwhile a 409: the services check first (before hashing a password), but two requests for
+ * one address can both pass that check; the unique index decides, and the loser's transaction rolls back whole.
+ */
+async function emailFree<T>(work: Promise<T>): Promise<T> {
+  try {
+    return await work;
+  } catch (error) {
+    if (isUniqueViolation(error, USERS_EMAIL_INDEX)) throw new ConflictException(EMAIL_TAKEN);
+    throw error;
+  }
+}
 export type UserUpdate = Partial<Pick<UserEntity, 'email' | 'emailVerified' | 'displayName' | 'photoUrl' | 'role'>>;
 
 /**
@@ -68,40 +84,55 @@ export class UserRepository {
    */
   async create(values: UserValues, password?: { hash: string; changeRequired: boolean }, tx?: Transaction): Promise<string> {
     const id = newUuid();
-    await transaction(this.db, tx, async t => {
-      await t.insert(users).values({ id, ...values });
-      if (password) {
-        await t
-          .insert(userCredentials)
-          .values({ userId: id, passwordHash: password.hash, hashAlgo: 'argon2id', passwordChangeRequired: password.changeRequired });
-      }
-      await this.changed(id, 'created', t);
-    });
+    await emailFree(
+      transaction(this.db, tx, async t => {
+        await t.insert(users).values({ id, ...values });
+        if (password) {
+          await t
+            .insert(userCredentials)
+            .values({ userId: id, passwordHash: password.hash, hashAlgo: 'argon2id', passwordChangeRequired: password.changeRequired });
+        }
+        await this.changed(id, 'created', t);
+      }),
+    );
     return id;
   }
 
-  /** The user is checked by the service; taking the last active admin's role away is a `ConflictException`. */
+  /**
+   * The user is checked by the service; taking the last active admin's role away is a `ConflictException`. A new email
+   * voids the user's unused reset links: they went to the old address.
+   */
   update(id: string, values: UserUpdate, tx?: Transaction): Promise<void> {
-    return transaction(this.db, tx, async t => {
-      if (values.role !== undefined && values.role !== 'ADMIN') await this.keepAnActiveAdmin(t, id);
-      await t.update(users).set(values).where(eq(users.id, id));
-      await this.changed(id, 'updated', t);
-    });
+    return emailFree(
+      transaction(this.db, tx, async t => {
+        if (values.role !== undefined && values.role !== 'ADMIN') await this.keepAnActiveAdmin(t, id);
+        await t.update(users).set(values).where(eq(users.id, id));
+        if (values.email !== undefined) await voidPasswordResetLinks(t, id);
+        await this.changed(id, 'updated', t);
+      }),
+    );
   }
 
-  /** Sets `disabled`; disabling also deletes the user's sessions, so they are signed out at once. */
+  /** Sets `disabled`; disabling also deletes the user's sessions, so they are signed out at once, and their reset links. */
   updateStatus(id: string, disabled: boolean, tx?: Transaction): Promise<void> {
     return transaction(this.db, tx, async t => {
       if (disabled) await this.keepAnActiveAdmin(t, id);
       await t.update(users).set({ disabled }).where(eq(users.id, id));
-      if (disabled) await t.delete(sessions).where(eq(sessions.userId, id));
+      if (disabled) {
+        await t.delete(sessions).where(eq(sessions.userId, id));
+        await voidPasswordResetLinks(t, id);
+      }
       await this.changed(id, 'updated', t);
     });
   }
 
-  /** Sets (or replaces) the user's argon2id password hash: one they chose, so no change is required any more. */
+  /**
+   * Sets (or replaces) the user's argon2id password hash: one they chose, so no change is required any more. Their
+   * unused reset links go.
+   */
   updatePasswordHash(userId: string, passwordHash: string, tx?: Transaction): Promise<void> {
     return transaction(this.db, tx, async t => {
+      await voidPasswordResetLinks(t, userId);
       await t
         .insert(userCredentials)
         .values({ userId, passwordHash, hashAlgo: 'argon2id' })
@@ -112,7 +143,7 @@ export class UserRepository {
     });
   }
 
-  /** Credentials, identities, sessions and reset tokens cascade. The event only when a row went (deleted meanwhile: nothing to announce). */
+  /** Credentials, sessions and reset tokens cascade. The event only when a row went (deleted meanwhile: nothing to announce). */
   delete(id: string, tx?: Transaction): Promise<void> {
     return transaction(this.db, tx, async t => {
       await this.keepAnActiveAdmin(t, id);

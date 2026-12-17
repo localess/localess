@@ -1,6 +1,7 @@
 import type { ResizeOptions, Sharp } from 'sharp';
 
-import { isFlagSet } from '../../../infra/http/v1/query-flag.js';
+import { CDN_API } from '../../../infra/http/v1/api-paths.js';
+import { FLAG_VALUES, parseQueryFlag } from '../../../infra/http/v1/query-flag.js';
 
 export const VALID_FORMATS = ['webp', 'jpeg', 'png', 'avif'] as const;
 export type ImageFormat = (typeof VALID_FORMATS)[number];
@@ -399,7 +400,7 @@ export function parseAssetTransformQuery(query: Record<string, unknown>): AssetT
         value: formatRaw,
         message:
           `Unsupported 'f' value 'original'. Expected one of: ${VALID_FORMATS.join(', ')}. ` +
-          'For the stored bytes, use GET /api/v1/spaces/{spaceId}/assets/{assetId}/original.',
+          `For the stored bytes, use GET ${CDN_API}/spaces/{spaceId}/assets/{assetId}/original.`,
       },
     };
   }
@@ -436,8 +437,17 @@ export function parseAssetTransformQuery(query: Record<string, unknown>): AssetT
       error: {
         param: 'download',
         value: (query.download as string | undefined)?.toString() ?? '',
-        message: "The 'download' parameter was removed in v4. " + 'Use GET /api/v1/spaces/{spaceId}/assets/{assetId}/download instead.',
+        message: "The 'download' parameter was removed in v4. " + `Use GET ${CDN_API}/spaces/{spaceId}/assets/{assetId}/download instead.`,
       },
+    };
+  }
+
+  const thumbnail = parseQueryFlag(query.thumbnail);
+  if (thumbnail === undefined) {
+    const value = String(query.thumbnail);
+    return {
+      ok: false,
+      error: { param: 'thumbnail', value, message: `Unsupported 'thumbnail' value '${value}'. Expected ${FLAG_VALUES}.` },
     };
   }
 
@@ -453,7 +463,7 @@ export function parseAssetTransformQuery(query: Record<string, unknown>): AssetT
       quality: qualityResult.value,
       format: formatRaw,
       fit: fitRaw,
-      thumbnail: isFlagSet(query.thumbnail),
+      thumbnail,
     },
   };
 }

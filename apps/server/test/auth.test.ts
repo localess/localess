@@ -34,7 +34,7 @@ describe('authentication', () => {
       payload: { email: 'admin@example.com', password: 'admin-pass' },
     });
     expect(response.statusCode).toBe(200);
-    expect(response.json().user).toMatchObject({ email: 'admin@example.com', role: 'ADMIN', hasPassword: true, identities: [] });
+    expect(response.json().user).toMatchObject({ email: 'admin@example.com', role: 'ADMIN', hasPassword: true });
     expect(response.json().user).not.toHaveProperty('permissions');
     expect(response.json().user).not.toHaveProperty('lock');
 
@@ -154,6 +154,84 @@ describe('authentication', () => {
       remoteAddress: '10.9.8.6',
     });
     expect(other.statusCode).toBe(401);
+  });
+
+  it('ignores X-Forwarded-For from a client that is not a trusted proxy', async () => {
+    process.env['LOCALESS_LOGIN_RATE_LIMIT'] = '2';
+    const attempt = (forged: string) =>
+      t.request({
+        method: 'POST',
+        url: '/api/auth/login',
+        headers: { ...XHR, 'x-forwarded-for': forged },
+        payload: { email: 'direct@example.com', password: 'y' },
+        remoteAddress: '203.0.113.5',
+      });
+    expect((await attempt('198.51.100.1')).statusCode).toBe(401);
+    expect((await attempt('198.51.100.2')).statusCode).toBe(401);
+    expect((await attempt('198.51.100.3')).statusCode).toBe(429);
+  });
+
+  it('limits the client a trusted proxy forwards, not an address forged before it', async () => {
+    process.env['LOCALESS_LOGIN_RATE_LIMIT'] = '2';
+    const attempt = (forwardedFor: string) =>
+      t.request({
+        method: 'POST',
+        url: '/api/auth/login',
+        headers: { ...XHR, 'x-forwarded-for': forwardedFor },
+        payload: { email: 'proxied@example.com', password: 'y' },
+        // A proxy on the private network: trusted by the default LOCALESS_TRUST_PROXY.
+        remoteAddress: '10.0.0.2',
+      });
+    // What nginx's proxy_add_x_forwarded_for sends: the client's own header, then the address it connected from.
+    expect((await attempt('1.1.1.1, 198.51.100.7')).statusCode).toBe(401);
+    expect((await attempt('2.2.2.2, 198.51.100.7')).statusCode).toBe(401);
+    expect((await attempt('3.3.3.3, 198.51.100.7')).statusCode).toBe(429);
+    expect((await attempt('198.51.100.8')).statusCode).toBe(401);
+  });
+
+  const signIn = (email: string, password: string, remoteAddress: string) =>
+    t.request({ method: 'POST', url: '/api/auth/login', headers: XHR, payload: { email, password }, remoteAddress });
+
+  it('refuses an email from one client after 10 sign-ins, the right password too; other clients keep their own count', async () => {
+    await createUser(t, { email: 'guessed@example.com', password: 'guessed-pass', role: 'VIEWER' });
+    const attacker = '203.0.113.1';
+    for (let n = 1; n <= 9; n++)
+      expect((await signIn(n % 2 ? 'GUESSED@example.com' : 'guessed@example.com', 'wrong', attacker)).statusCode).toBe(401);
+    // A success before the limit starts the count again.
+    expect((await signIn('guessed@example.com', 'guessed-pass', attacker)).statusCode).toBe(200);
+    for (let n = 1; n <= 10; n++) expect((await signIn('guessed@example.com', 'wrong', attacker)).statusCode).toBe(401);
+
+    const limited = await signIn('guessed@example.com', 'guessed-pass', attacker);
+    expect(limited.statusCode).toBe(429);
+    expect(Number(limited.headers['retry-after'])).toBeGreaterThan(800);
+    expect(limited.json().message).toBe('Rate limit exceeded, retry in 15 minutes');
+    // The owner, from their own client, signs in; the guesser stays refused.
+    expect((await signIn('guessed@example.com', 'guessed-pass', '198.51.100.20')).statusCode).toBe(200);
+    expect((await signIn('guessed@example.com', 'guessed-pass', attacker)).statusCode).toBe(429);
+    // Other emails from that client are unaffected.
+    expect((await signIn('admin@example.com', 'admin-pass', attacker)).statusCode).toBe(200);
+  });
+
+  it('refuses an email after 100 sign-ins from any clients, the right password too, until one succeeds', async () => {
+    await createUser(t, { email: 'spread@example.com', password: 'spread-pass', role: 'VIEWER' });
+    // Nine from each client: under the per-client limit, 99 in all.
+    for (let client = 1; client <= 11; client++) {
+      const results = await Promise.all(Array.from({ length: 9 }, () => signIn('spread@example.com', 'wrong', `192.0.2.${client}`)));
+      expect(results.map(it => it.statusCode)).toEqual(Array(9).fill(401));
+    }
+    expect((await signIn('spread@example.com', 'wrong', '192.0.2.50')).statusCode).toBe(401);
+
+    const limited = await signIn('spread@example.com', 'spread-pass', '192.0.2.51');
+    expect(limited.statusCode).toBe(429);
+    expect(Number(limited.headers['retry-after'])).toBeGreaterThan(800);
+    // Other emails are unaffected.
+    expect((await signIn('admin@example.com', 'admin-pass', '192.0.2.51')).statusCode).toBe(200);
+  });
+
+  it('counts parallel sign-ins before their passwords are checked: none get past the limit', async () => {
+    const results = await Promise.all(Array.from({ length: 15 }, () => signIn('parallel@example.com', 'wrong', '203.0.113.99')));
+    const codes = results.map(it => it.statusCode).sort();
+    expect(codes).toEqual([...Array(10).fill(401), ...Array(5).fill(429)]);
   });
 
   it('keeps the health check public', async () => {

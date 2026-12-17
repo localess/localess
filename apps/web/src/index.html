@@ -22,6 +22,8 @@
         inset: 0;
         z-index: 1000;
         display: flex;
+        flex-direction: column;
+        gap: 16px;
         align-items: center;
         justify-content: center;
         background: oklch(1 0 0);
@@ -30,6 +32,14 @@
       }
       html.dark #ll-boot {
         background: oklch(0.145 0 0);
+      }
+      /* Set by AppComponent while the session check retries (the server is restarting or unreachable). */
+      #ll-boot .message {
+        margin: 0;
+        font:
+          14px/1.4 system-ui,
+          sans-serif;
+        color: oklch(0.556 0 0);
       }
       #ll-boot.ll-boot-done {
         opacity: 0;
@@ -99,6 +109,7 @@
           <polygon class="l2" points="94,94 72,94 72,48 54,48 54,26 94,26" />
         </g>
       </svg>
+      <p class="message" hidden></p>
     </div>
     <ll-root></ll-root>
   </body>

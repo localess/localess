@@ -93,11 +93,9 @@ export interface SchemaPushPlan {
   creates: SchemaExport[];
   /** Schemas present on the server with different content. */
   updates: SchemaExport[];
-  /** Server schema ids absent from the payload (sync mode only). */
-  deletes: string[];
   /** Schema ids present on both sides with identical content. */
   unchanged: string[];
-  /** Referential-integrity violations that must block the push. */
+  /** Violations that block the whole push: type changes, broken references, fields that don't check. */
   errors: string[];
 }
 
@@ -154,44 +152,34 @@ export function isSchemaChanged(existing: Schema, imported: SchemaExport): boole
 }
 
 /**
- * Compute the changes a schema push would apply, without touching Firestore.
- * @param {Map<string, Schema>} existing current schema documents keyed by id
+ * The changes a schema push would apply: creates and updates only (schemas left out of the push are kept).
+ * @param {Map<string, Schema>} existing current schemas keyed by name
  * @param {SchemaExport[]} incoming pushed schema definitions
- * @param {'upsert' | 'sync'} type push mode; sync additionally deletes schemas absent from incoming
- * @return {SchemaPushPlan} classified plan with referential-integrity errors
+ * @return {SchemaPushPlan} classified plan with the errors that block it
  */
-export function planSchemaPush(existing: Map<string, Schema>, incoming: SchemaExport[], type: 'upsert' | 'sync'): SchemaPushPlan {
-  const incomingIds = new Set(incoming.map(it => it.id));
+export function planSchemaPush(existing: Map<string, Schema>, incoming: SchemaExport[]): SchemaPushPlan {
   const creates: SchemaExport[] = [];
   const updates: SchemaExport[] = [];
   const unchanged: string[] = [];
+  const errors: string[] = [];
   for (const schema of incoming) {
     const orig = existing.get(schema.id);
     if (!orig) creates.push(schema);
-    else if (isSchemaChanged(orig, schema)) updates.push(schema);
+    else if (orig.type !== schema.type) {
+      // Same rule as the App API: documents need a ROOT schema, SCHEMA/SCHEMAS fields a NODE and OPTION/OPTIONS
+      // fields an ENUM, and a schema outside the push that uses this one is never re-checked.
+      errors.push(
+        `Schema '${schema.id}': its type is ${orig.type} and can't change to ${schema.type}. Use a new name, or delete the schema in the app first.`,
+      );
+    } else if (isSchemaChanged(orig, schema)) updates.push(schema);
     else unchanged.push(schema.id);
   }
-  const deletes: string[] = [];
-  const errors: string[] = [];
-  if (type === 'sync') {
-    for (const id of existing.keys()) {
-      if (!incomingIds.has(id)) deletes.push(id);
-    }
-    for (const schema of incoming) {
-      if (schema.type === SchemaType.ENUM) continue;
-      for (const field of schema.fields ?? []) {
-        for (const name of deletes.filter(it => fieldRefersTo(field, it))) {
-          errors.push(`Cannot delete schema '${name}': still referenced by '${schema.id}' field '${field.name}'`);
-        }
-      }
-    }
-  }
-  // Fields are checked against the schemas as the push leaves them (deletes are refused above when referenced).
+  // Fields are checked against the schemas as the push leaves them.
   const types = new Map([...existing].map(([name, schema]) => [name, schema.type]));
-  for (const schema of incoming) types.set(schema.id, schema.type);
+  for (const schema of incoming) if (!types.has(schema.id)) types.set(schema.id, schema.type);
   for (const schema of [...creates, ...updates]) {
     if (schema.type === SchemaType.ENUM) continue;
     errors.push(...checkSchemaFields(schema, types).map(it => `Schema '${schema.id}': ${it}`));
   }
-  return { creates, updates, deletes, unchanged, errors };
+  return { creates, updates, unchanged, errors };
 }

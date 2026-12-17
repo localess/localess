@@ -73,12 +73,15 @@ export class ContentService {
    * The parent must be a folder of the space (absent: the root), the slug free among its siblings, and a document's
    * schema a ROOT schema of the space (the repository checks them under the contents lock).
    */
-  async create(spaceId: string, input: NewContent): Promise<Content> {
+  async create(spaceId: string, input: Omit<NewContent, 'data'> & { data?: ContentData }): Promise<Content> {
     await this.requireSpace(spaceId);
-    return toContent(await this.findContent(spaceId, await this.contentRepository.create(spaceId, input)));
+    const { data, ...values } = input;
+    // Data comes with the ids it points to, worked out here (`contentRefs`): the CDN resolves them.
+    const id = await this.contentRepository.create(spaceId, { ...values, ...(data ? { data: { data, ...contentRefs(data) } } : {}) });
+    return toContent(await this.findContent(spaceId, id));
   }
 
-  /** A copy next to the original with a random suffix, never published. */
+  /** A copy next to the original with a random suffix, never published; its asset, link and reference ids worked out again. */
   async clone(spaceId: string, contentId: string): Promise<Content> {
     const source = await this.requireContent(spaceId, contentId);
     if (source.kind !== 'DOCUMENT') throw new BadRequestException(contentErrors.cloneNotDocument);

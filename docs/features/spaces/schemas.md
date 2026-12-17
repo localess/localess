@@ -74,6 +74,14 @@ Editor for `ENUM` schemas. Each entry has a `name` (display) and `value` (stored
 | `ImportDialogComponent` | Pick a `.localess.zip` / `.lls.zip` → an import task |
 | `ConfirmationDialogComponent` | Delete confirmation |
 
+**The ID (a schema's `name`)** follows one rule wherever a schema is made: the dialogs (`SchemaValidator.ID`), the App
+API create and rename, the push (Management API, `localess-js`) and the `.localess.zip` import all check `zSchemaName`
+(`@localess/shared`): a letter first, then letters, digits, `-`, `_` and `.`, a letter or digit last, 2 to 50
+characters, and not a name of the generated OpenAPI spec's fixed components (`Content`, `Links`, `Translations`, …,
+`RESERVED_SCHEMA_NAMES`, whatever the case). So a space's export always imports again. The dialogs suggest PascalCase
+from the display name (and **Normalize ID**), but take any name the rule allows. Names stored before 5.0.0 are kept as
+they are; only a new name or a rename is checked.
+
 ## Services Used
 
 | Service | Purpose |
@@ -86,7 +94,7 @@ Editor for `ENUM` schemas. Each entry has a `name` (display) and `value` (stored
 
 Schemas can also be managed code-first with `@localess/schema` + `@localess/cli`:
 
-- `localess schema pull` — generates TypeScript definition files from the space (`GET /api/v1/spaces/:spaceId/schemas`).
-- `localess schema push` — writes code-defined schemas back (`POST /api/manage/v1/spaces/:spaceId/schemas`, management token in `Authorization: Bearer`). Upsert by default; `--delete` enables full sync.
+- `localess schema pull` — generates TypeScript definition files from the space (`GET /api/management/v1/spaces/:spaceId/schemas`, management token in `Authorization: Bearer`).
+- `localess schema push` — writes code-defined schemas back (`POST /api/management/v1/spaces/:spaceId/schemas`, management token in `Authorization: Bearer`): creates and updates only, schemas left out of the code are kept (delete them here, in the app). `--dry-run` is checked and printed by the CLI and sends nothing. A push that changed something refreshes open schema views (one `schemas` change event).
 
 See [V1 API](../../v1-api.md) for the endpoint contract.

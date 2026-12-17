@@ -9,29 +9,41 @@ The server is ready to sit behind ordinary web infrastructure. What a public ins
 The server speaks plain HTTP. Put a TLS-terminating reverse proxy (nginx, Caddy, Traefik, a cloud
 load balancer) in front and:
 
-- Set `LOCALESS_PUBLIC_URL` to the public `https://` origin. OAuth redirect URIs and password reset
-  links are built from it.
-- Forward `X-Forwarded-For`, `X-Forwarded-Proto` and `X-Forwarded-Host`. The server trusts these
-  headers (`trustProxy` is on), so session cookies get the `Secure` flag and the login rate limit
-  sees real client IPs. Because the headers are trusted, do **not** expose the server port directly
-  to the internet — only the proxy should reach it.
+- Set `LOCALESS_PUBLIC_URL` to the public `https://` origin. Password reset links are built from it.
+- Forward `X-Forwarded-For`, `X-Forwarded-Proto` and `X-Forwarded-Host`, so session cookies get the
+  `Secure` flag and the login rate limit sees real client IPs. The server believes these headers only
+  from the proxies `LOCALESS_TRUST_PROXY` lists: by default `loopback,linklocal,uniquelocal`, a proxy on
+  the same machine or a private network (Compose, Kubernetes, a proxy next to the server). It reads
+  `X-Forwarded-For` from the right and stops at the first address that isn't a trusted proxy, so a
+  client can't choose its address by sending the header itself, through the proxy or directly.
+- A proxy on a public address (a cloud load balancer, or Cloudflare in front of the server with no
+  proxy of your own) is not trusted by default: list its addresses or ranges in `LOCALESS_TRUST_PROXY`,
+  or every visitor shares its address and its login rate limit. Trusting every proxy (`true`) is not
+  offered.
 - Do not buffer `/api/app/events` and `/api/app/spaces/<id>/events`: they are Server-Sent Events streams that keep the admin UI live.
   (nginx: `proxy_buffering off;` and a long `proxy_read_timeout` for that location.)
 - Allow request bodies up to `LOCALESS_UPLOAD_MAX_MB` (default 1024 MB) on the upload routes, or
   lower that variable to match your proxy.
+- The server sends `Strict-Transport-Security: max-age=31536000` on every response it sees as HTTPS, so
+  `X-Forwarded-Proto: https` from a trusted proxy is what turns it on. It covers this host only (no
+  `includeSubDomains`, no `preload`); add those at the proxy if the whole domain is HTTPS. Once a browser has seen the
+  header it refuses plain HTTP to the host for a year, so serve the install over HTTPS before you rely on it.
 
-## A CDN in front of `/api/v1`
+## A CDN in front of `/api/cdn/v1`
 
 The Firebase-era install got Google's CDN for free; a self-hosted one has none. Every request to
 the public API, including image transformations, reaches the server unless something caches it.
 
 The API already sends CDN-ready `Cache-Control` headers and uses versioned (`cv`) URLs, so any CDN or
-caching proxy (Cloudflare, Fastly, CloudFront, nginx `proxy_cache`, Varnish) can cache `/api/v1/**`
-by full URL including the query string. Do **not** cache `/api/auth/**` or `/api/app/**` — they are
-per-user. How the headers and redirects work: [CDN Caching](../cdn-caching.md).
+caching proxy (Cloudflare, Fastly, CloudFront, nginx `proxy_cache`, Varnish) can cache `/api/cdn/**`
+by full URL including the query string, and the legacy CDN path `/api/v1/**` (asset URLs and SDKs from before
+5.0.0) the same way. Do **not** cache `/api/auth/**`, `/api/app/**` or `/api/config` — they are per-user and answer `no-store` — nor
+`/api/management/**`, which answers `no-store` too. The CDN API answers `Access-Control-Allow-Origin: *` on every
+response and does not vary on `Origin`, so the CDN needs no rule for `Origin` or CORS headers. How the headers and redirects work: [CDN Caching](../cdn-caching.md).
 
-Generated image renditions are also cached on disk next to the original, so a cache miss for a
-known transformation is cheap.
+Image transforms (`?w=`, `?f=`, …) run in the request and are not stored on the server: every combination of
+parameters is its own URL, and storing them would let anyone who sees one image URL fill the disk. The CDN is what keeps
+a transform from running twice; without one, each browser's first request for a URL runs sharp.
 
 ## Telling environments apart
 
@@ -62,10 +74,14 @@ One instance is the default and is enough for most installs. The design allows m
   instances the memory headroom.
 - **Sessions** are stored in Postgres, so no sticky sessions are needed — except that each SSE
   connection naturally stays on the instance that opened it.
+- **The first admin** is created by one instance only, even when several start together on an empty database (the
+  check and the insert run under an advisory lock; the others boot on). With a generated password, the banner is in
+  that instance's log and `initial-admin-password` in its data directory.
 
 ## Email and sign-in
 
-Configure SMTP (`LOCALESS_SMTP_URL`) if users should reset their own passwords, and remove
+Configure SMTP (`LOCALESS_SMTP_URL`, together with `LOCALESS_PUBLIC_URL`: the server won't start with SMTP alone) if
+users should reset their own passwords, and remove
 `LOCALESS_ADMIN_EMAIL` / `LOCALESS_ADMIN_PASSWORD` after the first boot (the password stops working once the admin has
 changed it at first sign-in, but it should not linger in the container's configuration). If your logs are shipped
 elsewhere, the generated first-admin password is in them until it is changed: sign in soon after the first start. See

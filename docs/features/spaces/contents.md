@@ -77,7 +77,7 @@ File-system-like browser that shows a breadcrumb path and lists folders/document
 - `openPublishDialog()` — publishes the selected document (`POST /api/app/spaces/:s/contents/:contentId/publish`), which writes one published `content_snapshots` row per locale (see [Publish Flow](../../publish-flow.md))
 - `openUnpublishDialog()` — removes the published snapshot (`POST …/:contentId/unpublish` deletes the published `content_snapshots` rows)
 - `openMoveDialog()` — moves a document or folder (`PATCH …/:contentId { parentId }`, `null`: the root). The dialog (`move-dialog/`) shows a tree (`ll-tree` with `selectGroups`): Root, with every folder of `SpaceStore.contentFolders()` under it by name; the path to where the item is opens, and that folder is marked *(current)*, Move staying disabled until another one is chosen; a folder with folders under it is a target like any other (a click selects and opens it); a moved folder and everything under it are left out. The filter box (as you type: every folder is already there) keeps a match's parents, with every branch open
-- `openCloneDialog()` — deep clones a document
+- `openCloneDialog()` — deep clones a document (`POST …/:contentId/clone`): a new name and slug with a random suffix, never published; the server works out the asset, link and reference ids of its data again, so the CDN resolves them before anyone edits the clone
 - `openLinksV1InNewTab()` — opens the CDN API URL for the document in a browser tab
 - `copiedSlug()` / `copiedFullSlug()` — success snackbar after copying the slug / full slug to the clipboard
 
@@ -178,6 +178,10 @@ Then `onStructureChange()` rebuilds the id tree and sends `change`. For move and
 script reads its new position from that `change`, so the page doesn't re-select or scroll. Remove selects the block that held it,
 through `sendSelection()`. Nothing is saved: the change is an unsaved edit, like one made in the form. Adding blocks from the page isn't
 supported, because it needs a schema picker.
+
+**Schemas may load last:** the space's schemas can arrive after the document and after the preview connected. The content is
+only sent to the page once they are there, and `EditDocumentComponent` rebuilds its block tree (`documentIdsTree`) and sends
+the content again whenever they change.
 
 **Hover highlighting:** hovering a schema field in `EditDocumentSchemaComponent` fires `(schemaHover)`/`(schemaLeave)` →
 `EditDocumentComponent.onFormSchemaHover()`/`onFormSchemaLeave()` → forwarded to the app via
@@ -430,6 +434,6 @@ renders identically, and flagging it would disable WYSIWYG for most documents.
 | --------------------- | ------------------------------------------------------ |
 | `ContentService`      | CRUD, publish, unpublish, move, clone via `/api/app/spaces/:s/contents` (reads are live) |
 | `SchemaService`       | Load schemas for picker + editor field rendering       |
-| `SpaceTokenService`   | API token for CDN preview links                        |
+| `SpaceTokenService`   | API token for CDN preview links (developers only: the Draft / Published JSON and Links items) |
 | `NotificationService` | Snackbar feedback                                      |
 | `SpaceStore`          | Current space, `contentPath` for breadcrumb navigation |

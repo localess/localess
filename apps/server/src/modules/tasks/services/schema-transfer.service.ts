@@ -95,7 +95,7 @@ export class SchemaTransferService {
     if (problemCount) return this.importFileService.refused(task, problemCount, problems);
     await progress.report('Checking', 0, incoming.length);
     const rows = await this.schemaTransferRepository.findAll(task.spaceId);
-    const plan = planSchemaPush(schemasByName(rows), incoming, 'upsert');
+    const plan = planSchemaPush(schemasByName(rows), incoming);
     if (plan.errors.length) return this.importFileService.refused(task, plan.errors.length, plan.errors.map(toProblem));
     await progress.report('Writing', 0, incoming.length);
     const lost = await this.schemaTransferRepository.applyImport(task.spaceId, plan);

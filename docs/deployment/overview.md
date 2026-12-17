@@ -10,7 +10,8 @@ default `3000`) it serves:
 | Path | What |
 |------|------|
 | `/` | The Angular admin UI (the production build in `apps/web/dist/browser`, with SPA fallback) |
-| `/api/v1/**` | The public REST API used by your apps and SDKs |
+| `/api/cdn/v1/**` | The CDN API used by your apps and SDKs (also answered on its pre-5.0 path `/api/v1/**`) |
+| `/api/management/v1/**` | The Management API used by the CLI and CI |
 | `/api/auth/**`, `/api/app/**` | Session login and the API the admin UI uses |
 | `/api/health` | Liveness probe — `{"status":"ok"}` when the database answers |
 
@@ -21,7 +22,7 @@ It needs two kinds of state:
 | State | Where |
 |-------|-------|
 | **Postgres** | `DATABASE_URL`, or — when unset — an embedded Postgres cluster the server starts itself in `$LOCALESS_DATA_DIR/pgdata` |
-| **Files** (asset originals, image renditions, task archives) | The filesystem, in `$LOCALESS_DATA_DIR/storage` (override with `LOCALESS_STORAGE_DIR`) |
+| **Files** (asset originals, their thumbnails and previews, task archives) | The filesystem, in `$LOCALESS_DATA_DIR/storage` (override with `LOCALESS_STORAGE_DIR`) |
 
 Database migrations run automatically on every boot. There is no separate provisioning step, no
 cloud account, and no build-time configuration: everything is read from environment variables at
@@ -51,7 +52,7 @@ start-up (see [Configuration](configuration.md)), so one build serves every inst
 | [Bare Node](#bare-node) | Embedded, or any Postgres via `DATABASE_URL` | Hosts without Docker, local development |
 
 Whichever you pick, put a TLS-terminating reverse proxy in front of it for anything public, and
-ideally a CDN in front of `/api/v1` — see [Production](production.md).
+ideally a CDN in front of `/api/cdn/v1` — see [Production](production.md).
 
 ### Bare Node
 
@@ -72,7 +73,7 @@ node apps/server/dist/main.js                                              # fir
 The server finds the Angular build relative to its own location; set `LOCALESS_STATIC_DIR` if you
 put it elsewhere. `LOCALESS_DATA_DIR` defaults to `.data` in the repository root (resolved from the server's own
 location, so the server and the CLI always agree); set it to an absolute path to keep data elsewhere. Run the process under a supervisor (systemd or similar) that restarts it and sends
-`SIGTERM` to stop it — the server shuts the embedded Postgres down cleanly on exit.
+`SIGTERM` to stop it — the server shuts the embedded Postgres down cleanly on exit, after its own work.
 
 ---
 
@@ -134,6 +135,8 @@ docker compose exec localess node server/dist/cli.js <command>   # in Docker
 | `db:migrate` | Apply pending migrations and exit (the server also does this on boot) |
 | `check` | Report what the install has and lacks — see [Health Check](check.md) |
 | `admin:create --email <e> [--name <n>]` | Create an administrator and the "Hello World" space |
+| `secret:rotate` | Put a new secret key first in `secret.key`; the old one still decrypts. With `LOCALESS_SECRET_KEY`, prints the steps — see [Rotating the secret key](updates.md#rotating-the-secret-key) |
+| `secret:reseal` | Encrypt every saved secret again with the current key (the server does it at boot when it has previous keys) |
 
 Shortcut: `pnpm localess:check`. Spaces from a Firebase-era install are imported in the admin UI — see [Migrating from Firebase](migrate-from-firebase.md).
 

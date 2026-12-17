@@ -2,10 +2,13 @@ import { mkdtemp, readFile, rm, stat } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { afterEach, describe, expect, it } from 'vitest';
+import { Logger } from '@nestjs/common';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { PasswordResetService } from '../src/auth/services/password-reset.service.js';
+import { APP_CONFIG, type AppConfig } from '../src/infra/config/config.js';
 import { spaces, tokens, userCredentials, users } from '../src/infra/database/schema.js';
+import { FirstAdminRepository } from '../src/modules/users/repositories/first-admin.repository.js';
 import { firstAdminBanner, FirstAdminService } from '../src/modules/users/services/first-admin.service.js';
 import { INITIAL_ADMIN_FILE } from '../src/shared/utils/initial-admin-file.js';
 import { api, createTestApp, login, readSpaces, TestApp } from './test-app.js';
@@ -15,6 +18,7 @@ describe('first admin', () => {
   let dataDir: string | undefined;
 
   afterEach(async () => {
+    vi.restoreAllMocks();
     await t?.close();
     t = undefined;
     if (dataDir) await rm(dataDir, { recursive: true, force: true });
@@ -55,6 +59,39 @@ describe('first admin', () => {
     await expect(service.create({ email: 'a@example.com', password: '123' })).rejects.toThrow(/at least 6/);
     await service.create({ email: 'a@example.com', password: 'secret1' });
     await expect(service.create({ email: 'A@example.com', password: 'secret1' })).rejects.toThrow(/already exists/);
+  });
+
+  it('refuses an email taken between the check and the insert with a conflict, creating no user nor space', async () => {
+    t = await createTestApp();
+    const service = t.app.get(FirstAdminService);
+    await service.create({ email: 'a@example.com', password: 'secret1' });
+    vi.spyOn(FirstAdminRepository.prototype, 'existsEmail').mockResolvedValueOnce(false);
+    await expect(service.create({ email: 'A@example.com', password: 'secret1' })).rejects.toMatchObject({
+      status: 409,
+      message: 'A user with the email A@example.com already exists',
+    });
+    expect(await t.db.$count(users)).toBe(1);
+    expect(await t.db.$count(spaces)).toBe(1);
+    expect(await t.db.$count(tokens)).toBe(1);
+  });
+
+  it('is created once when several instances boot on an empty database at the same moment; none fails to boot', async () => {
+    dataDir = await mkdtemp(join(tmpdir(), 'localess-test-data-'));
+    t = await createTestApp();
+    const config: AppConfig = { ...t.app.get<AppConfig>(APP_CONFIG), dataDir, firstAdmin: { email: 'root@example.com' } };
+    const warn = vi.spyOn(Logger.prototype, 'warn');
+    // Three instances: each its own service, all on the one database.
+    const instances = [1, 2, 3].map(() => new FirstAdminService(config, t!.app.get(FirstAdminRepository)));
+
+    await Promise.all(instances.map(it => it.onApplicationBootstrap()));
+
+    expect(await t.db.select({ email: users.email }).from(users)).toEqual([{ email: 'root@example.com' }]);
+    expect(await t.db.$count(spaces)).toBe(1);
+    expect(await t.db.$count(tokens)).toBe(1);
+    // One banner, and the file holds the password of the admin that exists.
+    expect(warn.mock.calls.filter(([message]) => String(message).startsWith('Created the first admin'))).toHaveLength(1);
+    const [, password] = /^password: (.+)$/m.exec(await readFile(join(dataDir, INITIAL_ADMIN_FILE), 'utf8'))!;
+    await expect(login(t, 'root@example.com', password)).resolves.toContain('localess_session=');
   });
 
   it('is generated without LOCALESS_ADMIN_*: the sign-in is in the data directory until the password is changed', async () => {

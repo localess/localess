@@ -1,8 +1,11 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
+import { SessionService } from '../src/auth/services/session.service.js';
+import { SESSION_COOKIE } from '../src/auth/utils/session-cookie.js';
 import { EventService } from '../src/infra/events/event.service.js';
+import { EventStreamService } from '../src/modules/events/services/event-stream.service.js';
 import { S1, S2 } from './ids.js';
-import { api, createTestApp, insertSpace, TestApp, userWithAccess } from './test-app.js';
+import { api, createTestApp, createUser, insertSpace, TestApp, userWithAccess, XHR } from './test-app.js';
 
 /** Reads SSE `change` events from a live stream until `count` arrived (or the timeout). */
 async function readEvents(url: string, cookie: string, count: number, trigger: () => Promise<unknown>): Promise<unknown[]> {
@@ -44,6 +47,24 @@ async function readEvents(url: string, cookie: string, count: number, trigger: (
     controller.abort();
   }
   return events;
+}
+
+/** Whether the stream at `url` ends by itself within `withinMs` after `trigger` runs (`false`: still open, then closed here). */
+async function streamEnds(url: string, cookie: string, trigger: () => Promise<unknown>, withinMs: number): Promise<boolean> {
+  const controller = new AbortController();
+  const response = await fetch(url, { headers: { cookie, accept: 'text/event-stream' }, signal: controller.signal });
+  expect(response.status).toBe(200);
+  const reader = response.body!.getReader();
+  const timeout = setTimeout(() => controller.abort(), withinMs);
+  await trigger();
+  try {
+    for (;;) if ((await reader.read()).done) return true;
+  } catch {
+    return false; // aborted: still open
+  } finally {
+    clearTimeout(timeout);
+    controller.abort();
+  }
 }
 
 describe('app API: change events (SSE over LISTEN/NOTIFY)', () => {
@@ -118,6 +139,81 @@ describe('app API: change events (SSE over LISTEN/NOTIFY)', () => {
       { spaceId: S1, entity: 'translations', id: 'tr', op: 'updated' },
       { spaceId: null, entity: 'spaces', id: S1, op: 'updated' },
     ]);
+  });
+
+  describe('ends a stream when the access it was opened with changes', () => {
+    let n = 0;
+    /** A user of its own per test with a session (made directly: no sign-in counts toward the login limit). */
+    async function listener(role: 'EDITOR' | 'DEVELOPER' = 'DEVELOPER') {
+      const user = await createUser(t, { email: `listener-${++n}@example.com`, password: 'secret1', role });
+      const session = await t.app.get(SessionService).create(user.id);
+      return { user, cookie: `${SESSION_COOKIE}=${session.token}` };
+    }
+    const admin = () => api(t, cookie);
+
+    it('when the user is disabled', async () => {
+      const { user, cookie: own } = await listener();
+      const ends = streamEnds(
+        `${origin}/api/app/spaces/${S1}/events`,
+        own,
+        () => admin().patch(`/api/app/users/${user.id}/status`, { disabled: true }),
+        3000,
+      );
+      expect(await ends).toBe(true);
+    });
+
+    it('when the role changes, or is taken away', async () => {
+      const demoted = await listener();
+      expect(
+        await streamEnds(
+          `${origin}/api/app/events`,
+          demoted.cookie,
+          () => admin().patch(`/api/app/users/${demoted.user.id}`, { role: 'VIEWER' }),
+          3000,
+        ),
+      ).toBe(true);
+      const removed = await listener();
+      expect(
+        await streamEnds(
+          `${origin}/api/app/spaces/${S1}/events`,
+          removed.cookie,
+          () => admin().patch(`/api/app/users/${removed.user.id}`, { role: null }),
+          3000,
+        ),
+      ).toBe(true);
+    });
+
+    it('when the session ends (sign-out), at the next heartbeat', async () => {
+      const streams = t.app.get(EventStreamService);
+      const heartbeat = streams.heartbeatMs;
+      streams.heartbeatMs = 200;
+      try {
+        const { cookie: own } = await listener();
+        const signOut = () => t.request({ method: 'POST', url: '/api/auth/logout', headers: { ...XHR, cookie: own } });
+        expect(await streamEnds(`${origin}/api/app/events`, own, signOut, 3000)).toBe(true);
+      } finally {
+        streams.heartbeatMs = heartbeat;
+      }
+    });
+
+    it('but not for a change of another user, nor while the session is valid', async () => {
+      const streams = t.app.get(EventStreamService);
+      const heartbeat = streams.heartbeatMs;
+      streams.heartbeatMs = 200;
+      try {
+        const { cookie: own } = await listener();
+        const other = await listener('EDITOR');
+        const ends = streamEnds(
+          `${origin}/api/app/events`,
+          own,
+          () => admin().patch(`/api/app/users/${other.user.id}`, { role: 'VIEWER' }),
+          1500,
+        );
+        expect(await ends).toBe(false);
+      } finally {
+        streams.heartbeatMs = heartbeat;
+      }
+    });
   });
 
   it('does not publish events of a rolled-back transaction', async () => {

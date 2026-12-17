@@ -16,7 +16,6 @@ import pg from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { createTestDatabase, TestDatabase } from '../../../test/database.js';
-import { OAUTH_PROVIDERS } from '../config/oauth-providers.js';
 import { migrateDatabase } from './migrate.js';
 import { HASH_ALGORITHMS, SNAPSHOT_VERSIONS } from './schema.js';
 
@@ -24,7 +23,6 @@ import { HASH_ALGORITHMS, SNAPSHOT_VERSIONS } from './schema.js';
 const ENUM_COLUMNS: [table: string, column: string, values: readonly string[]][] = [
   ['users', 'role', USER_ROLES],
   ['user_credentials', 'hash_algo', HASH_ALGORITHMS],
-  ['user_identities', 'provider', OAUTH_PROVIDERS],
   ['contents', 'kind', Object.values(ContentKind)],
   ['assets', 'kind', Object.values(AssetKind)],
   ['schemas', 'type', Object.values(SchemaType)],

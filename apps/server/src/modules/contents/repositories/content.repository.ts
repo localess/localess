@@ -25,6 +25,9 @@ import { buildDocumentStorage } from '../utils/content-extract.js';
 
 export type { ContentWithPath };
 
+/** Published snapshots rewritten per statement when a rename or move changes their path. */
+const MOVE_BATCH = 500;
+
 /** A row of the light list of every folder (`findFolders`). */
 export type ContentFolderRow = Pick<ContentEntity, 'id' | 'parentId' | 'name' | 'slug'>;
 /** A row of the light list of every document (`findDocuments`). */
@@ -40,7 +43,8 @@ export interface NewContent {
   name: string;
   slug: string;
   schema?: string;
-  data?: ContentData;
+  /** A document's data (a clone) with the ids it points to, worked out by the service (`contentRefs`). */
+  data?: ContentDataValues;
 }
 
 export type ContentMove = { name?: string; slug?: string; parentId?: string | null };
@@ -163,7 +167,8 @@ export class ContentRepository {
           name: values.name,
           slug: values.slug,
           schema: values.kind === 'DOCUMENT' ? values.schema : null,
-          data: values.kind === 'DOCUMENT' ? (values.data ?? null) : null,
+          // The data and the ids it points to go together (`shared/data-rules/content-refs.ts`).
+          ...(values.kind === 'DOCUMENT' && values.data ? values.data : { data: null, assets: null, links: null, references: null }),
         }),
       );
       if (inserted === TAKEN) throw new ConflictException(contentErrors.taken(await this.pathAt(t, spaceId, parentId, values.slug)));
@@ -198,9 +203,10 @@ export class ContentRepository {
       if (updated === TAKEN) throw new ConflictException(contentErrors.taken(await this.pathAt(t, spaceId, parentId, slug)));
       const moved = parentChanged || slug !== current.slug;
       const changed: { id: string; op: 'updated' }[] = [{ id, op: 'updated' }];
-      if (moved && current.kind === 'FOLDER') {
-        const under = await subtree(t, spaceId, id);
-        changed.push(...under.filter(it => it.id !== id).map(it => ({ id: it.id, op: 'updated' as const })));
+      if (moved) {
+        const under = current.kind === 'FOLDER' ? (await subtree(t, spaceId, id)).filter(it => it.id !== id) : [];
+        changed.push(...under.map(it => ({ id: it.id, op: 'updated' as const })));
+        await this.movePublishedPaths(t, spaceId, [id, ...under.filter(it => it.kind === 'DOCUMENT').map(it => it.id)]);
       }
       return { result: undefined, changed };
     });
@@ -339,6 +345,39 @@ export class ContentRepository {
   }
 
   /** The documents under folder `id`, at any depth. */
+  /**
+   * The path is the tree's, not what was published: after a rename or move, the published snapshots of `ids` (every
+   * locale) get the new `slug`, `fullSlug` and `parentSlug`, and nothing else, with a new `built_at` (their `cv`), so the
+   * body agrees with the path the CDN found it at and with `/links`. Unpublished edits stay unpublished.
+   */
+  private async movePublishedPaths(t: Transaction, spaceId: string, ids: string[]): Promise<void> {
+    const published = await t
+      .select({ contentId: contentSnapshots.contentId, locale: contentSnapshots.locale, data: contentSnapshots.data })
+      .from(contentSnapshots)
+      .where(
+        and(eq(contentSnapshots.spaceId, spaceId), eq(contentSnapshots.version, 'published'), inArray(contentSnapshots.contentId, ids)),
+      );
+    if (!published.length) return;
+    const rows = await t.query.contents.findMany({
+      columns: { id: true, parentId: true, slug: true },
+      where: and(eq(contents.spaceId, spaceId), inArray(contents.id, [...new Set(published.map(it => it.contentId))])),
+    });
+    const paths = new Map(withPaths(rows, await folderPaths(t, spaceId)).map(it => [it.id, it]));
+    const builtAt = new Date();
+    for (let i = 0; i < published.length; i += MOVE_BATCH) {
+      const batch = published.slice(i, i + MOVE_BATCH).map(({ contentId, locale, data }) => {
+        const { slug, fullSlug, parentSlug } = paths.get(contentId) ?? data;
+        // Spread over the stored object: the keys keep their place, the document its field order.
+        return { contentId, locale, data: JSON.stringify({ ...data, slug, fullSlug, parentSlug }) };
+      });
+      await t.execute(sql`
+        update ${contentSnapshots} s set data = m.data::json, built_at = ${builtAt}
+        from unnest(${sql.param(batch.map(it => it.contentId))}::uuid[], ${sql.param(batch.map(it => it.locale))}::text[],
+                    ${sql.param(batch.map(it => it.data))}::text[]) as m(content_id, locale, data)
+        where s.space_id = ${spaceId} and s.version = 'published' and s.content_id = m.content_id and s.locale = m.locale`);
+    }
+  }
+
   private async documentsUnder(t: Transaction, spaceId: string, id: string): Promise<ContentEntity[]> {
     const ids = (await subtree(t, spaceId, id)).filter(it => it.kind === 'DOCUMENT').map(it => it.id);
     if (!ids.length) return [];

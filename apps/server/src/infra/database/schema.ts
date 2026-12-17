@@ -42,8 +42,6 @@ import {
   uuid,
 } from 'drizzle-orm/pg-core';
 
-import { OAUTH_PROVIDERS } from '../config/oauth-providers.js';
-
 /*
  * Every id is a UUIDv7 (`newUuid()`, see docs/roadmap/firebase-migration-uuidv7.md). What other rows, customer code,
  * the SDK and Code as Source refer to stays human readable where it always was: a schema's `name`, a translation's
@@ -54,8 +52,8 @@ import { OAUTH_PROVIDERS } from '../config/oauth-providers.js';
  * The import rewrites every other reference to the new UUIDs.
  *
  * A column with a fixed set of values is `text({ enum })` over the list in @localess/shared (typed in TypeScript) plus a
- * CHECK from the same list (refused by the database): UPPERCASE values, except identifiers of external things (OAuth
- * providers, the password hash algorithm, file formats) and values the public API spells lowercase (translation snapshot
+ * CHECK from the same list (refused by the database): UPPERCASE values, except identifiers of external things (the
+ * password hash algorithm, file formats) and values the public API spells lowercase (translation snapshot
  * versions, as in `?version=draft`). Adding a value is a generated migration.
  *
  * Content and asset keys are (space_id, id): the export/import tasks reuse the ids of an export in another space.
@@ -137,23 +135,6 @@ export const userCredentials = pgTable(
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
   },
   t => [oneOf('user_credentials_hash_algo_check', t.hashAlgo, HASH_ALGORITHMS)],
-);
-
-export const userIdentities = pgTable(
-  'user_identities',
-  {
-    userId: uuid('user_id')
-      .notNull()
-      .references(() => users.id, { onDelete: 'cascade' }),
-    provider: text('provider', { enum: values(OAUTH_PROVIDERS) }).notNull(),
-    providerSubject: text('provider_subject').notNull(),
-    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
-  },
-  t => [
-    primaryKey({ columns: [t.provider, t.providerSubject] }),
-    index('user_identities_user_idx').on(t.userId),
-    oneOf('user_identities_provider_check', t.provider, OAUTH_PROVIDERS),
-  ],
 );
 
 export const sessions = pgTable(

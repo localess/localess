@@ -282,8 +282,7 @@ test.describe('Developers → Webhooks', () => {
     const form = await list.openEdit('Api', { name: 'Api renamed' });
     await expect(form.getByLabel('Header 1 name')).toHaveValue('Authorization');
     await expect(form.getByLabel('Header 1 value')).toHaveValue('');
-    await form.getByRole('button', { name: 'Save' }).click();
-    await expect(form).toBeHidden();
+    await list.save(form);
     await publish(api, space.id);
     await expect.poll(() => receiver.requests.length).toBe(2);
     expect(receiver.requests[1].headers['authorization']).toBe('Bearer e2e-token');
@@ -325,8 +324,7 @@ test.describe('Developers → Webhooks', () => {
     const form = await list.openEdit('Build', { name: 'Build renamed' });
     await expect(form.getByLabel('URL', { exact: true })).toHaveValue(masked);
     await expect(form.getByText('a •••• keeps the stored value')).toBeVisible();
-    await form.getByRole('button', { name: 'Save' }).click();
-    await expect(form).toBeHidden();
+    await list.save(form);
     await publish(api, space.id);
     await expect.poll(() => receiver.requests.length).toBe(2);
     expect(receiver.requests[1].url).toBe('/hook?key=e2e-key');

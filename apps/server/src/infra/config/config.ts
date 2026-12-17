@@ -1,3 +1,4 @@
+import { isIP } from 'node:net';
 import { resolve } from 'node:path';
 
 import { INSTANCE_COLORS, type InstanceLabel, type IntegrationId, PASSWORD_MIN_LENGTH, type TranslatePrimary } from '@localess/shared';
@@ -5,93 +6,133 @@ import { zBoolean } from '@localess/shared/zod';
 import type { LogLevel } from '@nestjs/common';
 import { z } from 'zod';
 
-import type { OAuthProviderId } from './oauth-providers.js';
-
 export const APP_CONFIG = Symbol('APP_CONFIG');
 
 /** An env var set to an empty string (`LOCALESS_ADMIN_PASSWORD=` in a Compose file) counts as unset. */
 const blankAsUnset = (value: unknown): unknown => (value === '' ? undefined : value);
 
-const envSchema = z.object({
-  PORT: z.coerce.number().int().positive().default(3000),
-  HOST: z.string().default('0.0.0.0'),
-  // When unset, an embedded Postgres is started inside LOCALESS_DATA_DIR.
-  DATABASE_URL: z.string().url().optional(),
-  // Defaults to `.data` in the repository root, resolved from this file (src/, dist/ and dist-dev/ are equally
-  // deep), so the server, `pnpm dev` and the CLI share one directory whatever the working directory.
-  LOCALESS_DATA_DIR: z.string().default(resolve(import.meta.dirname, '../../../../../.data')),
-  // Uploaded files and generated renditions. Defaults to `$LOCALESS_DATA_DIR/storage`.
-  LOCALESS_STORAGE_DIR: z.string().optional(),
-  LOCALESS_EMBEDDED_PG_PORT: z.coerce.number().int().positive().default(5433),
-  // Angular build output served by @fastify/static. Set to an empty string to serve the API only.
-  // Minimum level printed; `debug`/`verbose` include the embedded Postgres server log.
-  LOCALESS_LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'log', 'debug', 'verbose']).default('log'),
-  // First admin, created on boot only while the database has no users: this email (default admin@localess.local) and
-  // password (default: generated, printed in the log and written to $LOCALESS_DATA_DIR/initial-admin-password).
-  // Either way it must be changed at first sign-in. Unset or blank: the default.
-  LOCALESS_ADMIN_EMAIL: z.preprocess(blankAsUnset, z.string().email().optional()),
-  LOCALESS_ADMIN_PASSWORD: z.preprocess(
-    blankAsUnset,
-    z.string().min(PASSWORD_MIN_LENGTH, `LOCALESS_ADMIN_PASSWORD must be at least ${PASSWORD_MIN_LENGTH} characters`).optional(),
-  ),
-  // Public origin (https://cms.example.com). Used for OAuth callbacks and reset links; defaults to the request's origin.
-  LOCALESS_PUBLIC_URL: z.string().url().optional(),
-  // Shown on the login page.
-  LOCALESS_LOGIN_MESSAGE: z.string().default(''),
-  // The label that tells installations apart (for example production and test); unset or blank: no label.
-  LOCALESS_INSTANCE_NAME: z.string().max(100).optional(),
-  LOCALESS_INSTANCE_COLOR: z.enum(INSTANCE_COLORS).default('primary'),
-  // Comma-separated OAuth providers to offer: GOOGLE, MICROSOFT. Each also needs its client id + secret.
-  LOCALESS_AUTH_PROVIDERS: z.string().default(''),
-  // Google: required `hd` (Workspace domain). Microsoft: the tenant (domain or id) — required for Microsoft.
-  LOCALESS_AUTH_CUSTOM_DOMAIN: z.string().default(''),
-  // Create an account (with no role) on first OAuth sign-in instead of requiring an existing user.
-  LOCALESS_AUTH_AUTO_REGISTER: zBoolean.default(false),
-  LOCALESS_GOOGLE_CLIENT_ID: z.string().optional(),
-  LOCALESS_GOOGLE_CLIENT_SECRET: z.string().optional(),
-  LOCALESS_GOOGLE_ISSUER: z.string().url().default('https://accounts.google.com'),
-  LOCALESS_MICROSOFT_CLIENT_ID: z.string().optional(),
-  LOCALESS_MICROSOFT_CLIENT_SECRET: z.string().optional(),
-  LOCALESS_MICROSOFT_ISSUER: z.string().url().optional(),
-  // smtp(s)://user:pass@host:port — enables password reset emails. Without it admins copy reset links instead.
-  LOCALESS_SMTP_URL: z.string().optional(),
-  LOCALESS_SMTP_FROM: z.string().default('Localess <no-reply@localhost>'),
-  // ffmpeg binary for video thumbnails; defaults to `ffmpeg` on the PATH.
-  LOCALESS_FFMPEG_PATH: z.string().optional(),
-  // Lets webhooks reach loopback/private addresses (local development only; SSRF protection otherwise).
-  // Days a webhook delivery log is kept.
-  LOCALESS_WEBHOOK_LOG_DAYS: z.coerce.number().int().positive().default(30),
-  LOCALESS_WEBHOOK_ALLOW_INTERNAL: zBoolean.default(false),
-  // Integrations (Admin → Settings → Integrations). Each one set here is env-locked: the UI shows it read-only.
-  // Machine translation: DeepL with DEEPL_API_KEY, Google Cloud Translation with GOOGLE_CLOUD_PROJECT (credentials via
-  // GOOGLE_APPLICATION_CREDENTIALS / ADC). LOCALESS_TRANSLATE_PROVIDER=stub echoes inputs (development and tests).
-  DEEPL_API_KEY: z.string().optional(),
-  // DeepL's API origin (tests, proxies); deepl-node picks Free or Pro from the key when unset.
-  LOCALESS_DEEPL_API_URL: z.string().url().optional(),
-  GOOGLE_CLOUD_PROJECT: z.string().optional(),
-  LOCALESS_GOOGLE_TRANSLATE_LOCATION: z.string().default('global'),
-  LOCALESS_TRANSLATE_PROVIDER: z.enum(['stub']).optional(),
-  // Which provider is tried first when both are connected; locks the choice in the UI when set.
-  LOCALESS_TRANSLATE_PRIMARY: z.enum(['deepl', 'google']).optional(),
-  // Unsplash plugin (asset picker).
-  UNSPLASH_API_KEY: z.string().optional(),
-  LOCALESS_UNSPLASH_API_URL: z.string().url().default('https://api.unsplash.com'),
-  // Encrypts integration keys saved in the UI. Unset: generated once into $LOCALESS_DATA_DIR/secret.key.
-  LOCALESS_SECRET_KEY: z.string().min(32).optional(),
-  // Generated image renditions (resized, re-encoded, thumbnails) kept in storage next to the original, so a repeat is
-  // not transformed again: `disk` (default; for installs without a CDN), or `off` (transform on every request and
-  // store nothing, for installs behind a CDN or caching proxy).
-  LOCALESS_RENDITION_CACHE: z.enum(['disk', 'off']).default('disk'),
-  // Largest accepted asset/import upload, in megabytes.
-  LOCALESS_UPLOAD_MAX_MB: z.coerce.number().int().positive().default(1024),
-  // Run export/import tasks on this instance (turn off on API-only replicas).
-  LOCALESS_TASK_WORKER: zBoolean.default(true),
-  // Tasks one instance runs at once; imports hold their file's entries in memory, so raise it only with the RAM.
-  LOCALESS_TASK_CONCURRENCY: z.coerce.number().int().min(1).max(16).default(1),
-  // Test-only space templates (large generated data): development and e2e, never production.
-  LOCALESS_TEST_TEMPLATES: zBoolean.default(false),
-  LOCALESS_STATIC_DIR: z.string().default(resolve(import.meta.dirname, '../../../../web/dist/browser')),
-});
+const envSchema = z
+  .object({
+    PORT: z.coerce.number().int().positive().default(3000),
+    HOST: z.string().default('0.0.0.0'),
+    // When unset, an embedded Postgres is started inside LOCALESS_DATA_DIR.
+    DATABASE_URL: z.string().url().optional(),
+    // Defaults to `.data` in the repository root, resolved from this file (src/, dist/ and dist-dev/ are equally
+    // deep), so the server, `pnpm dev` and the CLI share one directory whatever the working directory.
+    LOCALESS_DATA_DIR: z.string().default(resolve(import.meta.dirname, '../../../../../.data')),
+    // Uploaded files and generated renditions. Defaults to `$LOCALESS_DATA_DIR/storage`.
+    LOCALESS_STORAGE_DIR: z.string().optional(),
+    LOCALESS_EMBEDDED_PG_PORT: z.coerce.number().int().positive().default(5433),
+    // Angular build output served by @fastify/static. Set to an empty string to serve the API only.
+    // Minimum level printed; `debug`/`verbose` include the embedded Postgres server log.
+    LOCALESS_LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'log', 'debug', 'verbose']).default('log'),
+    // First admin, created on boot only while the database has no users: this email (default admin@localess.local) and
+    // password (default: generated, printed in the log and written to $LOCALESS_DATA_DIR/initial-admin-password).
+    // Either way it must be changed at first sign-in. Unset or blank: the default.
+    LOCALESS_ADMIN_EMAIL: z.preprocess(blankAsUnset, z.string().email().optional()),
+    LOCALESS_ADMIN_PASSWORD: z.preprocess(
+      blankAsUnset,
+      z.string().min(PASSWORD_MIN_LENGTH, `LOCALESS_ADMIN_PASSWORD must be at least ${PASSWORD_MIN_LENGTH} characters`).optional(),
+    ),
+    // Public origin (https://cms.example.com). Used for reset links; defaults to the request's origin.
+    // Required when LOCALESS_SMTP_URL is set: reset emails always link to it.
+    // The proxies whose X-Forwarded-For / -Proto / -Host are believed: comma-separated IPs, CIDRs, or `loopback`,
+    // `linklocal`, `uniquelocal` (127/8, 169.254/16, the private ranges, and their IPv6 counterparts); `none` for none.
+    // The client address (login rate limits, sessions) is the last one in X-Forwarded-For that isn't one of them.
+    LOCALESS_TRUST_PROXY: z.string().default('loopback,linklocal,uniquelocal'),
+    LOCALESS_PUBLIC_URL: z.string().url().optional(),
+    // Shown on the login page.
+    LOCALESS_LOGIN_MESSAGE: z.string().default(''),
+    // The label that tells installations apart (for example production and test); unset or blank: no label.
+    LOCALESS_INSTANCE_NAME: z.string().max(100).optional(),
+    LOCALESS_INSTANCE_COLOR: z.enum(INSTANCE_COLORS).default('primary'),
+    // smtp(s)://user:pass@host:port — enables password reset emails. Without it admins copy reset links instead.
+    LOCALESS_SMTP_URL: z.string().optional(),
+    LOCALESS_SMTP_FROM: z.string().default('Localess <no-reply@localhost>'),
+    // ffmpeg binary for video thumbnails; defaults to `ffmpeg` on the PATH.
+    LOCALESS_FFMPEG_PATH: z.string().optional(),
+    // Lets webhooks reach loopback/private addresses (local development only; SSRF protection otherwise).
+    // Days a webhook delivery log is kept.
+    LOCALESS_WEBHOOK_LOG_DAYS: z.coerce.number().int().positive().default(30),
+    LOCALESS_WEBHOOK_ALLOW_INTERNAL: zBoolean.default(false),
+    // Integrations (Admin → Settings → Integrations). Each one set here is env-locked: the UI shows it read-only.
+    // Machine translation: DeepL with DEEPL_API_KEY, Google Cloud Translation with GOOGLE_CLOUD_PROJECT (credentials via
+    // GOOGLE_APPLICATION_CREDENTIALS / ADC). LOCALESS_TRANSLATE_PROVIDER=stub echoes inputs (development and tests).
+    DEEPL_API_KEY: z.string().optional(),
+    // DeepL's API origin (tests, proxies); deepl-node picks Free or Pro from the key when unset.
+    LOCALESS_DEEPL_API_URL: z.string().url().optional(),
+    GOOGLE_CLOUD_PROJECT: z.string().optional(),
+    LOCALESS_GOOGLE_TRANSLATE_LOCATION: z.string().default('global'),
+    LOCALESS_TRANSLATE_PROVIDER: z.enum(['stub']).optional(),
+    // Which provider is tried first when both are connected; locks the choice in the UI when set.
+    LOCALESS_TRANSLATE_PRIMARY: z.enum(['deepl', 'google']).optional(),
+    // Unsplash plugin (asset picker).
+    UNSPLASH_API_KEY: z.string().optional(),
+    LOCALESS_UNSPLASH_API_URL: z.string().url().default('https://api.unsplash.com'),
+    // Encrypts the keys saved in the UI (integrations, webhook secrets and headers). Unset: generated once into $LOCALESS_DATA_DIR/secret.key.
+    LOCALESS_SECRET_KEY: z.preprocess(blankAsUnset, z.string().min(32).optional()),
+    // Keys from before a rotation, comma-separated: they still open values, never seal (`localess secret:reseal` moves them).
+    LOCALESS_SECRET_KEY_PREVIOUS: z
+      .string()
+      .optional()
+      .transform(value =>
+        (value ?? '')
+          .split(',')
+          .map(it => it.trim())
+          .filter(Boolean),
+      )
+      .refine(keys => keys.every(it => it.length >= 32), 'every key in LOCALESS_SECRET_KEY_PREVIOUS must have at least 32 characters'),
+    // Largest accepted asset/import upload, in megabytes.
+    LOCALESS_UPLOAD_MAX_MB: z.coerce.number().int().positive().default(1024),
+    // Run export/import tasks on this instance (turn off on API-only replicas).
+    LOCALESS_TASK_WORKER: zBoolean.default(true),
+    // Tasks one instance runs at once; imports hold their file's entries in memory, so raise it only with the RAM.
+    LOCALESS_TASK_CONCURRENCY: z.coerce.number().int().min(1).max(16).default(1),
+    // Test-only space templates (large generated data): development and e2e, never production.
+    LOCALESS_TEST_TEMPLATES: zBoolean.default(false),
+    LOCALESS_STATIC_DIR: z.string().default(resolve(import.meta.dirname, '../../../../web/dist/browser')),
+  })
+  .superRefine((env, ctx) => {
+    const trustProxy = parseTrustProxy(env.LOCALESS_TRUST_PROXY);
+    if (typeof trustProxy === 'string') ctx.addIssue({ code: 'custom', path: ['LOCALESS_TRUST_PROXY'], message: trustProxy });
+    // A reset email built from the request's origin would link to whatever Host / X-Forwarded-Host the caller sent.
+    if (env.LOCALESS_SMTP_URL && !env.LOCALESS_PUBLIC_URL) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['LOCALESS_PUBLIC_URL'],
+        message:
+          'LOCALESS_PUBLIC_URL is required when LOCALESS_SMTP_URL is set: reset emails must link to the public origin, not to the Host header of the request.',
+      });
+    }
+  });
+
+const TRUST_PROXY_NAMES = ['loopback', 'linklocal', 'uniquelocal'];
+
+/**
+ * LOCALESS_TRUST_PROXY as Fastify's `trustProxy`: the list, or false for `none`; a string is why it's refused. No `true`:
+ * trusting every hop lets any client choose its address by sending X-Forwarded-For.
+ */
+function parseTrustProxy(value: string): string[] | false | string {
+  const entries = value
+    .split(',')
+    .map(it => it.trim())
+    .filter(Boolean);
+  if (entries.length === 1 && entries[0] === 'none') return false;
+  const invalid = entries.filter(it => !TRUST_PROXY_NAMES.includes(it) && !isIpOrCidr(it));
+  if (!entries.length || invalid.length) {
+    const got = invalid.length ? invalid.map(it => `'${it}'`).join(', ') : 'nothing';
+    return `LOCALESS_TRUST_PROXY must list IPs, CIDRs or ${TRUST_PROXY_NAMES.join(', ')} (or be none); got ${got}. Trusting every proxy (true) is not offered: it lets any client choose its address.`;
+  }
+  return entries;
+}
+
+function isIpOrCidr(value: string): boolean {
+  const [ip, prefix, ...rest] = value.split('/');
+  const version = isIP(ip);
+  if (!version || rest.length) return false;
+  if (prefix === undefined) return true;
+  return /^\d{1,3}$/.test(prefix) && Number(prefix) <= (version === 4 ? 32 : 128);
+}
 
 export interface AppConfig {
   port: number;
@@ -116,8 +157,9 @@ export interface AppConfig {
   deeplApiUrl: string | undefined;
   /** LOCALESS_SECRET_KEY; undefined: $LOCALESS_DATA_DIR/secret.key. */
   secretKey: string | undefined;
+  /** LOCALESS_SECRET_KEY_PREVIOUS: keys that open values sealed before a rotation, never seal. */
+  secretKeysPrevious: string[];
   uploadMaxBytes: number;
-  renditionCache: 'disk' | 'off';
   taskWorker: boolean;
   /** Tasks this instance runs at once (a space never runs two). */
   taskConcurrency: number;
@@ -130,68 +172,17 @@ export interface AppConfig {
    * each undefined for the default (`FirstAdminService`). Undefined: none is created (the CLI, tests).
    */
   firstAdmin: { email?: string; password?: string } | undefined;
+  /** LOCALESS_TRUST_PROXY, as Fastify's `trustProxy`: the trusted proxy addresses, or false for none. */
+  trustProxy: string[] | false;
+  /** LOCALESS_PUBLIC_URL without a trailing slash. Always set when `smtp` is (the env schema requires it). */
   publicUrl: string | undefined;
   loginMessage: string;
   /** LOCALESS_INSTANCE_NAME / LOCALESS_INSTANCE_COLOR; undefined when the instance is not named. */
   instance: InstanceLabel | undefined;
-  auth: {
-    customDomain: string;
-    autoRegister: boolean;
-    providers: Partial<Record<OAuthProviderId, OAuthProviderConfig>>;
-    /** Listed in LOCALESS_AUTH_PROVIDERS but not usable, with the reason (logged on boot). */
-    misconfigured: string[];
-  };
   smtp: { url: string; from: string } | undefined;
 }
 
-export type { OAuthProviderId };
-
-export interface OAuthProviderConfig {
-  issuer: string;
-  clientId: string;
-  clientSecret: string;
-}
-
 const LOG_LEVELS: LogLevel[] = ['fatal', 'error', 'warn', 'log', 'debug', 'verbose'];
-
-function oauthProviders(parsed: z.infer<typeof envSchema>): AppConfig['auth'] {
-  const requested = parsed.LOCALESS_AUTH_PROVIDERS.split(',')
-    .map(it => it.trim().toUpperCase())
-    .filter(Boolean);
-  const providers: AppConfig['auth']['providers'] = {};
-  const misconfigured: string[] = [];
-  const domain = parsed.LOCALESS_AUTH_CUSTOM_DOMAIN.trim();
-
-  if (requested.includes('GOOGLE')) {
-    if (parsed.LOCALESS_GOOGLE_CLIENT_ID && parsed.LOCALESS_GOOGLE_CLIENT_SECRET) {
-      providers.google = {
-        issuer: parsed.LOCALESS_GOOGLE_ISSUER,
-        clientId: parsed.LOCALESS_GOOGLE_CLIENT_ID,
-        clientSecret: parsed.LOCALESS_GOOGLE_CLIENT_SECRET,
-      };
-    } else {
-      misconfigured.push('GOOGLE needs LOCALESS_GOOGLE_CLIENT_ID and LOCALESS_GOOGLE_CLIENT_SECRET');
-    }
-  }
-  if (requested.includes('MICROSOFT')) {
-    // Single-tenant only: multi-tenant ("common") would mean trusting emails no tenant admin vouches for.
-    const issuer =
-      parsed.LOCALESS_MICROSOFT_ISSUER ?? (domain && domain !== '*' ? `https://login.microsoftonline.com/${domain}/v2.0` : undefined);
-    if (!parsed.LOCALESS_MICROSOFT_CLIENT_ID || !parsed.LOCALESS_MICROSOFT_CLIENT_SECRET) {
-      misconfigured.push('MICROSOFT needs LOCALESS_MICROSOFT_CLIENT_ID and LOCALESS_MICROSOFT_CLIENT_SECRET');
-    } else if (!issuer) {
-      misconfigured.push('MICROSOFT needs a tenant in LOCALESS_AUTH_CUSTOM_DOMAIN (multi-tenant sign-in is not supported)');
-    } else {
-      providers.microsoft = {
-        issuer,
-        clientId: parsed.LOCALESS_MICROSOFT_CLIENT_ID,
-        clientSecret: parsed.LOCALESS_MICROSOFT_CLIENT_SECRET,
-      };
-    }
-  }
-  // '*' was the "any domain" value of the Firebase-era setting.
-  return { customDomain: domain === '*' ? '' : domain, autoRegister: parsed.LOCALESS_AUTH_AUTO_REGISTER, providers, misconfigured };
-}
 
 /** Integrations whose lock variable is set, with all their values from env (never mixed with the UI's). */
 function integrationEnv(parsed: z.infer<typeof envSchema>): AppConfig['integrationEnv'] {
@@ -223,20 +214,20 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     unsplashApiUrl: parsed.LOCALESS_UNSPLASH_API_URL,
     deeplApiUrl: parsed.LOCALESS_DEEPL_API_URL,
     secretKey: parsed.LOCALESS_SECRET_KEY,
+    secretKeysPrevious: parsed.LOCALESS_SECRET_KEY_PREVIOUS,
     uploadMaxBytes: parsed.LOCALESS_UPLOAD_MAX_MB * 1024 * 1024,
-    renditionCache: parsed.LOCALESS_RENDITION_CACHE,
     taskWorker: parsed.LOCALESS_TASK_WORKER,
     taskConcurrency: parsed.LOCALESS_TASK_CONCURRENCY,
     testTemplates: parsed.LOCALESS_TEST_TEMPLATES,
     storageDir: resolve(parsed.LOCALESS_STORAGE_DIR ?? resolve(dataDir, 'storage')),
     staticDir: parsed.LOCALESS_STATIC_DIR ? resolve(parsed.LOCALESS_STATIC_DIR) : undefined,
     firstAdmin: { email: parsed.LOCALESS_ADMIN_EMAIL, password: parsed.LOCALESS_ADMIN_PASSWORD },
+    trustProxy: parseTrustProxy(parsed.LOCALESS_TRUST_PROXY) as string[] | false,
     publicUrl: parsed.LOCALESS_PUBLIC_URL?.replace(/\/+$/, ''),
     loginMessage: parsed.LOCALESS_LOGIN_MESSAGE,
     instance: parsed.LOCALESS_INSTANCE_NAME?.trim()
       ? { name: parsed.LOCALESS_INSTANCE_NAME.trim(), color: parsed.LOCALESS_INSTANCE_COLOR }
       : undefined,
-    auth: oauthProviders(parsed),
     smtp: parsed.LOCALESS_SMTP_URL ? { url: parsed.LOCALESS_SMTP_URL, from: parsed.LOCALESS_SMTP_FROM } : undefined,
     logLevels: LOG_LEVELS.slice(0, LOG_LEVELS.indexOf(parsed.LOCALESS_LOG_LEVEL) + 1),
   };

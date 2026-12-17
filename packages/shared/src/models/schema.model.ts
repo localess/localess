@@ -8,6 +8,28 @@ export enum SchemaType {
 
 export type Schema = SchemaComponent | SchemaEnum;
 
+/**
+ * A schema's name (the App API, the push, the `.localess.zip` import and the web dialog check the same rule): a letter
+ * first, then letters, digits, `-`, `_` and `.`, a letter or digit last; 2 to {@link SCHEMA_NAME_MAX_LENGTH} characters;
+ * not one of {@link RESERVED_SCHEMA_NAMES}.
+ */
+export const SCHEMA_NAME_PATTERN = /^[a-zA-Z][a-zA-Z0-9_.-]*[a-zA-Z0-9]$/;
+export const SCHEMA_NAME_MAX_LENGTH = 50;
+/** The fixed component names of the generated OpenAPI spec, compared case-insensitively: a schema would collide. */
+export const RESERVED_SCHEMA_NAMES = [
+  'Translations',
+  'Links',
+  'ContentMetadata',
+  'ContentReference',
+  'ContentRichText',
+  'ContentLink',
+  'ContentData',
+  'ContentAsset',
+  'Content',
+];
+
+export const isReservedSchemaName = (name: string): boolean => RESERVED_SCHEMA_NAMES.some(it => it.toLowerCase() === name.toLowerCase());
+
 export interface SchemaBase {
   /** Row id (UUIDv7), used by the App API only. */
   id: string;
@@ -223,6 +245,13 @@ export enum AssetFileType {
 // Export and Import (files, the public API, the SDK and Code as Source): a schema is identified by its name,
 // carried as `id`; the row UUID never leaves the App API.
 export type SchemaExport = SchemaComponentExport | SchemaEnumExport;
+
+/** Answer of `POST /api/management/v1/spaces/:spaceId/schemas`: schema names, in the order of the push. */
+export interface SchemaPushResponse {
+  message: string;
+  counts: { created: number; updated: number; unchanged: number };
+  ids: { created: string[]; updated: string[] };
+}
 export type SchemaComponentExport = Omit<SchemaComponent, 'id' | 'name' | 'createdAt' | 'updatedAt'> & { /** The name. */ id: string };
 
 export type SchemaEnumExport = Omit<SchemaEnum, 'id' | 'name' | 'createdAt' | 'updatedAt'> & { /** The name. */ id: string };

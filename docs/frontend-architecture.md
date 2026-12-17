@@ -26,7 +26,7 @@ apps/web/src/
     app.component.*        ← root shell
     core/                  ← app-wide: api/ (runtime config, SSE, liveQuery, apiInterceptor), services/, stores/, guards/, error handlers, HTTP interceptors, title strategy, utils
     features/              ← all authenticated feature routes (lazy-loaded)
-    auth/                  ← AuthModule: login/ (email + Google / Microsoft redirect), reset/ (request link), reset-confirm/ (set new password), password-change/ (first sign-in with a password someone else chose)
+    auth/                  ← AuthModule: login/ (email + password), reset/ (request link), reset-confirm/ (set new password), password-change/ (first sign-in with a password someone else chose)
     shared/                ← reusable UI: components, pipes, directives, cross-feature validators, UI model helpers
   environments/            ← build-time constants only (appName, production, version)
   assets/                  ← static files (version.json, icons)
@@ -75,10 +75,10 @@ The SPA is served by the NestJS server on the same origin as the API, so every c
 
 - **`apiInterceptor`** (`core/api/api.interceptor.ts`) — adds `X-Requested-With: XMLHttpRequest` to every `/api/` request (the server's CSRF rule for cookie-authenticated writes), and treats a `401` from `/api/app/**` or `/api/auth/me` as signed out: `UserStore.signedOut()` and a redirect to `/auth/login`.
 - **`AppConfigService`** (`core/api/app-config.service.ts`) — loads `GET /api/config` in `provideAppInitializer` before the first render: login providers, login message, whether password reset by email is available, Unsplash plugin, machine translation enabled. This replaced the build-time `LOCALESS_*` defines, `firebase-config*.json` and Remote Config, so one build serves every install. Falls back to defaults (everything off) if the call fails.
-- **`ChangeEventsService`** (`core/api/change-events.service.ts`) — one shared `EventSource` per stream, closed with its last subscriber: `GET /api/app/events` (spaces, users) or `GET /api/app/spaces/:spaceId/events` (everything in the space, the space itself included). `TaskNotifierService` listens to the selected space and to every space where a task the user started still runs. Events are `{ spaceId, entity, id?, op }`; after a reconnect it emits a resync event (`entity: '*'`) because events sent while disconnected are lost. The server sends each user only events for data they may read (`apps/server/src/modules/events/utils/event-access.ts`).
+- **`ChangeEventsService`** (`core/api/change-events.service.ts`) — one shared `EventSource` per stream, closed with its last subscriber: `GET /api/app/events` (spaces, users) or `GET /api/app/spaces/:spaceId/events` (everything in the space, the space itself included). `TaskNotifierService` listens to the selected space and to every space where a task the user started still runs. Events are `{ spaceId, entity, id?, op }`; after a reconnect it emits a resync event (`entity: '*'`) because events sent while disconnected are lost. The server sends each user only events for data they may read (`apps/server/src/modules/events/utils/event-access.ts`), and ends a stream when its session's access changes (signed out, disabled, deleted, role changed: checked on every 25 s heartbeat and at once on an event about the user's own account); the `EventSource` reconnects with the new role and resyncs, or gets 401 and stops.
 - **Error toasts** — `apiErrorMessage(error, fallback)` (`core/utils/api-error.ts`) turns a failed request into the action's message plus the server's reason (`{ message }`), e.g. "Document can not be moved: 'blog/home' is already used"; without a reason the plain fallback stays. `uploadErrorMessage` (413 → "the file is too large") and `translateErrorMessage` (412 → translation not configured) build on it.
 - **`liveQuery(scope, fetch)`** (`core/api/live-query.ts`) — the replacement for Firestore's `collectionData`/`docData`: fetches once, then refetches (debounced 100 ms) whenever a matching change event arrives. A fetch failing with a network error, 502, 503 or 504 (a deploy or restart) is retried with backoff (1 s doubling to 30 s) until the server answers, so open pages catch up instead of going stale; other errors (403, 404, 500 …) reach the subscriber, and a newer change event cancels a pending retry. Services return these long-lived Observables, so components did not change.
-- **Auth** — email/password via `POST /api/auth/login`; Google / Microsoft are full-page redirects to `/api/auth/oauth/{google,microsoft}` (no popups); sign-out is `POST /api/auth/logout`. `UserStore` reads the session from `GET /api/auth/me`. A user whose password someone
+- **Auth** — email/password via `POST /api/auth/login`; sign-out is `POST /api/auth/logout`. `UserStore` reads the session from `GET /api/auth/me`. A user whose password someone
   else chose (`User.passwordChangeRequired`: generated on first boot, `LOCALESS_ADMIN_PASSWORD`, Add User) is sent to
   `/auth/password` by the login page and by `authGuard()`; the server refuses every other App API call (403
   `PASSWORD_CHANGE_REQUIRED`) until the password is changed.
@@ -94,12 +94,12 @@ A custom `IMAGE_LOADER` is registered in `app.config.ts` that automatically appe
 
 ```typescript
 // Usage in templates (NgOptimizedImage)
-<img ngSrc="/api/v1/spaces/.../assets/..." width="400" height="300" />
-// → becomes: /api/v1/.../assets/...?w=400
+<img ngSrc="/api/cdn/v1/spaces/.../assets/..." width="400" height="300" />
+// → becomes: /api/cdn/v1/.../assets/...?w=400
 
 // With thumbnail (for animated images/videos)
 <img ngSrc="..." [loaderParams]="{ thumbnail: true }" />
-// → becomes: /api/v1/.../assets/...?w=400&thumbnail=true
+// → becomes: /api/cdn/v1/.../assets/...?w=400&thumbnail=true
 ```
 
 Lists, grids and Asset fields don't use it: they show the platform thumbnail, one fixed file per asset (a plain `src`,
@@ -145,8 +145,7 @@ if one feature uses it, it lives in that feature.
   (`search`, `move`, `createDocument` / `createFolder` over `create`, `createFile` / `importFile` over `upload`,
   `create<Kind>Task` over `create` / `createImport`, `poll` over `findOne`, `translate` / `translateBatch` over
   `translateText`, `isKeyTaken`, `firstValue`), but calls the controller-named method or the same endpoint, never under
-  another name in its place. URL builders that make no request are named for the URL (`TaskService.downloadUrl`,
-  `AuthApiService.oauthUrl`).
+  another name in its place. URL builders that make no request are named for the URL (`TaskService.downloadUrl`).
 - **`stores/`** — the 4 NgRx Signal stores (see [frontend-state.md](frontend-state.md))
 - **`guards/`** — `roleGuard`, `spaceSelectionGuard`, the dirty-form (unsaved changes) guard
 - **`utils/content-data.ts`** — `normalizeContent`, `copyBlock`: the shape documents are loaded, compared and saved in
@@ -178,26 +177,32 @@ shared/           ← reusable UI only (`@shared/*`)
 
 ## Security Headers
 
-The server sets browser security headers on every non-API response (`apps/server/src/infra/static/static-site.ts`, an `onSend` hook skipped for `/api/**`). That's on purpose: `/api/v1` assets must stay embeddable on customer sites, and they send their own sandbox CSP (`apps/server/src/modules/assets/utils/asset-headers.ts`). The same file gives hashed bundles `public,max-age=31536000,immutable` and `index.html` / `ngsw*` `no-cache`; `SpaFallbackFilter` serves `index.html` for unknown non-API GETs.
+The server sets browser security headers on every non-API response (`apps/server/src/infra/static/static-site.ts`, an `onSend` hook skipped for `/api/**`). That's on purpose: `/api/cdn/v1` assets must stay embeddable on customer sites, and they send their own sandbox CSP (`apps/server/src/modules/assets/utils/asset-headers.ts`). The same file gives hashed bundles `public,max-age=31536000,immutable` and `index.html` / `ngsw*` `no-cache`; `SpaFallbackFilter` serves `index.html` for unknown non-API GETs.
 
 | Header | Value |
 |---|---|
-| `Content-Security-Policy-Report-Only` | The app's CSP. **Report-only for now:** browsers log violations to the console but block nothing. |
-| `X-Frame-Options` | `SAMEORIGIN`. Enforced now, because `frame-ancestors` has no effect in report-only mode. |
+| `Content-Security-Policy` | The app's CSP, enforced: the browser blocks what it doesn't allow. |
+| `X-Frame-Options` | `SAMEORIGIN` (the same as `frame-ancestors 'self'`, for older browsers). |
 | `X-Content-Type-Options` | `nosniff` |
 | `Referrer-Policy` | `strict-origin-when-cross-origin` |
 | `Permissions-Policy` | `camera=(), microphone=(), geolocation=()` |
 
+Every response, API included, gets two more from `apps/server/src/infra/http/response-headers.ts`:
+
+| Header | When |
+|---|---|
+| `Strict-Transport-Security: max-age=31536000` | Over HTTPS only (`request.protocol`, which follows `X-Forwarded-Proto` from the proxies `LOCALESS_TRUST_PROXY` lists). One year, this host only: no `includeSubDomains`, no `preload`. A plain-HTTP install sends none. |
+| `Cache-Control: no-store` | `/api/app/**`, `/api/auth/**` and `/api/config`, unless the route set its own (asset files and thumbnails are `private, immutable`); and every `/api/management/**` response. |
+
 How the CSP is built:
 
-- **Scripts** allow only `'self'`, with no `'unsafe-inline'`. That is why the theme bootstrap lives in `apps/web/src/scripts/theme-init.js` rather than an inline `<script>` in `index.html`. OAuth sign-in is a full-page redirect, so no identity-provider scripts are needed.
-- **The one inline handler** in the production `index.html` is `onload="this.media='all'"`, which Angular's critical-CSS inlining adds. It is allowed by its hash through `'unsafe-hashes'`. If Angular changes that handler, the hash must be updated. A production build plus `grep onload apps/web/dist/browser/index.html` shows the current one.
+- **Scripts** allow `'self'` and the inline scripts of the built `index.html` by hash, with no `'unsafe-inline'` and no `'unsafe-hashes'` (no inline event handlers are allowed). The server reads `index.html` at startup and hashes each inline `<script>` (`inlineScriptHashes()`); today that is the one Angular's critical-CSS inlining adds to switch the stylesheet from `media="print"` to `all`. A new Angular release that changes it needs no change here. The theme bootstrap is a file (`apps/web/src/scripts/theme-init.js`), not inline. There is no identity-provider sign-in, so no third-party scripts are needed.
+- **Inline event handlers** (`onload="…"`) are blocked. Angular used one for the stylesheet switch before it moved to an inline script; if a build brings one back, the stylesheet stays `media="print"` and the app is unstyled. The e2e error guard fails any test that logs a CSP violation, so a full e2e run on a production build catches it.
 - **Styles** need `'unsafe-inline'`: Angular component styles, Spartan and the inlined critical CSS all depend on it. Google Fonts are allowed for styles and fonts.
-- **Connections** allow `'self'` plus `https://api.github.com` (the release check).
-- **Frames** allow `https:` plus `http://localhost` / `http://127.0.0.1`, because visual-editor preview environments can be any site.
-- **Adding a new external origin** (a script CDN, an API the browser calls directly, a font host) means adding it to the matching directive in `static-site.ts`, or the browser reports it, and after the switch blocks it.
-
-**Switching to enforcing.** Watch the browser console in production for `[Report Only]` CSP messages, especially on login with Google or Microsoft, the Open API page (Stoplight Elements), the contents editor with preview, and assets with Unsplash. Once it stays clean, rename the header key `content-security-policy-report-only` to `content-security-policy` in `static-site.ts` and redeploy the server.
+- **Connections** allow `'self'` and any `https:` site: an upload from a link and an Unsplash import are downloaded by the browser before they are uploaded, and the release check calls `api.github.com`. A link to a plain `http:` file can't be uploaded that way.
+- **Frames** allow `https:` plus `http://localhost` / `http://127.0.0.1` on any port, because visual-editor preview environments can be any site. A preview on another plain-`http:` address (a LAN address such as `http://192.168.1.20:3000`, `http://host.docker.internal:3000`) is blocked: the Visual Editor shows a blank frame. Serve it over HTTPS, or open it through `localhost`.
+- **Images and media** allow `'self'`, `data:`, `blob:` and any `https:` site: an image from a plain `http:` URL doesn't show.
+- **Adding a new external origin** (a script CDN, an API the browser calls directly, a font host) means adding it to the matching directive in `contentSecurityPolicy()` in `static-site.ts`, or the browser blocks it. The e2e suite reports a violation as a test failure (`watchAppErrors` in `apps/e2e/tests/support/fixtures.ts`), but only for the pages it visits.
 
 ## Implementation Files
 

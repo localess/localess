@@ -4,6 +4,7 @@ import type { FastifyInstance, FastifyReply } from 'fastify';
 import type { Database } from '../../infra/database/database.module.js';
 import { isUuid } from '../../infra/database/id.js';
 import { firebaseImports, spaces } from '../../infra/database/schema.js';
+import { isCdnApiUrl, isManagementApiUrl } from '../../infra/http/v1/api-paths.js';
 import { isValidId } from '../../infra/http/v1/id-param.js';
 import { CONTENT_CACHE } from '../../infra/http/v1/v1-request.js';
 import { sendV1Error } from '../../infra/http/v1/v1-response.js';
@@ -43,7 +44,7 @@ export class SpaceIdResolver {
  * Rewrites the `:spaceId` of a public asset route to the space's UUID. Any other non-UUID space id answers 404 here,
  * before it can reach a `uuid` column.
  */
-const ASSET_ROUTE = /^\/api\/v1\/spaces\/[^/]+\/assets\//;
+const ASSET_ROUTE = /^\/api\/(cdn\/)?v1\/spaces\/[^/]+\/assets\//;
 
 /**
  * A space being imported from Firebase (or whose import failed) is half there: answer 503 and let nothing cache it, or
@@ -65,8 +66,8 @@ export function registerSpaceIdResolution(fastify: FastifyInstance, resolver: Sp
     if (spaceId === undefined) return;
     // The Management API authenticates first: its guard checks the token, then the import status (nothing leaks to a
     // caller without a token).
-    if (request.url.startsWith('/api/manage/')) return;
-    const v1 = request.url.startsWith('/api/v1/');
+    if (isManagementApiUrl(request.url)) return;
+    const v1 = isCdnApiUrl(request.url);
     if (isUuid(spaceId)) {
       if (!v1) return;
       // Unknown UUIDs carry on to the route, which answers its own (cached) 404.

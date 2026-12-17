@@ -2,12 +2,31 @@ import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { Logger } from '@nestjs/common';
+import exitHook from 'async-exit-hook';
 import EmbeddedPostgres from 'embedded-postgres';
 import pg from 'pg';
 
 export interface EmbeddedPostgresHandle {
   connectionString: string;
   stop(): Promise<void>;
+}
+
+/** The signals embedded-postgres stops its clusters on (through async-exit-hook), as Nest's `enableShutdownHooks` does. */
+export const SHUTDOWN_SIGNALS = ['SIGINT', 'SIGTERM', 'SIGHUP'] as const;
+
+/**
+ * Leaves the shutdown signals to Nest. Importing embedded-postgres registers its own handler (async-exit-hook), which on
+ * SIGTERM stops Postgres at once, in parallel with Nest's shutdown, then calls `process.exit()` as soon as Postgres is
+ * down: open connections were killed mid-shutdown (an ERROR dump in the log on every `docker stop`), and tasks, webhook
+ * deliveries or a mail still finishing could lose the database or the process. Without it, the cluster is stopped by
+ * `DatabaseModule`, after everything else (a global module: its shutdown hook runs last).
+ *
+ * The server only (`createApp`): the CLI closes its own context, and Ctrl+C there should still stop a cluster it started.
+ */
+export function releaseShutdownSignals(): void {
+  // Once: unhooking an event that is no longer hooked throws (a second app in the same process, tests).
+  const hooked = exitHook.hookedEvents();
+  for (const signal of SHUTDOWN_SIGNALS) if (hooked.includes(signal)) exitHook.unhookEvent(signal);
 }
 
 const USER = 'localess';

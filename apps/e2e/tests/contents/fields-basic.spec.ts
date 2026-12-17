@@ -72,14 +72,15 @@ test.describe('Contents → form: simple field kinds', () => {
     const editor = contents.richText('Body');
     await expect(editor).toBeVisible();
 
-    // Action: plain, bold (Ctrl+B), then a bullet list (Ctrl+Shift+8); Markdown typed as source.
+    // Action: plain, bold (Mod+B), then a bullet list (Mod+Shift+8); Markdown typed as source. TipTap binds both to Mod,
+    // Cmd on macOS, where Control+B moves the cursor back instead: ControlOrMeta is the platform's key.
     await editor.click();
     await page.keyboard.type('Plain and ');
-    await page.keyboard.press('Control+b');
+    await page.keyboard.press('ControlOrMeta+b');
     await page.keyboard.type('bold');
-    await page.keyboard.press('Control+b');
+    await page.keyboard.press('ControlOrMeta+b');
     await page.keyboard.press('Enter');
-    await page.keyboard.press('Control+Shift+8');
+    await page.keyboard.press('ControlOrMeta+Shift+8');
     await page.keyboard.type('First item');
     await contents.field('Notes').fill('# Heading\n\n- one\n- two');
     await contents.save();

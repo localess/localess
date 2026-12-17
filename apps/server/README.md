@@ -20,6 +20,8 @@ pnpm db:release     # when tagging a release: record the shipped migrations in d
 pnpm cli db:migrate
 pnpm cli check
 LOCALESS_ADMIN_PASSWORD=… pnpm cli admin:create --email admin@example.com [--name "Admin"]
+pnpm cli secret:rotate   # a new secret key in secret.key (with LOCALESS_SECRET_KEY: prints the steps)
+pnpm cli secret:reseal   # every sealed value moved to the current key (also done at boot with previous keys)
 ```
 
 From the repo root: `pnpm dev` (server + web), `pnpm server:dev`, `pnpm server:test`, `pnpm server:build`, `pnpm lint`
@@ -47,7 +49,7 @@ src/
   main.ts · cli.ts · app.module.ts · app.factory.ts
   infra/        config, database (Drizzle schema, migrations, embedded Postgres), storage,
                 events (pg_notify; served as SSE by modules/events), static (SPA), health, http (App API helpers; v1/ public API plumbing)
-  auth/         sign-in, layered like a module (controllers/, services/, repositories/, utils/): sessions, OAuth,
+  auth/         sign-in, layered like a module (controllers/, services/, repositories/, utils/): sessions,
                 password reset, the guard and decorators, ApiTokenModule (v1 token check)
   shared/       SharedModule (global): mail, webhook delivery; transformers, data rules, shared utils
   modules/      independent features, a folder per layer inside (controllers/, services/, repositories/,
@@ -70,31 +72,27 @@ is read with its own query); infrastructure modules (database, storage, events) 
 | `DATABASE_URL` | – | External Postgres. Unset → embedded Postgres |
 | `LOCALESS_DATA_DIR` | `.data` in the repo root | Root of local state: embedded Postgres (`pgdata`) and default file storage (`storage`) |
 | `LOCALESS_EMBEDDED_PG_PORT` | `5433` | Port of the embedded Postgres (127.0.0.1 only) |
-| `LOCALESS_STORAGE_DIR` | `$LOCALESS_DATA_DIR/storage` | Uploaded files and generated image renditions |
+| `LOCALESS_STORAGE_DIR` | `$LOCALESS_DATA_DIR/storage` | Uploaded files, their platform thumbnails and previews |
 | `LOCALESS_FFMPEG_PATH` | `ffmpeg` on PATH | ffmpeg binary for video thumbnails |
 | `LOCALESS_UPLOAD_MAX_MB` | `1024` | Largest asset / import upload |
-| `LOCALESS_RENDITION_CACHE` | `disk` | `disk`: keep generated image renditions in storage; `off`: transform every request, store nothing (behind a CDN) |
 | `DEEPL_API_KEY` | – | Machine translation via DeepL; locks DeepL in Admin → Settings → Integrations |
 | `GOOGLE_CLOUD_PROJECT` / `LOCALESS_GOOGLE_TRANSLATE_LOCATION` | – / `global` | Machine translation via Google Cloud Translation (credentials from ADC); locks Google there |
 | `LOCALESS_TRANSLATE_PRIMARY` | – | `deepl` or `google`: tried first when both are connected |
 | `LOCALESS_TRANSLATE_PROVIDER` | – | `stub` echoes inputs (development) |
 | `UNSPLASH_API_KEY` | – | Enables the Unsplash asset picker; locks Unsplash there |
-| `LOCALESS_SECRET_KEY` | `$LOCALESS_DATA_DIR/secret.key` (generated) | Encrypts integration keys saved in the app (32+ characters) |
+| `LOCALESS_SECRET_KEY` | `$LOCALESS_DATA_DIR/secret.key` (generated) | Encrypts the keys saved in the app: integration keys, webhook secrets and header values (32+ characters) |
+| `LOCALESS_SECRET_KEY_PREVIOUS` | – | Keys from before a rotation, comma-separated (32+ characters each): they still decrypt, never encrypt |
 | `LOCALESS_WEBHOOK_ALLOW_INTERNAL` | `false` | Let webhooks reach private/loopback addresses (local development only) |
 | `LOCALESS_TASK_WORKER` | `true` | Run export/import tasks on this instance |
 | `LOCALESS_TASK_CONCURRENCY` | `1` | Tasks one instance runs at once (a space never runs two) |
 | `LOCALESS_STATIC_DIR` | `../web/dist/browser` (i.e. `apps/web/dist/browser`) | Angular build to serve; empty → API only |
 | `LOCALESS_LOG_LEVEL` | `log` | `fatal`…`verbose`; `debug` includes the embedded Postgres log |
-| `LOCALESS_PUBLIC_URL` | request origin | Public origin for OAuth callbacks and reset links |
+| `LOCALESS_PUBLIC_URL` | request origin | Public origin for reset links; required with `LOCALESS_SMTP_URL` |
+| `LOCALESS_TRUST_PROXY` | `loopback,linklocal,uniquelocal` | Proxies whose `X-Forwarded-*` are believed (IPs, CIDRs, those names, or `none`) |
 | `LOCALESS_ADMIN_EMAIL` / `LOCALESS_ADMIN_PASSWORD` | `admin@localess.local` / generated | The first admin, created on boot while there are no users; a generated password is logged and written to `$LOCALESS_DATA_DIR/initial-admin-password`. Changed at the first sign-in |
 | `LOCALESS_LOGIN_MESSAGE` | `''` | Message on the login page |
-| `LOCALESS_LOGIN_RATE_LIMIT` | `10` | Login / reset attempts per client IP per minute |
-| `LOCALESS_AUTH_PROVIDERS` | `''` | `GOOGLE,MICROSOFT` |
-| `LOCALESS_AUTH_CUSTOM_DOMAIN` | `''` | Google Workspace domain (`hd`, verified); Microsoft tenant (required for Microsoft) |
-| `LOCALESS_AUTH_AUTO_REGISTER` | `false` | Create a role-less account on first OAuth sign-in |
-| `LOCALESS_GOOGLE_CLIENT_ID` / `_SECRET` | – | Google OAuth client; redirect URI `<origin>/api/auth/oauth/google/callback` |
-| `LOCALESS_MICROSOFT_CLIENT_ID` / `_SECRET` | – | Entra ID app; redirect URI `<origin>/api/auth/oauth/microsoft/callback` |
-| `LOCALESS_SMTP_URL` / `LOCALESS_SMTP_FROM` | – | Enables password reset emails; otherwise admins create reset links |
+| `LOCALESS_LOGIN_RATE_LIMIT` | `10` | Login / reset attempts per client IP per minute (per email, fixed: 10 sign-ins per client IP and 100 in all per 15 minutes, 3 reset emails per hour) |
+| `LOCALESS_SMTP_URL` / `LOCALESS_SMTP_FROM` | – | Enables password reset emails (needs `LOCALESS_PUBLIC_URL`); otherwise admins create reset links |
 
 ## Authentication
 
@@ -108,15 +106,14 @@ is read with its own query); infrastructure modules (database, storage, events) 
 |---|---|
 | `POST /api/auth/login` · `POST /api/auth/logout` · `GET /api/auth/me` | Email + password session |
 | `POST /api/auth/password-reset/request` · `…/confirm` | Reset by email (link → `/auth/reset/confirm?token=`) |
-| `GET /api/auth/oauth/:provider[?returnTo=]` · `…/callback` | Google / Microsoft (code + PKCE); errors → `/auth/login?error=` |
-| `GET /api/config` | Runtime settings for the SPA (providers, login message) |
+| `GET /api/config` | Runtime settings for the SPA (login message, integrations) |
 | `GET/PATCH /api/app/me` · `PUT /api/app/me/email` · `PUT /api/app/me/password` | Own profile |
 | `GET/POST /api/app/users` · `GET/PATCH/DELETE /api/app/users/:id` · `POST …/:id/password-reset-link` | User management |
 
-## CDN API (`/api/v1`) and Management API (`/api/manage/v1`)
+## CDN API (`/api/cdn/v1`) and Management API (`/api/management/v1`)
 
-The CDN API keeps the URLs, parameters, status codes, bodies and `Cache-Control` values of the former `publicv1`
-function, with `public`/`preview` tokens in `?token=`; the Management API (CLI, CI) takes a `management` token in
+The CDN API keeps the parameters, status codes, bodies and `Cache-Control` values of the former `publicv1`
+function (and still answers on its old path `/api/v1`, deprecated), with `public`/`preview` tokens in `?token=`; the Management API (CLI, CI) takes a `management` token in
 `Authorization: Bearer` and is never cached (see [docs/cdn-caching.md](../../docs/cdn-caching.md),
 [docs/v1-api.md](../../docs/v1-api.md), [docs/auth-tokens.md](../../docs/auth-tokens.md)). Code: each feature's
 `src/modules/<feature>/controllers/<feature>.cdn.controller.ts` / `<feature>.management.controller.ts`, the token guards in
@@ -126,16 +123,20 @@ function, with `public`/`preview` tokens in `?token=`; the Management API (CLI, 
   (`content_link_snapshots`), per translation locale (`translation_snapshots`), draft and published separately.
 - Published snapshots are written on publish; drafts and the `/links` lists are built on the first request after a
   change dropped them.
-- Assets stream from storage with `Range` support; generated renditions are cached under
-  `spaces/{s}/assets/{id}/renditions/` and deleted with the asset. There is no CDN in front any more —
-  put one (or a caching reverse proxy) in front for production; the headers are CDN-ready.
-- CORS reflects any origin on `/api/v1/**` only.
+- Assets stream from storage with `Range` support. Image transforms run in the request and are never stored (a CDN
+  caches them); only the platform thumbnail and preview are kept, under `spaces/{s}/assets/{id}/renditions/`, and
+  deleted with the asset. There is no CDN in front any more — put one (or a caching reverse proxy) in front for
+  production; the headers are CDN-ready.
+- CORS only on the CDN API (`/api/cdn/v1/**` and its legacy path `/api/v1/**`): `Access-Control-Allow-Origin: *` on every response, the same for every origin (`infra/http/v1/cdn-cors.ts`).
 
 ## App API (`/api/app`)
 
 What the SPA used Firestore, Storage and the callables for. Session cookie + `X-Requested-With` on
 writes; the roles on each route (`@RequireRole`, see `src/modules/*/*.controller.ts`). Responses keep the
-Firestore document shapes plus `id`, with ISO timestamps and absent (not null) optional fields.
+Firestore document shapes plus `id`, with ISO timestamps and absent (not null) optional fields. Every response under
+`/api/app`, `/api/auth` and `/api/config` is `Cache-Control: no-store` unless the route set its own (asset files);
+over HTTPS every response carries HSTS (`infra/http/response-headers.ts`, see
+[docs/frontend-architecture.md](../../docs/frontend-architecture.md#security-headers)).
 
 | Area | Endpoints |
 |---|---|

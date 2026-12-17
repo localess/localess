@@ -59,9 +59,12 @@ export interface TranslationNode {
   children: number;
 }
 
-export interface TranslationUpdateResponse {
+/** The answer of every Management API translation action (`create`, `update`, `delete`). */
+export interface TranslationActionResponse {
+  /** e.g. "2 keys created", "No keys deleted". */
   message: string;
-  /** Translation keys the request's `type` wrote (or, on a dry run, would write). */
-  ids: string[];
-  dryRun?: boolean;
+  /** The keys written, in the order sent. */
+  keys: string[];
+  /** The keys sent but not written (already there, unknown, unchanged, or changed concurrently), in the order sent. */
+  skipped: string[];
 }

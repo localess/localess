@@ -25,7 +25,7 @@ import {
   resolveOutputFormat,
   sourceEncoderFormat,
 } from '../utils/image-transform.js';
-import { originalKey, previewKey, renditionKey, thumbnailKey } from '../utils/storage-keys.js';
+import { originalKey, previewKey, thumbnailKey } from '../utils/storage-keys.js';
 
 const FORMAT_MIME: Record<string, string> = { webp: 'image/webp', jpeg: 'image/jpeg', png: 'image/png', avif: 'image/avif' };
 const FORMAT_EXT: Record<string, string> = { webp: '.webp', jpeg: '.jpg', png: '.png', avif: '.avif' };
@@ -133,8 +133,8 @@ function extractVideoFrame(videoPath: string, dir: string, time = '00:00:01'): P
 /**
  * The three public asset routes (`/assets/:id`, `/original`, `/download`), ported from
  * functions/src/v1/cdn.ts. Every branch keeps its documented behaviour; what changed is the I/O:
- * rows instead of Firestore docs, `StorageDriver` instead of the bucket, a rendition cache instead
- * of relying on the Firebase CDN, streamed passthroughs with Range support, and per-request temp
+ * rows instead of Firestore docs, `StorageDriver` instead of the bucket (transforms still run in the request and are
+ * never stored, cached by the CDN in front), streamed passthroughs with Range support, and per-request temp
  * directories (the fixed `/tmp/assets-{id}` names could collide between concurrent requests).
  * The controller turns the decisions made here into the reply.
  */
@@ -143,8 +143,6 @@ export class AssetDeliveryService {
   private readonly logger = new Logger(AssetDeliveryService.name);
   /** Platform images being read or generated, by key: a request arriving meanwhile shares the work and the one write. */
   private readonly platformImages = new Map<string, Promise<Buffer | undefined>>();
-  /** LOCALESS_RENDITION_CACHE=disk: generated renditions are stored next to the original and served from there. */
-  private readonly cacheRenditions: boolean;
 
   constructor(
     private readonly assetRepository: AssetRepository,
@@ -152,7 +150,6 @@ export class AssetDeliveryService {
     @Inject(APP_CONFIG) config: AppConfig,
   ) {
     if (config.ffmpegPath) ffmpeg.setFfmpegPath(config.ffmpegPath);
-    this.cacheRenditions = config.renditionCache === 'disk';
   }
 
   /**
@@ -259,9 +256,13 @@ export class AssetDeliveryService {
     };
   }
 
-  /** The bytes of a planned transform: the cached rendition, or generated (and cached), or none to serve the original. */
+  /**
+   * The bytes of a planned transform, generated in the request from the original (`output` undefined: serve the
+   * original). Nothing is stored: the 365-day responses are cached by the CDN in front and by browsers. Every
+   * combination of parameters is a new URL, so storing them would let anyone with one image URL fill the disk.
+   */
   async render(plan: TransformPlan): Promise<Rendition> {
-    const { spaceId, assetId, key, name, assetType, metadata, width, height, quality, fit, thumbnail, format, encodeAs, suffix } = plan;
+    const { key, name, assetType, metadata, width, height, quality, fit, thumbnail, format, encodeAs, suffix } = plan;
     const outputType: string | undefined = format ? FORMAT_MIME[format] : undefined;
     const outputExt: string = format ? FORMAT_EXT[format] : plan.extension;
     let filename = `${name}${plan.extension}`;
@@ -284,19 +285,10 @@ export class AssetDeliveryService {
       }
     }
 
-    // The format as the extension: a video frame is WebP unless asked otherwise; an image the encoder keeps is its own.
-    const cacheExt = encodeAs ? FORMAT_EXT[encodeAs] : assetType.startsWith('video/') ? '.webp' : plan.extension.toLowerCase();
-    const cacheKey = renditionKey(spaceId, assetId, { width, height, quality, fit, frame: thumbnail }, cacheExt);
     let output: Buffer | undefined;
     let overwriteType: string | undefined;
-    // True when `output` was generated (and so belongs in the rendition cache).
-    let generated = false;
-    /** The cached rendition, or `source()` transformed (only then is the original read). */
-    const transform = async (source: () => Sharp | Promise<Sharp>): Promise<Buffer> => {
-      if (await this.cachedRendition(cacheKey)) return this.storage.read(cacheKey);
-      generated = true;
-      return applySharpTransforms(await source(), { width, height, quality, format: encodeAs, fit }).toBuffer();
-    };
+    const transform = async (source: () => Sharp | Promise<Sharp>): Promise<Buffer> =>
+      applySharpTransforms(await source(), { width, height, quality, format: encodeAs, fit }).toBuffer();
 
     if (assetType.startsWith('image/') && (explicitTransform || normalisable)) {
       if (assetType === 'image/webp' || assetType === 'image/gif') {
@@ -344,30 +336,16 @@ export class AssetDeliveryService {
     } else if (assetType.startsWith('video/') && width !== undefined && thumbnail) {
       overwriteType = format ? FORMAT_MIME[format] : 'image/webp';
       filename = `${name}-${suffix || `w${width}`}-thumbnail${format ? FORMAT_EXT[format] : '.webp'}`;
-      if (await this.cachedRendition(cacheKey)) {
-        output = await this.storage.read(cacheKey);
-      } else {
-        output = await this.videoFrame(key, frame => applySharpTransforms(frame, { width, height, quality, format: encodeAs, fit }));
-        generated = true;
-      }
+      output = await this.videoFrame(key, frame => applySharpTransforms(frame, { width, height, quality, format: encodeAs, fit }));
     }
 
-    if (output && generated && this.cacheRenditions) {
-      // Best effort: a failed cache write must not fail the response.
-      await this.storage.put(cacheKey, output).catch(error => this.logger.warn(`Rendition cache write failed for ${cacheKey}: ${error}`));
-    }
     return { kind: 'rendition', output, contentType: overwriteType || assetType, filename };
-  }
-
-  /** Whether a cached rendition can be served (never, with the cache off: it is generated in the request). */
-  private async cachedRendition(cacheKey: string): Promise<boolean> {
-    return this.cacheRenditions && (await this.storage.stat(cacheKey)) !== undefined;
   }
 
   /**
    * The platform thumbnail of a file (`GET /api/app/…/assets/:id/thumbnail`): one stored WebP per asset, never enlarged;
-   * a video's frame, an animation's first frame, an SVG rasterised. Generated on the first request and stored whatever
-   * LOCALESS_RENDITION_CACHE says: every screen of the platform shows it.
+   * a video's frame, an animation's first frame, an SVG rasterised. Generated on the first request and stored: every
+   * screen of the platform shows it. With the preview, the only file stored besides the original.
    * Undefined when the asset has none: a folder, a file that is not an image or a video, a missing or unreadable file.
    */
   async findThumbnail(spaceId: string, assetId: string): Promise<Thumbnail | undefined> {
@@ -404,7 +382,7 @@ export class AssetDeliveryService {
 
   /**
    * A platform image kept at `key` (the thumbnail, the preview): served as long as it exists, else generated by `make`
-   * from the original at `source` and stored, even with the rendition cache off. `undefined` when the original is
+   * from the original at `source` and stored. `undefined` when the original is
    * missing or can't be read. Requests for the same key at once (a grid and a list, two tabs) share one: it is
    * registered before anything is awaited, so a second one can't slip in between the check and the write.
    */

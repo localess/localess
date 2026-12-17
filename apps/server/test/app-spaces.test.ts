@@ -47,7 +47,7 @@ describe('app API: spaces, locales, instance label', () => {
       expect(list).toHaveLength(1);
       expect(list[0]).toMatchObject({ type: 'preview', name: 'Auto Generated Preview Token' });
       expect(list[0].token).toMatch(/^prv_/);
-      const draft = await t.request({ method: 'GET', url: `/api/v1/spaces/${space.id}/links?version=draft&token=${list[0].token}` });
+      const draft = await t.request({ method: 'GET', url: `/api/cdn/v1/spaces/${space.id}/links?version=draft&token=${list[0].token}` });
       expect(draft.statusCode).not.toBe(401);
       expect(draft.statusCode).not.toBe(403);
       await t.db.delete(spaces).where(eq(spaces.id, space.id)); // the listing tests below count spaces

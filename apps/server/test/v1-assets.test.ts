@@ -74,7 +74,7 @@ describe('v1 asset routes', () => {
   async function given(asset: Omit<SeededAsset, 'id'>): Promise<{ url: string; md5: string; id: string }> {
     const id = newUuid();
     const md5 = await seedAsset(t, { id, ...asset });
-    return { url: `/api/v1/spaces/${S1}/assets/${id}`, md5, id };
+    return { url: `/api/cdn/v1/spaces/${S1}/assets/${id}`, md5, id };
   }
 
   const get = (url: string, headers: Record<string, string> = {}) => t.request({ method: 'GET', url, headers });
@@ -84,18 +84,38 @@ describe('v1 asset routes', () => {
       const { id } = await given({ bytes: Buffer.from('legacy'), type: 'text/plain', extension: '.txt' });
       await t.db.update(assets).set({ legacyId: 'FirestoreAsset000002' }).where(eq(assets.id, id));
       for (const suffix of ['', '/original', '/download']) {
-        const response = await get(`/api/v1/spaces/${S1}/assets/FirestoreAsset000002${suffix}?w=10`);
+        const response = await get(`/api/cdn/v1/spaces/${S1}/assets/FirestoreAsset000002${suffix}?w=10`);
         expect(response.statusCode).toBe(301);
-        expect(response.headers.location).toBe(`/api/v1/spaces/${S1}/assets/${id}${suffix}?w=10`);
+        expect(response.headers.location).toBe(`/api/cdn/v1/spaces/${S1}/assets/${id}${suffix}?w=10`);
         expect(response.headers['cache-control']).toBe('public, max-age=31536000, s-maxage=31536000');
       }
-      expect((await get(`/api/v1/spaces/${S1}/assets/UnknownFirestoreId/original`)).statusCode).toBe(404);
+      expect((await get(`/api/cdn/v1/spaces/${S1}/assets/UnknownFirestoreId/original`)).statusCode).toBe(404);
       // An imported space's old id still reaches its old asset URLs, and only those.
       await setImport(t.db, S1, { legacyId: 'FirestoreSpace' });
-      const viaOldSpace = await get(`/api/v1/spaces/FirestoreSpace/assets/FirestoreAsset000002/original`);
+      const viaOldSpace = await get(`/api/cdn/v1/spaces/FirestoreSpace/assets/FirestoreAsset000002/original`);
       expect(viaOldSpace.statusCode).toBe(301);
-      expect(viaOldSpace.headers.location).toBe(`/api/v1/spaces/FirestoreSpace/assets/${id}/original`);
+      expect(viaOldSpace.headers.location).toBe(`/api/cdn/v1/spaces/FirestoreSpace/assets/${id}/original`);
       expect((await get(viaOldSpace.headers.location as string)).statusCode).toBe(200);
+      await setImport(t.db, S1, null);
+    });
+  });
+
+  describe('legacy /api/v1 path', () => {
+    it('serves the same bytes, and keeps Firestore-id redirects on it', async () => {
+      const { id } = await given({ bytes: Buffer.from('legacy path'), type: 'text/plain', extension: '.txt' });
+      const served = await get(`/api/v1/spaces/${S1}/assets/${id}/original`);
+      expect(served.statusCode).toBe(200);
+      expect(served.body).toBe('legacy path');
+
+      await t.db.update(assets).set({ legacyId: 'FirestoreAsset000003' }).where(eq(assets.id, id));
+      const moved = await get(`/api/v1/spaces/${S1}/assets/FirestoreAsset000003/download`);
+      expect(moved.statusCode).toBe(301);
+      expect(moved.headers.location).toBe(`/api/v1/spaces/${S1}/assets/${id}/download`);
+
+      await setImport(t.db, S1, { legacyId: 'FirestoreSpace' });
+      expect((await get(`/api/v1/spaces/FirestoreSpace/assets/FirestoreAsset000003/original`)).headers.location).toBe(
+        `/api/v1/spaces/FirestoreSpace/assets/${id}/original`,
+      );
       await setImport(t.db, S1, null);
     });
   });
@@ -136,7 +156,7 @@ describe('v1 asset routes', () => {
     });
 
     it('caches a genuinely missing asset hard', async () => {
-      const response = await get(`/api/v1/spaces/${S1}/assets/doesnotexist/original`);
+      const response = await get(`/api/cdn/v1/spaces/${S1}/assets/doesnotexist/original`);
       expect(response.statusCode).toBe(404);
       expect(response.headers['cache-control']).toContain('max-age=604800');
     });
@@ -218,6 +238,9 @@ describe('v1 asset routes', () => {
       expect(response.statusCode).toBe(302);
       expect(response.headers.location).toBe(`${url}?w=400`);
       expect(response.headers['cache-control']).toBe('public, max-age=31536000, s-maxage=31536000');
+      // The legacy path redirects to itself, so each path caches on its own.
+      const legacy = url.replace('/api/cdn/v1/', '/api/v1/');
+      expect((await get(`${legacy}?w=1000`)).headers.location).toBe(`${legacy}?w=400`);
     });
 
     it('leaves an SVG alone, since there is no raster encoder for it', async () => {
@@ -228,18 +251,21 @@ describe('v1 asset routes', () => {
       expect(response.rawPayload.equals(svg)).toBe(true);
     });
 
-    it('caches generated renditions and serves repeats from the cache', async () => {
+    it('transforms in the request and stores nothing: a new URL per parameter must not fill the disk', async () => {
       const { url, id } = await given({ bytes: await jpegFixture(), type: 'image/jpeg', extension: '.jpg' });
       const first = await get(`${url}?w=120&q=50`);
-      const renditions = await readdir(join(t.storageDir, `spaces/${S1}/assets/${id}/renditions`));
-      expect(renditions).toEqual(['w120-q50.jpg']);
+      expect(first.statusCode).toBe(200);
+      expect(first.headers['cache-control']).toBe('public, max-age=31536000, s-maxage=31536000');
+      for (const query of ['?w=121', '?w=120&q=51', '?w=120&f=webp', '?w=40&thumbnail', '?f=png']) {
+        expect((await get(`${url}${query}`)).statusCode, query).toBe(200);
+      }
+      expect(await readdir(join(t.storageDir, `spaces/${S1}/assets/${id}`))).toEqual(['photo.jpg']);
 
-      const storage = t.app.get<StorageDriver>(STORAGE_DRIVER);
-      const read = vi.spyOn(storage, 'read');
+      // A repeat transforms again from the original, to the same bytes.
+      const read = vi.spyOn(t.app.get<StorageDriver>(STORAGE_DRIVER), 'read');
       const second = await get(`${url}?w=120&q=50`);
       expect(second.rawPayload.equals(first.rawPayload)).toBe(true);
-      // Only the cached rendition was read, never the original.
-      expect(read.mock.calls.map(([key]) => key)).toEqual([`spaces/${S1}/assets/${id}/renditions/w120-q50.jpg`]);
+      expect(read.mock.calls.map(([key]) => key)).toEqual([`spaces/${S1}/assets/${id}/photo.jpg`]);
     });
   });
 
@@ -259,6 +285,26 @@ describe('v1 asset routes', () => {
       expect(response.statusCode).toBe(200);
       expect(meta.pages).toBe(4);
       expect(meta.width).toBe(40);
+    });
+
+    it('collapses to the first frame with a bare thumbnail or thumbnail=true, and not with thumbnail=false', async () => {
+      const { url } = await given({ bytes: await animatedGifFixture(4), type: 'image/gif', extension: '.gif' });
+      const pages = async (query: string) => {
+        const response = await get(`${url}?w=40${query}`);
+        expect(response.statusCode, query).toBe(200);
+        return (await sharp(response.rawPayload, { animated: true }).metadata()).pages ?? 1;
+      };
+      expect(await pages('&thumbnail')).toBe(1);
+      expect(await pages('&thumbnail=true')).toBe(1);
+      expect(await pages('&thumbnail=false')).toBe(4);
+    });
+
+    it('rejects any other thumbnail value with a cached 400', async () => {
+      const { url } = await given({ bytes: await animatedGifFixture(4), type: 'image/gif', extension: '.gif' });
+      const response = await get(`${url}?w=40&thumbnail=1`);
+      expect(response.statusCode).toBe(400);
+      expect(response.body).toContain("Unsupported 'thumbnail' value '1'. Expected true or false, or no value.");
+      expect(response.headers['cache-control']).toContain('max-age=3600');
     });
   });
 

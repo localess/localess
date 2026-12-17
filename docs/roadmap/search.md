@@ -22,7 +22,7 @@ fields and the index.
 
 - **Not in pagination round 2** (the user's decision, 2026-10-19): the Assets folder list and the assets picker are
   paged on the server, with folder navigation only; their search box waits for this design
-  ([round 2](../superpowers/specs/2026-10-19-pagination-round-2-design.md)).
+  ([Pagination](../server/pagination.md)).
 - **Search is its own parameter** (`?search=` or `?q=`), not a new meaning of `?name=`: a parameter named `search`
   promises "find what I mean" (contains, several fields, maybe ranked), and callers of `?name=` rely on its exact match.
 

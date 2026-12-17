@@ -1,6 +1,6 @@
 /**
  * What the "Contents (all fields)" test template (`contents_fields`) holds, restated from its rule
- * (docs/superpowers/plans/2026-10-17-contents-template.md), not imported from the server: a mistake in the template must
+ * (docs/roadmap/contents-template.md), not imported from the server: a mistake in the template must
  * fail a test, not move its expectation. Nothing is published; ids differ per run (find items by name).
  */
 export const FIELDS = {

@@ -30,8 +30,8 @@ CI (`.github/workflows/build.yml`) builds the SPA and the server once (`e2e-buil
 two shards (`e2e`, `--shard=1/2` and `2/2`, each writing a blob report with `E2E_BLOB=1`) and merges them into one HTML
 report (`e2e-report`). A test that passes only on its retry fails the run (`failOnFlakyTests`).
 
-Environment: `E2E_PORT` (3100), `E2E_IDP_PORT` (3101), `E2E_MAIL_PORT` (3102, and 3103 for its mailbox), `E2E_PG_PORT`
-(5544), the limits server's `E2E_LIMITS_PORT` (3110), `E2E_LIMITS_IDP_PORT` (3111), `E2E_LIMITS_MAIL_PORT` (3112–3113),
+Environment: `E2E_PORT` (3100), `E2E_MAIL_PORT` (3102, and 3103 for its mailbox), `E2E_PG_PORT`
+(5544), the limits server's `E2E_LIMITS_PORT` (3110), `E2E_LIMITS_MAIL_PORT` (3112–3113),
 `E2E_LIMITS_PG_PORT` (5545), `E2E_WORKERS` (a number or a percentage; CI 2, locally half the cores).
 
 Two other setups, both run in CI (`.github/workflows/build.yml`):
@@ -44,7 +44,7 @@ Two other setups, both run in CI (`.github/workflows/build.yml`):
   starts no server and runs against that one. It must be set up for the tests it runs: the admin of
   `tests/support/env.ts`, `LOCALESS_LOGIN_RATE_LIMIT=10000` and `LOCALESS_WEBHOOK_ALLOW_INTERNAL=true` for the smoke
   suite, on the host network (the webhook receiver and the preview site listen on 127.0.0.1). The full suite also needs
-  the mock OpenID provider, the mail catcher, the translation stub and the CLI next to the server, so it runs only
+  the mail catcher, the translation stub and the CLI next to the server, so it runs only
   with the server this suite starts.
 
 ## How a run works
@@ -52,9 +52,7 @@ Two other setups, both run in CI (`.github/workflows/build.yml`):
 1. `playwright.config.ts` starts `scripts/start-server.mjs` (Playwright `webServer`) and waits for `/api/health`.
 2. The script deletes `apps/e2e/.data` and starts `apps/server/dist/main.js` on port 3100 with an embedded Postgres
    on port 5544, serving `apps/web/dist/browser`. It refuses to start if either build is missing. The ports differ
-   from `pnpm dev` (3000 / 5433), so both can run at once. Next to it the script starts a mock OpenID provider
-   (`oauth2-mock-server`, port 3101) that stands in for Google and Microsoft (`tests/support/oauth.ts` picks who
-   signs in), and a mail catcher for "forgot password" emails (SMTP on 3102, the received mails as JSON on 3103,
+   from `pnpm dev` (3000 / 5433), so both can run at once. Next to it the script starts a mail catcher for "forgot password" emails (SMTP on 3102, the received mails as JSON on 3103,
    read by `tests/support/mail.ts`).
 3. The server seeds the first admin from `LOCALESS_ADMIN_EMAIL` / `LOCALESS_ADMIN_PASSWORD` (`ADMIN` in
    `tests/support/env.ts`: `initialPassword`) with the "Hello World" space, as on a new installation. That password
@@ -69,7 +67,7 @@ Two other setups, both run in CI (`.github/workflows/build.yml`):
 5. Tests run in parallel against that one server. That works because every test owns its data (below).
 6. A second server starts next to it with low limits, for `tests/limits` only (project `limits`): uploads up to 1 MB
    and 3 sign-in attempts a minute (`LIMITS` in `tests/support/env.ts`), on port 3110 with its own embedded Postgres
-   (5545), data directory (`.data-limits`), mock OpenID provider and mail catcher (3111–3113). Not started with
+   (5545), data directory (`.data-limits`) and mail catcher (3112–3113). Not started with
    `E2E_BASE_URL`.
 
 ## Layout
@@ -93,14 +91,13 @@ tests/
 │   ├── contents.ts         # content read-back, a CDN client (public / preview), a Root schema helper
 │   ├── preview-site.ts     # a local customer site for the Visual Editor (loads sync-v1.js)
 │   ├── app-routes.ts       # the App API routes and their access, read from the server's controllers
-│   ├── oauth.ts            # who the mock OpenID provider signs in (Google / Microsoft)
 │   └── mail.ts             # mails from the mail catcher ("forgot password")
 ├── pages/                  # page objects (one per page) and shared helpers (dialogs: `dialog`, `expectRefused`, `cancel`,
 │                           # `answerConfirm`, row menus; toasts; drag and drop)
 ├── auth.setup.ts           # signs in once for the other specs
 ├── seed.spec.ts            # where the Playwright Test Agents start (a fresh space)
 ├── api/                    # platform, CDN API, Management API (translations, schemas, OpenAPI), role matrix, users for admins only
-├── auth/                   # login, logout, deep links, password reset (link and email), Google / Microsoft, restricted users
+├── auth/                   # login, logout, deep links, password reset (link and email), restricted users
 ├── admin/                  # Admin → Users, Admin → Spaces
 ├── me/                     # profile
 ├── space/                  # settings (general, locales, environments, tokens, danger zone), dashboard, navigation
@@ -185,8 +182,10 @@ web fonts): runs don't depend on the internet, and the app is checked as an inst
   Tag the critical path with `@smoke` in the title; keep that set small and fast.
 - **Set up through the API, act through the UI, check both.** Only the flow under test goes through the browser.
   After the toast, check that the change was really saved: reload, or read it back through the API or the CDN.
-- **A toast proves little when the same message just appeared** (two saves in a row, three folders): the wait can
-  match the previous one. Confirm the result instead: the new row in the list, or `expect.poll` on the API.
+- **`expectToast` waits for a new toast**: one an earlier call matched does not count again, so after two saves in a
+  row the second waits for its own toast. A toast found another way (`taskToast`, a raw `[data-sonner-toast]`
+  locator) has no such guard and can match the previous one with the same message: confirm the result instead (the
+  new row, `expect.poll` on the API, or the server's answer, `page.waitForResponse`, as `WebhooksPage.save` does).
 - **Own your data.** Use `space` / `createUser`; give anything else unique names (`uniqueName`, `uniqueId`). Never
   change the seeded admin or the "Hello World" space: tests run in parallel.
 - **Locate by role, label and text**, the way a user finds things. An icon-only button needs an `aria-label` (it

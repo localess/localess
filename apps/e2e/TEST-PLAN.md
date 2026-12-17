@@ -27,7 +27,7 @@ the API, not only by the toast.
 | Scenario | How | Status |
 |---|---|---|
 | `/api/health` answers `{status: ok}` | API | ✅ `api/platform` @smoke |
-| `/api/config` is public; no OAuth providers configured | API | ✅ `api/platform` |
+| `/api/config` is public; email and password sign-in only (no `providers`) | API | ✅ `api/platform` |
 | SPA served at `/` and on deep links (server-side fallback) | API | ✅ `api/platform` @smoke |
 | App API needs a session (401) | API | ✅ `api/platform` |
 | CSRF: state-changing calls need `X-Requested-With` (403) | API | ✅ `api/platform` |
@@ -51,12 +51,12 @@ the API, not only by the toast.
 | A password someone else chose (Add User): signing in opens only "Choose a new password", the app (also a deep link) sends back to it, the API refuses everything (403) even for an admin; the new password opens everything, the old one stops working | UI + API + the user's session | ✅ `auth/password-change` |
 | "Choose a new password" refuses a wrong current password and the same password again (nothing changes), and Sign out leaves | UI + API | ✅ `auth/password-change` |
 | Deep link opens in a browser that only has the session cookie | UI | ✅ `auth/deep-link` |
+| A page opened while the server restarts (the session check answers 503) waits, says so on the loading screen, then opens signed in on the page asked for | UI | ✅ `auth/deep-link` |
 | Logout ends the session | UI + API | ✅ `auth/logout` |
 | Reset link from an admin sets a new password; old one stops working | UI | ✅ `auth/password-reset` |
 | Invalid or used reset link is refused | UI | ✅ `auth/password-reset` |
 | Without SMTP the reset page points to an administrator | Unit test (the e2e server has SMTP) | ➖ `reset.component.spec.ts` |
 | Reset by email: the mail's link sets a new password, once; an unknown address gets the same answer and no mail | A mail catcher next to the server (`scripts/start-server.mjs`) | ✅ `auth/password-reset` |
-| Google / Microsoft sign-in of an invited user (identity linked, shown in Admin → Users); no account, unverified email, disabled account refused with the reason | `oauth2-mock-server` as both issuers, next to the server | ✅ `auth/oauth` |
 | Login rate limit: too many attempts are refused as such ("Too many sign-in attempts"), also with the right password, not as a wrong password | UI on the `limits` server (3 attempts a minute) | ✅ `limits/limits` |
 | Disabled user can not sign in | API | ✅ `api/permissions`, `admin/users` |
 | Disabling a signed-in user signs them out at once | UI: user's page gets sent to login after an admin disables them | ✅ `admin/users` |
@@ -83,6 +83,7 @@ the UI, then the table (also after a reload), the API, and what the user can now
 | Email, display name and password of another user | Not a feature: the admin sets them when inviting; later only a reset link (the user changes their own in Me) | ➖ |
 | Users are for admins only: a developer has no Users link and the route sends them back; every other role gets 403 on every user route, nothing changed | UI + API | ✅ `admin/users`, `api/user-management` |
 | Translator sees translations only; guards redirect elsewhere | UI | ✅ `auth/permissions` |
+| Draft / Published JSON and Links (they need an API token) for developers only; a More menu left empty is hidden (viewer, translator, editor, developer) | UI | ✅ `auth/permissions` |
 | User without a role is asked to contact an administrator | UI | ✅ `auth/permissions` |
 | A viewer reads, and the API refuses their writes | API | ✅ `api/permissions` |
 | Role matrix: every App API route × each role, no role, no session (401 / 403 / let through, never a 5xx) | API, routes and their lists read from the server's `@RequireRole` | ✅ `api/role-matrix` |
@@ -103,7 +104,6 @@ whether the account can sign in).
 | Email change refused: wrong current password, email of another user | UI + API + sign-in | ✅ `me/profile` |
 | Password change: old one stops working, other sessions end, this one stays | UI + a second session + sign-in | ✅ `me/profile` @smoke |
 | Password change refused: wrong current password; under 6 characters can't be submitted | UI + sign-in | ✅ `me/profile` |
-| Google / Microsoft account without a password: email and password can't be changed here | Such accounts come only from auto-register (off in e2e, so unknown accounts stay refused) or an import; needs a second server, or a component test of the Me template | ⬜ |
 
 ### 5. Spaces (admin) and space settings
 
@@ -391,8 +391,8 @@ text file N is N bytes), `Nested/Deep`, `Empty`, a `Gallery` document (`support/
 | `/links`, `resolveReference`, `resolveLink` | API | ✅ `contents/delivery`, `contents/fields-relations` |
 | Management: read space, push translations | API | ✅ `api/management` @smoke |
 | Management: missing, public or foreign token refused | API | ✅ `api/management` |
-| Management: schema export; push dry run, upsert (created / updated / unchanged), sync (deletes, but not a schema contents use) | API + App API | ✅ `api/management-schemas` |
-| Management: an invalid push is refused and stores nothing; OpenAPI document of the space's schemas | API | ✅ `api/management-schemas` |
+| Management: schema export; push creates and updates (created / updated / unchanged), keeps the schemas it leaves out | API + App API | ✅ `api/management-schemas` |
+| Management: an invalid push (the pre-5.0.0 `type` / `dryRun` body included) is refused and stores nothing; OpenAPI document of the space's schemas | API | ✅ `api/management-schemas` |
 
 ### 12. Cross-cutting
 
@@ -421,7 +421,9 @@ regression test.
 | A space name being typed in Settings → General was overwritten by live updates (and Save sent the old name) | Only an untouched form follows live updates |
 | A never-saved document opened by deep link showed an editor without fields | New document data takes its schema from the document, not the (maybe not yet loaded) schema list |
 | Deep links in a browser with only the session cookie landed on the welcome page | `authGuard` waits for the session check instead of a flag cached in localStorage |
+| A page opened or reloaded while the server restarted (no answer, a proxy's 502/503) landed on the login page, as if signed out | Only a 401 signs out; other failures of the session check are retried, with a message on the loading screen |
 | Translators got "Lost connection…" toasts and endless 403 retries for documents and schemas | `SpaceStore` only listens to what the user may read |
+| Every role but developers saw Draft / Published JSON and Links items that always failed ("Tokens could not be loaded": the tokens endpoint is for developers) | The items are shown to developers only; an empty More menu is hidden |
 | An install without internet access (or a GitHub rate limit) threw an uncaught error on every page | The release check handles its error |
 | The webhook detail page threw NG0951 and never paginated its logs | The paginator query is optional and wired when it appears |
 | Translation labels: the label rules were applied to the list, not each label: a single label made Save disabled (no message), while duplicates, labels with spaces and 1-character labels were accepted | Each label is checked when it is entered, with the reason shown; the list only keeps the server's limit (Add and Edit dialogs) |
@@ -439,9 +441,10 @@ regression test.
 | Document status was an icon with a tooltip only (no text for assistive technology) | The status as the icon's accessible name; also names for the field's translate button and the editor's root breadcrumb |
 | Image preview: on a window under ~980 px high the caption and Close were below the screen (a fixed `min-h-[800px]` beat the maximum) | The minimum size is capped by the window |
 | Admin → Users offered "Regenerate Metadata" as a permission: it is an admin-only task kind, and the server refused the whole invite or save with it ticked | Not offered; a unit test checks the dialog offers exactly the server's permissions |
-| Google / Microsoft sign-in refused (no account, unverified email, disabled): the reason was never shown — the login page's session check (401) made the API interceptor navigate to `/auth/login`, dropping `?error=` | No redirect while on a sign-in page |
+| Google / Microsoft sign-in refused (no account, unverified email, disabled): the reason was never shown — the login page's session check (401) made the API interceptor navigate to `/auth/login`, dropping `?error=` | No redirect while on a sign-in page (social login removed in 5.0.0) |
 | Accessibility scan: the sidebar's collapsible menu sat between `<ul>` and `<li>`; list items without a list (item groups, the translation list); unnamed page-size select, help link, progress bars and provider icons; a focusable button hidden from assistive technology; Settings tabs pointing at no panel | Fixed (item groups are lists, as in shadcn; labels; the routed page is the tab panel) |
-| Google / Microsoft sign-in of a disabled account was refused, but the provider identity was linked to the account first | Disabled is checked before linking (`oauth.service.ts`, server test in `oauth.test.ts`) |
+| Google / Microsoft sign-in of a disabled account was refused, but the provider identity was linked to the account first | Disabled is checked before linking (social login removed in 5.0.0) |
+| A user added with a password (required in Add User) who signed in with Google or Microsoft was held on "Choose a new password", which asks for the password the admin typed | The provider sign-in deletes a password still to be changed; the password in Add User is optional (social login removed in 5.0.0; the password stays optional, a reset link sets it) |
 | The space switcher, the editor's locale menu and the Link field's type menu stayed open after a pick (Spartan's radio menu items keep the menu open by default) | `[keepOpen]="false"` on those items, from the app; the e2e helpers (`switchSpace`, `editorLocale`) and `contents/fields-relations` require the menu to close by itself |
 | Image preview dialog had no accessible name (its `aria-labelledby` pointed at no element; the picture was "thumbnail") | A visually hidden title and the picture's alt are the file name (unit test; `assets/views` finds the dialog by name) |
 | Asset card picture (grid layout) was hidden from assistive technology yet clickable, and opened on any key press | A button "Open <file>" that opens with Enter or Space only (unit test) |

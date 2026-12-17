@@ -12,12 +12,13 @@ export const zEmail = z.string().trim().pipe(z.email());
 const zRole = z.enum(USER_ROLES).nullable();
 
 /**
- * `POST /api/app/users`: no role given, no access yet. `passwordChangeRequired` left out: the user must choose their own
- * password at first sign-in. Strict: an old client's `permissions` is a 400, not dropped.
+ * `POST /api/app/users`: no role given, no access yet. No `password`: the user sets one with a password reset link.
+ * `passwordChangeRequired` left out: the user must choose their own password at first sign-in. Strict: an old client's
+ * `permissions` is a 400, not dropped.
  */
 export const zUserAdd = z.strictObject({
   email: zEmail,
-  password: z.string().min(PASSWORD_MIN_LENGTH),
+  password: z.string().min(PASSWORD_MIN_LENGTH).optional(),
   passwordChangeRequired: z.boolean().optional(),
   displayName: z.string().trim().max(200).optional(),
   role: zRole.optional(),
@@ -53,13 +54,13 @@ export type MeUpdate = z.infer<typeof zMeUpdate>;
 /** `PUT /api/app/me/email`. */
 export const zMeEmailUpdate = z.strictObject({
   email: zEmail,
-  currentPassword: z.string().optional(),
+  currentPassword: z.string().min(1),
 });
 export type MeEmailUpdate = z.infer<typeof zMeEmailUpdate>;
 
 /** `PUT /api/app/me/password`. */
 export const zMePasswordUpdate = z.strictObject({
-  currentPassword: z.string().optional(),
+  currentPassword: z.string().min(1),
   newPassword: z.string().min(PASSWORD_MIN_LENGTH),
 });
 export type MePasswordUpdate = z.infer<typeof zMePasswordUpdate>;

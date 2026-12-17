@@ -2,10 +2,12 @@
 
 > Related: [CDN & Caching](cdn-caching.md) · [Auth Tokens](auth-tokens.md) · [Publish Flow](publish-flow.md)
 
-Two token-authenticated APIs are served by the NestJS server, on the same port as the app and the app API, with shared request plumbing in `apps/server/src/infra/http/v1/`:
+Two token-authenticated APIs are served by the NestJS server, on the same port as the app and the app API, with shared request plumbing in `apps/server/src/infra/http/v1/` (prefixes in `api-paths.ts`). Each is named before its version (`/api/<api>/v<n>`), so one can move to a `v2` without the other, and a proxy or CDN rule matches one prefix: cache `/api/cdn/**`, never `/api/management/**`.
 
-- **CDN API** — `/api/v1/spaces/:spaceId/…`, read only, cacheable (`cv` redirects), `?token=` with a `public` or `preview` token (`*.cdn.controller.ts`, `@CdnToken`). It replaced the `publicv1` Firebase Function's delivery routes with the same URLs, query parameters, status codes, bodies and `Cache-Control` values. CORS reflects any origin on `/api/v1/**`.
-- **Management API** — `/api/manage/v1/spaces/:spaceId/…`, live (`Cache-Control: no-store`, no token cache), `Authorization: Bearer` with a `management` token only (`*.management.controller.ts`, `@ManagementToken`). Used by `@localess/cli` and CI. No CORS headers.
+- **CDN API** — `/api/cdn/v1/spaces/:spaceId/…`, read only, cacheable (`cv` redirects), `?token=` with a `public` or `preview` token (`*.cdn.controller.ts`, `@CdnToken`). It replaced the `publicv1` Firebase Function's delivery routes with the same query parameters, status codes, bodies and `Cache-Control` values. CORS: `Access-Control-Allow-Origin: *` on every `/api/cdn/v1/**` response, with or without an `Origin`, and no `Vary: Origin`, so a shared cache serves the same answer to every site ([CDN Caching](cdn-caching.md#cors)).
+- **Management API** — `/api/management/v1/spaces/:spaceId/…`, live (`Cache-Control: no-store`, no token cache), `Authorization: Bearer` with a `management` token only (`*.management.controller.ts`, `@ManagementToken`). Used by `@localess/cli` and CI. No CORS headers.
+
+**Legacy path `/api/v1/**` (deprecated).** Up to 4.x the CDN API lived at `/api/v1/spaces/:spaceId/…`. The same controllers still answer there (`CDN_SPACE_ROUTES`), with the same tokens, bodies, `Cache-Control` and CORS, because asset URLs pasted into sites, emails and rich text and every SDK released before 5.0.0 call it. Redirects (`cv`, a canonical image size, a Firestore asset id) stay on the path that was requested, so the two paths are cached separately. New clients use `/api/cdn/v1`. The Management API has no legacy path: before 5.0.0 its routes were dev-tools routes under `/api/v1` with other tokens, and those answer 404.
 
 Token types, values and checks: [Auth Tokens](auth-tokens.md). Neither API accepts the app's session cookie, and neither needs `X-Requested-With`. JSON request bodies are limited to 5 MB (Fastify `bodyLimit` in `apps/server/src/app.factory.ts`), so a whole space's schemas fit in one push. Responses are gzip/deflate-compressed above 1 KB (`@fastify/compress`).
 ---
@@ -18,20 +20,34 @@ Content delivery with cache-busting and asset transformation. All content/transl
 
 | Method | Path                                           | Auth                                              | Query params                                                          |
 |--------|------------------------------------------------|---------------------------------------------------|-----------------------------------------------------------------------|
-| `GET`  | `/api/v1/spaces/:spaceId/translations/:locale` | `public`; with `version`: `preview`               | `cv`, `version`, `token`                                              |
-| `GET`  | `/api/v1/spaces/:spaceId/links`                | `public`; with `version`: `preview`               | `cv`, `version`, `kind`, `parentSlug`, `excludeChildren`, `token`     |
-| `GET`  | `/api/v1/spaces/:spaceId/contents/slugs/*slug` | `public`; with `version`: `preview`               | `cv`, `locale`, `version`, `resolveReference`, `resolveLink`, `resolveAsset`, `token` |
-| `GET`  | `/api/v1/spaces/:spaceId/contents/:contentId`  | `public`; with `version`: `preview`               | `cv`, `locale`, `version`, `resolveReference`, `resolveLink`, `resolveAsset`, `token` |
-| `GET`  | `/api/v1/spaces/:spaceId/assets/:assetId`      | None (public)                                     | `w`, `h`, `q`, `f`, `fit`, `thumbnail`                                |
-| `GET`  | `/api/v1/spaces/:spaceId/assets/:assetId/original` | None (public)                                 | *(none — a transform param is rejected with 400)*                     |
-| `GET`  | `/api/v1/spaces/:spaceId/assets/:assetId/download` | None (public)                                 | *(none — a transform param is rejected with 400)*                     |
+| `GET`  | `/api/cdn/v1/spaces/:spaceId/translations/:locale` | `public`; `version=draft`: `preview`              | `cv`, `version`, `token`                                              |
+| `GET`  | `/api/cdn/v1/spaces/:spaceId/links`                | `public`; `version=draft`: `preview`              | `cv`, `version`, `kind`, `parentSlug`, `excludeChildren`, `token`     |
+| `GET`  | `/api/cdn/v1/spaces/:spaceId/contents/slugs/*slug` | `public`; `version=draft`: `preview`              | `cv`, `locale`, `version`, `resolveReference`, `resolveLink`, `resolveAsset`, `token` |
+| `GET`  | `/api/cdn/v1/spaces/:spaceId/contents/:contentId`  | `public`; `version=draft`: `preview`              | `cv`, `locale`, `version`, `resolveReference`, `resolveLink`, `resolveAsset`, `token` |
+| `GET`  | `/api/cdn/v1/spaces/:spaceId/assets/:assetId`      | None (public)                                     | `w`, `h`, `q`, `f`, `fit`, `thumbnail`                                |
+| `GET`  | `/api/cdn/v1/spaces/:spaceId/assets/:assetId/original` | None (public)                                 | *(none — a transform param is rejected with 400)*                     |
+| `GET`  | `/api/cdn/v1/spaces/:spaceId/assets/:assetId/download` | None (public)                                 | *(none — a transform param is rejected with 400)*                     |
 
 **Notable behaviors:**
 
 - **Published vs draft** — Published documents and translations are read from the `content_snapshots` / `translation_snapshots` rows written on publish. A draft (`?version=draft`) is a snapshot too, built from the live rows on the first draft request after a change, so a draft exists for every document, even one never saved after import. Each answers to its own `cv`, its build time, separate per document, locale and stage ([CDN & Caching](cdn-caching.md#content-cv-the-snapshots-built_at)).
-- **`/links`** — Lists every folder and the **published** documents; with `version` (which needs a preview token, like a document draft) every folder and document. Each list answers to its own `cv`.
-- **Locale fallback** — If the requested locale doesn't exist in the space, falls back to the space's `defaultLocale`.
-- **`resolveLink=true`** — Expands cross-content link IDs to full `ContentLink` objects.
+- **`/links`** — Lists every folder and the **published** documents; with `version=draft` (which needs a preview token, like a document draft) every folder and document. Each list answers to its own `cv`. Firebase listed every document and ignored `version`, so a preview site on an SDK from before 5.0.0 (whose `getLinks()` never sends `version`) now lists published documents only; `@localess/client` for 5.0.0 sends `version=draft` when the client is created with `version: 'draft'`, or per call. The generated OpenAPI documents the parameter.
+- **`version`** — `published` (the same as leaving it out) or `draft`; only `draft` needs a preview token. Any other
+  value (empty, `Draft`, repeated) answers `400` "Unsupported version" before the token is looked up, cached for an hour.
+  Until 5.0.0 any value needed a preview token and anything but `draft` served published.
+- **On/off parameters** (`resolveReference`, `resolveLink`, `resolveAsset`, `excludeChildren`, `thumbnail`) — one rule,
+  `parseQueryFlag` in `infra/http/v1/query-flag.ts`: absent or `false` is off, bare (`?resolveLink`) or `true` is on, any
+  other value (`1`, `TRUE`, repeated) answers `400`, cached for an hour. The `cv` redirect writes an on flag as `=true` and
+  drops an off one, so the spellings share a cache entry. Until 5.0.0 `resolve*` and `excludeChildren` were on only for
+  `true` (a bare flag did nothing) and `thumbnail` for any value, `thumbnail=false` included.
+- **Locale fallback** — If the requested locale doesn't exist in the space, or was never published, the space's
+  `defaultLocale` is served. The `Content-Language` header names the locale served, on translations and contents (a
+  document's body also has it in `locale`); it is CORS-safelisted, so a site's script can read it.
+- **`kind`** (on `/links`) — `DOCUMENT` or `FOLDER`; any other value answers `400` (it used to return the whole list,
+  unfiltered).
+- **`resolveLink=true`** — Expands cross-content link IDs to `ContentMetadata` objects, taken from the `/links` list of the
+  same version: a published read resolves folders and published documents only, a draft every item. A link to a
+  document never published (or deleted) is left out, so a public token never sees its name or slug.
 - **`resolveReference=true`** — Inlines referenced content documents at the resolved locale.
 - What a document points to (the ids `resolveLink`, `resolveReference` and `resolveAsset` look up) is stored with it and
   worked out by the server from the data on every save (`shared/data-rules/content-refs.ts`); a field left empty
@@ -43,7 +59,7 @@ Space, document and asset ids are UUIDv7s; `GET /links` is keyed by UUID.
 Old asset URLs of a space imported from Firebase keep working: on the three asset routes only, the space may be given by its Firestore id (its import run's `firebase_imports.source_space_id`) and the asset by its Firestore id (`assets.legacy_id`); the route answers `301` (cached a year) to the same URL with the asset's UUID, query kept, so links in customer sites, CDNs and emails keep working once the old host points at this install. Every other route takes UUIDs only.
 - **Asset transforms** — Uses Sharp for images (`w`/`h`/`q`/`f`/`fit` params). Supported output formats (`f`): `webp`, `jpeg`, `png`, `avif`. SVG is passed through unsized; animated GIF/WebP are resized with all frames preserved. Video + `w` + `thumbnail` extracts a frame with FFmpeg then resizes with Sharp.
 - **No implicit format conversion, but quality is normalised** — `f` is the only thing that changes an image format. A bare request keeps the stored format yet still re-encodes a still raster at that format default quality: a q95 upload measured 587KB and returned 219KB. GIF, SVG, video and animations are served as stored. Passing `f=webp` or `f=avif` is the recommended way to cut transfer size further.
-- **JPEG uses the mozjpeg encoder** — trellis quantisation, overshoot deringing and optimised scans, which produce a measurably smaller file at the *same* quality value (~20% on a test source) for roughly 5x the encode time. Worth it here because encoding happens once per URL — the result is kept in the on-disk rendition cache and served under a 365-day TTL, while the saved bytes are paid on every hit.
+- **JPEG uses the mozjpeg encoder** — trellis quantisation, overshoot deringing and optimised scans, which produce a measurably smaller file at the *same* quality value (~20% on a test source) for roughly 5x the encode time. Worth it here because encoding happens once per URL at the CDN — the response is served under a 365-day TTL, while the saved bytes are paid on every hit.
 - **`q` is not defaulted by the endpoint** — it is **rejected** outside `1–100` rather than clamped, and when omitted nothing is passed to the encoder, so each format applies its own calibrated default: JPEG and WebP 80, AVIF 50, PNG lossless. A quality number is not portable between codecs, which is why one flat value is not imposed on all of them. An explicit `q` always wins.
 - **`fit` param** — `cover` (default) · `contain` · `inside` · `outside` · `fill`. **Ignored unless both `w` and `h` are present**, since Sharp preserves aspect ratio with a single dimension. `contain` pads: transparent for `png`/`webp`/`avif`, opaque white otherwise (a transparent pad would flatten to black on a JPEG).
 - **Invalid `f` or `fit`** — returns `400 invalid-argument` naming the accepted values. An empty value (`?f=`) counts as absent, not invalid. The `400` is sent with `Cache-Control: public, max-age=3600` so a bad URL can be served from a CDN or caching proxy instead of reaching the server again; the TTL is deliberately short because the accepted value set can grow with an upgrade.
@@ -93,91 +109,116 @@ ignored and the untransformed image was returned; it now returns `400 invalid-ar
 
 ## Management API
 
-`Authorization: Bearer mgt_…` on every route (`spaces`, `schemas` and `translations` management controllers). Every response, errors included, is `Cache-Control: no-store` (set by the guard, and by an `onSend` hook in `apps/server/src/app.factory.ts` for errors answered before it: invalid JSON, an unsupported content type, an oversized body, an unknown route); the token is read from the database on every request.
+`Authorization: Bearer mgt_…` on every route (`spaces`, `schemas` and `translations` management controllers). Every response, errors included, is `Cache-Control: no-store` (set by the guard, and by an `onSend` hook in `apps/server/src/infra/http/response-headers.ts` for errors answered before it: invalid JSON, an unsupported content type, an oversized body, an unknown route); the token is read from the database on every request.
 
 | Method | Path                                                  | Body / Response |
 |--------|-------------------------------------------------------|-----------------|
-| `GET`  | `/api/manage/v1/spaces/:spaceId`                      | `{ id, name, locales, defaultLocale, createdAt, updatedAt }` — `locales` in the space's order; `defaultLocale` was `localeFallback` before the self-hosted version |
-| `GET`  | `/api/manage/v1/spaces/:spaceId/open-api`             | OpenAPI 3.0 JSON spec generated from schemas |
-| `GET`  | `/api/manage/v1/spaces/:spaceId/schemas`              | `SchemaExport[]` (id + type-specific fields, no timestamps) |
-| `POST` | `/api/manage/v1/spaces/:spaceId/schemas`              | `zSchemaPushSchema` (schema push, below) |
-| `GET`  | `/api/manage/v1/spaces/:spaceId/translations/:locale` | `Record<string, string>` — the values stored for `locale`, **without** fallback filling (keys with no or an empty value are absent); `400` for a locale not in the space. Used by `localess translation pull --raw` |
-| `POST` | `/api/manage/v1/spaces/:spaceId/translations/:locale` | `zTranslationPush` (translation push, below) |
+| `GET`  | `/api/management/v1/spaces/:spaceId`                      | `{ id, name, locales, defaultLocale, createdAt, updatedAt }` — `locales` in the space's order; `defaultLocale` was `localeFallback` before the self-hosted version |
+| `GET`  | `/api/management/v1/spaces/:spaceId/open-api`             | OpenAPI 3.0 JSON spec generated from schemas |
+| `GET`  | `/api/management/v1/spaces/:spaceId/schemas`              | `SchemaExport[]` (id + type-specific fields, no timestamps) |
+| `POST` | `/api/management/v1/spaces/:spaceId/schemas`              | `zSchemaPush` → `SchemaPushResponse` (schema push, below): creates and updates |
+| `GET`  | `/api/management/v1/spaces/:spaceId/translations/keys`   | `string[]`: every key of the space, in byte order, whatever its form. `404` for an unknown space |
+| `GET`  | `/api/management/v1/spaces/:spaceId/translations/:locale` | `Record<string, string>`: the values stored for `locale`, **without** fallback filling (keys with no or an empty value are absent); used by `localess translation pull`, `diff` and `push`. `400` for a locale not in the space. Any query parameter is ignored (`?version` was removed before 5.0.0: read the CDN API for the file sites are served) |
+| `POST` | `/api/management/v1/spaces/:spaceId/translations/:locale/create` | `zTranslationValuesCreate` → `TranslationActionResponse` (translation actions, below) |
+| `POST` | `/api/management/v1/spaces/:spaceId/translations/:locale/update` | `zTranslationValuesUpdate` → `TranslationActionResponse` |
+| `POST` | `/api/management/v1/spaces/:spaceId/translations/delete`  | `zTranslationKeysDelete` → `TranslationActionResponse` |
+Planned (not built yet): publishing translations from the API, see [Management API: what is planned](roadmap/management-api.md).
 
 These were the dev-tools (`?token=` with `DEV_TOOLS`) and manage (`X-API-KEY`) routes under `/api/v1`; the old URLs now answer 404. `GET …/translations/:locale/values` lost its `/values` suffix. A space that is being imported (or whose import failed) answers `503` here too, but only after the token is checked: a caller without the space's management token gets the usual 401 and learns nothing about the import. (On the CDN API the 503 comes first, from the `space-id.ts` hook.)
 
 > **Breaking change (v3.3):** `GET /schemas` previously returned `Record<schemaId, Schema>` with raw Firestore timestamps. It now returns a `SchemaExport[]` array — the same shape the push endpoint accepts and the export zip contains.
 
-### Translation push (`POST …/translations/:locale`)
+### Translation actions (`POST …/translations/…`)
 
-**Request body (`zTranslationPush`):**
+Three writes, one operation each, by explicit keys. The caller (the CLI's `translation push`) reads the keys and the
+stored values, compares them with its file and sends only what it plans to change; `--dry-run` stops before sending, so
+there is no server-side dry run.
 
-```typescript
-{
-  type: 'add-missing' | 'update-existing' | 'delete-missing-key' | 'delete-missing-value';
-  dryRun?: boolean;
-  values: Record<string, string>; // translationId → value
-}
-```
+| Route                          | Body                         | Writes                                                                 | Skips                                                     |
+|--------------------------------|------------------------------|------------------------------------------------------------------------|-----------------------------------------------------------|
+| `…/translations/:locale/create` | `{ values: { key: value } }` | New keys (type `STRING`) with a value in `:locale` only                | Keys the space has (with or without a value in `:locale`), a key created concurrently |
+| `…/translations/:locale/update` | `{ values: { key: value } }` | `:locale`'s value of existing keys, whether it differs or is missing   | Keys the space doesn't have, values equal to the stored one |
+| `…/translations/delete`         | `{ keys: string[] }`         | Whole keys, with their values in every locale                          | Keys the space doesn't have                               |
 
-**Operation types:**
+**Validation, before any write** (`400 invalid-argument`, nothing written, nothing fired):
 
-| Type                   | Behavior                                                                                                   |
-|------------------------|------------------------------------------------------------------------------------------------------------|
-| `add-missing`          | Creates new `translations` rows for IDs that don't exist yet                                                |
-| `update-existing`      | Updates `locales->{locale}` (`jsonb_set`) for IDs that already exist                                                |
-| `delete-missing-key`   | Deletes the whole translation row — **every locale's value** — for each ID **not** in `values`             |
-| `delete-missing-value` | Removes only `locales.{locale}` for each ID **not** in `values` that has a value there; other locales keep theirs |
+- the body (`Bad request body`, zod issues in `details`): every value a non-empty string of at most 10,000 characters
+  (an empty value would be stored, then left out of the stored-values read, so the CLI would fill it again on every
+  run; clearing a value is not an action), `keys` a non-empty list of non-empty strings;
+- `create` / `update`: `:locale` one of the space's locales (`Locale not supported by this space`);
+- `create`: every key within the key rule (`Invalid translation keys`, `details: { keys }`; see
+  [translations.md](features/spaces/translations.md#keys-and-values)). `update` and `delete` take existing keys
+  whatever their form: keys imported from older installs may not follow today's rule.
 
-`:locale` scopes everything except `delete-missing-key`, which deletes keys across the space whatever locale is pushed —
-run it with a complete file (normally the source locale). The former `delete-missing` was split into these two and is
-no longer accepted.
+`{ values: {} }` is a valid no-op. An unknown field is ignored (the bodies are tolerant, like the import files).
 
-Returns `400 invalid-argument` (`Locale not supported by this space`) when `:locale` is not one of the space's locales,
-and `400 invalid-argument` (`Invalid translation keys`, `details: { keys }`) when `add-missing` would create keys outside
-the key rule (see [translations.md](features/spaces/translations.md#keys-and-values)); nothing is written, dry run or not.
-Each value is at most 10,000 characters.
-
-**Response:**
+**Response (`TranslationActionResponse`), always `200`:**
 
 ```typescript
 {
-  message: string;  // e.g. "Added 1 translation", "[DryRun] Would delete 3 translation keys", "Removed 2 locale values", "No translations to update"
-  ids: string[];    // only the IDs `type` wrote (or, on a dry run, would write)
-  dryRun?: true;
+  message: string;   // "1 key created", "2 keys updated", "No keys deleted"
+  keys: string[];    // what was written, in the order sent
+  skipped: string[]; // what was sent but not written, in the order sent
 }
 ```
 
-`update-existing` only lists (and writes) IDs whose value for `:locale` actually differs; identical values are skipped.
+**Side effects:** each request is one transaction. Keys are written in key order, so two requests sharing keys wait
+for each other instead of deadlocking; inserts and deletes go in chunks of 1,000 keys (a query carries at most 65,535
+parameters), an update is one statement per key. When something was written it drops the space's draft translation snapshots (the next draft request
+builds them under a new `cv`), publishes one `translations` change event, and dispatches one `translation.changed`
+webhook after commit. When everything was skipped: no event, no webhook.
 
 ### Schema push (`POST …/schemas`)
 
-Synchronous schema write used by `@localess/cli`'s `schema push`.
+Synchronous schema write used by `@localess/cli`'s `schema push`. It **creates and updates only**: schemas the push
+leaves out are kept (delete them in the app; deleting from the API is a TODO in
+[Management API: what is planned](roadmap/management-api.md)). There is no server dry run: the CLI diffs and checks
+against `GET …/schemas` and sends nothing with `--dry-run`.
 
-**Request body (`zSchemaPushSchema`):**
-
-```typescript
-{
-  type: 'upsert' | 'sync'; // sync = upsert + delete schemas absent from the payload
-  dryRun?: boolean;
-  schemas: SchemaExport[]; // same shape as the schema export/import zip format
-}
-```
-
-Unlike the import Task, push rejects (400 `invalid-argument`) a `SCHEMA`/`SCHEMAS` field whose `schemas` list is missing or empty — the editor could add no block to it. Imports still accept such fields, since existing spaces and their exports may hold them. Returns `404 not-found` when the space does not exist. Upserts reuse the import Task's change detection (`isSchemaChanged`, key-order-insensitive), preserve `createdAt`, and clear absent optionals. `sync` mode refuses (400 `failed-precondition`, listing offenders) to delete a schema still referenced by a surviving schema's `SCHEMA`/`SCHEMAS` refs or `OPTION`/`OPTIONS` source, or one that contents use as their document schema (`Cannot delete schema 'page': used by 4 contents`; checked again under lock when applied). Pushed fields must keep the rules across fields, checked against the schemas as the push leaves them (`Schema 'page': field 'hero' allows 'gone', which does not exist`): unique field names, a previewable `previewField` among them, `schemas` naming NODE schemas, `source` an ENUM.
-
-**Response:**
+**Request body (`zSchemaPush`, strict):**
 
 ```typescript
 {
-  message: string;
-  counts: { created: number; updated: number; deleted: number; unchanged: number };
-  ids: { created: string[]; updated: string[]; deleted: string[] };
-  dryRun?: true;
+  schemas: SchemaExport[]; // same shape as the schema export/import zip format; [] is a no-op
 }
 ```
 
-Each push is one Postgres transaction (Firestore used to commit in 500-write batches). Translation operations drop the space's draft translation snapshots, so the next draft request builds them under a new `cv`; schema push writes through `applySchemaPushPlan()` (`apps/server/src/shared/queries/schema.query.ts`, shared with the schema import task) in `SchemaRepository.applyPushPlan`; it moves no content `cv` (a content draft keeps the schemas it was built with until its document changes). With `dryRun: true` on either endpoint the write is skipped and only the affected IDs are returned. Both endpoints answer `200` (not Nest's POST default of `201`), as the Express app did.
+Any other key is refused with `400 invalid-argument "Bad request body"`, the pre-5.0.0 `type` (`upsert` / `sync`) and
+`dryRun` included, so an older CLI's dry run never writes. Unlike the import Task, push also rejects (400
+`invalid-argument`) a `SCHEMA`/`SCHEMAS` field whose `schemas` list is missing or empty — the editor could add no block
+to it. Imports still accept such fields, since existing spaces and their exports may hold them. Returns `404 not-found`
+when the space does not exist.
+
+**Checks** (before any write; any error answers `400 failed-precondition "Referential integrity check failed"` with
+`details: { errors: string[] }` and writes nothing):
+
+- A schema keeps its type, as in the app: `Schema 'card': its type is NODE and can't change to ROOT. Use a new name, or delete the schema in the app first.`
+  Documents need a ROOT schema, `SCHEMA`/`SCHEMAS` fields a NODE and `OPTION`/`OPTIONS` fields an ENUM, and schemas
+  outside the push that use it are not checked again. To change a type, delete the schema in the app and push it again.
+- Created and updated schemas keep the rules across fields, checked against the schemas as the push leaves them
+  (`Schema 'page': field 'hero' allows 'gone', which does not exist`): unique field names, a previewable
+  `previewField` among them, `schemas` naming NODE schemas, `source` an ENUM.
+- In the write transaction the schemas the written fields refer to are locked (`lockSchemaReferences`); one renamed,
+  deleted or retyped in the app since the plan answers the same 400 (`Schema 'gone' was renamed or deleted meanwhile`).
+
+**Response (`SchemaPushResponse`):**
+
+```typescript
+{
+  message: string; // "Created 1, updated 2 schemas (5 unchanged)"
+  counts: { created: number; updated: number; unchanged: number };
+  ids: { created: string[]; updated: string[] }; // schema names, in the order of the push
+}
+```
+
+Upserts reuse the import Task's change detection (`isSchemaChanged`, key-order-insensitive), preserve `createdAt`, and
+clear absent optionals. Each push is one Postgres transaction, written through `applySchemaPushPlan()`
+(`apps/server/src/shared/queries/schema.query.ts`, shared with the schema import task) in
+`SchemaRepository.applyPushPlan`. When it created or updated any schema it publishes **one** `schemas` change event
+without an id (as the import does), so every open schema view refetches: the space's schema list (`SpaceStore`), the
+Schemas page and any open schema editor. A push that changes nothing writes nothing and publishes nothing. There is no
+schema webhook. It moves no content `cv` (a content draft keeps the schemas it was built with until its document
+changes). It answers `200` (not Nest's POST default of `201`), as the Express app did.
 
 ---
 
@@ -196,7 +237,7 @@ Two more guards back it up:
 
 ### Tokens
 
-- **CDN:** `@CdnToken({ published, draft, reason })` → `CdnTokenGuard`: `?token=`, pattern and checksum, a cached lookup by hash (5 minutes, dropped by `tokens` change events), then the type the request needs (`draft` when `version` is present). A `mgt_` value is refused before any lookup.
+- **CDN:** `@CdnToken({ published, draft, reason })` → `CdnTokenGuard`: `?token=`, pattern and checksum, a cached lookup by hash (5 minutes, dropped by `tokens` change events), then the type the request needs (`draft` for `version=draft`). An invalid `version` answers 400 first. A `mgt_` value is refused before any lookup.
 - **Management:** `@ManagementToken()` → `ManagementTokenGuard`: `Authorization: Bearer` (scheme in any case, one value), a management token found by hash in this space, uncached.
 
 See [Auth Tokens](auth-tokens.md#checks).
@@ -215,7 +256,7 @@ Guards throw `V1Error` and `V1ExceptionFilter` writes the same body (`apps/serve
 { "message": "Missing or invalid API token", "status": "UNAUTHENTICATED" }
 ```
 
-On the CDN, a management token in `?token=` gets `details: { "hint": "Management tokens go in the Authorization header on /api/manage/v1." }`. On the Management API every 401 carries `WWW-Authenticate: Bearer`.
+On the CDN, a management token in `?token=` gets `details: { "hint": "Management tokens go in the Authorization header on /api/management/v1." }`. On the Management API every 401 carries `WWW-Authenticate: Bearer`.
 
 **403 Permission Denied** (CDN only) — `details` names the token types that would have satisfied the check and why:
 
@@ -225,7 +266,7 @@ On the CDN, a management token in `?token=` gets `details: { "hint": "Management
   "status": "PERMISSION_DENIED",
   "details": {
     "requiredTypes": ["preview"],
-    "reason": "This request includes a `version` query parameter, which requires a preview token.",
+    "reason": "This request asks for `version=draft`, which requires a preview token.",
     "hint": "Use a token of one of the required types."
   }
 }
@@ -251,7 +292,7 @@ Tokens are not imported from Firebase; every space starts with an Auto Generated
 |----------------------------------------------------------|-------------------------------------------------------------------------------------------|
 | `apps/server/src/modules/contents/controllers/content.cdn.controller.ts` | CDN — links, documents by slug and id, `resolve*` options                                  |
 | `apps/server/src/modules/translations/controllers/translation.cdn.controller.ts` | CDN translations                                                                 |
-| `apps/server/src/modules/translations/controllers/translation.management.controller.ts` | Management — stored values, translation push                              |
+| `apps/server/src/modules/translations/controllers/translation.management.controller.ts` | Management — keys, stored values, translation actions                     |
 | `apps/server/src/modules/assets/controllers/asset.cdn.controller.ts` | CDN — asset delivery (transformed, original, download): ETag/304, Range, headers          |
 | `apps/server/src/modules/schemas/controllers/schema.management.controller.ts` | Management — OpenAPI, schema export, schema push                                 |
 | `apps/server/src/modules/spaces/controllers/space.management.controller.ts` | Management — space metadata                                                        |
@@ -261,7 +302,7 @@ Tokens are not imported from Firebase; every space starts with an Auto Generated
 | `apps/server/src/modules/translations/services/translation-delivery.service.ts` | Published and draft translation maps                                                      |
 | `apps/server/src/modules/assets/utils/`                                  | `image-transform.ts` (`applySharpTransforms`, `ImageFormat`), ETags, asset query parsing, Range |
 | `apps/server/src/auth/services/token-auth.service.ts`              | Token lookups by hash, the CDN's 5-min token cache invalidated by change events           |
-| `apps/server/src/modules/assets/services/asset-delivery.service.ts` | Transform decisions, transforms, rendition cache                                       |
+| `apps/server/src/modules/assets/services/asset-delivery.service.ts` | Transform decisions, transforms, the platform thumbnail and preview                   |
 | `apps/server/src/infra/http/v1/cache-control.ts`                 | Cache TTL constants                                                                       |
 | `apps/server/src/infra/http/v1/v1-response.ts`                   | `sendV1Error()` error bodies                                                              |
 | `packages/shared/src/` (`@localess/shared`, `@localess/shared/zod`) | `TokenType` enum, the `Token` model and zod request models                               |

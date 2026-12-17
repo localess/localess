@@ -20,7 +20,6 @@ import {
   translations,
   translationSnapshots,
   userCredentials,
-  userIdentities,
   users,
   webhookLogs,
   webhooks,
@@ -33,7 +32,6 @@ import {
 
 export const usersRelations = relations(users, ({ one, many }) => ({
   credential: one(userCredentials),
-  identities: many(userIdentities),
   sessions: many(sessions),
   passwordResetTokens: many(passwordResetTokens),
   tasks: many(tasks),
@@ -41,10 +39,6 @@ export const usersRelations = relations(users, ({ one, many }) => ({
 
 export const userCredentialsRelations = relations(userCredentials, ({ one }) => ({
   user: one(users, { fields: [userCredentials.userId], references: [users.id] }),
-}));
-
-export const userIdentitiesRelations = relations(userIdentities, ({ one }) => ({
-  user: one(users, { fields: [userIdentities.userId], references: [users.id] }),
 }));
 
 export const sessionsRelations = relations(sessions, ({ one }) => ({

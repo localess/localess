@@ -5,9 +5,13 @@ import type { FastifyReply, FastifyRequest } from 'fastify';
 import { CurrentToken } from '../../../auth/request-context.js';
 import { CdnToken } from '../../../auth/token-auth.decorators.js';
 import type { ApiToken } from '../../../auth/utils/api-token.js';
+import { CDN_SPACE_ROUTES, cdnBase } from '../../../infra/http/v1/api-paths.js';
 import { publicCache, TEN_MINUTES } from '../../../infra/http/v1/cache-control.js';
+import { readQueryFlags } from '../../../infra/http/v1/query-flag.js';
 import {
+  assertOneOf,
   identifySpaceLocale,
+  isDraft,
   needsRedirect,
   Params,
   Query,
@@ -20,45 +24,55 @@ import type { SpaceWithLocales } from '../../../shared/entities/space.entity.js'
 import { ContentDeliveryService } from '../services/content-delivery.service.js';
 
 const TEN_MINUTE_CACHE = publicCache(TEN_MINUTES);
-const FILE_NOT_FOUND = 'File not found, on path. Please Publish again. The content is cached for 10 minutes.';
+/** The 404 of a document with nothing to serve in the requested version (no snapshot in the locale or the default one). */
+const CONTENT_NOT_FOUND = 'Content not found';
+const NOT_PUBLISHED =
+  'This document has no published version (or does not exist). Publish it, or read version=draft with a preview token. ' +
+  'This answer is cached for 10 minutes.';
+const NO_DOCUMENT = 'This document does not exist.';
+const LINK_KINDS = [ContentKind.DOCUMENT, ContentKind.FOLDER] as const;
+const RESOLVE_FLAGS = ['resolveReference', 'resolveLink', 'resolveAsset'] as const;
+type ResolveFlags = Record<(typeof RESOLVE_FLAGS)[number], boolean>;
 
 /**
  * Content on the CDN API (`?token=` with a public or preview token, checked by `@CdnToken`; cached behind `cv`): links, documents by slug or id, with optional
  * reference/link/asset resolution. Ported from functions/src/v1/cdn.ts; URLs, query parameters, status codes,
  * bodies and Cache-Control values are unchanged. Each document and each links list answers to its own `cv`, the
- * `built_at` of its snapshot; `/links` lists published documents only, unless `version` (draft) is given.
+ * `built_at` of its snapshot; `/links` lists published documents only, unless `version=draft` is given.
  */
 @CdnToken({
   published: TokenType.PUBLIC,
   draft: TokenType.PREVIEW,
   reason: {
     published: 'Published content requires a public or preview token.',
-    draft: 'This request includes a `version` query parameter, which requires a preview token.',
+    draft: 'This request asks for `version=draft`, which requires a preview token.',
   },
 })
-@Controller('api/v1/spaces/:spaceId')
+@Controller(CDN_SPACE_ROUTES)
 export class ContentCdnController {
   constructor(private readonly contentDeliveryService: ContentDeliveryService) {}
 
   @Get('links')
   async links(@Req() request: FastifyRequest, @Res() reply: FastifyReply, @CurrentToken() token: ApiToken): Promise<void> {
     const { spaceId } = request.params as Params;
-    const { kind, parentSlug, excludeChildren, cv, version, token: tokenId } = request.query as Query;
+    const { kind, parentSlug, cv, version, token: tokenId } = request.query as Query;
+    const { excludeChildren } = readQueryFlags(request.query as Query, ['excludeChildren']);
+    // A misspelt kind used to return the whole list, unfiltered.
+    assertOneOf('kind', kind, LINK_KINDS);
 
     const space = await this.contentDeliveryService.findSpace(spaceId);
     if (!requireV1Space(reply, space)) return;
-    const validKind = kind === ContentKind.DOCUMENT || kind === ContentKind.FOLDER ? kind : undefined;
     const { links, builtAt } = await this.contentDeliveryService.findLinks(spaceId, version, {
       parentSlug,
-      excludeChildren: excludeChildren === 'true',
-      kind: validKind,
+      excludeChildren,
+      kind,
     });
     const current = builtAt.getTime();
     if (needsRedirect(cv, current)) {
-      let url = `/api/v1/spaces/${spaceId}/links?cv=${current}`;
+      let url = `${cdnBase(request)}/spaces/${spaceId}/links?cv=${current}`;
       if (parentSlug !== undefined) url += `&parentSlug=${q(parentSlug)}`;
-      if (excludeChildren === 'true') url += `&excludeChildren=${q(excludeChildren)}`;
-      if (validKind) url += `&kind=${q(validKind)}`;
+      if (excludeChildren) url += '&excludeChildren=true';
+      if (kind) url += `&kind=${q(kind)}`;
       if (version) url += `&version=${q(version)}`;
       url += `&token=${q(tokenId)}`;
       redirectToVersion(reply, url, token);
@@ -72,6 +86,7 @@ export class ContentCdnController {
     const params = request.params as Params;
     const { spaceId } = params;
     const fullSlug = params['*'] ?? '';
+    const flags = readQueryFlags(request.query as Query, RESOLVE_FLAGS);
 
     const space = await this.contentDeliveryService.findSpace(spaceId);
     if (!requireV1Space(reply, space)) return;
@@ -80,17 +95,26 @@ export class ContentCdnController {
       sendV1Error(reply, 404, 'not-found', 'Slug not found');
       return;
     }
-    const path = `/api/v1/spaces/${spaceId}/contents/slugs/${fullSlug.split('/').map(q).join('/')}`;
-    await this.sendContent(request, reply, token, space, contentId, path);
+    const path = `${cdnBase(request)}/spaces/${spaceId}/contents/slugs/${fullSlug.split('/').map(q).join('/')}`;
+    await this.sendContent(request, reply, token, space, contentId, path, flags);
   }
 
   @Get('contents/:contentId')
   async contentById(@Req() request: FastifyRequest, @Res() reply: FastifyReply, @CurrentToken() token: ApiToken): Promise<void> {
     const { spaceId, contentId } = request.params as Params;
+    const flags = readQueryFlags(request.query as Query, RESOLVE_FLAGS);
 
     const space = await this.contentDeliveryService.findSpace(spaceId);
     if (!requireV1Space(reply, space)) return;
-    await this.sendContent(request, reply, token, space, contentId, `/api/v1/spaces/${spaceId}/contents/${q(contentId)}`);
+    await this.sendContent(
+      request,
+      reply,
+      token,
+      space,
+      contentId,
+      `${cdnBase(request)}/spaces/${spaceId}/contents/${q(contentId)}`,
+      flags,
+    );
   }
 
   private async sendContent(
@@ -100,12 +124,16 @@ export class ContentCdnController {
     space: SpaceWithLocales,
     contentId: string,
     path: string,
+    { resolveReference, resolveLink, resolveAsset }: ResolveFlags,
   ): Promise<void> {
-    const { cv, locale, version, token: tokenId, resolveReference, resolveLink, resolveAsset } = request.query as Query;
+    const { cv, locale, version, token: tokenId } = request.query as Query;
     const actualLocale = identifySpaceLocale(space, locale);
     const found = await this.contentDeliveryService.findLocaleDocument(space, contentId, actualLocale, version);
     if (!found) {
-      sendV1Error(reply, 404, 'not-found', FILE_NOT_FOUND, { cacheControl: TEN_MINUTE_CACHE });
+      sendV1Error(reply, 404, 'not-found', CONTENT_NOT_FOUND, {
+        details: isDraft(version) ? NO_DOCUMENT : NOT_PUBLISHED,
+        cacheControl: TEN_MINUTE_CACHE,
+      });
       return;
     }
     const current = found.builtAt.getTime();
@@ -114,23 +142,24 @@ export class ContentCdnController {
       if (locale) url += `&locale=${q(locale)}`;
       if (version) url += `&version=${q(version)}`;
       url += `&token=${q(tokenId)}`;
-      if (resolveReference) url += `&resolveReference=${q(resolveReference)}`;
-      if (resolveLink) url += `&resolveLink=${q(resolveLink)}`;
-      if (resolveAsset) url += `&resolveAsset=${q(resolveAsset)}`;
+      // One spelling per flag: a bare flag and `=true` share a cache entry, and `=false` is dropped.
+      if (resolveReference) url += '&resolveReference=true';
+      if (resolveLink) url += '&resolveLink=true';
+      if (resolveAsset) url += '&resolveAsset=true';
       redirectToVersion(reply, url, token);
       return;
     }
     const { assets, links, references, ...rest } = found.document;
     const response: ContentDocumentApi = { ...rest };
-    if (resolveAsset === 'true' && assets?.length) {
+    if (resolveAsset && assets?.length) {
       response.assets = await this.contentDeliveryService.resolveAssets(space.id, assets);
     }
-    if (resolveLink === 'true' && links?.length) {
-      response.links = await this.contentDeliveryService.resolveLinks(space.id, links);
+    if (resolveLink && links?.length) {
+      response.links = await this.contentDeliveryService.resolveLinks(space.id, links, version);
     }
-    if (resolveReference === 'true' && references?.length) {
+    if (resolveReference && references?.length) {
       response.references = await this.contentDeliveryService.resolveReferences(space.id, references, found.resolvedLocale, version);
     }
-    sendJson(reply, response);
+    sendJson(reply, response, found.resolvedLocale);
   }
 }

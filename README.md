@@ -58,31 +58,35 @@ Thank you for considering sponsoring us on GitHub!
 - Publish your changes with instant application.
 - CDN-ready public API (versioned URLs and `Cache-Control` headers, so any CDN or caching proxy can serve it).
 - Easy way to migrate or back data with Import / Export feature.
-- User Management with granular permissions; email + password, Google and Microsoft sign-in.
+- User Management with roles; email + password sign-in.
 - Integration via API with any kind of application and language.
 
 ## Getting Started
 
-Run Localess with Docker Compose (Localess + Postgres):
+Localess ships as a Docker image, `ghcr.io/localess/localess` (linux/amd64 and linux/arm64). Run it with Docker
+Compose (Localess + Postgres), no clone needed:
 
 ```bash
-git clone https://github.com/localess/localess.git && cd localess
+mkdir localess && cd localess
+curl -fsSLO https://raw.githubusercontent.com/localess/localess/v5.0.0/docker-compose.yml
 # set LOCALESS_PUBLIC_URL in docker-compose.yml
-docker compose up -d --build
+docker compose up -d
 docker compose logs localess                 # the first admin's email and generated password
 ```
 
 Or as a single container with an embedded database:
 
 ```bash
-docker build -t localess .
-docker run -d --name localess -p 3000:3000 -v localess-data:/data localess
+docker run -d --name localess -p 3000:3000 -v localess-data:/data ghcr.io/localess/localess:5.0.0
 docker logs localess                         # the first admin's email and generated password
 ```
 
 Then open http://localhost:3000, sign in with the email and password from the log (also in
 `/data/initial-admin-password`), and choose a new password: Localess asks for one at the first sign-in. See
 [The first administrator](docs/deployment/overview.md#the-first-administrator).
+
+Image tags, upgrades and building the image from source: [Running with Docker](docs/deployment/docker.md) and
+[Updates, Backups and Rollback](docs/deployment/updates.md).
 
 ### Local development
 
@@ -143,7 +147,7 @@ flowchart LR
     subgraph Localess["Localess server (Node.js)"]
       direction LR
       ui["Admin UI"]
-      api["Public API<br/>/api/v1"]
+      api["CDN API<br/>/api/cdn/v1"]
       app["App API + Auth<br/>/api/app, /api/auth"]
       worker["Task worker<br/>(exports, imports)"]
     end

@@ -40,6 +40,6 @@ export async function assetNamed(api: AppApi, spaceId: string, name: string, par
 
 /** The stored bytes from the CDN API (public, no token), or the status when there are none. */
 export async function original(request: APIRequestContext, spaceId: string, id: string): Promise<Buffer | number> {
-  const response = await request.get(`/api/v1/spaces/${spaceId}/assets/${id}/original`);
+  const response = await request.get(`/api/cdn/v1/spaces/${spaceId}/assets/${id}/original`);
   return response.ok() ? response.body() : response.status();
 }

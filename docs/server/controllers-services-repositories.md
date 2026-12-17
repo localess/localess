@@ -77,8 +77,10 @@ repositories call it.
     per locale with `group by`), a subquery inside a condition or an `orderBy` (`inArray(column, select…)`,
     `notExists(…)`), a lock (`.for('update')`: the relational API has none; `changeSpace` locks the space's row).
     Each one says why in a comment, unless it is one of those three at a glance.
-  - **Writes answer nothing** (`Promise<void>`), or the new id when the caller needs it to read the row back
-    (`SpaceRepository.create`); the service re-reads with `findOne` and maps.
+  - **Writes answer nothing** (`Promise<void>`), the new id when the caller needs it to read the row back
+    (`SpaceRepository.create`), or what they changed when only the write can know it
+    (`TranslationRepository.insertKeys` with on conflict do nothing: the keys inserted); the service re-reads with
+    `findOne` and maps.
   - Constraint violations become errors (`ConflictException`).
 - **Why:** each layer has one job: the repository knows the database, the service the rules and the models.
 - **Example:** `modules/spaces/repositories/space.repository.ts` (`findAll`, `findAllCount`, `findAllNames`,

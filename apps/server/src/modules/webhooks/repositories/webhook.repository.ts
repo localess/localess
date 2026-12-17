@@ -10,6 +10,7 @@ import { EventService } from '../../../infra/events/event.service.js';
 import type { WebhookEntity } from '../../../shared/entities/webhook.entity.js';
 import { containsPattern, offsetOf } from '../../../shared/utils/paging.js';
 
+/** `headers` values and `secret` sealed (`shared/utils/webhook-secrets.ts`). */
 export type WebhookValues = Pick<WebhookEntity, 'name' | 'url' | 'events'> & Partial<Pick<WebhookEntity, 'headers' | 'secret' | 'enabled'>>;
 
 /** A space's webhooks (their delivery logs: `WebhookLogRepository`). Every change publishes a `webhooks` event. */
@@ -46,9 +47,8 @@ export class WebhookRepository {
     return (await this.db.$count(webhooks, this.byId(spaceId, webhookId))) > 0;
   }
 
-  /** Enabled; the space is checked by the service. Answers the new webhook's id. */
-  async create(spaceId: string, values: WebhookValues, tx?: Transaction): Promise<string> {
-    const id = newUuid();
+  /** Enabled; the space is checked by the service. `id` when the values are sealed with it. Answers the new webhook's id. */
+  async create(spaceId: string, { id = newUuid(), ...values }: WebhookValues & { id?: string }, tx?: Transaction): Promise<string> {
     await transaction(this.db, tx, async t => {
       await t.insert(webhooks).values({ id, spaceId, enabled: true, ...values });
       await this.eventService.publish({ spaceId, entity: 'webhooks', id, op: 'created' }, t);

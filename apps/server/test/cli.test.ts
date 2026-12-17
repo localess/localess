@@ -1,4 +1,4 @@
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -6,7 +6,7 @@ import pg from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { runCli } from '../src/cli/commands.js';
-import { createSecretBox } from '../src/infra/secrets/secret-box.js';
+import { createSecretBox, keyIdOf, sealedKeyId } from '../src/infra/secrets/secret-box.js';
 import { createTestDatabase, MIGRATION_COUNT, TestDatabase } from './database.js';
 
 describe('CLI', () => {
@@ -160,6 +160,112 @@ describe('check: integrations', () => {
       expect(output.join('\n')).toMatch(/! Unsplash: key unreadable/);
     } finally {
       await database.drop();
+      await rm(dataDir, { recursive: true, force: true });
+    }
+  });
+});
+
+describe('secret key rotation', () => {
+  it('rotates secret.key, reports what is left on the old key, and reseals it', async () => {
+    const database = await createTestDatabase();
+    const dataDir = await mkdtemp(join(tmpdir(), 'localess-rotate-data-'));
+    const output: string[] = [];
+    const run = (argv: string[], env: Record<string, string> = {}) => {
+      output.length = 0;
+      return runCli(argv, {
+        env: { DATABASE_URL: database.url, LOCALESS_DATA_DIR: dataDir, LOCALESS_LOG_LEVEL: 'error', ...env },
+        out: line => output.push(line),
+        promptPassword: async () => '',
+      });
+    };
+    const client = new pg.Client({ connectionString: database.url });
+    const stored = async () =>
+      (
+        await client.query<{ secrets: string; updated_at: Date }>(
+          `select secrets, updated_at from integration_settings where id = 'unsplash'`,
+        )
+      ).rows[0];
+    try {
+      await run(['db:migrate']);
+      await client.connect();
+      const old = await createSecretBox({ secretKey: undefined, dataDir });
+      await client.query(
+        `insert into integration_settings (id, enabled, secrets, hints, status, updated_at) values ('unsplash', true, $1, '{}', 'verified', '2026-01-01T00:00:00Z')`,
+        [old.seal(JSON.stringify({ apiKey: 'k' }), 'unsplash')],
+      );
+      await run(['check']);
+      expect(output.join('\n')).not.toMatch(/secret key rotation/);
+
+      expect(await run(['secret:rotate'])).toBe(0);
+      const file = (await readFile(join(dataDir, 'secret.key'), 'utf8')).trim().split('\n');
+      expect(file).toHaveLength(2);
+      const current = keyIdOf(file[0]);
+      expect(output.join('\n')).toContain(`Key ${current} is now the current one`);
+
+      await run(['check']);
+      let text = output.join('\n');
+      expect(text).toMatch(/✓ Unsplash: UI/);
+      expect(text).toContain(
+        `! secret key rotation: values still sealed with previous keys ${old.currentKeyId} (1): restart, or run \`secret:reseal\``,
+      );
+
+      expect(await run(['secret:reseal'])).toBe(0);
+      expect(output).toEqual([`Sealed 1 value(s) again with key ${current}; 0 already were.`]);
+      const row = await stored();
+      expect(sealedKeyId(row.secrets)).toBe(current);
+      // Not an edit by an admin.
+      expect(row.updated_at.toISOString()).toBe('2026-01-01T00:00:00.000Z');
+      const after = await createSecretBox({ secretKey: undefined, dataDir });
+      expect(JSON.parse(after.open(row.secrets, 'unsplash'))).toEqual({ apiKey: 'k' });
+
+      await run(['check']);
+      text = output.join('\n');
+      expect(text).toMatch(/✓ Unsplash: UI/);
+      expect(text).toMatch(
+        new RegExp(
+          `✓ secret key rotation: every value is on the current key ${current}; previous keys ${old.currentKeyId} seal nothing now`,
+        ),
+      );
+
+      // Idempotent.
+      expect(await run(['secret:reseal'])).toBe(0);
+      expect(output).toEqual([`Sealed 0 value(s) again with key ${current}; 1 already were.`]);
+
+      // The key that sealed it removed before the reseal: reported, left as it is.
+      await client.query(`update integration_settings set secrets = $1 where id = 'unsplash'`, [old.seal('{}', 'unsplash')]);
+      await writeFile(join(dataDir, 'secret.key'), `${file[0]}\n`);
+      await run(['check']);
+      expect(output.join('\n')).toContain(
+        `! secret key rotation: values sealed with keys this server doesn't have: ${old.currentKeyId} (1)`,
+      );
+      expect(await run(['secret:reseal'])).toBe(1);
+      expect(output.join('\n')).toMatch(/Can't open integration unsplash \(left as it is\)/);
+      // …until the old key is given back as a previous one.
+      expect(await run(['secret:reseal'], { LOCALESS_SECRET_KEY_PREVIOUS: file[1] })).toBe(0);
+      expect(sealedKeyId((await stored()).secrets)).toBe(current);
+    } finally {
+      await client.end().catch(() => undefined);
+      await database.drop();
+      await rm(dataDir, { recursive: true, force: true });
+    }
+  });
+
+  it('prints the steps instead of rotating when LOCALESS_SECRET_KEY is set, and needs a key to reseal', async () => {
+    const dataDir = await mkdtemp(join(tmpdir(), 'localess-rotate-env-'));
+    const output: string[] = [];
+    const run = (argv: string[], env: Record<string, string>) =>
+      runCli(argv, { env: { LOCALESS_DATA_DIR: dataDir, ...env }, out: line => output.push(line), promptPassword: async () => '' });
+    try {
+      expect(await run(['secret:rotate'], { LOCALESS_SECRET_KEY: 'k'.repeat(32) })).toBe(2);
+      expect(output.join('\n')).toMatch(/LOCALESS_SECRET_KEY_PREVIOUS/);
+      output.length = 0;
+      // No secret.key yet: nothing was ever sealed.
+      expect(await run(['secret:rotate'], {})).toBe(1);
+      expect(output.join('\n')).toMatch(/Can't rotate .*secret\.key/);
+      output.length = 0;
+      expect(await run(['secret:reseal'], {})).toBe(1);
+      expect(output.join('\n')).toMatch(/LOCALESS_SECRET_KEY/);
+    } finally {
       await rm(dataDir, { recursive: true, force: true });
     }
   });

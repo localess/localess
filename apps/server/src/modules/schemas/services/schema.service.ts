@@ -8,11 +8,6 @@ import { checkSchemaFields, docSchemaToExport, planSchemaPush, type SchemaPushPl
 import { type NewSchema, type SchemaColumns, SchemaRepository } from '../repositories/schema.repository.js';
 import { inUseMessage, lostMessage } from '../utils/schema-conflicts.js';
 
-/** The push's refusal for schemas that contents use as their document schema. */
-function contentErrors(counts: Map<string, number>): string[] {
-  return [...counts].map(([name, value]) => `Cannot delete schema '${name}': used by ${value} ${value === 1 ? 'content' : 'contents'}`);
-}
-
 /** Refuses (400) the schemas whose fields break a rule across fields, saying which. */
 function requireValidFields(
   schemas: { name: string; type: SchemaType | `${SchemaType}`; previewField?: string | null; fields?: SchemaField[] | null }[],
@@ -108,24 +103,16 @@ export class SchemaService {
     return (await this.schemaRepository.findAllInByteOrder(spaceId)).map(entity => docSchemaToExport(entity.name, toSchema(entity)));
   }
 
-  /**
-   * What a push would change, with the errors that block it: a sync may delete neither a schema the pushed fields
-   * refer to nor one contents use as their document schema.
-   */
-  async planPush(spaceId: string, pushed: SchemaExport[], type: 'upsert' | 'sync'): Promise<SchemaPushPlan | undefined> {
+  /** What a push would create and update, with the errors that block it; `undefined` for an unknown space. */
+  async planPush(spaceId: string, pushed: SchemaExport[]): Promise<SchemaPushPlan | undefined> {
     if (!(await this.spaceLookupRepository.exists(spaceId))) return undefined;
-    const plan = planSchemaPush(schemasByName(await this.schemaRepository.findAllInByteOrder(spaceId)), pushed, type);
-    plan.errors.push(...contentErrors(await this.schemaRepository.countContentsBySchema(spaceId, plan.deletes)));
-    return plan;
+    return planSchemaPush(schemasByName(await this.schemaRepository.findAllInByteOrder(spaceId)), pushed);
   }
 
-  /**
-   * The errors when the plan no longer holds (nothing is written then): contents took a schema it deletes, or a schema
-   * its fields refer to went, since it was planned.
-   */
+  /** The errors when the plan no longer holds (nothing is written then): a schema its fields refer to went since. */
   async applyPush(spaceId: string, plan: SchemaPushPlan): Promise<string[]> {
-    const { usedByContents, lost } = await this.schemaRepository.applyPushPlan(spaceId, plan);
-    return [...contentErrors(usedByContents), ...(lost.length ? [lostMessage(lost)] : [])];
+    const lost = await this.schemaRepository.applyPushPlan(spaceId, plan);
+    return lost.length ? [lostMessage(lost)] : [];
   }
 
   /** 404 "Space not found" when the space is not there: every App API route checks it first. */

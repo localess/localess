@@ -165,7 +165,7 @@ An **Asset** is either a `FOLDER` or a `FILE`. Metadata is a Postgres row; the f
 ```
 Postgres: assets (space_id, id uuid, legacy_id, parent_id)        ← parent_id: its folder (null: root), FK with cascade
 Storage:  spaces/{spaceId}/assets/{assetId}/{original_name}        ← raw file
-          spaces/{spaceId}/assets/{assetId}/renditions/…           ← cached image transforms
+          spaces/{spaceId}/assets/{assetId}/renditions/…           ← platform thumbnail.webp, preview.webp
 ```
 
 A file's `original_name` is its upload's file name made safe for any filesystem or object store
@@ -173,10 +173,10 @@ A file's `original_name` is its upload's file name made safe for any filesystem 
 It is never sent by the API: `name` + `extension` is what the API shows, renames and uses as the download file name,
 and a rename never touches storage.
 
-The CDN endpoint (`/api/v1/spaces/:spaceId/assets/:assetId`) supports:
+The CDN endpoint (`/api/cdn/v1/spaces/:spaceId/assets/:assetId`) supports:
 - `?w=<px>` — resize images on-the-fly via Sharp
-- `?thumbnail=true` — extract first frame of animated GIF/WebP or video thumbnail
-- `/api/v1/spaces/:spaceId/assets/:assetId/download` — the stored bytes as `Content-Disposition: attachment` (the old `?download` flag was removed and now returns `400`); `/original` serves them inline when the type is safe to render; HTML, XML and unknown types are always served as attachments (see [assets.md](features/spaces/assets.md))
+- `?thumbnail` (or `=true`) — extract first frame of animated GIF/WebP or video thumbnail
+- `/api/cdn/v1/spaces/:spaceId/assets/:assetId/download` — the stored bytes as `Content-Disposition: attachment` (the old `?download` flag was removed and now returns `400`); `/original` serves them inline when the type is safe to render; HTML, XML and unknown types are always served as attachments (see [assets.md](features/spaces/assets.md))
 
 > Assets are referenced from Content documents via `ASSET` / `ASSETS` schema fields.
 
@@ -205,9 +205,8 @@ All tables are defined in `apps/server/src/infra/database/schema.ts` (Drizzle; m
 
 ```
 settings                          single row: global UI settings
-users                             role, permissions, lock, disabled
+users                             role, disabled
   user_credentials                password hash (argon2id)
-  user_identities                 Google / Microsoft sign-in links
   sessions, password_reset_tokens
 locales                           every locale a space can use (seeded by migrations, read-only API)
 spaces                            default_locale_id

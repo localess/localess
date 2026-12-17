@@ -67,9 +67,9 @@ File/folder browser driven by `SpaceStore.assetFolderId` (`null`: the root). Eve
 
 | Route | Serves |
 |---|---|
-| `GET /api/v1/spaces/{spaceId}/assets/{assetId}` | A rendition. Accepts `w`, `h`, `q`, `f`, `fit`, `thumbnail`. **Re-encodes a still raster at its format default quality even with no parameters.** |
-| `GET /api/v1/spaces/{spaceId}/assets/{assetId}/original` | The stored bytes, exactly as uploaded, `inline` for safe types (see below). No parameters. |
-| `GET /api/v1/spaces/{spaceId}/assets/{assetId}/download` | The stored bytes, as an attachment. No parameters. |
+| `GET /api/cdn/v1/spaces/{spaceId}/assets/{assetId}` | A rendition. Accepts `w`, `h`, `q`, `f`, `fit`, `thumbnail`. **Re-encodes a still raster at its format default quality even with no parameters.** |
+| `GET /api/cdn/v1/spaces/{spaceId}/assets/{assetId}/original` | The stored bytes, exactly as uploaded, `inline` for safe types (see below). No parameters. |
+| `GET /api/cdn/v1/spaces/{spaceId}/assets/{assetId}/download` | The stored bytes, as an attachment. No parameters. |
 
 No auth required (public). Responses are cached for 365 days (`Cache-Control: public, max-age=31536000`).
 
@@ -311,19 +311,19 @@ Omitting `w`/`h` does **not** return the untouched original — a still raster i
 
 > See [V1 API — Asset resize combinations](../../v1-api.md) for the full implementation detail.
 
-Generated renditions are cached in storage under `spaces/{spaceId}/assets/{assetId}/renditions/` (`w400.jpg`, `w200-frame.webp`, see [CDN caching](../../cdn-caching.md)) and deleted with the asset. There is no CDN in front by default; the `Cache-Control` headers above take effect once a CDN or caching reverse proxy is put in front.
+Transforms run in the request and are never stored on the server (see [CDN caching](../../cdn-caching.md#transforms-are-not-stored)): only the platform thumbnail and preview are, under `spaces/{spaceId}/assets/{assetId}/renditions/`, deleted with the asset. There is no CDN in front by default; the `Cache-Control` headers above take effect once a CDN or caching reverse proxy is put in front.
 
 ## Thumbnail
 
 Every list, grid card and Asset field shows the platform thumbnail: `GET /api/app/spaces/{spaceId}/assets/{assetId}/thumbnail` (App API, any role).
 
 - **What:** one WebP per asset, the longest side at most 512 px, never enlarged, quality 75 (transparency kept): the first frame of an animation, a frame of a video, an SVG rasterised. About 16 KB on average for photos, screenshots and logos.
-- **When:** generated on the first request, for every asset (uploads, Firebase imports, space templates); requests that arrive together (a grid and a list, two tabs) share one generation and one write. Not on upload: a background job racing the first request wrote the file twice, and most of its work was for files nobody opened. Stored as `renditions/thumbnail.webp`, even with `LOCALESS_RENDITION_CACHE=off`.
+- **When:** generated on the first request, for every asset (uploads, Firebase imports, space templates); requests that arrive together (a grid and a list, two tabs) share one generation and one write. Not on upload: a background job racing the first request wrote the file twice, and most of its work was for files nobody opened. Stored as `renditions/thumbnail.webp`.
 - **Caching:** `Cache-Control: private, max-age=31536000, immutable` and an ETag from the original's md5: an asset's bytes never change.
 - **None:** `404` for a folder or a file that is neither an image nor a video, or one that can't be read; the platform shows the file's icon.
 - **Why 512 px:** a grid card is up to 320 px wide, so 512 is sharp on 2× screens everywhere but the widest cards. Changing the size or quality needs the stored `thumbnail.webp` files deleted.
 
-The public CDN API is unchanged: customer sites keep `?w=` and `?thumbnail` on `GET /api/v1/…/assets/{assetId}`.
+The public CDN API is unchanged: customer sites keep `?w=` and `?thumbnail` on `GET /api/cdn/v1/…/assets/{assetId}`.
 
 ## Image Preview
 
@@ -331,7 +331,7 @@ The preview dialog (`ImagePreviewDialogComponent`, opened from the list, the gri
 
 | Route | What |
 |---|---|
-| `GET /api/app/spaces/{spaceId}/assets/{assetId}/preview` | An image: WebP, the longest side at most 2048 px, never enlarged (a smaller image keeps its size, only re-encoded), quality 85. Generated the first time it is previewed, not on upload, and stored as `renditions/preview.webp`, even with `LOCALESS_RENDITION_CACHE=off`. An SVG (vector) and an animation (it plays) are served as stored. `404` for anything else. |
+| `GET /api/app/spaces/{spaceId}/assets/{assetId}/preview` | An image: WebP, the longest side at most 2048 px, never enlarged (a smaller image keeps its size, only re-encoded), quality 85. Generated the first time it is previewed, not on upload, and stored as `renditions/preview.webp`. An SVG (vector) and an animation (it plays) are served as stored. `404` for anything else. |
 | `GET /api/app/spaces/{spaceId}/assets/{assetId}/original` | The stored file, with Range requests; inline only where that can't script, an SVG under a sandboxing CSP, as on the CDN API. |
 | `GET /api/app/spaces/{spaceId}/assets/{assetId}/download` | The stored file as an attachment named `name` + `extension` (also the Download action of the list). |
 

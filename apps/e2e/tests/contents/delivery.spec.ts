@@ -84,7 +84,7 @@ test.describe('Contents → delivery', () => {
       const json = await popup;
       await json.waitForLoadState();
       const url = new URL(json.url());
-      expect(url.pathname).toBe(`/api/v1/spaces/${space.id}/contents/${doc.id}`);
+      expect(url.pathname).toBe(`/api/cdn/v1/spaces/${space.id}/contents/${doc.id}`);
       expect(url.searchParams.get('version') ?? undefined).toBe(version);
       expect(url.searchParams.get('token')).toMatch(version ? /^prv_/ : /^pub_/);
       expect(await json.textContent('body')).toContain(title);

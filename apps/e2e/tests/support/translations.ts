@@ -55,7 +55,7 @@ function publicToken(api: AppApi, spaceId: string): Promise<string> {
  */
 export async function published(request: APIRequestContext, api: AppApi, spaceId: string, locale: string): Promise<Record<string, string>> {
   const token = await publicToken(api, spaceId);
-  const response = await request.get(`/api/v1/spaces/${spaceId}/translations/${locale}?token=${token}`);
+  const response = await request.get(`/api/cdn/v1/spaces/${spaceId}/translations/${locale}?token=${token}`);
   expect(response.status(), `CDN translations ${locale}: ${await response.text()}`).toBe(200);
   return (await response.json()) as Record<string, string>;
 }
@@ -63,7 +63,7 @@ export async function published(request: APIRequestContext, api: AppApi, spaceId
 /** The status the CDN API answers for a locale's translations (404: nothing published). */
 export async function publishedStatus(request: APIRequestContext, api: AppApi, spaceId: string, locale: string): Promise<number> {
   const token = await publicToken(api, spaceId);
-  return (await request.get(`/api/v1/spaces/${spaceId}/translations/${locale}?token=${token}`)).status();
+  return (await request.get(`/api/cdn/v1/spaces/${spaceId}/translations/${locale}?token=${token}`)).status();
 }
 
 /** The machine-translation stub of the e2e server (LOCALESS_TRANSLATE_PROVIDER=stub). */

@@ -7,9 +7,10 @@ import { count, eq } from 'drizzle-orm';
 import type { AppConfig } from '../infra/config/config.js';
 import type { Database } from '../infra/database/database.module.js';
 import { integrationSettings, users } from '../infra/database/schema.js';
-import { createSecretBox, secretFile } from '../infra/secrets/secret-box.js';
+import { createSecretBox, sealedKeyId, type SecretBox, secretFile } from '../infra/secrets/secret-box.js';
 import type { StorageDriver } from '../infra/storage/storage.driver.js';
 import type { IntegrationSettingEntity } from '../shared/entities/integration-setting.entity.js';
+import { SealedValueRepository } from '../shared/repositories/sealed-value.repository.js';
 import { errorMessage } from '../shared/utils/error-message.js';
 
 export type CheckStatus = 'ok' | 'warn' | 'fail';
@@ -58,19 +59,20 @@ export async function runChecks(config: AppConfig, db: Database, storage: Storag
     add('ffmpeg', 'warn', 'not found — video thumbnails will fail (install ffmpeg or set LOCALESS_FFMPEG_PATH)');
   }
 
-  const providers = Object.keys(config.auth.providers);
-  add(
-    'oauth sign-in',
-    config.auth.misconfigured.length ? 'warn' : 'ok',
-    [providers.length ? `enabled: ${providers.join(', ')}` : 'email + password only', ...config.auth.misconfigured].join('; '),
-  );
   add(
     'password reset email',
     config.smtp ? 'ok' : 'warn',
     config.smtp ? 'SMTP configured' : 'no SMTP — admins create reset links in Admin → Users',
   );
   results.push(...(await integrationChecks(config, db)));
-  if (!config.publicUrl) add('public url', 'warn', 'LOCALESS_PUBLIC_URL unset — links use the request origin (set it behind a proxy)');
+  add(
+    'trusted proxies',
+    'ok',
+    config.trustProxy ? `X-Forwarded-* believed from ${config.trustProxy.join(', ')}` : 'none — X-Forwarded-* ignored',
+  );
+  if (!config.publicUrl) {
+    add('public url', 'warn', 'LOCALESS_PUBLIC_URL unset — links use the request origin (set it behind a proxy; required with SMTP)');
+  }
   return results;
 }
 
@@ -95,7 +97,11 @@ async function integrationChecks(config: AppConfig, db: Database): Promise<Check
     const add = (status: CheckStatus, detail: string) => results.push({ name: definition.name, status, detail });
     if (config.integrationEnv[definition.id]) add('ok', `env (${definition.lockEnv.join(', ')})`);
     else if (!row) add('warn', `off (connect it in Admin → Settings → Integrations, or set ${definition.lockEnv.join(', ')})`);
-    else if (!opens(row)) add('warn', 'key unreadable: enter it again, or restore LOCALESS_SECRET_KEY / secret.key');
+    else if (!opens(row))
+      add(
+        'warn',
+        'key unreadable: enter it again, or give back the key that sealed it (LOCALESS_SECRET_KEY, secret.key, or LOCALESS_SECRET_KEY_PREVIOUS after a rotation)',
+      );
     else if (!row.enabled) add('warn', 'UI, switched off');
     else if (row.status === 'unverified') add('warn', 'UI (not verified)');
     else if (row.status === 'rejected') add('warn', `key rejected${row.statusMessage ? `: ${row.statusMessage}` : ''}`);
@@ -112,5 +118,47 @@ async function integrationChecks(config: AppConfig, db: Database): Promise<Check
   } else {
     results.push({ name: 'secret key', status: 'ok', detail: 'not needed yet (generated when a key is first saved in the UI)' });
   }
+  const rotation = await rotationCheck(db, box);
+  if (rotation) results.push(rotation);
   return results;
+}
+
+/**
+ * Where a key rotation stands: values still sealed with a previous key (run `secret:reseal`), with a key this server
+ * doesn't have, or previous keys that seal nothing any more (can go). Nothing to say without previous keys or values on them.
+ */
+async function rotationCheck(db: Database, box: SecretBox): Promise<CheckResult | undefined> {
+  if (!box.available) return undefined;
+  const counts = new Map<string, number>();
+  for (const { sealed } of await new SealedValueRepository(db).findAll()) {
+    const keyId = sealedKeyId(sealed) ?? 'unknown';
+    counts.set(keyId, (counts.get(keyId) ?? 0) + 1);
+  }
+  const previous = box.keyIds.filter(it => it !== box.currentKeyId);
+  const onPrevious = previous.filter(it => counts.has(it));
+  const unknown = [...counts.keys()].filter(it => !box.keyIds.includes(it));
+  const list = (ids: string[]) => ids.map(it => `${it} (${counts.get(it)})`).join(', ');
+  const name = 'secret key rotation';
+  if (unknown.length) {
+    return {
+      name,
+      status: 'warn',
+      detail: `values sealed with keys this server doesn't have: ${list(unknown)}; add the key to LOCALESS_SECRET_KEY_PREVIOUS, or enter them again`,
+    };
+  }
+  if (onPrevious.length) {
+    return {
+      name,
+      status: 'warn',
+      detail: `values still sealed with previous keys ${list(onPrevious)}: restart, or run \`secret:reseal\` (current key ${box.currentKeyId})`,
+    };
+  }
+  if (previous.length) {
+    return {
+      name,
+      status: 'ok',
+      detail: `every value is on the current key ${box.currentKeyId}; previous keys ${previous.join(', ')} seal nothing now and can be removed (keep a copy for older backups)`,
+    };
+  }
+  return undefined;
 }

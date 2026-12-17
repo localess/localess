@@ -1,6 +1,6 @@
 # Spaces — Tasks Module
 
-> Parent: [Spaces Overview](overview.md) · Related: [Translations](translations.md) · [Schemas](schemas.md) · [Assets](assets.md) · [Import / Export](../../roadmap/import-export.md) · Design: [2026-10-23 tasks, import and export](../../superpowers/specs/2026-10-23-tasks-import-export-design.md)
+> Parent: [Spaces Overview](overview.md) · Related: [Translations](translations.md) · [Schemas](schemas.md) · [Assets](assets.md) · [Import / Export](../../roadmap/import-export.md)
 
 ## Purpose
 
@@ -67,7 +67,7 @@ One container for every export, `.localess.zip`: `manifest.json` (`format: "loca
 - **The queue** is the `tasks` table: the worker claims the oldest `QUEUED` task of a space with **no task in progress** (`FOR UPDATE SKIP LOCKED`; a partial unique index on `tasks (space_id) WHERE status = 'IN_PROGRESS'` stops two instances racing). So a space never runs two tasks at once (an export never reads half an import); other spaces go ahead. An instance runs `LOCALESS_TASK_CONCURRENCY` tasks at once (default 1: imports hold their entries in memory).
 - **Progress** (`{ step, done, total? }`) is **published, not stored**: a `tasks` change event with `op: 'progress'`, at most once a second (imports `Reading file` → `Checking` → `Writing`, exports `Writing`, `Regenerating`, Translate Locale `Translating` → `Writing`). Live queries do not read again on it; the dialog, the list and `ll-active-tasks` show it. Every server instance keeps each running task's **latest progress in memory** (`TaskProgressService`, fed by the events it hears through `LISTEN`; dropped on the task's next `updated` or `deleted` event), so `GET …/tasks/active` answers it to a screen opened mid-task. An instance that just started knows a task's progress from its next event on.
 - **Everything else a task has to say is in its logs:** its counts (`INFO`), why it failed (`ERROR`), its problems (`WARN`, at most 100, the summary giving the total). The task itself only says `FINISHED` or `ERROR`.
-- **All or nothing:** an import checks every line first; any problem (an invalid line, a new key outside the key rule, a schema breaking a cross-schema rule) fails it, writing nothing. It then writes in one transaction. Translate Locale writes its values in one transaction at the end. Nothing is ever deleted.
+- **All or nothing:** an import checks every line first; any problem (an invalid line, a new key outside the key rule, a schema breaking a cross-schema rule or changing the type of an existing schema) fails it, writing nothing. It then writes in one transaction. Translate Locale writes its values in one transaction at the end. Nothing is ever deleted.
 - **Who started it** (`createdBy`), kept as long as that user exists.
 - **Timing:** `started_at` (claimed), `finished_at` (ended); a running instance refreshes `heartbeat_at` every minute. A task `IN_PROGRESS` with no heartbeat for 5 minutes was interrupted (its instance stopped): `ERROR`, an `ERROR` log line "Interrupted: the server running it stopped", not re-run, which frees its space.
 

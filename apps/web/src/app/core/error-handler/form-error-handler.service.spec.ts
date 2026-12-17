@@ -1,5 +1,5 @@
 import { TestBed } from '@angular/core/testing';
-import { TRANSLATION_KEY_PATTERN } from '@localess/shared';
+import { SCHEMA_NAME_PATTERN, TRANSLATION_KEY_PATTERN } from '@localess/shared';
 import { CommonPattern } from '@shared/validators/common.validator';
 
 import { FormErrorHandlerService } from './form-error-handler.service';
@@ -108,10 +108,13 @@ describe('FormErrorHandlerService', () => {
     expect(message).toMatch(/^Should contain only a-z, A-Z, 0-9, hyphen \(-\), dot \(\.\) and underscore/);
   });
 
-  it('pattern recognizes SCHEMA_ID', () => {
+  it('pattern recognizes the schema name pattern', () => {
     const service = setup();
-    const message = service.errors({ pattern: { requiredPattern: `^${CommonPattern.SCHEMA_ID}$` } });
-    expect(message).toMatch(/^Should contain only a-z, A-Z, and 0-9/);
+    const message = service.errors({ pattern: { requiredPattern: String(SCHEMA_NAME_PATTERN) } });
+    expect(String(SCHEMA_NAME_PATTERN)).toBe(String(TRANSLATION_KEY_PATTERN));
+    expect(message).toBe(
+      'Should contain only a-z, A-Z, 0-9, dot (.), hyphen (-) and underscore (_). Should start with a letter and end with a letter or a digit.',
+    );
   });
 
   it('pattern recognizes ENUM_VALUE', () => {

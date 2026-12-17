@@ -12,7 +12,7 @@ src/
   infra/     technical plumbing: config, database (connection, schema, migrations, transaction()), storage, events, http
   shared/    what every module may use: services (mail, webhook delivery), models, transformers, data rules, utils
   modules/   independent features, each with its own layers
-  auth/      sessions, OAuth, password reset, guard, decorators, token checks: cross-cutting, layered like a module
+  auth/      sessions, password reset, guard, decorators, token checks: cross-cutting, layered like a module
 ```
 
 ## Modules are independent
@@ -36,15 +36,15 @@ like a module, and it imports no feature module:
 ```
 auth/
   auth.module.ts  api-token.module.ts  auth.guard.ts  decorators.ts  request-context.ts
-  controllers/   auth.controller.ts  oauth.controller.ts  app-config.controller.ts
-  services/      auth.service.ts  session.service.ts  password-reset.service.ts  oauth.service.ts  token-auth.service.ts
+  controllers/   auth.controller.ts  app-config.controller.ts
+  services/      auth.service.ts  session.service.ts  password-reset.service.ts  token-auth.service.ts
   repositories/  session.repository.ts  password-reset-token.repository.ts  auth-user.repository.ts  api-token.repository.ts
-  utils/         password.ts  session-cookie.ts  token-hash.ts  public-url.ts  oauth-providers.ts  api-token.ts
+  utils/         password.ts  session-cookie.ts  token-hash.ts  public-url.ts  api-token.ts
 ```
 
 `AuthModule` exports `AuthService` (re-checking a password), `SessionService` (signing a user out) and
-`PasswordResetService` (reset links) for the users module. Auth reads and writes `users`, `user_credentials` and
-`user_identities` with its own `AuthUserRepository` (sign-in, OAuth, reset); Admin → Users and the own profile are the
+`PasswordResetService` (reset links) for the users module. Auth reads and writes `users` and `user_credentials`
+with its own `AuthUserRepository` (sign-in, reset); Admin → Users and the own profile are the
 users module's, with their own `UserRepository`.
 
 ## Layers
@@ -119,7 +119,9 @@ update(spaceId: string, id: string, values: TranslationUpdate, tx?: Transaction)
   only fire for committed data.
 - **Checks:** business validation (a value only for a space locale) is the service's. Integrity is the database's and
   the repository's: unique keys and foreign keys are constraints, and the repository turns a violation into an error
-  (`ConflictException`), or answers `undefined` for a row that is not there, which the service turns into a 404.
+  (`ConflictException`; `isUniqueViolation(error, '<index>')` names the index, so no other violation is mistaken for
+  it). A service may check first for a friendlier or cheaper answer (a free email before hashing a password), but two
+  requests can both pass that check: the constraint decides. Or it answers `undefined` for a row that is not there, which the service turns into a 404.
 
 ## Shared
 
@@ -127,16 +129,16 @@ update(spaceId: string, id: string, values: TranslationUpdate, tx?: Transaction)
 
 | Folder | What goes there | Today |
 |---|---|---|
-| `shared/services/` | Services every module may inject, provided by `SharedModule` | `MailService`, `WebhookDispatcher`, `AssetMetadataService` (size, duration, orientation, embedded alt of a stored file: assets, the asset import and metadata tasks, the Firebase import), `StorageSweeperService` (deletes queued stored files, hourly and when kicked) |
-| `shared/repositories/` | What those services read and write, and the reads every module shares | `WebhookDeliveryRepository`, `StorageDeletionRepository`; `SpaceLookupRepository` (`space-lookup.repository.ts`): whether a space exists, and the space with its default locale and locales (`SpaceWithLocales`), for every module that checks a locale or falls back to the default |
+| `shared/services/` | Services every module may inject, provided by `SharedModule` | `MailService`, `WebhookDispatcher`, `SecretResealService` (after a key rotation, moves every sealed value to the current key at boot), `AssetMetadataService` (size, duration, orientation, embedded alt of a stored file: assets, the asset import and metadata tasks, the Firebase import), `StorageSweeperService` (deletes queued stored files, hourly and when kicked) |
+| `shared/repositories/` | What those services read and write, and the reads every module shares | `WebhookDeliveryRepository`, `StorageDeletionRepository`; `SealedValueRepository` (every value sealed with the `SecretBox`, across tables: a new kind of sealed value is added there); `SpaceLookupRepository` (`space-lookup.repository.ts`): whether a space exists, and the space with its default locale and locales (`SpaceWithLocales`), for every module that checks a locale or falls back to the default |
 | `shared/entities/` | The database entity types, one file per table: `<entity>.entity.ts` with `<Entity>Entity` (`$inferSelect`), `<Entity>InsertEntity` (`$inferInsert`) and `<Entity>Select` (with its relations, for `db.query … { with }`); never sent as they are (a transformer maps them to the shared models) | `user.entity.ts`: `UserEntity` (the signed-in user, `CurrentUser`), `asset.entity.ts`, `content-snapshot.entity.ts`, … |
 | `shared/transformers/` | Every transformer | `toUser` (user.transformer.ts: the shared `User`, auth and users), `toTranslation`, `translationsByKey`, `toSchema`, `schemasByName`, `toContent`, `toContentMetadata`, `toAssetMetadata` (content.transformer.ts), `toAsset` (asset.transformer.ts), `toTask`, `toTaskLog` (task.transformer.ts), `assetToExport`, `translationToExport` (transfer.transformer.ts: export file entries, the export tasks), `toFirebaseImport` (firebase-import.transformer.ts) |
-| `shared/data-rules/` | Rules every module that writes a table follows, inside its own transaction | `translation-drafts.ts`: `lockTranslations`, `dropTranslationDrafts`, `dropTranslationLocale`: whoever changes translations, a space's locales or its default locale drops the draft maps under the translations lock (translations, spaces, the task import); `space-tokens.ts`: `createPreviewToken`: whoever inserts a space writes its auto-generated preview token (spaces, the first admin's starter space, the Firebase import); `content-refs.ts`: `contentRefs`: whoever writes a document's data stores the ids it points to (`assets`, `links`, `references`, for the CDN to resolve) worked out from that data, never taken from a client (the editor's save, space templates) |
+| `shared/data-rules/` | Rules every module that writes a table follows, inside its own transaction | `translation-drafts.ts`: `lockTranslations`, `dropTranslationDrafts`, `dropTranslationLocale`: whoever changes translations, a space's locales or its default locale drops the draft maps under the translations lock (translations, spaces, the task import); `space-tokens.ts`: `createPreviewToken`: whoever inserts a space writes its auto-generated preview token (spaces, the first admin's starter space, the Firebase import); `content-refs.ts`: `contentRefs`: whoever writes a document's data stores the ids it points to (`assets`, `links`, `references`, for the CDN to resolve) worked out from that data, never taken from a client (the editor's save, a clone, space templates); `password-reset-links.ts`: `voidPasswordResetLinks`: whoever changes a user's password or email, or disables them, deletes the user's unused reset links (auth's reset, the users module's profile and Admin → Users) |
 | | | `content-snapshots.ts`: `lockContents`, `dropContentDrafts`, `dropContentLinks`, `dropContentLocale`: whoever writes contents, a space's locales or its default locale drops the snapshots it makes stale under the contents lock (contents, spaces, the content import task, the Firebase import) |
 | | | `storage-deletions.ts`: `scheduleAssetFilesDeletion`, `scheduleSpaceFilesDeletion`, `guardUpload`, `releaseUploadGuards` (every module that deletes rows with stored files, or stores a file before its row) |
 | `shared/queries/` | Queries several modules build on (plain functions taking the database or a transaction) | `content-tree.query.ts`, `asset-tree.query.ts` (the trees' paths and subtrees) |
-| | | `user.query.ts`: `USER_SIGN_IN` (the `with` of every user the App API answers: `identities`, and the credential's key for `hasPassword`), `UserWithSignIn`; for `toUser` in auth and users |
-| | | `schema.query.ts`: `applySchemaPushPlan`, the write of a schema push plan (the CLI push in schemas, the schema import task), inside the caller's transaction; `lockSchemaReferences`, which locks the schemas written fields refer to (schemas, the schema import task) |
+| | | `user.query.ts`: `USER_SIGN_IN` (the `with` of every user the App API answers: the credential's key for `hasPassword`), `UserWithSignIn`; for `toUser` in auth and users |
+| | | `schema.query.ts`: `applySchemaPushPlan`, the write of a schema push plan, its creates and updates (the CLI push in schemas, the schema import task), inside the caller's transaction; `lockSchemaReferences`, which locks the schemas written fields refer to (schemas, the schema import task) |
 | `shared/http/` | Request plumbing that knows the domain | `space-id.ts`: resolves a legacy (Firestore) space id and answers 503 while a space imports; `space-exists.pipe.ts`: `@Param('spaceId', SpaceExistsPipe)`, 404 before the handler for an unknown space (the SSE stream of a space: once its handler returns, the 200 is sent). No controllers: every endpoint lives in a module (the SSE change streams are `modules/events/`) |
 | `shared/utils/` | Pure functions several modules use | `webhook-request.ts` (SSRF-checked requests: webhook delivery, the Firebase client); `paging.ts` (`offsetOf`, `toPage`, `containsPattern`, `escapeLike`: see [Pagination](pagination.md)) |
 | | | `schema.utils.ts` (`planSchemaPush`, `checkSchemaFields`, `fieldRefersTo`, `isSchemaChanged`, `docSchemaToExport`), `stable-json.ts`, `labels.utils.ts` (`isLabelsEqual`): schemas and the schema import/export tasks |
@@ -144,6 +146,16 @@ update(spaceId: string, id: string, values: TranslationUpdate, tx?: Transaction)
 
 A new shared service (a queue, a message broker) goes in `shared/services/` and is added to `SharedModule`. `infra/`
 stays technical (database connection, storage drivers, events, HTTP plumbing) and knows no domain.
+
+## Shutdown
+
+Nest owns the stop signals (`enableShutdownHooks` in `app.factory.ts`); nothing else registers a `process.on('SIGTERM')`.
+`releaseShutdownSignals()` (`infra/database/embedded-postgres.ts`) removes the handler embedded-postgres registers on
+import, which stopped Postgres in parallel with the services and exited before they finished. On a stop, Nest clears the
+scheduled jobs (`beforeApplicationShutdown`), closes HTTP, then runs `onApplicationShutdown` module by module, feature
+modules first and the global ones last: work that must finish (a task, webhook deliveries, mail) waits for it there,
+and `DatabaseModule` ends the pool, then stops the embedded cluster, after everything else. The CLI closes its own
+context and keeps the library's handler.
 
 ## Naming
 

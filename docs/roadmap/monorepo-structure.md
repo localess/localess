@@ -30,8 +30,8 @@ localess/
 │       ├── drizzle/
 │       └── src/
 │           ├── infra/          # config, database, storage, mail, events, static, health, http (+ v1 plumbing)
-│           ├── auth/           # sessions, OAuth, guards, users, api-tokens
-│           ├── modules/<feature>/   # module + service + /api/app controller + /api/v1 controller + feature logic
+│           ├── auth/           # sessions, guards, users, api-tokens
+│           ├── modules/<feature>/   # module + service + /api/app controller + /api/cdn/v1 controller + feature logic
 │           └── cli/            # commands, check, firebase-import
 ├── packages/
 │   ├── shared/                 # @localess/shared — types, zod schemas, enums, permissions, locales
@@ -171,7 +171,7 @@ Turborepo and Nx were compared; Turborepo is deferred, Nx rejected for this size
   redirect, `sendJson`, `isDraft`, `identifySpaceLocale`, `requireV1Space`) is in `infra/http/v1/v1-request.ts`;
   the two DEV_TOOLS checks (`?token=` and `X-API-KEY`) are `TokenAuthService.authorizeDevTools/authorizeApiKey`
   instead of a private copy per controller (later replaced by the token guards `@CdnToken` / `@ManagementToken`, the
-  `*.cdn.controller.ts` / `*.management.controller.ts` split and `/api/manage/v1`, see [Auth Tokens](../auth-tokens.md)).
+  `*.cdn.controller.ts` / `*.management.controller.ts` split and `/api/management/v1`, see [Auth Tokens](../auth-tokens.md)).
   `PublicContentService` split into `ContentDeliveryService`,
   `TranslationDeliveryService` and `SpaceService.findSpace`. `domain/` is gone: its helpers live with the feature
   that uses them; `row-mappers` became `schema-row.ts` / `translation-row.ts` over `infra/database/without-nulls.ts`.

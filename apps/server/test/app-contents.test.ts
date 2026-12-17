@@ -10,12 +10,14 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { newUuid } from '../src/infra/database/id.js';
 import { contents, contentSnapshots, schemas, tokens, webhookLogs, webhooks } from '../src/infra/database/schema.js';
 import { transaction } from '../src/infra/database/transaction.js';
+import { SECRET_BOX, type SecretBox } from '../src/infra/secrets/secret-box.js';
 import { ContentRepository } from '../src/modules/contents/repositories/content.repository.js';
 import { ContentService } from '../src/modules/contents/services/content.service.js';
 import { lockContents } from '../src/shared/data-rules/content-snapshots.js';
 import { subtree } from '../src/shared/queries/content-tree.query.js';
 import { WebhookDispatcher } from '../src/shared/services/webhook-dispatcher.service.js';
 import { newApiToken } from '../src/shared/utils/api-token-format.js';
+import { sealWebhookHeaders, sealWebhookSecret } from '../src/shared/utils/webhook-secrets.js';
 import { newWebhookSecret } from '../src/shared/utils/webhook-signature.js';
 import { S1, UUID_V7 } from './ids.js';
 import { tokenRow } from './seed.js';
@@ -76,15 +78,17 @@ describe('app API: contents', () => {
       });
     });
     await new Promise<void>(resolve => receiver.listen(0, '127.0.0.1', resolve));
+    const box = t.app.get<SecretBox>(SECRET_BOX);
+    const webhookId = newUuid();
     await t.db.insert(webhooks).values({
-      id: newUuid(),
+      id: webhookId,
       spaceId: S1,
       name: 'site',
       enabled: true,
       url: `http://127.0.0.1:${(receiver.address() as AddressInfo).port}/hook?token=site-key`,
       events: ['content.published', 'content.unpublished', 'content.changed'],
-      secret: SECRET,
-      headers: { Authorization: 'Bearer site-token' },
+      secret: sealWebhookSecret(box, webhookId, SECRET),
+      headers: sealWebhookHeaders(box, webhookId, { Authorization: 'Bearer site-token' }),
     });
   });
 
@@ -411,7 +415,8 @@ describe('app API: contents', () => {
   });
 
   describe('publishing', () => {
-    const cdn = (id: string, query = '') => t.request({ method: 'GET', url: `/api/v1/spaces/${S1}/contents/${id}?token=${TOKEN}${query}` });
+    const cdn = (id: string, query = '') =>
+      t.request({ method: 'GET', url: `/api/cdn/v1/spaces/${S1}/contents/${id}?token=${TOKEN}${query}` });
     const cdnFollow = async (id: string, query = '') => {
       const redirect = await cdn(id, query);
       return t.request({ method: 'GET', url: redirect.headers.location });

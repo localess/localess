@@ -29,10 +29,10 @@ Every write follows the same shape on the server: one transaction that changes t
 
 ### Content Drafts
 
-`GET /api/v1/.../contents/...?version=draft` serves the document's draft snapshot in that locale, built on the first draft request after a write of the document dropped it (`ContentDeliveryRepository.findDrafts()` → `buildDocumentStorage()`), with the schemas as they are then. Consequences:
+`GET /api/cdn/v1/.../contents/...?version=draft` serves the document's draft snapshot in that locale, built on the first draft request after a write of the document dropped it (`ContentDeliveryRepository.findDrafts()` → `buildDocumentStorage()`), with the schemas as they are then. Consequences:
 
 - A draft exists for every document and locale (Firebase-era draft files were written on save, and absent for never-edited documents).
-- Saving, renaming or moving a document drops its drafts (a folder move, those of everything under it); its draft `cv` moves, its published one doesn't.
+- Saving, renaming or moving a document drops its drafts (a folder move, those of everything under it); its draft `cv` moves. Saving leaves its published `cv` alone; a rename or move rewrites the path (`slug`, `fullSlug`, `parentSlug`) in its published snapshots, and in those of every published document under a moved folder, and nothing else, so their published `cv` moves (`ContentRepository.movePublishedPaths`). A folder publish after a move therefore has nothing to fix: it still publishes only the documents whose data changed.
 - A schema edit drops nothing: a draft keeps the schemas it was built with until its document changes. Changing the space's default locale drops every draft; removing a locale deletes its snapshots, draft and published.
 - Writes that drop drafts and the draft builds take the space's contents lock (`lockContents` in `apps/server/src/shared/data-rules/content-snapshots.ts`), so a build never stores a document read before a write that has since committed.
 
@@ -86,7 +86,7 @@ Writes that drop the drafts: every translation save, delete all, machine transla
 
 A flat JSON import is the same `TRANSLATION_IMPORT` task kind with `task.locale` set; without `task.locale` it is a full import. Both run in the task worker (`apps/server/src/modules/tasks/services/translation-transfer.service.ts`), write all rows in one transaction and drop the draft snapshots (`repositories/translation-transfer.repository.ts`).
 
-### CLI Manage API (POST /api/v1/spaces/:spaceId/translations/:locale)
+### CLI push on the Management API (POST /api/management/v1/spaces/:spaceId/translations/:locale)
 
 ```
 1. Manage endpoint writes all rows in one transaction
@@ -124,11 +124,12 @@ Only binary files are in storage (`$LOCALESS_STORAGE_DIR/spaces/{spaceId}/assets
 ## Link & Reference Resolution
 
 Content documents can include `links`, `references`, and `assets` arrays (IDs of other content/assets). The CDN API resolves these on request when the consumer passes:
-- `?resolveLink=true` — resolves links to `ContentMetadata` objects
+- `?resolveLink=true` — resolves links to `ContentMetadata` objects from the `/links` list of the same version (published:
+  folders and published documents only; unpublished targets are left out)
 - `?resolveReference=true` — resolves references to content documents, with their own id arrays stripped
 - `?resolveAsset=true` — resolves asset IDs to full asset metadata via `resolveAssets()`
 
-Resolution is done at request time with batched `where id = any(...)` queries: links from `contents`, assets from `assets`, and references from `content_snapshots` in the request's version (drafts built when missing), in the same locale with no fallback. This adds latency but avoids denormalization.
+Resolution is done at request time with batched `where id = any(...)` queries: links from the `/links` list of the request's version, assets from `assets`, and references from `content_snapshots` in the request's version (drafts built when missing), in the same locale with no fallback. This adds latency but avoids denormalization.
 
 ### The id arrays are storage-only
 

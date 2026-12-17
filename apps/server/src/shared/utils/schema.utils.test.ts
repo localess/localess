@@ -192,40 +192,17 @@ describe('planSchemaPush', () => {
       { id: 'Changed', type: SchemaType.NODE, fields: [{ name: 'extra', kind: SchemaFieldKind.TEXT }] },
       { id: 'Fresh', type: SchemaType.NODE },
     ];
-    const plan = planSchemaPush(existing, incoming, 'upsert');
+    const plan = planSchemaPush(existing, incoming);
     expect(plan.creates.map(s => s.id)).toEqual(['Fresh']);
     expect(plan.updates.map(s => s.id)).toEqual(['Changed']);
     expect(plan.unchanged).toEqual(['Same']);
-    expect(plan.deletes).toEqual([]);
     expect(plan.errors).toEqual([]);
   });
 
-  it('upsert never deletes; sync deletes schemas absent from the payload', () => {
+  it('keeps the schemas the push leaves out', () => {
     const existing = new Map<string, Schema>([['Stale', componentDoc()]]);
-    const incoming: SchemaExport[] = [{ id: 'Fresh', type: SchemaType.NODE }];
-    expect(planSchemaPush(existing, incoming, 'upsert').deletes).toEqual([]);
-    expect(planSchemaPush(existing, incoming, 'sync').deletes).toEqual(['Stale']);
-  });
-
-  it('sync refuses deleting a schema still referenced by a surviving SCHEMA/SCHEMAS field', () => {
-    const existing = new Map<string, Schema>([['Button', componentDoc()]]);
-    const incoming: SchemaExport[] = [
-      { id: 'Page', type: SchemaType.ROOT, fields: [{ name: 'blocks', kind: SchemaFieldKind.SCHEMAS, schemas: ['Button'] }] },
-    ];
-    const plan = planSchemaPush(existing, incoming, 'sync');
-    expect(plan.errors).toHaveLength(1);
-    expect(plan.errors[0]).toContain('Button');
-    expect(plan.errors[0]).toContain('Page');
-  });
-
-  it('sync refuses deleting an enum still referenced by a surviving OPTION/OPTIONS source', () => {
-    const existing = new Map<string, Schema>([['ButtonType', { type: SchemaType.ENUM, values: [], ...stored }]]);
-    const incoming: SchemaExport[] = [
-      { id: 'Button', type: SchemaType.NODE, fields: [{ name: 'kind', kind: SchemaFieldKind.OPTION, source: 'ButtonType' }] },
-    ];
-    const plan = planSchemaPush(existing, incoming, 'sync');
-    expect(plan.errors).toHaveLength(1);
-    expect(plan.errors[0]).toContain('ButtonType');
+    const plan = planSchemaPush(existing, [{ id: 'Fresh', type: SchemaType.NODE }]);
+    expect(plan).toEqual({ creates: [{ id: 'Fresh', type: SchemaType.NODE }], updates: [], unchanged: [], errors: [] });
   });
 
   it('classifies ENUM creates, updates and unchanged, same as components', () => {
@@ -238,66 +215,10 @@ describe('planSchemaPush', () => {
       { id: 'ChangedEnum', type: SchemaType.ENUM, values: [{ name: 'A', value: 'b' }] },
       { id: 'FreshEnum', type: SchemaType.ENUM, values: [{ name: 'X', value: 'x' }] },
     ];
-    const plan = planSchemaPush(existing, incoming, 'upsert');
+    const plan = planSchemaPush(existing, incoming);
     expect(plan.creates.map(s => s.id)).toEqual(['FreshEnum']);
     expect(plan.updates.map(s => s.id)).toEqual(['ChangedEnum']);
     expect(plan.unchanged).toEqual(['SameEnum']);
-  });
-
-  it('sync with nothing stale produces no deletes and no errors', () => {
-    const existing = new Map<string, Schema>([['Button', componentDoc([{ name: 'label', kind: SchemaFieldKind.TEXT }])]]);
-    const incoming: SchemaExport[] = [{ id: 'Button', type: SchemaType.NODE, fields: [{ name: 'label', kind: SchemaFieldKind.TEXT }] }];
-    const plan = planSchemaPush(existing, incoming, 'sync');
-    expect(plan.deletes).toEqual([]);
-    expect(plan.errors).toEqual([]);
-    expect(plan.unchanged).toEqual(['Button']);
-  });
-
-  it('sync detects a singular SCHEMA field referencing a to-be-deleted schema', () => {
-    const existing = new Map<string, Schema>([['Button', componentDoc()]]);
-    const incoming: SchemaExport[] = [
-      { id: 'Page', type: SchemaType.ROOT, fields: [{ name: 'hero', kind: SchemaFieldKind.SCHEMA, schemas: ['Button'] }] },
-    ];
-    const plan = planSchemaPush(existing, incoming, 'sync');
-    expect(plan.errors).toHaveLength(1);
-    expect(plan.errors[0]).toContain('Button');
-    expect(plan.errors[0]).toContain('Page');
-  });
-
-  it('sync detects a plural OPTIONS field referencing a to-be-deleted enum', () => {
-    const existing = new Map<string, Schema>([['ButtonType', { type: SchemaType.ENUM, values: [], ...stored }]]);
-    const incoming: SchemaExport[] = [
-      {
-        id: 'Button',
-        type: SchemaType.NODE,
-        fields: [{ name: 'kinds', kind: SchemaFieldKind.OPTIONS, source: 'ButtonType' }],
-      },
-    ];
-    const plan = planSchemaPush(existing, incoming, 'sync');
-    expect(plan.errors).toHaveLength(1);
-    expect(plan.errors[0]).toContain('ButtonType');
-  });
-
-  it('does not error when a reference points at a schema that is not being deleted', () => {
-    const existing = new Map<string, Schema>([
-      ['Button', componentDoc()],
-      ['ButtonType', { type: SchemaType.ENUM, values: [], ...stored }],
-    ]);
-    const incoming: SchemaExport[] = [
-      { id: 'Button', type: SchemaType.NODE },
-      { id: 'ButtonType', type: SchemaType.ENUM },
-      {
-        id: 'Page',
-        type: SchemaType.ROOT,
-        fields: [
-          { name: 'blocks', kind: SchemaFieldKind.SCHEMAS, schemas: ['Button'] },
-          { name: 'kind', kind: SchemaFieldKind.OPTION, source: 'ButtonType' },
-        ],
-      },
-    ];
-    const plan = planSchemaPush(existing, incoming, 'sync');
-    expect(plan.errors).toEqual([]);
-    expect(plan.deletes).toEqual([]);
   });
 
   it('does not crash on an unrestricted SCHEMA/SCHEMAS field (schemas omitted or empty)', () => {
@@ -312,38 +233,42 @@ describe('planSchemaPush', () => {
         ],
       },
     ];
-    const plan = planSchemaPush(existing, incoming, 'sync');
-    expect(plan.deletes).toEqual(['Stale']);
+    const plan = planSchemaPush(existing, incoming);
     expect(plan.errors).toEqual([]);
   });
+});
 
-  it('skips ENUM entries in the incoming payload when scanning for reference violations during sync', () => {
-    const existing = new Map<string, Schema>([['Stale', { type: SchemaType.ENUM, values: [], ...stored }]]);
-    const incoming: SchemaExport[] = [{ id: 'JustAnEnum', type: SchemaType.ENUM, values: [{ name: 'A', value: 'a' }] }];
-    const plan = planSchemaPush(existing, incoming, 'sync');
-    expect(plan.deletes).toEqual(['Stale']);
-    expect(plan.errors).toEqual([]);
-  });
+describe('planSchemaPush: a schema keeps its type', () => {
+  const types = [SchemaType.ROOT, SchemaType.NODE, SchemaType.ENUM];
+  const pairs = types.flatMap(from => types.filter(to => to !== from).map(to => [from, to] as const));
 
-  it('reports one error per distinct violation when multiple references block a sync', () => {
-    const existing = new Map<string, Schema>([
-      ['Button', componentDoc()],
-      ['ButtonType', { type: SchemaType.ENUM, values: [], ...stored }],
+  it.each(pairs)('refuses %s -> %s and writes nothing for it', (from, to) => {
+    const existing = new Map<string, Schema>([['card', { type: from, ...stored }]]);
+    const plan = planSchemaPush(existing, [{ id: 'card', type: to }]);
+    expect(plan.errors).toEqual([
+      `Schema 'card': its type is ${from} and can't change to ${to}. Use a new name, or delete the schema in the app first.`,
     ]);
-    const incoming: SchemaExport[] = [
-      {
-        id: 'Page',
-        type: SchemaType.ROOT,
-        fields: [
-          { name: 'blocks', kind: SchemaFieldKind.SCHEMAS, schemas: ['Button'] },
-          { name: 'kind', kind: SchemaFieldKind.OPTION, source: 'ButtonType' },
-        ],
-      },
-    ];
-    const plan = planSchemaPush(existing, incoming, 'sync');
-    expect(plan.errors).toHaveLength(2);
-    expect(plan.errors.some(e => e.includes('Button') && !e.includes('ButtonType'))).toBe(true);
-    expect(plan.errors.some(e => e.includes('ButtonType'))).toBe(true);
+    expect(plan.updates).toEqual([]);
+    expect(plan.creates).toEqual([]);
+    expect(plan.unchanged).toEqual([]);
+  });
+
+  it('checks fields elsewhere in the push against the type the schema keeps', () => {
+    const existing = new Map<string, Schema>([['card', componentDoc()]]);
+    const plan = planSchemaPush(existing, [
+      { id: 'card', type: SchemaType.ENUM },
+      { id: 'page', type: SchemaType.ROOT, fields: [{ name: 'items', kind: SchemaFieldKind.SCHEMAS, schemas: ['card'] }] },
+    ]);
+    expect(plan.errors).toHaveLength(1);
+    expect(plan.errors[0]).toContain("can't change to ENUM");
+    expect(plan.creates.map(s => s.id)).toEqual(['page']);
+  });
+
+  it('still updates a schema whose type stays and whose fields change', () => {
+    const existing = new Map<string, Schema>([['page', { type: SchemaType.ROOT, fields: [], ...stored }]]);
+    const plan = planSchemaPush(existing, [{ id: 'page', type: SchemaType.ROOT, fields: [{ name: 'title', kind: SchemaFieldKind.TEXT }] }]);
+    expect(plan.errors).toEqual([]);
+    expect(plan.updates.map(s => s.id)).toEqual(['page']);
   });
 });
 
@@ -401,30 +326,22 @@ describe('planSchemaPush: fields checked against the schemas after the push', ()
   const existing = new Map<string, Schema>([['colors', { type: SchemaType.ENUM, ...stored }]]);
 
   it('accepts references to schemas the same push creates', () => {
-    const plan = planSchemaPush(
-      existing,
-      [
-        { id: 'page', type: SchemaType.ROOT, fields: [{ name: 'items', kind: SchemaFieldKind.SCHEMAS, schemas: ['card'] }] },
-        { id: 'card', type: SchemaType.NODE, fields: [{ name: 'color', kind: SchemaFieldKind.OPTION, source: 'colors' }] },
-      ],
-      'upsert',
-    );
+    const plan = planSchemaPush(existing, [
+      { id: 'page', type: SchemaType.ROOT, fields: [{ name: 'items', kind: SchemaFieldKind.SCHEMAS, schemas: ['card'] }] },
+      { id: 'card', type: SchemaType.NODE, fields: [{ name: 'color', kind: SchemaFieldKind.OPTION, source: 'colors' }] },
+    ]);
     expect(plan.errors).toEqual([]);
   });
 
   it('names the schema of every field error', () => {
-    const plan = planSchemaPush(
-      existing,
-      [
-        {
-          id: 'page',
-          type: SchemaType.ROOT,
-          previewField: 'nope',
-          fields: [{ name: 'items', kind: SchemaFieldKind.SCHEMAS, schemas: ['colors'] }],
-        },
-      ],
-      'upsert',
-    );
+    const plan = planSchemaPush(existing, [
+      {
+        id: 'page',
+        type: SchemaType.ROOT,
+        previewField: 'nope',
+        fields: [{ name: 'items', kind: SchemaFieldKind.SCHEMAS, schemas: ['colors'] }],
+      },
+    ]);
     expect(plan.errors).toEqual([
       "Schema 'page': preview field 'nope' is not a field of the schema",
       "Schema 'page': field 'items' allows 'colors', which is not a NODE schema",

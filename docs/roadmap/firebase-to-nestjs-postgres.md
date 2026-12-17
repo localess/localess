@@ -60,7 +60,7 @@ and the server so the 10 duplicated model files collapse into one set.
 
 | Table | Key columns | Replaces |
 |---|---|---|
-| `users` | `id`, `email` (unique, citext), `email_verified`, `display_name`, `photo_url`, `role` (`admin`/`custom`/null), `permissions text[]`, `lock`, `disabled`, timestamps | `users/{uid}` **and** Auth custom claims (one source of truth — no more sync trigger) |
+| `users` | `id`, `email` (unique, citext), `email_verified`, `display_name`, `photo_url`, `role` (`admin`/`custom`/null), `permissions text[]`, `lock`, `disabled`, timestamps (as built: one `role`, no `permissions`, no `lock`, see [Database structure](database-structure.md#users-and-sign-in)) | `users/{uid}` **and** Auth custom claims (one source of truth — no more sync trigger) |
 | `user_credentials` | `user_id`, `password_hash`, `hash_algo` (`argon2id` / `firebase-scrypt`) | Firebase Auth password store |
 | `user_identities` | `user_id`, `provider` (`google`/`microsoft`), `provider_subject`, unique(provider, subject) | Auth `providerData` |
 | `sessions` | `id` (hash of cookie), `user_id`, `expires_at`, `last_seen_at`, `user_agent`, `ip` | ID tokens |
@@ -113,7 +113,7 @@ code, called inside the same transaction as the write that used to fire the trig
 
 | Today | Kind | New home |
 |---|---|---|
-| `publicv1` | Express app | `PublicApiModule` — identical routes under `/api/v1`, Fastify controllers. Express `cors`/`compression`/`json` → `@fastify/cors`, `@fastify/compress`, built-in body parser (5 MB limit). |
+| `publicv1` | Express app | `PublicApiModule` — identical routes under `/api/v1`, Fastify controllers. Express `cors`/`compression`/`json` → `@fastify/cors` (replaced in 5.0.0 by `Access-Control-Allow-Origin: *`, `infra/http/v1/cdn-cors.ts`), `@fastify/compress`, built-in body parser (5 MB limit). |
 | `content-publish` / `content-unpublish` | callable | `POST /api/app/spaces/:s/contents/:id/publish` / `…/unpublish` → upsert/delete `content_published` rows, set `published_at`, bump `content_version`, enqueue webhook. |
 | `content-onupdate` (draft JSON + folder slug cascade) | trigger | Drafts: **computed on read** for `?version=draft` (locale extraction from `contents.data`, now a DB read rather than a Storage file). Slug cascade: in `ContentService.update/move`. `content.changed` webhook from the service. |
 | `content-ondelete` | trigger | `ContentService.delete`: cascade by `parent_slug`, FK cascade on `content_published`, webhook. |
@@ -166,7 +166,7 @@ Cross-cutting replacements: Remote Config server template → env vars; `FIREBAS
 ## 3. Authentication: Firebase Auth → NestJS auth
 
 **Session cookies, not bearer JWTs.** The SPA is served from the same origin, `<img>` asset URLs and
-`EventSource` can't send headers, and a DB session can be revoked immediately (role change, lock,
+`EventSource` can't send headers, and a DB session can be revoked immediately (role change, disable,
 delete). Concretely:
 
 - `AuthModule` with plain Nest guards (no Passport needed for local login):
@@ -177,7 +177,7 @@ delete). Concretely:
     stored in `sessions`. Sliding expiry.
   - CSRF: `SameSite=Lax` + require `X-Requested-With`/custom header on non-GET `/api/app/**` (Angular
     interceptor adds it).
-- **Google / Microsoft**: OIDC authorization-code + PKCE via `openid-client`:
+- **Google / Microsoft** (removed from the community edition in 5.0.0, [Social login](social-login.md)): OIDC authorization-code + PKCE via `openid-client`:
   `GET /api/auth/oauth/:provider` → redirect → `/api/auth/oauth/:provider/callback`. `hd` (Google) and
   `tenant` (Microsoft) come from `LOCALESS_AUTH_CUSTOM_DOMAIN`, and the server **verifies** the `hd`/`tid`
   claim (Firebase only passed it as a hint). Redirect flow replaces `signInWithPopup`.
@@ -320,7 +320,7 @@ One-shot, idempotent `localess import:firebase` using `firebase-admin` (read-onl
    Store as `hash_algo = 'firebase-scrypt'`; verify with a Firebase-scrypt implementation on login and
    **re-hash to argon2id on first successful login**. Users keep their passwords. Google/Microsoft
    identities map from `providerUserInfo` (`providerId`, `rawId`). Role/permissions/lock from custom
-   claims (fall back to the `users/{uid}` doc).
+   claims (fall back to the `users/{uid}` doc). *(Not done: users are not imported, and `lock` was dropped.)*
 4. Bump every space's `content_version`/`translation_version` once.
 
 Cutover: freeze edits → final delta import → switch DNS → keep the Firebase project read-only for a
@@ -360,7 +360,8 @@ phases 3–5 land together.
   delete with `canGrant` + outrank), own profile (`/api/app/me`), password reset (email via SMTP, or
   admin-created links), Google / Microsoft OIDC (`openid-client`, PKCE + state + nonce),
   `GET /api/config`, first admin via `admin:create` CLI or `LOCALESS_ADMIN_*` on boot. Tests run the
-  OAuth flow against a real local OIDC issuer (`oauth2-mock-server`).
+  OAuth flow against a real local OIDC issuer (`oauth2-mock-server`). (Google / Microsoft sign-in was removed
+  from the community edition in 5.0.0: [Social login](social-login.md).)
   Decisions taken: Microsoft sign-in requires a tenant (`LOCALESS_AUTH_CUSTOM_DOMAIN`); multi-tenant
   would mean linking accounts by emails no tenant admin vouches for. OAuth never creates accounts
   unless `LOCALESS_AUTH_AUTO_REGISTER=true`. Importing Firebase password hashes (`firebase-scrypt`)
@@ -378,6 +379,10 @@ phases 3–5 land together.
   Behaviour changes, all deliberate:
   - `GET /links?parentSlug=blog` no longer includes sibling folders sharing the prefix
     (`blog-archive`); the Firestore range query matched them.
+  - `GET /links` lists every folder and the **published** documents only; `version=draft` (a preview
+    token) lists every document. Firebase listed every document whatever `version` said. The SDK's
+    `getLinks()` sends `version=draft` for a client created with `version: 'draft'` (`@localess/client`
+    after 4.x; earlier SDKs never ask for drafts, so their preview sites list published documents only).
   - Drafts always exist and reflect the current schemas (they were snapshots written on save, absent
     for never-edited documents). Translation and schema pushes bump the space version accordingly.
   - The "Publish first" 404s keyed on a missing `cache.json` can't happen; unpublished content now

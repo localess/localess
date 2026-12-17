@@ -30,11 +30,8 @@ Displays the current user's profile card — avatar, name, email, email-verified
 
 **Key behaviour:**
 - `openEditDialog()` — opens `MeDialogComponent` to update display name and profile photo URL
-- `openUpdateEmailDialog()` — opens `MeEmailDialogComponent` (only available for email/password provider)
-- `openUpdatePasswordDialog()` — opens `MePasswordDialogComponent` (only available for email/password provider)
-
-**Visibility rules (`me.component.html`):**
-- Google / Microsoft provider — only "Update Profile" is shown; a message explains email and password are managed by the external provider
+- `openUpdateEmailDialog()` — opens `MeEmailDialogComponent`
+- `openUpdatePasswordDialog()` — opens `MePasswordDialogComponent`
 
 ## Dialogs
 
@@ -42,16 +39,22 @@ Displays the current user's profile card — avatar, name, email, email-verified
 Form: `displayName`, `photoUrl` (plain URL text field — no upload; an http(s) URL, `''` clears it). The Me bodies are strict: an unknown field is a 400.
 
 ### MeEmailDialogComponent
-Form: `newEmail`, plus `currentPassword` for accounts that have a password (`UserStore.hasPassword()`). Calls `MeService.updateEmail()` (`PUT /api/app/me/email`); `UserStore` takes the user it answers. The server checks the current password, rejects an address another user already has (409), and marks the new address unverified.
+Form: `currentPassword` and `newEmail`, both required. Calls `MeService.updateEmail()` (`PUT /api/app/me/email`); `UserStore` takes the user it answers. The server checks the current password, rejects an address another user already has (409, also when another request takes it at the same moment: the unique
+index decides, see [Admin → Users](admin/admin-users.md)), and marks the new address unverified. It then signs out every other session of the user, voids their unused password reset links (they went to the old address) and, with SMTP, tells the old address where the account went ("Your Localess email was changed", sent in the background).
 
 ### MePasswordDialogComponent
-Form: `newPassword` (min length 6), plus `currentPassword` for accounts that have a password. Calls `MeService.updatePassword()` (`PUT /api/app/me/password`). Changing the password signs out every other session of the user.
+Form: `currentPassword` and `newPassword` (min length 6), both required. Calls `MeService.updatePassword()` (`PUT /api/app/me/password`). Changing the password signs out every other session of the user and voids their unused password reset links.
 
 The same `PUT /api/app/me/password` serves the first sign-in with a password someone else chose
 (`/auth/password`, `PasswordChangeComponent` in `auth/`); there the new password must differ from the current one (the
 server checks that on every change).
 
-> There is no confirm field and no verification email is sent. A wrong current password is answered with 403 (not 401, which would sign the user out); `MeComponent` shows the server's message in the error toast.
+Both routes require the current password (400 without one, 403 when it is wrong), so a borrowed session can't move the
+email or set a password. An account without a password has nothing to confirm with and is refused too: it gets one from
+a password reset link. Until 5.0.0, Google and Microsoft accounts without a password could do both from a session signed
+in within the last 10 minutes (`RECENT_SIGN_IN_REQUIRED`); that went with [social login](../roadmap/social-login.md).
+
+> There is no confirm field and no verification email is sent (to decide: [Confirming a new email address](../roadmap/email-confirmation.md)). A wrong current password is answered with 403 (not 401, which would sign the user out); `MeComponent` shows the server's message in the error toast.
 
 ## Services Used
 
