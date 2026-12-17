@@ -54,7 +54,7 @@ backup into test keeps the test label.
 
 ## Backups
 
-Two things hold all state: **Postgres** and the **storage directory** (`/data/storage` in Docker).
+Two things hold all state: **Postgres** and the **files** (`/data/storage` in Docker, or the bucket).
 Back up both, together. See [Updates & Backups](updates.md#backups).
 
 ## Several instances
@@ -65,10 +65,11 @@ One instance is the default and is enough for most installs. The design allows m
   Migrations are advisory-locked, change events and token-cache invalidation travel through Postgres
   `LISTEN`/`NOTIFY`, and tasks are claimed with `FOR UPDATE SKIP LOCKED`, so no extra
   infrastructure (Redis, a queue) is needed.
-- **Storage:** only the filesystem driver exists today, so every instance must mount the same
-  storage directory (NFS or another shared filesystem). An S3-compatible driver is an open decision,
-  not available yet. Such a driver answers `localPath()` with nothing: exiftool and ffmpeg then read a
-  temporary copy of the file (`withLocalFile`), where the filesystem driver gives them the stored file.
+- **Storage:** a bucket on [AWS S3, Google Cloud Storage or Cloudflare R2](configuration.md#storage), the same for every
+  instance. Without one, every instance must mount the same folder instead (NFS or another shared
+  filesystem).
+- **Secret key:** set `LOCALESS_SECRET_KEY`, the same on every instance. Unset, each one generates its own in its data
+  directory and can't read what another has encrypted.
 - **Tasks:** set `LOCALESS_TASK_WORKER=false` on replicas that should only serve requests. Keep at
   least one instance with the worker on. Exports load a whole space into memory, so give worker
   instances the memory headroom.
@@ -77,6 +78,23 @@ One instance is the default and is enough for most installs. The design allows m
 - **The first admin** is created by one instance only, even when several start together on an empty database (the
   check and the insert run under an advisory lock; the others boot on). With a generated password, the banner is in
   that instance's log and `initial-admin-password` in its data directory.
+
+## Without a persistent disk
+
+On a platform whose containers have no lasting disk (Cloud Run, ECS on Fargate), nothing in `LOCALESS_DATA_DIR` needs
+to survive a restart once these three are set:
+
+- `DATABASE_URL`: an external Postgres,
+- `LOCALESS_STORAGE_URL`: a [bucket](configuration.md#storage),
+- `LOCALESS_SECRET_KEY`: otherwise a new key is generated at each start, and the keys saved in the app can't be read.
+
+The generated password of the first admin is written there too, but is also in the log. Two things still need care:
+
+- **Temporary space.** With a bucket, an import, a video's thumbnail and reading a file's metadata work on a copy in the
+  system's temp folder. It needs room for the largest upload (`LOCALESS_UPLOAD_MAX_MB`); on Cloud Run that folder is
+  memory.
+- **Background tasks.** Imports and exports run between requests. A platform that stops the CPU when no request is open
+  (Cloud Run's default) stalls them: keep the CPU always allocated, with at least one instance.
 
 ## Email and sign-in
 

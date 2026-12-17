@@ -160,7 +160,7 @@ A translation is plain text: one string per locale. Keys follow one rule (a lett
 
 ## Asset
 
-An **Asset** is either a `FOLDER` or a `FILE`. Metadata is a Postgres row; the file lives in the server's storage directory (`LOCALESS_STORAGE_DIR`, default `$LOCALESS_DATA_DIR/storage`).
+An **Asset** is either a `FOLDER` or a `FILE`. Metadata is a Postgres row; the file lives in the install's storage: a folder (`LOCALESS_STORAGE_DIR`, default `$LOCALESS_DATA_DIR/storage`) or a [bucket](deployment/configuration.md#storage).
 
 ```
 Postgres: assets (space_id, id uuid, legacy_id, parent_id)        ← parent_id: its folder (null: root), FK with cascade
@@ -226,7 +226,7 @@ spaces                            default_locale_id
     webhook_logs
 ```
 
-Storage (`LOCALESS_STORAGE_DIR`) holds only binaries:
+Storage (a folder, or the bucket of `LOCALESS_STORAGE_URL`) holds only binaries, under the same names in both:
 
 ```
 spaces/{spaceId}/assets/{assetId}/{original_name}

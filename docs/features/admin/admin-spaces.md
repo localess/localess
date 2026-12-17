@@ -153,7 +153,7 @@ inverted.
 | `SpaceService` | Fetch (live), create (with a template), update, delete spaces via `/api/app/spaces`; the templates offered (`GET /api/app/spaces/templates`) |
 | `NotificationService` | Snackbar feedback |
 
-> **Warning:** Deleting a space is irreversible and removes all content, translations, schemas, assets, and tokens under it. The `spaces` row delete cascades to every child table, and the server then deletes the space's storage prefix (`spaces/{spaceId}/` under `$LOCALESS_STORAGE_DIR`).
+> **Warning:** Deleting a space is irreversible and removes all content, translations, schemas, assets, and tokens under it. The `spaces` row delete cascades to every child table, and the server then deletes the space's storage prefix (`spaces/{spaceId}/`, in the storage folder or bucket).
 
 ## Space templates
 

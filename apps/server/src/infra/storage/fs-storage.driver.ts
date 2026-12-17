@@ -1,10 +1,11 @@
-import { createHash, randomBytes } from 'node:crypto';
+import { randomBytes } from 'node:crypto';
 import { createWriteStream } from 'node:fs';
 import { mkdir, open, readFile, rename, rm, stat, unlink } from 'node:fs/promises';
 import { dirname, relative, resolve, sep } from 'node:path';
-import { Readable, Transform } from 'node:stream';
+import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 
+import { createMeter } from './meter.js';
 import { ByteRange, StorageDriver, StoredObject, StoredObjectInfo } from './storage.driver.js';
 import { checkStorageKey, checkStoragePrefix } from './storage-key.js';
 
@@ -13,7 +14,11 @@ const isMissing = (error: unknown) => ['ENOENT', 'EISDIR', 'ENOTDIR'].includes((
 
 /** Objects as files under a root directory (default `$LOCALESS_DATA_DIR/storage`). */
 export class FsStorageDriver implements StorageDriver {
-  constructor(private readonly root: string) {}
+  readonly name: string;
+
+  constructor(private readonly root: string) {
+    this.name = `the folder ${root}`;
+  }
 
   /** Resolves a key inside the root, refusing anything that would escape it (a Windows drive, `C:x`, included). */
   private path(key: string): string {
@@ -30,23 +35,15 @@ export class FsStorageDriver implements StorageDriver {
     await mkdir(dirname(target), { recursive: true });
     // Write to a sibling temp file and rename, so readers never see a half-written object.
     const temp = `${target}.${randomBytes(6).toString('hex')}.tmp`;
-    const hash = createHash('md5');
-    let size = 0;
-    const meter = new Transform({
-      transform(chunk: Buffer, _encoding, callback) {
-        hash.update(chunk);
-        size += chunk.length;
-        callback(null, chunk);
-      },
-    });
+    const meter = createMeter();
     try {
-      await pipeline(Buffer.isBuffer(data) ? Readable.from([data]) : data, meter, createWriteStream(temp));
+      await pipeline(Buffer.isBuffer(data) ? Readable.from([data]) : data, meter.stream, createWriteStream(temp));
       await rename(temp, target);
     } catch (error) {
       await rm(temp, { force: true });
       throw error;
     }
-    return { size, md5: hash.digest('base64') };
+    return meter.info();
   }
 
   async stat(key: string): Promise<{ size: number } | undefined> {

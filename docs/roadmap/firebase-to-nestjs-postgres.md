@@ -460,8 +460,8 @@ phases 3–5 land together.
 
 ## Open decisions
 
-1. **Storage default** — local FS (proposed) vs. S3-first. FS limits you to one instance unless the
-   volume is shared.
+1. **Storage default** — decided: the local filesystem; AWS S3, Google Cloud Storage or Cloudflare R2 when chosen
+   ([storage-drivers.md](storage-drivers.md)).
 2. **Keep Firebase as an optional deploy target?** Proposed: no. Supporting both doubles every data path.
 3. **Google Cloud Translation** — keep as an optional provider (needs GCP credentials) or DeepL-only.
 4. **Email** — SMTP required for password reset, or admin reset links only.

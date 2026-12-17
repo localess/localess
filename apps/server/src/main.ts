@@ -4,6 +4,8 @@ import { Logger } from '@nestjs/common';
 
 import { createApp } from './app.factory.js';
 import { loadConfig } from './infra/config/config.js';
+import { reportStorage } from './infra/storage/report-storage.js';
+import { STORAGE_DRIVER, type StorageDriver } from './infra/storage/storage.driver.js';
 
 async function bootstrap(): Promise<void> {
   const config = loadConfig();
@@ -12,6 +14,7 @@ async function bootstrap(): Promise<void> {
   const app = await createApp(config);
   await app.listen(config.port, config.host);
   Logger.log(`Localess listening on http://${config.host}:${config.port}`, 'Bootstrap');
+  await reportStorage(app.get<StorageDriver>(STORAGE_DRIVER));
 }
 
 void bootstrap();

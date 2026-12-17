@@ -180,12 +180,12 @@ browsers. Each combination of parameters is a URL of its own, and the asset rout
 transforms would let anyone who sees one image URL fill the disk (5.0.0 had one before its release,
 `LOCALESS_RENDITION_CACHE`; it was removed for that reason).
 
-Only the two images the platform itself shows are stored, next to the original:
+Only the two images the platform itself shows are stored, next to the original (in the storage folder or bucket):
 
 ```
-$LOCALESS_STORAGE_DIR/spaces/{spaceId}/assets/{assetId}/{original_name}
-$LOCALESS_STORAGE_DIR/spaces/{spaceId}/assets/{assetId}/renditions/thumbnail.webp   ← GET /api/app/…/assets/{id}/thumbnail, 512 px
-$LOCALESS_STORAGE_DIR/spaces/{spaceId}/assets/{assetId}/renditions/preview.webp     ← GET /api/app/…/assets/{id}/preview, 2048 px
+spaces/{spaceId}/assets/{assetId}/{original_name}
+spaces/{spaceId}/assets/{assetId}/renditions/thumbnail.webp   ← GET /api/app/…/assets/{id}/thumbnail, 512 px
+spaces/{spaceId}/assets/{assetId}/renditions/preview.webp     ← GET /api/app/…/assets/{id}/preview, 2048 px
 ```
 
 One each per asset, generated on the first request and deleted with the asset. `AssetDeliveryService` in

@@ -6,10 +6,14 @@ import { zBoolean } from '@localess/shared/zod';
 import type { LogLevel } from '@nestjs/common';
 import { z } from 'zod';
 
+import { parseStorageUrl, type StorageLocation, unknownStorageVariables } from './storage-url.js';
+
 export const APP_CONFIG = Symbol('APP_CONFIG');
 
 /** An env var set to an empty string (`LOCALESS_ADMIN_PASSWORD=` in a Compose file) counts as unset. */
 const blankAsUnset = (value: unknown): unknown => (value === '' ? undefined : value);
+
+const optionalText = z.preprocess(blankAsUnset, z.string().optional());
 
 const envSchema = z
   .object({
@@ -20,8 +24,13 @@ const envSchema = z
     // Defaults to `.data` in the repository root, resolved from this file (src/, dist/ and dist-dev/ are equally
     // deep), so the server, `pnpm dev` and the CLI share one directory whatever the working directory.
     LOCALESS_DATA_DIR: z.string().default(resolve(import.meta.dirname, '../../../../../.data')),
-    // Uploaded files and generated renditions. Defaults to `$LOCALESS_DATA_DIR/storage`.
+    // Where uploaded files and generated renditions are stored: the bucket this names (`parseStorageUrl`), else a folder.
+    LOCALESS_STORAGE_URL: optionalText,
+    // The folder, without a bucket. Defaults to `$LOCALESS_DATA_DIR/storage`.
     LOCALESS_STORAGE_DIR: z.string().optional(),
+    // The S3 credentials of an R2 API token (Object Read & Write). AWS's and Google's clients find their own.
+    LOCALESS_R2_ACCESS_KEY_ID: optionalText,
+    LOCALESS_R2_SECRET_ACCESS_KEY: optionalText,
     LOCALESS_EMBEDDED_PG_PORT: z.coerce.number().int().positive().default(5433),
     // Angular build output served by @fastify/static. Set to an empty string to serve the API only.
     // Minimum level printed; `debug`/`verbose` include the embedded Postgres server log.
@@ -95,6 +104,14 @@ const envSchema = z
   .superRefine((env, ctx) => {
     const trustProxy = parseTrustProxy(env.LOCALESS_TRUST_PROXY);
     if (typeof trustProxy === 'string') ctx.addIssue({ code: 'custom', path: ['LOCALESS_TRUST_PROXY'], message: trustProxy });
+    const bucket = env.LOCALESS_STORAGE_URL ? parseStorageUrl(env.LOCALESS_STORAGE_URL) : undefined;
+    if (typeof bucket === 'string') ctx.addIssue({ code: 'custom', path: ['LOCALESS_STORAGE_URL'], message: bucket });
+    else if (bucket?.type === 'r2') {
+      for (const name of ['LOCALESS_R2_ACCESS_KEY_ID', 'LOCALESS_R2_SECRET_ACCESS_KEY'] as const) {
+        if (env[name]) continue;
+        ctx.addIssue({ code: 'custom', path: [name], message: `${name} is required when LOCALESS_STORAGE_URL is a Cloudflare R2 bucket.` });
+      }
+    }
     // A reset email built from the request's origin would link to whatever Host / X-Forwarded-Host the caller sent.
     if (env.LOCALESS_SMTP_URL && !env.LOCALESS_PUBLIC_URL) {
       ctx.addIssue({
@@ -134,12 +151,18 @@ function isIpOrCidr(value: string): boolean {
   return /^\d{1,3}$/.test(prefix) && Number(prefix) <= (version === 4 ? 32 : 128);
 }
 
+export type S3StorageConfig = Extract<StorageLocation, { type: 's3' }>;
+export type R2StorageConfig = Extract<StorageLocation, { type: 'r2' }> & { accessKeyId: string; secretAccessKey: string };
+
+/** The bucket of LOCALESS_STORAGE_URL, else the folder. */
+export type StorageConfig = { type: 'local'; dir: string } | S3StorageConfig | Extract<StorageLocation, { type: 'gcs' }> | R2StorageConfig;
+
 export interface AppConfig {
   port: number;
   host: string;
   database: { url: string } | { embedded: { dataDir: string; port: number } };
   dataDir: string;
-  storageDir: string;
+  storage: StorageConfig;
   ffmpegPath: string | undefined;
   webhookAllowInternal: boolean;
   /** LOCALESS_WEBHOOK_LOG_DAYS: delivery logs older than this are deleted. */
@@ -195,7 +218,21 @@ function integrationEnv(parsed: z.infer<typeof envSchema>): AppConfig['integrati
   return result;
 }
 
+/** The schema has checked the URL, and that R2 has its keys. */
+function storageConfig(parsed: z.infer<typeof envSchema>, dataDir: string): StorageConfig {
+  if (!parsed.LOCALESS_STORAGE_URL) return { type: 'local', dir: resolve(parsed.LOCALESS_STORAGE_DIR ?? resolve(dataDir, 'storage')) };
+  const bucket = parseStorageUrl(parsed.LOCALESS_STORAGE_URL) as StorageLocation;
+  if (bucket.type !== 'r2') return bucket;
+  return { ...bucket, accessKeyId: parsed.LOCALESS_R2_ACCESS_KEY_ID!, secretAccessKey: parsed.LOCALESS_R2_SECRET_ACCESS_KEY! };
+}
+
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
+  const unknown = unknownStorageVariables(env);
+  if (unknown.length) {
+    throw new Error(
+      `Unknown setting ${unknown.join(', ')}: storage is set with LOCALESS_STORAGE_URL (a bucket) or LOCALESS_STORAGE_DIR (a folder).`,
+    );
+  }
   const parsed = envSchema.parse(env);
   const dataDir = resolve(parsed.LOCALESS_DATA_DIR);
   return {
@@ -219,7 +256,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     taskWorker: parsed.LOCALESS_TASK_WORKER,
     taskConcurrency: parsed.LOCALESS_TASK_CONCURRENCY,
     testTemplates: parsed.LOCALESS_TEST_TEMPLATES,
-    storageDir: resolve(parsed.LOCALESS_STORAGE_DIR ?? resolve(dataDir, 'storage')),
+    storage: storageConfig(parsed, dataDir),
     staticDir: parsed.LOCALESS_STATIC_DIR ? resolve(parsed.LOCALESS_STATIC_DIR) : undefined,
     firstAdmin: { email: parsed.LOCALESS_ADMIN_EMAIL, password: parsed.LOCALESS_ADMIN_PASSWORD },
     trustProxy: parseTrustProxy(parsed.LOCALESS_TRUST_PROXY) as string[] | false,

@@ -29,6 +29,8 @@ export interface StoredObject {
  * and handle `undefined`, rather than `stat` it first.
  */
 export interface StorageDriver {
+  /** Where the files are, for the log and `localess check`: a folder or a bucket, never a credential. */
+  readonly name: string;
   /** Stores or replaces the object. All or nothing: a source that fails midway leaves what was there before. */
   put(key: string, data: Buffer | Readable): Promise<StoredObjectInfo>;
   stat(key: string): Promise<{ size: number } | undefined>;

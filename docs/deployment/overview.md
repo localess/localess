@@ -22,7 +22,7 @@ It needs two kinds of state:
 | State | Where |
 |-------|-------|
 | **Postgres** | `DATABASE_URL`, or — when unset — an embedded Postgres cluster the server starts itself in `$LOCALESS_DATA_DIR/pgdata` |
-| **Files** (asset originals, their thumbnails and previews, task archives) | The filesystem, in `$LOCALESS_DATA_DIR/storage` (override with `LOCALESS_STORAGE_DIR`) |
+| **Files** (asset originals, their thumbnails and previews, task archives) | The filesystem, in `$LOCALESS_DATA_DIR/storage` (override with `LOCALESS_STORAGE_DIR`), or a bucket on [AWS S3, Google Cloud Storage or Cloudflare R2](configuration.md#storage) |
 
 Database migrations run automatically on every boot. There is no separate provisioning step, no
 cloud account, and no build-time configuration: everything is read from environment variables at
@@ -39,7 +39,7 @@ start-up (see [Configuration](configuration.md)), so one build serves every inst
 | `ffmpeg` | Video thumbnails. Without it, video assets upload but get no thumbnail |
 | `perl` | Used by ExifTool for asset metadata extraction on Linux |
 | Postgres | Optional. Any reachable Postgres via `DATABASE_URL`; otherwise the embedded one is used (the Compose file ships Postgres 18) |
-| Persistent disk | For `$LOCALESS_DATA_DIR` (files, and the embedded database if used) |
+| Persistent disk | For `$LOCALESS_DATA_DIR` (files, and the embedded database if used). [Not needed](production.md#without-a-persistent-disk) with an external Postgres, a bucket and `LOCALESS_SECRET_KEY` |
 
 ---
 

@@ -23,7 +23,7 @@ both into a `node:24-slim` runtime with `ffmpeg` (video thumbnails) and `perl` (
 |----------|-------|
 | User | `node` (not root) |
 | Port | `3000` (`EXPOSE 3000`) |
-| Data | `VOLUME /data`, `LOCALESS_DATA_DIR=/data` — files in `/data/storage`, embedded Postgres in `/data/pgdata`, the generated `/data/secret.key` that encrypts the integration keys, webhook secrets and header values saved in the app. Keep it on a persistent volume, and back `secret.key` up apart from the database (or set `LOCALESS_SECRET_KEY`) |
+| Data | `VOLUME /data`, `LOCALESS_DATA_DIR=/data` — files in `/data/storage` (unless they are in a [bucket](configuration.md#storage)), embedded Postgres in `/data/pgdata`, the generated `/data/secret.key` that encrypts the integration keys, webhook secrets and header values saved in the app. Keep it on a persistent volume, and back `secret.key` up apart from the database (or set `LOCALESS_SECRET_KEY`) |
 | Command | `node server/dist/main.js` (the server at `/app/server`, the Angular build at `/app/web/dist/browser`) |
 | Health check | Built in: `GET /api/health` every 30 s (60 s start period) |
 
