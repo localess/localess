@@ -31,6 +31,7 @@
     "version:major": "node tools/scripts/bump-version.mjs major",
     "version:minor": "node tools/scripts/bump-version.mjs minor",
     "version:patch": "node tools/scripts/bump-version.mjs patch",
+    "version:set": "node tools/scripts/bump-version.mjs",
     "server:dev": "pnpm --filter @localess/server dev",
     "server:test": "pnpm --filter @localess/server test",
     "server:build": "pnpm --filter @localess/server build",

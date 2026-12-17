@@ -1,7 +1,10 @@
 #!/usr/bin/env node
 /**
  * Usage:
- *   node tools/scripts/bump-version.mjs [major|minor|patch]
+ *   node tools/scripts/bump-version.mjs [major|minor|patch]   (pnpm version:patch, …)
+ *   node tools/scripts/bump-version.mjs 4.2.0-rc.1           (pnpm version:set 4.2.0-rc.1: an exact version)
+ *
+ * A pre-release (`-rc.1`, `-beta.2`) is tagged from any branch and never becomes `latest` (docs/deployment/docker.md).
  *
  * Bumps the version in:
  *   - package.json and every workspace package.json (apps/*, packages/*)
@@ -16,21 +19,12 @@ import { readdirSync, readFileSync, writeFileSync } from 'fs';
 import { resolve, dirname } from 'path';
 import { fileURLToPath } from 'url';
 
+import { nextVersion } from './next-version.mjs';
+
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const ROOT = resolve(__dirname, '../..');
 
 const BUMP_TYPE = process.argv[2];
-if (!['major', 'minor', 'patch'].includes(BUMP_TYPE)) {
-  console.error('Usage: node tools/scripts/bump-version.mjs [major|minor|patch]');
-  process.exit(1);
-}
-
-function bumpVersion(current, type) {
-  const [major, minor, patch] = current.split('.').map(Number);
-  if (type === 'major') return `${major + 1}.0.0`;
-  if (type === 'minor') return `${major}.${minor + 1}.0`;
-  return `${major}.${minor}.${patch + 1}`;
-}
 
 function replaceInFile(filePath, pattern, replacement) {
   const content = readFileSync(filePath, 'utf8');
@@ -47,7 +41,13 @@ function replaceInFile(filePath, pattern, replacement) {
 const pkgPath = resolve(ROOT, 'package.json');
 const pkg = JSON.parse(readFileSync(pkgPath, 'utf8'));
 const oldVersion = pkg.version;
-const newVersion = bumpVersion(oldVersion, BUMP_TYPE);
+let newVersion;
+try {
+  newVersion = nextVersion(oldVersion, BUMP_TYPE);
+} catch (error) {
+  console.error(`${error.message}\nUsage: node tools/scripts/bump-version.mjs [major|minor|patch|<version>]`);
+  process.exit(1);
+}
 
 console.log(`Bumping ${BUMP_TYPE}: ${oldVersion} → ${newVersion}\n`);
 
@@ -85,8 +85,9 @@ replaceInFile(resolve(ROOT, 'apps/server/src/modules/schemas/utils/open-api.ts')
 
 // The image the docs and docker-compose.yml point at, and the docker-compose.yml of that release — match:
 //   ghcr.io/localess/localess:5.0.0   raw.githubusercontent.com/localess/localess/v5.0.0/docker-compose.yml
-// (the moving tags 5.0, 5, latest and edge are left alone).
-const imagePattern = /(ghcr\.io\/localess\/localess:|raw\.githubusercontent\.com\/localess\/localess\/v)\d+\.\d+\.\d+\b/g;
+// (the moving tags 5.0, 5, latest, edge and dev are left alone). The whole version, a pre-release's suffix included.
+const imagePattern =
+  /(ghcr\.io\/localess\/localess:|raw\.githubusercontent\.com\/localess\/localess\/v)\d+\.\d+\.\d+(?:-[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?\b/g;
 for (const rel of ['docker-compose.yml', 'README.md', 'docs/deployment/docker.md']) {
   replaceInFile(resolve(ROOT, rel), imagePattern, `$1${newVersion}`);
 }

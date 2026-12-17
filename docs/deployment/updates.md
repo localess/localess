@@ -21,7 +21,7 @@ For new settings, compare your `docker-compose.yml` with the new release's
 (`https://raw.githubusercontent.com/localess/localess/v<new version>/docker-compose.yml`); the upgrade notes below
 list the ones that matter.
 
-**Single container** — pull the new tag, then replace the container on the same volume:
+**Single container** — pull the new tag ([the tags](docker.md#the-image)), then replace the container on the same volume:
 
 ```bash
 docker pull ghcr.io/localess/localess:<new version>

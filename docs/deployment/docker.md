@@ -26,12 +26,45 @@ both into a `node:24-slim` runtime with `ffmpeg` (video thumbnails) and `perl` (
 | Command | `node server/dist/main.js` (the server at `/app/server`, the Angular build at `/app/web/dist/browser`) |
 | Health check | Built in: `GET /api/health` every 30 s (60 s start period) |
 
-CI builds the image and runs the end-to-end smoke suite against it, as a single container with the embedded
+CI builds the image and runs the end-to-end smoke suite against it on every push and pull request, as a single container with the embedded
 Postgres (job `e2e-docker` in `.github/workflows/build.yml`; see [apps/e2e/README.md](../../apps/e2e/README.md)). The
 Compose setup's external Postgres is covered by the `e2e-postgres` job (the whole suite, the server not in a container).
 A `v*.*.*` tag (and every push to `main`, as `edge`) publishes the image (`.github/workflows/docker-build.yml`).
 
 To build it yourself instead, see [Building from source](#building-from-source).
+
+### Published image
+
+CI publishes `ghcr.io/localess/localess` for `linux/amd64` and `linux/arm64` (jobs `release-tag`, `image-platform`,
+`image` and `release` in `.github/workflows/build.yml`), only after every test job passed for the commit:
+
+| Tag | Published on | Use |
+|-----|--------------|-----|
+| `latest`, `4`, `4.1`, `4.1.0` | a release tag `v4.1.0` on a commit of `main` | Installs: pin a major or minor to take its fixes |
+| `4.2.0-rc.1` (that tag only) | a pre-release tag `v4.2.0-rc.1` on any branch | Testing a coming version; never `latest` |
+| `edge` | every push to `main` | Trying the next version; not for production |
+| `dev` | every push to `dev` | Trying the development branch; not for production |
+
+The image's `assets/version.json` carries the version and the commit it was built from (`COMMIT_SHA` build argument).
+
+**Making a release:** bump the version (`pnpm version:patch`, `:minor` or `:major`), merge it into `main`, then tag
+that commit and push the tag:
+
+```bash
+git tag v4.1.1 && git push origin v4.1.1
+```
+
+The tagged commit runs the whole CI again; then the image gets the version tags and `latest`, and a GitHub release with
+generated notes is created (the app's update check reads the latest release).
+
+**Making a pre-release:** set the exact version on the branch (`pnpm version:set 4.2.0-rc.1`, any suffix after `-`
+counts), commit, then tag and push `v4.2.0-rc.1` the same way. The image gets that one tag, and the GitHub release is
+marked as a pre-release, so the update check does not offer it.
+
+Checked first, in seconds, before anything is built (job `release-tag`): the tag must name `package.json`'s version, and
+a release (no `-suffix`) must be a commit of `main`; otherwise the run fails and nothing is published. A release made in
+the GitHub UI ("Draft a new release" with a new tag) publishes the image the same way; the release itself is left as
+written there.
 
 ---
 
