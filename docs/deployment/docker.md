@@ -4,8 +4,8 @@
 
 ## The image
 
-Each release is published as `ghcr.io/localess/localess`, for `linux/amd64` and `linux/arm64` under the same tag
-(Docker pulls the one that matches the host). The arm64 build is new in 5.0.0 and not yet covered by CI's tests.
+Published as `ghcr.io/localess/localess`, for `linux/amd64` and `linux/arm64` under the same tag (Docker pulls the one
+that matches the host). The arm64 build is new in 5.0.0 and not yet covered by CI's tests.
 
 | Tag (for example) | Points at | Use |
 |-----|-----------|-----|
@@ -13,7 +13,8 @@ Each release is published as `ghcr.io/localess/localess`, for `linux/amd64` and 
 | `5.0` | The latest `5.0.x` patch | Patch updates on every pull |
 | `5` | The latest `5.x.y` | Minor updates on every pull |
 | `latest` | The latest release | Trials; not for production (an upgrade happens whenever the image is pulled) |
-| `edge` | The `main` branch, unreleased | Testing only |
+
+Unreleased versions have [their own tags](#test-images).
 
 The root `Dockerfile` is a multi-stage build: it builds the Angular app and the server, then copies
 both into a `node:24-slim` runtime with `ffmpeg` (video thumbnails) and `perl` (ExifTool metadata).
@@ -29,36 +30,53 @@ both into a `node:24-slim` runtime with `ffmpeg` (video thumbnails) and `perl` (
 CI builds the image and runs the end-to-end smoke suite against it on every push and pull request, as a single container with the embedded
 Postgres (job `e2e-docker` in `.github/workflows/build.yml`; see [apps/e2e/README.md](../../apps/e2e/README.md)). The
 Compose setup's external Postgres is covered by the `e2e-postgres` job (the whole suite, the server not in a container).
-A `v*.*.*` tag (and every push to `main`, as `edge`) publishes the image (`.github/workflows/docker-build.yml`).
 
 To build it yourself instead, see [Building from source](#building-from-source).
 
-### Published image
+### Test images
 
-CI publishes `ghcr.io/localess/localess` for `linux/amd64` and `linux/arm64` (jobs `release-tag`, `image-platform`,
-`image` and `release` in `.github/workflows/build.yml`), only after every test job passed for the commit:
-
-| Tag | Published on | Use |
+| Tag (for example) | Published on | Use |
 |-----|--------------|-----|
-| `latest`, `4`, `4.1`, `4.1.0` | a release tag `v4.1.0` on a commit of `main` | Installs: pin a major or minor to take its fixes |
-| `4.2.0-rc.1` (that tag only) | a pre-release tag `v4.2.0-rc.1` on any branch | Testing a coming version; never `latest` |
-| `edge` | every push to `main` | Trying the next version; not for production |
-| `dev` | every push to `dev` | Trying the development branch; not for production |
+| `dev` | every push to `dev` | The newest development version, with the CLI's and SDKs' `@dev` packages |
+| `5.0.0-dev.20261217160258` | the same push; never moves | A test installation that changes only when you change the tag. The newest 20 are kept |
+| `edge` | every push to `main` | What the next release will be |
+| `5.1.0-rc.1` | a pre-release tag `v5.1.0-rc.1` on any branch | Trying a coming version; kept |
 
-The image's `assets/version.json` carries the version and the commit it was built from (`COMMIT_SHA` build argument).
+The sidebar shows which one runs (`Version: 5.0.0 (dev)`; the full version and the commit in its tooltip).
+
+**Give a test image its own database and data volume, and expect to delete them.** Every image migrates its database
+when it starts, and there is no way back. A migration can still be edited until a release ships it, and a database that
+ran the older text of it may stop the next test image from starting, or a release. Never point one at production data;
+to try it with real content, restore a [backup](updates.md#backups) into a separate database.
+
+```bash
+docker run -d --name localess-dev -p 3001:3000 -v localess-dev-data:/data --pull always ghcr.io/localess/localess:dev
+```
+
+No other branch publishes an image. To try one before it is merged, [build it from source](#building-from-source).
+
+### How images are published
+
+By `.github/workflows/build.yml`, only after every test job passed for the commit: `release-tag` (checks a tag),
+`image-version` (the version and tags, `tools/scripts/image-version.mjs`), `image-platform` (one build per platform),
+`image` (joins them under the tags), `image-cleanup` (deletes old test images, never a release:
+`tools/scripts/prune-images.mjs`) and `release` (the GitHub release).
+
+The image's `assets/version.json` carries its version and commit (the build arguments `BUILD_VERSION` and
+`COMMIT_SHA`). When an older commit's run ends last, or is repeated, `dev` and `edge` stay with the newer commit.
 
 **Making a release:** bump the version (`pnpm version:patch`, `:minor` or `:major`), merge it into `main`, then tag
 that commit and push the tag:
 
 ```bash
-git tag v4.1.1 && git push origin v4.1.1
+git tag v5.0.1 && git push origin v5.0.1
 ```
 
 The tagged commit runs the whole CI again; then the image gets the version tags and `latest`, and a GitHub release with
 generated notes is created (the app's update check reads the latest release).
 
-**Making a pre-release:** set the exact version on the branch (`pnpm version:set 4.2.0-rc.1`, any suffix after `-`
-counts), commit, then tag and push `v4.2.0-rc.1` the same way. The image gets that one tag, and the GitHub release is
+**Making a pre-release:** set the exact version on the branch (`pnpm version:set 5.1.0-rc.1`, any suffix after `-`
+counts), commit, then tag and push `v5.1.0-rc.1` the same way. The image gets that one tag, and the GitHub release is
 marked as a pre-release, so the update check does not offer it.
 
 Checked first, in seconds, before anything is built (job `release-tag`): the tag must name `package.json`'s version, and
