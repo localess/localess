@@ -82,12 +82,16 @@ export async function writeLocalessFile(
   return info.size;
 }
 
-/** Opens a stored `.localess.zip`, or an old archive with `metadata.json`. Throws `LocalessFileError` for anything else. */
-export async function openLocalessFile(storage: StorageDriver, key: string): Promise<LocalessFile> {
+/**
+ * Opens the `.localess.zip` at `path`, or an old archive with `metadata.json`. Throws `LocalessFileError` for anything
+ * else; a file that can't be read (missing, a disk error) fails with its own error.
+ */
+export async function openLocalessFile(path: string): Promise<LocalessFile> {
   let zip: ZipReader;
   try {
-    zip = await openZip(storage, key);
-  } catch {
+    zip = await openZip(path);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException)?.syscall) throw error;
     throw new LocalessFileError('It is not a Localess export file.');
   }
   if (zip.has('manifest.json')) {

@@ -35,7 +35,7 @@ describe('zip helpers', () => {
       { name: 'assets/a1', content: Readable.from([Buffer.from('file bytes')]) },
     ]);
     expect(size).toBe((await storage.stat('k/export.zip'))?.size);
-    const zip = await openZip(storage, 'k/export.zip');
+    const zip = await openZip(storage.localPath('k/export.zip')!);
     expect(await zip.readJson('metadata.json', 1000)).toEqual({ kind: 'ASSET' });
     expect(await text(zip.open('assets/a1', 1000)!)).toBe('file bytes');
     expect(zip.has('assets/missing')).toBe(false);
@@ -44,18 +44,18 @@ describe('zip helpers', () => {
 
   it('caps entries by their actual inflated size, not the declared one', async () => {
     await storeZip('bomb.zip', [{ name: 'contents.json', content: JSON.stringify({ x: 'a'.repeat(100_000) }) }]);
-    const zip = await openZip(storage, 'bomb.zip');
+    const zip = await openZip(storage.localPath('bomb.zip')!);
     await expect(zip.readJson('contents.json', 10_000)).rejects.toBeInstanceOf(EntryTooLargeError);
   });
 
-  it('never touches the filesystem: traversal names inside an archive are inert', async () => {
+  it('extracts nothing: traversal names inside an archive are inert', async () => {
     const archive = archiver('zip');
     archive.append('evil', { name: '../../outside.txt' });
     archive.append('{}', { name: 'metadata.json' });
     const done = storage.put('evil.zip', archive);
     await archive.finalize();
     await done;
-    const zip = await openZip(storage, 'evil.zip');
+    const zip = await openZip(storage.localPath('evil.zip')!);
     expect(await zip.readJson('metadata.json', 1000)).toEqual({});
     // Nothing was extracted anywhere: the storage root still holds only the archive itself.
     const { readdir } = await import('node:fs/promises');
@@ -65,7 +65,7 @@ describe('zip helpers', () => {
 
   it('rejects files that are not zips', async () => {
     await storage.put('not.zip', Buffer.from('definitely not a zip'));
-    await expect(openZip(storage, 'not.zip')).rejects.toThrow();
+    await expect(openZip(storage.localPath('not.zip')!)).rejects.toThrow();
   });
 
   it('limited(): fails past the cap, and passes on an error of its source (an aborted upload)', async () => {

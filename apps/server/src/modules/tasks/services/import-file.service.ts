@@ -1,6 +1,7 @@
 import type { LocalessFileKind } from '@localess/shared';
 import { Inject, Injectable } from '@nestjs/common';
 
+import { withLocalFile } from '../../../infra/storage/local-file.js';
 import { STORAGE_DRIVER, type StorageDriver } from '../../../infra/storage/storage.driver.js';
 import type { TaskEntity } from '../../../shared/entities/task.entity.js';
 import { type LocalessFile, LocalessFileError, openLocalessFile } from '../utils/localess-file.js';
@@ -20,18 +21,23 @@ export class ImportFileService {
     private readonly taskLogService: TaskLogService,
   ) {}
 
-  /** Opens the task's `.localess.zip` (or old archive); a failed task when it is not one, or of another kind. */
-  async open(task: TaskEntity, kind: LocalessFileKind): Promise<LocalessFile | TaskOutcome> {
+  /**
+   * Runs `use` with the task's `.localess.zip` (or old archive) opened; a failed task when it is not one, or of another
+   * kind. A zip is read in many small pieces, so from a file on this machine (`withLocalFile`), kept until `use` ends.
+   */
+  async read(task: TaskEntity, kind: LocalessFileKind, use: (file: LocalessFile) => Promise<TaskOutcome>): Promise<TaskOutcome> {
     await this.taskLogService.log(task, 'INFO', 'reading file');
-    let file: LocalessFile;
-    try {
-      file = await openLocalessFile(this.storage, taskFileKey(task, task.file?.name ?? ''));
-    } catch (error) {
-      if (error instanceof LocalessFileError) return this.fail(task, error.message);
-      throw error;
-    }
-    if (file.kind !== kind) return this.fail(task, `This is a ${EXPORT_NAME[file.kind]} export.`);
-    return file;
+    return withLocalFile(this.storage, taskFileKey(task, task.file?.name ?? ''), async path => {
+      let file: LocalessFile;
+      try {
+        file = await openLocalessFile(path);
+      } catch (error) {
+        if (error instanceof LocalessFileError) return this.fail(task, error.message);
+        throw error;
+      }
+      if (file.kind !== kind) return this.fail(task, `This is a ${EXPORT_NAME[file.kind]} export.`);
+      return use(file);
+    });
   }
 
   /** A task that failed for `message`: an ERROR line in its logs (the task itself only says ERROR). */
