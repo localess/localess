@@ -29,7 +29,7 @@ One line per check, marked `✓` (ok), `!` (warning — optional feature off or 
 ```
 ✓ database: reachable, migrations applied
 ✓ admin user: 1 admin(s)
-✓ storage: writable (/data/storage)
+✓ storage: writable (the folder /data/storage)
 ✓ ffmpeg: available (video thumbnails)
 ! password reset email: no SMTP — admins create reset links in Admin → Users
 ✓ DeepL: env (DEEPL_API_KEY)
@@ -42,7 +42,7 @@ One line per check, marked `✓` (ok), `!` (warning — optional feature off or 
 |-------|--------|---------------|
 | `database` | ✓ | Connected and migrated. Says *embedded Postgres in …/pgdata* when `DATABASE_URL` is unset |
 | `admin user` | ✓ / ✗ | ✗ means nobody can administer the install: run `admin:create --email <email>` |
-| `storage` | ✓ / ✗ | Writes and deletes a probe file in the storage directory. ✗: the directory is missing, read-only, or owned by another user (the image runs as `node`) |
+| `storage` | ✓ / ✗ | Writes, reads, lists and deletes a test file, and names the folder or the bucket. ✗ says which step failed. A folder: it is read-only, or owned by another user (the image runs as `node`). A bucket: its name, region or credentials are wrong, or a permission is missing ([what each service needs](configuration.md#storage)) |
 | `ffmpeg` | ✓ / ! | ! : video thumbnails will fail. Install ffmpeg or set `LOCALESS_FFMPEG_PATH` |
 | `password reset email` | ✓ / ! | ! : no `LOCALESS_SMTP_URL`; admins hand out reset links instead |
 | `DeepL`, `Google Cloud Translation`, `Unsplash` | ✓ / ! | ✓ `env (<variable>)` or `UI` (saved in Admin → Settings and working). ! : `off`, `UI, switched off`, `UI (not verified)` (saved without a test; clears on the first successful call), `key rejected`, `quota reached`, or `key unreadable` (saved with another secret: enter it again, or give back the key that saved it: `LOCALESS_SECRET_KEY`, `secret.key`, or `LOCALESS_SECRET_KEY_PREVIOUS` after a rotation) |

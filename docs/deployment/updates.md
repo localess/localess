@@ -50,6 +50,8 @@ answers; tabs already open reconnect on their own.
 
 ### Upgrade notes
 
+- **Files in a bucket.** Files can now be stored on AWS S3, Google Cloud Storage or Cloudflare R2. Nothing changes for an
+  install that doesn't set `LOCALESS_STORAGE_URL`. See [Configuration](configuration.md#storage), also for moving the files.
 - **Integrations in Admin → Settings.** DeepL, Google Cloud Translation and Unsplash can now be connected in the app;
   installs that set them in the environment keep working unchanged, and their cards are read-only. An install with
   **both** `DEEPL_API_KEY` and `GOOGLE_CLOUD_PROJECT` set used to send everything to DeepL; it now sends Google the
@@ -75,7 +77,7 @@ reference them.
 | What | Where | How |
 |------|-------|-----|
 | Database | External Postgres, or the embedded cluster in `$LOCALESS_DATA_DIR/pgdata` | `pg_dump` (or your provider's snapshots / point-in-time recovery) |
-| Files | `$LOCALESS_DATA_DIR/storage` (`/data/storage` in Docker) | Any file-level copy: `rsync`, `tar`, volume snapshots |
+| Files | `$LOCALESS_DATA_DIR/storage` (`/data/storage` in Docker), or the [bucket](configuration.md#storage) | Any file-level copy: `rsync`, `tar`, volume snapshots. A bucket: `aws s3 sync` or `gcloud storage rsync` to another one, or the bucket's own versioning |
 | Secret key | `$LOCALESS_DATA_DIR/secret.key` (`/data/secret.key` in Docker), unless `LOCALESS_SECRET_KEY` is set | Copy it once, **apart from the database backups** (a password manager), and again after each [rotation](#rotating-the-secret-key): a backup needs the key that was current when it was taken. Without it, keys saved in Admin → Settings → Integrations, and webhook secrets and header values, can't be read and must be entered again |
 
 **Docker Compose:**
@@ -114,7 +116,7 @@ backups smaller. Task archives under `tasks/` are temporary export/import files.
 
 1. Stop Localess.
 2. Restore the database (`pg_restore --clean --if-exists -d <db> localess.dump`, or put the
-   `pgdata` copy back) and the storage directory from the **same** backup.
+   `pgdata` copy back) and the files (the storage directory, or the bucket) from the **same** backup.
 3. Start the image version that the backup was taken with, or a newer one (a newer one migrates
    forward on boot).
 4. Publish (or edit) once in each space you care about. Until then the public API serves the restored data under

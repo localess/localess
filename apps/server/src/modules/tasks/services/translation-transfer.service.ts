@@ -15,15 +15,7 @@ import {
 } from '../repositories/translation-transfer.repository.js';
 import { isTranslationChanged } from '../utils/import-diff.js';
 import { LINES_ENTRY, type LocalessFile, writeLocalessFile } from '../utils/localess-file.js';
-import {
-  exportFileName,
-  formatCounts,
-  MAX_LOCALE_FILE_BYTES,
-  type TaskCounts,
-  taskFileKey,
-  type TaskOutcome,
-  type TaskProblem,
-} from '../utils/task.utils.js';
+import { exportFileName, formatCounts, type TaskCounts, taskFileKey, type TaskOutcome, type TaskProblem } from '../utils/task.utils.js';
 import type { TaskProgressReporter } from '../utils/task-progress.js';
 import { ImportFileService } from './import-file.service.js';
 import { TaskLogService } from './task-log.service.js';
@@ -80,11 +72,12 @@ export class TranslationTransferService {
    * transaction. Values of locales the space does not have are skipped.
    */
   async import(task: TaskEntity, progress: TaskProgressReporter): Promise<TaskOutcome> {
-    const { spaceId } = task;
     await progress.report('Reading file', 0);
-    const opened = await this.importFileService.open(task, 'TRANSLATION');
-    if (!('lines' in opened)) return opened;
-    const file: LocalessFile = opened;
+    return this.importFileService.read(task, 'TRANSLATION', file => this.importLines(task, file, progress));
+  }
+
+  private async importLines(task: TaskEntity, file: LocalessFile, progress: TaskProgressReporter): Promise<TaskOutcome> {
+    const { spaceId } = task;
     const spaceLocales = new Set((await this.requireSpace(spaceId)).spaceLocales.map(it => it.localeId));
     const existing = new Map((await this.translationTransferRepository.findAll(spaceId)).map(row => [row.key, row]));
 
@@ -172,11 +165,12 @@ export class TranslationTransferService {
     const { locale } = task.params as TranslationJsonFlatParams;
     const key = taskFileKey(task, task.file?.name ?? '');
     await progress.report('Reading file', 0);
+    // Held whole: its size was capped at upload.
+    const stored = await this.storage.read(key);
+    if (!stored) throw new Error(`The stored file ${key} is missing`);
     let raw: unknown;
     try {
-      const stat = await this.storage.stat(key);
-      if (!stat || stat.size > MAX_LOCALE_FILE_BYTES) throw new Error('missing or too large');
-      raw = JSON.parse((await this.storage.read(key)).toString('utf8'));
+      raw = JSON.parse(stored.toString('utf8'));
     } catch {
       return this.importFileService.fail(task, 'It is not a JSON file of keys and values.');
     }

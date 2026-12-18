@@ -48,7 +48,7 @@ describe('.localess.zip', () => {
     ];
     const size = await writeLocalessFile(storage, 'f.zip', { kind: 'TRANSLATION', source, count: 3 }, 'translations.jsonl', lines(values));
     expect(size).toBe((await storage.stat('f.zip'))?.size);
-    const file = await openLocalessFile(storage, 'f.zip');
+    const file = await openLocalessFile(storage.localPath('f.zip')!);
     expect(file).toMatchObject({ kind: 'TRANSLATION', legacy: false, count: 3 });
     const expected = values.map((value, index) => ({ index, value }));
     expect(await collect(file)).toEqual(expected);
@@ -60,7 +60,7 @@ describe('.localess.zip', () => {
       'metadata.json': JSON.stringify({ kind: 'TRANSLATION' }),
       'translations.json': JSON.stringify([{ id: 'a.b', type: 'STRING', locales: { en: 'A' }, labels: ['ui'] }]),
     });
-    const translations = await openLocalessFile(storage, 'old-t.zip');
+    const translations = await openLocalessFile(storage.localPath('old-t.zip')!);
     expect(translations).toMatchObject({ kind: 'TRANSLATION', legacy: true });
     expect(await collect(translations)).toEqual([{ index: 0, value: { key: 'a.b', locales: { en: 'A' }, labels: ['ui'] } }]);
 
@@ -68,18 +68,22 @@ describe('.localess.zip', () => {
       'metadata.json': JSON.stringify({ kind: 'SCHEMA' }),
       'schemas.json': JSON.stringify([{ id: 'page', type: 'ROOT', fields: [] }]),
     });
-    expect(await collect(await openLocalessFile(storage, 'old-s.zip'))).toEqual([
+    expect(await collect(await openLocalessFile(storage.localPath('old-s.zip')!))).toEqual([
       { index: 0, value: { name: 'page', type: 'ROOT', fields: [] } },
     ]);
   });
 
   it('refuses what is not a Localess file', async () => {
     await storage.put('not.zip', Buffer.from('not a zip'));
-    await expect(openLocalessFile(storage, 'not.zip')).rejects.toBeInstanceOf(LocalessFileError);
+    await expect(openLocalessFile(storage.localPath('not.zip')!)).rejects.toBeInstanceOf(LocalessFileError);
     await storeZip('other.zip', { 'readme.txt': 'hi' });
-    await expect(openLocalessFile(storage, 'other.zip')).rejects.toBeInstanceOf(LocalessFileError);
+    await expect(openLocalessFile(storage.localPath('other.zip')!)).rejects.toBeInstanceOf(LocalessFileError);
     await storeZip('newer.zip', { 'manifest.json': JSON.stringify({ format: 'localess', version: 2, kind: 'SCHEMA' }) });
-    await expect(openLocalessFile(storage, 'newer.zip')).rejects.toThrow(/version/);
+    await expect(openLocalessFile(storage.localPath('newer.zip')!)).rejects.toThrow(/version/);
+  });
+
+  it('reports a file that can not be read as itself, not as a wrong file', async () => {
+    await expect(openLocalessFile(storage.localPath('gone.zip')!)).rejects.toThrow(/ENOENT/);
   });
 
   it('names the line that is not JSON', async () => {
@@ -87,7 +91,7 @@ describe('.localess.zip', () => {
       'manifest.json': JSON.stringify({ format: 'localess', version: 1, kind: 'TRANSLATION', exportedAt: 'x', source, count: 2 }),
       'translations.jsonl': '{"key":"a","locales":{}}\n{not json\n',
     });
-    await expect(collect(await openLocalessFile(storage, 'bad.zip'))).rejects.toThrow(/line 2/);
+    await expect(collect(await openLocalessFile(storage.localPath('bad.zip')!))).rejects.toThrow(/line 2/);
   });
 });
 

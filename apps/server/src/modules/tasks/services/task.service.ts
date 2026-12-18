@@ -107,10 +107,9 @@ export class TaskService {
   async download(spaceId: string, id: string, user: UserEntity): Promise<TaskDownload> {
     const task = await this.requireTask(spaceId, id, user);
     if (!task.file) throw new NotFoundException('This task has no file');
-    const key = taskFileKey(task, task.file.name);
-    const stat = await this.storage.stat(key);
-    if (!stat) throw new NotFoundException('This task has no file');
-    return { filename: task.file.name, size: stat.size, stream: this.storage.createReadStream(key) };
+    const object = await this.storage.open(taskFileKey(task, task.file.name));
+    if (!object) throw new NotFoundException('This task has no file');
+    return { filename: task.file.name, size: object.size, stream: object.stream };
   }
 
   /** Exports and metadata regeneration. */
