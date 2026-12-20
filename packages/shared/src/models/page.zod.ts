@@ -21,7 +21,7 @@ export function zPageable<const S extends readonly [string, ...string[]]>(
 }
 
 /**
- * A filter taking several values, each one of `values`: the parameter repeated (`status=FAILED&status=FINISHED`), which
+ * A filter taking several values, each one of `values`: the parameter repeated (`status=failed&status=finished`), which
  * the query parser reads as an array, or once, read as a string. Always an array once parsed.
  */
 export function zMultiValue<const V extends readonly [string, ...string[]]>(values: V) {

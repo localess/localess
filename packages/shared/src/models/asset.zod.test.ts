@@ -6,7 +6,7 @@ const id = '01890000-0000-7000-8000-000000000000';
 
 describe('asset requests', () => {
   it('refuse an unknown field on every body and in the upload fields', () => {
-    expect(zAssetFolderCreate.safeParse({ name: 'Images', kind: 'FOLDER' }).success).toBe(false);
+    expect(zAssetFolderCreate.safeParse({ name: 'Images', kind: 'folder' }).success).toBe(false);
     expect(zAssetUpdate.safeParse({ name: 'Logo', slug: 'logo' }).success).toBe(false);
     expect(zAssetUpdate.safeParse({ parentId: 'not-a-uuid' }).success).toBe(false);
     expect(zAssetUpload.safeParse({ parentId: '', folder: 'x' }).success).toBe(false);
@@ -22,8 +22,8 @@ describe('asset requests', () => {
 
   it('count every asset or one kind, and refuse an unknown kind', () => {
     expect(zAssetCountQuery.parse({})).toEqual({});
-    expect(zAssetCountQuery.parse({ kind: 'FILE' })).toEqual({ kind: 'FILE' });
-    expect(zAssetCountQuery.safeParse({ kind: 'DOCUMENT' }).success).toBe(false);
+    expect(zAssetCountQuery.parse({ kind: 'file' })).toEqual({ kind: 'file' });
+    expect(zAssetCountQuery.safeParse({ kind: 'document' }).success).toBe(false);
   });
 });
 
@@ -33,21 +33,21 @@ describe('zAssetPageable', () => {
   });
 
   it('reads the folder, the scope, the kind, the file type, and the search; ids are no longer read', () => {
-    expect(zAssetPageable.parse({ parentId: id, deep: 'true', kind: 'FILE', fileType: 'IMAGE', search: ' sun ', ids: id })).toEqual({
+    expect(zAssetPageable.parse({ parentId: id, deep: 'true', kind: 'file', fileType: 'image', search: ' sun ', ids: id })).toEqual({
       page: 0,
       size: 20,
       sort: 'name',
       direction: 'asc',
       parentId: id,
       deep: true,
-      kind: 'FILE',
-      fileType: 'IMAGE',
+      kind: 'file',
+      fileType: 'image',
       search: 'sun',
     });
   });
 
   it('refuses what it can not read', () => {
-    for (const query of [{ sort: 'extension' }, { kind: 'DOCUMENT' }, { parentId: '' }, { fileType: 'image' }, { deep: 'yes' }]) {
+    for (const query of [{ sort: 'extension' }, { kind: 'document' }, { parentId: '' }, { fileType: 'IMAGE' }, { deep: 'yes' }]) {
       expect(zAssetPageable.safeParse(query).success, JSON.stringify(query)).toBe(false);
     }
   });

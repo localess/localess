@@ -50,16 +50,16 @@ export const TRANSLATION_WEBHOOK_EVENTS = [WebhookEvent.TRANSLATION_PUBLISHED, W
 export type TranslationWebhookEvent = (typeof TRANSLATION_WEBHOOK_EVENTS)[number];
 
 export enum WebhookStatus {
-  SUCCESS = 'SUCCESS',
-  FAILURE = 'FAILURE',
+  SUCCESS = 'success',
+  FAILURE = 'failure',
 }
 
 export enum WebhookErrorType {
-  TIMEOUT = 'TIMEOUT',
-  NETWORK = 'NETWORK',
-  HTTP = 'HTTP',
+  TIMEOUT = 'timeout',
+  NETWORK = 'network',
+  HTTP = 'http',
   /** Its secret or a header value can't be decrypted on this server (the secret key changed): nothing was sent. */
-  SECRET = 'SECRET',
+  SECRET = 'secret',
 }
 
 /** A content event's `data`. */

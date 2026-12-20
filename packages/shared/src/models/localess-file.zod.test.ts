@@ -6,7 +6,7 @@ describe('the .localess.zip file', () => {
   const manifest = {
     format: 'localess',
     version: 1,
-    kind: 'SCHEMA',
+    kind: 'schema',
     exportedAt: '2026-10-23T00:00:00.000Z',
     source: { spaceId: 'x', spaceName: 'X', locales: ['en'] },
     count: 2,
@@ -24,7 +24,7 @@ describe('the .localess.zip file', () => {
   });
 
   it('a schema line is identified by its name, not an id', () => {
-    expect(zSchemaLine.safeParse({ name: 'page', type: 'ROOT', fields: [] }).success).toBe(true);
-    expect(zSchemaLine.safeParse({ id: 'page', type: 'ROOT' }).success).toBe(false);
+    expect(zSchemaLine.safeParse({ name: 'page', type: 'root', fields: [] }).success).toBe(true);
+    expect(zSchemaLine.safeParse({ id: 'page', type: 'root' }).success).toBe(false);
   });
 });

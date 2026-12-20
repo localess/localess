@@ -6,14 +6,14 @@ import { zSchemaCreate, zSchemaExportArraySchema, zSchemaName, zSchemaPush, zSch
 const valid = [
   {
     id: 'Button',
-    type: 'NODE',
+    type: 'node',
     displayName: 'Button',
     fields: [
-      { name: 'label', kind: 'TEXT', required: true, maxLength: 50 },
-      { name: 'kind', kind: 'OPTION', source: 'ButtonType' },
+      { name: 'label', kind: 'text', required: true, maxLength: 50 },
+      { name: 'kind', kind: 'option', source: 'ButtonType' },
     ],
   },
-  { id: 'ButtonType', type: 'ENUM', values: [{ name: 'Primary', value: 'primary' }] },
+  { id: 'ButtonType', type: 'enum', values: [{ name: 'Primary', value: 'primary' }] },
 ];
 
 describe('zSchemaExportArraySchema', () => {
@@ -21,30 +21,31 @@ describe('zSchemaExportArraySchema', () => {
     expect(zSchemaExportArraySchema.safeParse(valid).success).toBe(true);
   });
   it('rejects unknown field kinds inside fields', () => {
-    const bad = [{ id: 'A1', type: 'NODE', fields: [{ name: 'x1', kind: 'NOPE' }] }];
+    const bad = [{ id: 'A1', type: 'node', fields: [{ name: 'x1', kind: 'NOPE' }] }];
     expect(zSchemaExportArraySchema.safeParse(bad).success).toBe(false);
   });
   it('rejects OPTION fields without source', () => {
-    const bad = [{ id: 'A1', type: 'NODE', fields: [{ name: 'x1', kind: 'OPTION' }] }];
+    const bad = [{ id: 'A1', type: 'node', fields: [{ name: 'x1', kind: 'option' }] }];
     expect(zSchemaExportArraySchema.safeParse(bad).success).toBe(false);
   });
   it('rejects invalid schema ids', () => {
-    expect(zSchemaExportArraySchema.safeParse([{ id: '1Bad', type: 'NODE' }]).success).toBe(false);
-    expect(zSchemaExportArraySchema.safeParse([{ id: 'x', type: 'NODE' }]).success).toBe(false); // min 2
+    expect(zSchemaExportArraySchema.safeParse([{ id: '1Bad', type: 'node' }]).success).toBe(false);
+    expect(zSchemaExportArraySchema.safeParse([{ id: 'x', type: 'node' }]).success).toBe(false); // min 2
   });
   it('rejects reserved schema ids (case-insensitive)', () => {
-    expect(zSchemaExportArraySchema.safeParse([{ id: 'contentdata', type: 'NODE' }]).success).toBe(false);
+    expect(zSchemaExportArraySchema.safeParse([{ id: 'contentdata', type: 'node' }]).success).toBe(false);
+    expect(zSchemaExportArraySchema.safeParse([{ id: 'content-data', type: 'node' }]).success).toBe(false);
   });
   it('rejects reserved and malformed field names', () => {
-    const reserved = [{ id: 'A1', type: 'NODE', fields: [{ name: '_id', kind: 'TEXT' }] }];
+    const reserved = [{ id: 'A1', type: 'node', fields: [{ name: '_id', kind: 'text' }] }];
     expect(zSchemaExportArraySchema.safeParse(reserved).success).toBe(false);
-    const i18n = [{ id: 'A1', type: 'NODE', fields: [{ name: 'title_i18n_x', kind: 'TEXT' }] }];
+    const i18n = [{ id: 'A1', type: 'node', fields: [{ name: 'title_i18n_x', kind: 'text' }] }];
     expect(zSchemaExportArraySchema.safeParse(i18n).success).toBe(false);
-    const pascal = [{ id: 'A1', type: 'NODE', fields: [{ name: 'Title', kind: 'TEXT' }] }];
+    const pascal = [{ id: 'A1', type: 'node', fields: [{ name: 'Title', kind: 'text' }] }];
     expect(zSchemaExportArraySchema.safeParse(pascal).success).toBe(false);
   });
   it('enforces length limits', () => {
-    const longName = [{ id: 'A1', type: 'NODE', displayName: 'x'.repeat(51) }];
+    const longName = [{ id: 'A1', type: 'node', displayName: 'x'.repeat(51) }];
     expect(zSchemaExportArraySchema.safeParse(longName).success).toBe(false);
   });
 });
@@ -59,24 +60,24 @@ describe('zSchemaPush', () => {
     expect(zSchemaPush.safeParse({ dryRun: true, schemas: [] }).success).toBe(false);
   });
   it('rejects SCHEMA/SCHEMAS fields that allow no schema', () => {
-    const withField = (field: object) => ({ schemas: [{ id: 'Page', type: 'ROOT', fields: [field] }] });
+    const withField = (field: object) => ({ schemas: [{ id: 'Page', type: 'root', fields: [field] }] });
 
-    expect(zSchemaPush.safeParse(withField({ name: 'hero', kind: 'SCHEMA' })).success).toBe(false);
-    expect(zSchemaPush.safeParse(withField({ name: 'blocks', kind: 'SCHEMAS', schemas: [] })).success).toBe(false);
-    expect(zSchemaPush.safeParse(withField({ name: 'blocks', kind: 'SCHEMAS', schemas: ['Button'] })).success).toBe(true);
+    expect(zSchemaPush.safeParse(withField({ name: 'hero', kind: 'schema' })).success).toBe(false);
+    expect(zSchemaPush.safeParse(withField({ name: 'blocks', kind: 'schemas', schemas: [] })).success).toBe(false);
+    expect(zSchemaPush.safeParse(withField({ name: 'blocks', kind: 'schemas', schemas: ['Button'] })).success).toBe(true);
   });
   it('strips translatable from REFERENCE/REFERENCES/SCHEMA/SCHEMAS fields, keeping it elsewhere', () => {
     const parsed = zSchemaPush.parse({
       schemas: [
         {
           id: 'Page',
-          type: 'ROOT',
+          type: 'root',
           fields: [
-            { name: 'author', kind: 'REFERENCE', translatable: true },
-            { name: 'related', kind: 'REFERENCES', translatable: true },
-            { name: 'hero', kind: 'SCHEMA', schemas: ['Button'], translatable: true },
-            { name: 'blocks', kind: 'SCHEMAS', schemas: ['Button'], translatable: true },
-            { name: 'title', kind: 'TEXT', translatable: true },
+            { name: 'author', kind: 'reference', translatable: true },
+            { name: 'related', kind: 'references', translatable: true },
+            { name: 'hero', kind: 'schema', schemas: ['Button'], translatable: true },
+            { name: 'blocks', kind: 'schemas', schemas: ['Button'], translatable: true },
+            { name: 'title', kind: 'text', translatable: true },
           ],
         },
       ],
@@ -86,8 +87,41 @@ describe('zSchemaPush', () => {
     expect(fields.slice(0, 4).map(it => 'translatable' in it)).toEqual([false, false, false, false]);
     expect(fields[4]['translatable']).toBe(true);
   });
+  it('rejects a range no value can satisfy, at the property', () => {
+    const result = zSchemaPush.safeParse({
+      schemas: [{ id: 'Page', type: 'root', fields: [{ name: 'title', kind: 'text', minLength: 5, maxLength: 3 }] }],
+    });
+
+    expect(result.success).toBe(false);
+    expect(result.error?.issues.map(it => [it.path, it.message])).toEqual([
+      [['schemas', 0, 'fields', 0, 'minLength'], 'Field minLength (5) is greater than maxLength (3): no value can satisfy both'],
+    ]);
+  });
+  it('rejects a length or a count that is not a whole number, at the property', () => {
+    const result = zSchemaPush.safeParse({
+      schemas: [{ id: 'Page', type: 'root', fields: [{ name: 'tags', kind: 'options', source: 'Tags', minValues: 1.5 }] }],
+    });
+
+    expect(result.error?.issues.map(it => [it.path, it.message])).toEqual([
+      [['schemas', 0, 'fields', 0, 'minValues'], 'Field minValues (1.5) is not a whole number'],
+    ]);
+  });
+  it('drops a defaultValue, which Localess no longer has, from the push and the imports', () => {
+    const schemas = [{ id: 'Page', type: 'root', fields: [{ name: 'title', kind: 'text', defaultValue: 'Untitled' }] }];
+    const fieldOf = (parsed: { fields?: object[] }[]) => parsed[0].fields?.[0];
+
+    expect(fieldOf(zSchemaPush.parse({ schemas }).schemas as { fields?: object[] }[])).toEqual({ name: 'title', kind: 'text' });
+    expect(fieldOf(zSchemaExportArraySchema.parse(schemas) as { fields?: object[] }[])).toEqual({ name: 'title', kind: 'text' });
+  });
+  it('leaves imports free to carry existing ranges no value satisfies', () => {
+    expect(
+      zSchemaExportArraySchema.safeParse([
+        { id: 'Page', type: 'root', fields: [{ name: 'tags', kind: 'options', source: 'Tag', minValues: 3, maxValues: 1 }] },
+      ]).success,
+    ).toBe(true);
+  });
   it('leaves imports free to carry existing SCHEMA fields without schemas', () => {
-    expect(zSchemaExportArraySchema.safeParse([{ id: 'Page', type: 'ROOT', fields: [{ name: 'hero', kind: 'SCHEMA' }] }]).success).toBe(
+    expect(zSchemaExportArraySchema.safeParse([{ id: 'Page', type: 'root', fields: [{ name: 'hero', kind: 'schema' }] }]).success).toBe(
       true,
     );
   });
@@ -95,11 +129,97 @@ describe('zSchemaPush', () => {
 
 describe('App API schema requests', () => {
   it('refuse an unknown field (strict bodies), keeping the nested field shapes as before', () => {
-    expect(zSchemaCreate.safeParse({ name: 'card', type: 'NODE', label: ['a'] }).success).toBe(false);
+    expect(zSchemaCreate.safeParse({ name: 'card', type: 'node', label: ['a'] }).success).toBe(false);
     expect(zSchemaUpdate.safeParse({ previewFeild: 'title' }).success).toBe(false);
     expect(zSchemaRename.safeParse({ name: 'card', id: 'x' }).success).toBe(false);
-    expect(zSchemaCreate.safeParse({ name: 'card', type: 'NODE', displayName: 'Card' }).success).toBe(true);
-    expect(zSchemaUpdate.safeParse({ fields: [{ name: 'title', kind: 'TEXT', displayName: 'Title' }], labels: ['ui'] }).success).toBe(true);
+    expect(zSchemaCreate.safeParse({ name: 'card', type: 'node', displayName: 'Card' }).success).toBe(true);
+    expect(zSchemaUpdate.safeParse({ fields: [{ name: 'title', kind: 'text', displayName: 'Title' }], labels: ['ui'] }).success).toBe(true);
+  });
+  it('refuse a range no value can satisfy', () => {
+    expect(zSchemaUpdate.safeParse({ fields: [{ name: 'price', kind: 'number', minValue: 10, maxValue: 1 }] }).success).toBe(false);
+    expect(zSchemaUpdate.safeParse({ fields: [{ name: 'title', kind: 'text', maxLength: -1 }] }).success).toBe(false);
+    expect(zSchemaUpdate.safeParse({ fields: [{ name: 'price', kind: 'number', minValue: 1, maxValue: 10 }] }).success).toBe(true);
+  });
+});
+
+describe('schema display name, description and labels: one rule for the App API and the push', () => {
+  const ok = { displayName: 'x'.repeat(50), description: 'x'.repeat(250), labels: ['ui', 'x'.repeat(50)] };
+  const pushed = (schema: object) => zSchemaPush.safeParse({ schemas: [{ id: 'Page', type: 'root', ...schema }] });
+
+  it('accepts a display name up to 50, a description up to 250 and labels of 2-50 characters without spaces', () => {
+    expect(zSchemaUpdate.safeParse(ok).success).toBe(true);
+    expect(zSchemaCreate.safeParse({ name: 'card', type: 'node', displayName: ok.displayName }).success).toBe(true);
+    expect(pushed(ok).success).toBe(true);
+  });
+  it('refuses a longer display name or description, wherever it comes from', () => {
+    for (const bad of [{ displayName: 'x'.repeat(51) }, { description: 'x'.repeat(251) }]) {
+      expect(zSchemaUpdate.safeParse(bad).success).toBe(false);
+      expect(pushed(bad).success).toBe(false);
+    }
+    expect(zSchemaCreate.safeParse({ name: 'card', type: 'node', displayName: 'x'.repeat(51) }).success).toBe(false);
+  });
+  it('refuses a label too short, too long or with spaces', () => {
+    for (const label of ['x', 'x'.repeat(51), 'two words']) {
+      expect(zSchemaUpdate.safeParse({ labels: [label] }).success).toBe(false);
+      expect(pushed({ labels: [label] }).success).toBe(false);
+    }
+  });
+  it('says which label has spaces, at the label', () => {
+    expect(pushed({ labels: ['ui', 'two words'] }).error?.issues.map(it => [it.path, it.message])).toEqual([
+      [['schemas', 0, 'labels', 1], "Label 'two words' has spaces"],
+    ]);
+  });
+  it('leaves imports free to carry existing labels with spaces', () => {
+    expect(zSchemaExportArraySchema.safeParse([{ id: 'Page', type: 'root', labels: ['two words'] }]).success).toBe(true);
+  });
+});
+
+describe('enum values: one rule for the App API and the push', () => {
+  const pushed = (values: object[]) => zSchemaPush.safeParse({ schemas: [{ id: 'Size', type: 'enum', values }] });
+  const issues = (result: { error?: { issues: { path: PropertyKey[]; message: string }[] } }) =>
+    result.error?.issues.map(it => [it.path, it.message]);
+
+  it('accepts a name of 1-50 characters and a value of 1-50, a single letter included', () => {
+    const values = [
+      { name: 'S', value: 's' },
+      { name: 'x'.repeat(50), value: 'extra-large_2' },
+    ];
+    expect(pushed(values).success).toBe(true);
+    expect(zSchemaUpdate.safeParse({ values }).success).toBe(true);
+  });
+  it('refuses an empty or long name, or one with spaces around', () => {
+    for (const name of ['', 'x'.repeat(51), ' Small']) {
+      expect(pushed([{ name, value: 's' }]).success).toBe(false);
+      expect(zSchemaUpdate.safeParse({ values: [{ name, value: 's' }] }).success).toBe(false);
+    }
+  });
+  it('refuses a value that is empty, long, or not a letter first and a letter or digit last', () => {
+    for (const value of ['', 'x'.repeat(51), '1st', 'two words', 'last-', '_x']) {
+      expect(pushed([{ name: 'A', value }]).success).toBe(false);
+      expect(zSchemaUpdate.safeParse({ values: [{ name: 'A', value }] }).success).toBe(false);
+    }
+  });
+  it('refuses a value used twice, at the later one', () => {
+    const values = [
+      { name: 'Large', value: 'large' },
+      { name: 'Big', value: 'large' },
+    ];
+    expect(issues(pushed(values))).toEqual([[['schemas', 0, 'values', 1, 'value'], "Enum value 'large' is used twice"]]);
+    expect(issues(zSchemaUpdate.safeParse({ values }))).toEqual([[['values', 1, 'value'], "Enum value 'large' is used twice"]]);
+  });
+  it('leaves imports free to carry existing values', () => {
+    expect(
+      zSchemaExportArraySchema.safeParse([
+        {
+          id: 'Size',
+          type: 'enum',
+          values: [
+            { name: ' Small ', value: 'two words' },
+            { name: 'Big', value: 'two words' },
+          ],
+        },
+      ]).success,
+    ).toBe(true);
   });
 });
 
@@ -110,11 +230,11 @@ describe('zSchemaName: one rule for the App API, the push and the import', () =>
   it('accepts and refuses the same names wherever a name comes from', () => {
     const ways = {
       name: (name: string) => zSchemaName.safeParse(name).success,
-      create: (name: string) => zSchemaCreate.safeParse({ name, type: 'NODE' }).success,
+      create: (name: string) => zSchemaCreate.safeParse({ name, type: 'node' }).success,
       rename: (name: string) => zSchemaRename.safeParse({ name }).success,
-      push: (name: string) => zSchemaPush.safeParse({ schemas: [{ id: name, type: 'NODE' }] }).success,
-      export: (name: string) => zSchemaExportArraySchema.safeParse([{ id: name, type: 'NODE' }]).success,
-      file: (name: string) => zSchemaLine.safeParse({ name, type: 'NODE' }).success,
+      push: (name: string) => zSchemaPush.safeParse({ schemas: [{ id: name, type: 'node' }] }).success,
+      export: (name: string) => zSchemaExportArraySchema.safeParse([{ id: name, type: 'node' }]).success,
+      file: (name: string) => zSchemaLine.safeParse({ name, type: 'node' }).success,
     };
     for (const [way, accepts] of Object.entries(ways)) {
       for (const name of ACCEPTED) expect(accepts(name), `${way} accepts ${name}`).toBe(true);
