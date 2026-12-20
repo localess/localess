@@ -13,8 +13,8 @@ It lives in `apps/web/src/app/shared/components/` rather than `packages/ui` beca
 Spartan Helm layer (`components.json` `componentsPath`); `ll-table` is project-owned and composes
 `Hlm*` directives rather than being one of them.
 
-**The `MatTable` migration is complete.** `LlTableImports`/`ll-table` is used by 13 components —
-`locales`, `tokens`, `contents`, `references-select-dialog`, `assets-select-dialog`, `tasks`,
+**The `MatTable` migration is complete.** `LlTableImports`/`ll-table` is used by 14 components —
+`locales`, `tokens`, `visual-editor`, `contents`, `references-select-dialog`, `assets-select-dialog`, `tasks`,
 `task-detail`, `schemas`, `assets`, `webhooks`, `webhook-detail`, `admin/spaces` and `admin/users`.
 A full-codebase search finds zero remaining `mat-table` or `mat-paginator` usages under `apps/web/src/app/`.
 

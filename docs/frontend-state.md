@@ -4,7 +4,7 @@
 
 ## Overview
 
-State is managed with **NgRx Signals** (`@ngrx/signals`). Four global signal stores are provided at root level and initialized at app startup. All stores use `patchState` for updates — never mutate signal state directly.
+State is managed with **NgRx Signals** (`@ngrx/signals`). Three global signal stores are provided at root level and initialized at app startup. All stores use `patchState` for updates — never mutate signal state directly.
 
 ---
 
@@ -28,7 +28,7 @@ Reads the session from `GET /api/auth/me` (via `load()`, run in `onInit`). The r
 // Key state
 {
   id, displayName, initials, email, emailVerified, photoUrl,
-  role: UserRole | undefined,   // ADMIN, DEVELOPER, EDITOR, TRANSLATOR, VIEWER
+  role: UserRole | undefined,   // admin, developer, editor, translator, viewer
   isAuthenticated: boolean,
   loaded: boolean,            // the /api/auth/me check has answered at least once
   unreachable: boolean,       // the check failed without an answer about the session and is being retried
@@ -36,7 +36,7 @@ Reads the session from `GET /api/auth/me` (via `load()`, run in `onInit`). The r
 }
 
 // Key computed
-isRoleAdmin: computed(() => role() === 'ADMIN')
+isRoleAdmin: computed(() => role() === 'admin')
 
 // Key methods
 load()            // GET /api/auth/me → signedIn(user); signedOut() on 401 (no session) or another 4xx;
@@ -49,7 +49,7 @@ signedOut()       // resets to the initial state with loaded: true, persists isA
 
 Sign-in: **email and password** only (Google and Microsoft were removed in 5.0.0, [Social login](roadmap/social-login.md)).
 
-`role` drives every route guard (`roleGuard` waits for `loaded`) and the `hasRole` pipe. `MeService` calls `load()` again after profile, email or password changes, and the `apiInterceptor` calls `signedOut()` on a `401` from the app API. A role change made by an admin reaches the server immediately and the UI on the next `load()` (e.g. a reload).
+`role` drives every route guard (`roleGuard` waits for `loaded`) and the `hasRole` pipe. `MeService` passes the updated user to `signedIn()` after a profile or email change, and the `apiInterceptor` calls `signedOut()` on a `401` from the app API. A role change made by an admin reaches the server immediately and the UI on the next `load()` (e.g. a reload).
 
 ---
 
@@ -57,18 +57,18 @@ Sign-in: **email and password** only (Google and Microsoft were removed in 5.0.0
 
 **File:** `apps/web/src/app/core/stores/space.store.ts`
 
-Holds the sidebar's list of spaces, and the selected space with what its screens need. The list is `IdName[]` (`{ id, name }`) from `GET /api/app/spaces/names`, a `liveQuery` refetched on `spaces` change events; the server leaves out spaces being imported or whose import failed. Once a space is selected (and listed), the store reads it (`GET /api/app/spaces/:spaceId`: the space with `defaultLocale` and `spaceLocales`) and its environments (`GET /api/app/spaces/:spaceId/environments`), both live.
+Holds the sidebar's list of spaces, and the selected space with what its screens need. The list is `IdName[]` (`{ id, name }`) from `GET /api/app/spaces/names`, a `liveQuery` refetched on `spaces` change events; the server leaves out spaces being imported or whose import failed. Once a space is selected (and listed), the store reads it (`GET /api/app/spaces/:spaceId`: the space with `defaultLocale` and `spaceLocales`) and its environments (`GET /api/app/spaces/:spaceId/environments/names`), both live.
 
 ```typescript
 // Key state
 {
   spaces: IdName[],          // the sidebar list: every space the user can open, by name
   currentSpace: Space | undefined,      // the selected space with its default locale and locales, once it arrived
-  environments: SpaceEnvironment[],     // the selected space's environments, in their order
+  environments: IdNameUrl[],            // the selected space's environments, in their order
   loaded: boolean,           // true once load() has resolved (success, empty, or error)
   selectedSpaceId: string | undefined,
   selectedEnvironmentBySpaceId: Record<string, string>,
-  environment: SpaceEnvironment | undefined,
+  environment: IdNameUrl | undefined,
   contentFolderId: string | null, // content folder shown (null: root); breadcrumbs come from the live folder map
   assetFolderId: string | null,   // asset folder shown (null: root); breadcrumbs come from the live folder map
   schemas: Schema[],         // schemas for the selected space (every one: the editors and the Schemas page read them)
@@ -98,10 +98,10 @@ Key methods:
 - `load()` — `rxMethod` that streams `SpaceService.findAllNames()`; called from `onInit`. Sets `loaded`; keeps the selected space (and its open folders) while it is listed, else selects the first (none when the list is empty)
 - `spaceById(id)` — returns a `computed` signal of the space with that id (or `undefined`)
 - `changeSpace(space: IdName)` — switch active workspace (a listed one, else the first), reset paths; the environment resolves once the space's environments arrive (the remembered one by id, else the first)
-- `changeContentPath(path)` / `changeAssetPath(path)` — update breadcrumb navigation
+- `changeContentFolder(id)` / `changeAssetFolder(id)` — the folder shown (`null`: the root)
 - `changeEnvironment(env)` — switch preview environment (persisted per space)
-- Contents (computed from `contentSummaries`, each with its `fullSlug` worked out from the folder chain, `core/utils/content-summaries.ts`): `contents`, `contentFolders` (breadcrumbs, the Move dialog), `contentDocuments` (the Link field), `contentById` (the References / Reference fields show their documents from it, live). Read again on every `contents` change event; when spaces grow, patch it from the event instead ([roadmap](roadmap/content-store-patch.md))
-- `_syncSpaceData(spaceId)` — private `rxMethod`, fed from `onInit` with `selectedSpaceId` (or `undefined` while signed out). Owns the live queries of the selected space (`spaceService.findOne`, `findEnvironments`) and its `schemas` and contents (`GET …/contents/names`; HTTP fetch + refetch on the space's SSE change events): on every id change it clears the space, its environments, `schemas` and contents, then `switchMap`s to the new space's queries, closing the old ones (and, with the last subscriber, that space's `EventSource`). Each query retries with exponential backoff (1s → 30s cap) and an error toast. Gated on `UserStore.isAuthenticated` because this root store outlives the signed-in shell
+- Contents (computed from `contentFolderSummaries` and `contentDocumentSummaries`, each with its `fullSlug` worked out from the folder chain, `core/utils/content-summaries.ts`): `contents`, `contentFolders` (breadcrumbs, the Move dialog), `contentDocuments` (the Link field), `contentById` (the References / Reference fields show their documents from it, live). Read again on every `contents` change event; when spaces grow, patch it from the event instead ([roadmap](roadmap/content-store-patch.md))
+- `_syncSpaceData(spaceId)` — private `rxMethod`, fed from `onInit` with `selectedSpaceId` (or `undefined` while signed out). Owns the live queries of the selected space (`spaceService.findOne`, `spaceEnvironmentService.findAllNames`) and its `schemas`, contents and asset folders (`GET …/contents/folders`, `…/contents/documents`, `…/assets/folders`; HTTP fetch + refetch on the space's SSE change events): on every id change it clears the space, its environments, `schemas`, contents and asset folders, then `switchMap`s to the new space's queries, closing the old ones (and, with the last subscriber, that space's `EventSource`). Each query retries with exponential backoff (1s → 30s cap) and an error toast. Gated on `UserStore.isAuthenticated` because this root store outlives the signed-in shell
 
 **The URL selects the space, not the store.** Every space route lives under a componentless `spaces/:spaceId` parent in `features-routing.module.ts`, guarded by `spaceSelectionGuard` (`apps/web/src/app/core/guards/space-selection.guard.ts`). The guard waits for `loaded$` (a `withProps` observable of `loaded`, created once so guards don't leave an effect behind per navigation), then:
 - `:spaceId` is in `spaces` → `changeSpace()` if it differs from the stored selection, allow.
@@ -119,7 +119,7 @@ Not a store: the installation's label (`LOCALESS_INSTANCE_NAME` / `LOCALESS_INST
 (`AppConfigService.config().instance`, from `GET /api/config`), shown by `ll-instance-label` in the sidebar and on the
 login page. It is deployment configuration, not data: there is no settings table or settings page.
 
-Runtime server configuration (login providers, plugins, machine translation) is not in a store: it is `AppConfigService.config()` (`core/api/`), loaded from `GET /api/config` before the first render — see [Frontend Architecture](frontend-architecture.md#server-integration).
+Runtime server configuration (login message, plugins, machine translation) is not in a store: it is `AppConfigService.config()` (`core/api/`), loaded from `GET /api/config` before the first render — see [Frontend Architecture](frontend-architecture.md#server-integration).
 
 ---
 
@@ -139,14 +139,14 @@ Fully client-side user preferences, persisted to `localStorage`. No server inter
   assetLayout: 'list' | 'grid',
   assetDialogLayout: 'list' | 'grid',
   translationLayout: 'list' | 'tree',
-  markdownMode: 'source' | 'wysiwyg',  // how MARKDOWN fields are edited
+  markdownMode: 'source' | 'wysiwyg',  // how markdown fields are edited
   lastSeenWhatsNewVersion: string   // newest What's New entry the user has opened
 }
 ```
 
 Theme switching applies CSS classes + `data-theme` attribute to `<html>` immediately. `'auto'` is resolved once: `load()` (run in `onInit`) checks the OS `prefers-color-scheme` media query at startup and patches `theme` to `'light'` or `'dark'`. It does not listen for later OS changes.
 
-`markdownMode` is the author's chosen way of editing MARKDOWN content fields — raw markdown or the visual editor — remembered across reloads and shared by every markdown field at once. See [Contents → Field Editors](features/spaces/contents.md#the-mode-is-a-remembered-user-preference).
+`markdownMode` is the author's chosen way of editing markdown content fields — raw markdown or the visual editor — remembered across reloads and shared by every markdown field at once. See [Contents → Field Editors](features/spaces/contents.md#the-mode-is-a-remembered-user-preference).
 
 ---
 

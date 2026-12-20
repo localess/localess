@@ -11,6 +11,8 @@ The Assets page and the asset picker load the whole open folder in one request a
 works with a handful of files, so nothing checks paging, sorting or the picker's file-type filter with a folder of real
 size, or that the page stays usable with 1,000 files.
 
+Superseded (2026-10-22): the Assets page and the picker are paged, sorted and searched on the server (`GET …/assets`, [Pagination](../server/pagination.md), [Search](search.md)); what "Non-goals" and "Seen while designing" say about it is as designed.
+
 ## Goals
 
 1. A test template `assets_large` ("Assets (large)"), same rule as the other test templates (only with
@@ -46,7 +48,7 @@ size, or that the page stays usable with 1,000 files.
     text file has its own size: `file-0001` is the smallest file (1 byte), `file-0999` the largest (999 bytes); the
     PNGs share one size between them;
   - names zero-padded so that name order equals number order.
-- **A schema and a document for the picker**: `gallery` (ROOT) with `images` (ASSETS, images only) and `files` (ASSETS,
+- **A schema and a document for the picker**: `gallery` (root) with `images` (`assets`, images only) and `files` (`assets`,
   any file); one document `Gallery` (draft, no values).
 
 ### How it is created

@@ -93,7 +93,7 @@ that has since committed.
 | Asset response (incl. `/original`, `/download`) | 365 days | 365 days | browser / CDN |
 | Asset `304 Not Modified` | 365 days | 365 days | browser / CDN |
 | Asset canonical-size redirect (`w`/`h` above source) | 365 days | 365 days | browser / CDN |
-| 400 — invalid asset transform param | 1 hour | 1 hour | browser / CDN |
+| 400 — invalid asset transform param, id, `version`, `kind` or on/off flag | 1 hour | 1 hour | browser / CDN |
 | 404 — space not found | 7 days | 7 days | browser / CDN |
 | 404 — content not published / not found in the locale or the fallback locale (content routes only) | 10 min | 10 min | browser / CDN |
 | 404 — translations never published, slug not found | *(no `Cache-Control` header sent)* | | |
@@ -113,7 +113,7 @@ CACHE_SHARE_MAX_AGE             = DAY * 7       // 604800s
 CACHE_ASSET_NOT_FOUND_MAX_AGE   = DAY * 7       // 604800s — 404 for an asset with no row
 CACHE_ASSET_MAX_AGE             = DAY * 365     // 31536000s
 CACHE_REDIRECT_MAX_AGE_DEFAULT  = MINUTE        // 60s — default redirect TTL, overridable per-token via `cacheTtl`
-CACHE_BAD_REQUEST_MAX_AGE       = HOUR          // 3600s — cached 400 for rejected asset params
+CACHE_BAD_REQUEST_MAX_AGE       = HOUR          // 3600s — cached 400 for rejected params (asset transforms, ids, `version`, `kind`, on/off flags)
 ```
 
 ---

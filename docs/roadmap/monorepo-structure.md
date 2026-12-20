@@ -1,6 +1,6 @@
 # Repository structure: pnpm workspace monorepo
 
-**Status:** In progress (branch `refactor/monorepo-structure`, stacked on `feat/self-hosted-nestjs-postgres`)
+**Status:** Done — phases A–E complete (branch `refactor/monorepo-structure`, stacked on `feat/self-hosted-nestjs-postgres`); Turborepo deferred
 · **Recorded:** 2026-10-09
 
 ## Why
@@ -42,6 +42,8 @@ localess/
 ├── package.json                # scripts only; packageManager pins pnpm
 └── pnpm-workspace.yaml         # workspaces (apps/*, packages/*), catalog, overrides, allowBuilds
 ```
+
+Since then: `apps/e2e` (`@localess/e2e`, Playwright) was added; `apps/server/src/shared/` holds what several modules use; `infra/` has `secrets` and no `mail`; users are `modules/users`, the Firebase import is `modules/firebase-import` (not `cli/`); `packages/shared` has `roles.ts` in place of permissions; a feature also has its `/api/management/v1` controller. See [Server architecture](../server/architecture.md).
 
 Rules:
 

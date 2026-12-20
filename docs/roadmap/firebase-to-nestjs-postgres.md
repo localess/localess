@@ -4,6 +4,8 @@
 **Scope:** replace every Firebase dependency (Functions, Firestore, Storage, Auth, Hosting, Remote Config,
 Analytics, Performance) with one self-hosted Node process.
 
+> **Superseded in places:** sections 1–9 are the plan as written, the progress log what each phase built at the time. Since then: UUIDv7 ids, snapshots in place of `*_published` and the version counters, the tree by `parent_id` ([Database structure](database-structure.md)); one role per user in place of permissions ([User roles](../frontend-permissions.md)); `/api/cdn/v1` and `/api/management/v1` with typed tokens ([V1 API](../v1-api.md), [Auth Tokens](../auth-tokens.md)); no Google / Microsoft sign-in ([Social login](social-login.md)); the pnpm workspace paths (`apps/server`, `packages/shared`: [Repository structure](monorepo-structure.md)); image transforms are not stored (no rendition cache); migrations are `0000_init` plus the `0001_locales` seed. Current rules: [Server architecture](../server/architecture.md).
+
 ## Target
 
 ```
@@ -190,7 +192,7 @@ delete). Concretely:
   `admin` passes everything, `custom` needs the permission — the same helpers as
   `functions/src/utils/user-auth-utils.ts`. `firestore.rules` / `storage.rules` are translated rule by
   rule (the inventory is in the appendix); the non-trivial ones become service checks:
-  - task create/delete: caller must hold the permission named by `kind`; `ASSET_REGEN_METADATA` admin-only;
+  - task create/delete: caller must hold the permission named by `kind`; `asset_regen_metadata` admin-only;
   - user update/delete: `canGrant` + "outrank" check (can't edit self, admins, or users with permissions
     you lack);
   - webhook URL validation (https, ≤ 2048 chars, localhost exception) moves into the zod DTO.
@@ -239,7 +241,7 @@ the `POST …/tasks` multipart request, which removes the `tmpPath` validation e
 **Job worker** (replaces `task-oncreate`, using what we already have — Postgres — no Redis):
 
 ```sql
-update tasks set status = 'IN_PROGRESS', locked_by = $worker, locked_at = now()
+update tasks set status = 'in_progress', locked_by = $worker, locked_at = now()
 where id = (select id from tasks where status = 'INITIATED'
             order by created_at for update skip locked limit 1)
 returning *;
@@ -407,7 +409,7 @@ phases 3–5 land together.
 
 - **Phase 4 — done.** Task worker (`src/tasks/`): all nine task kinds, archive layouts and file names
   unchanged (a hand-built Firebase-era archive with string `data` imports in the tests), queue claimed
-  with `FOR UPDATE SKIP LOCKED`, stale IN_PROGRESS tasks failed rather than re-run, exports streamed
+  with `FOR UPDATE SKIP LOCKED`, stale in_progress tasks failed rather than re-run, exports streamed
   into storage, imports read entry by entry from the stored zip with size caps (no extraction to disk,
   so no zip-slip; caps stop zip bombs). Imports are transactional and bump versions / emit events /
   fire webhooks like the triggers did. Round-trip tests export each kind from one space and import it
@@ -459,6 +461,8 @@ phases 3–5 land together.
   environment).
 
 ## Open decisions
+
+As built: 1 local FS, an S3-compatible driver still open ([Production](../deployment/production.md)); 2 no, Firebase was removed (Phase 7); 3 kept, DeepL and Google are both integrations ([Settings](../features/admin/settings.md)); 4 SMTP optional (`LOCALESS_SMTP_URL`), admins copy a reset link without it; 5 single container by default, several instances supported.
 
 1. **Storage default** — local FS (proposed) vs. S3-first. FS limits you to one instance unless the
    volume is shared.

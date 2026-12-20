@@ -14,7 +14,7 @@ Contents and Assets import and export are removed; they move with the full expor
 - **Schemas:** export and import a `.localess.zip` (or an old `.lls.zip`), schemas identified by name (no database ids:
   the relations between schemas are names, so they hold in any space).
 - **One file format:** `.localess.zip` with a `manifest.json` and the entities as JSON Lines, streamed both ways.
-- **Translate Locale** is a task too (`TRANSLATION_TRANSLATE`).
+- **Translate Locale** is a task too (`translation_translate`).
 - **The engine:** one task at a time per space, `LOCALESS_TASK_CONCURRENCY` per instance (default 1), progress, a
   structured result, all-or-nothing imports, who started each task; a progress dialog follows a task, a notification
   tells its end; each role sees the kinds it may start.
@@ -34,5 +34,5 @@ syncing contents between environments becomes a need, see the options in
 
 ## Related
 
-- A unique index on `contents (space_id, full_slug)` (would make duplicate slugs impossible) is still an open migration
-  decision ([content and asset trees](content-asset-tree.md)).
+- Done: duplicate slugs are impossible. Not by a unique index on `contents (space_id, full_slug)` (`full_slug` is no longer stored) but by
+  `contents_slug_idx`, unique per parent ([content and asset trees](content-asset-tree.md)).

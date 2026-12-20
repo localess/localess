@@ -4,7 +4,7 @@
 
 ## Overview
 
-Publishing takes a snapshot of content into `content_snapshots`, and of translations into `translation_snapshots` (`version = 'published'`). The public API serves published requests from those rows. Drafts (`?version=draft`) are snapshots too (`version = 'draft'`), built on the first draft request after a change; so are the `/links` lists (`content_link_snapshots`). Publishing is the only way to make content visible to `*_PUBLIC` tokens, in `/links` too.
+Publishing takes a snapshot of content into `content_snapshots`, and of translations into `translation_snapshots` (`version = 'published'`). The public API serves published requests from those rows. Drafts (`?version=draft`) are snapshots too (`version = 'draft'`), built on the first draft request after a change; so are the `/links` lists (`content_link_snapshots`). Publishing is the only way to make content visible to `public` tokens, in `/links` too.
 
 Every write follows the same shape on the server: one transaction that changes the rows, drops the snapshots it makes stale, which moves their [`cv`](cdn-caching.md) (content: the changed documents' drafts and the `/links` lists, under the space's contents lock; translations: the draft maps, under the translations lock) and queues change events (`pg_notify`, delivered to the UI over SSE). Webhooks are dispatched only **after** the transaction commits, so a receiver that fetches the API sees the new state.
 
@@ -14,9 +14,9 @@ Every write follows the same shape on the server: one transaction that changes t
 
 ```
 1. User clicks "Publish" in the UI
-2. Angular ContentService → POST /api/app/spaces/:spaceId/contents/:id/publish   (CONTENT_PUBLISH)
+2. Angular ContentService → POST /api/app/spaces/:spaceId/contents/:id/publish   (CONTENT_WRITERS)
 3. ContentService.publish(), in one transaction:
-   a. reads the document (or, for a FOLDER, every DOCUMENT under it that changed since it was
+   a. reads the document (or, for a folder, every document under it that changed since it was
       last published) and the space's schemas
    b. extracts locale-specific data for each space locale (buildDocumentStorage) and upserts one
       published content_snapshots row per (content, locale), all with the publish time as built_at:
@@ -39,10 +39,10 @@ Every write follows the same shape on the server: one transaction that changes t
 ### Content Unpublish Flow
 
 ```
-1. Angular → POST /api/app/spaces/:spaceId/contents/:id/unpublish   (CONTENT_PUBLISH)
+1. Angular → POST /api/app/spaces/:spaceId/contents/:id/unpublish   (CONTENT_WRITERS)
 2. ContentService.unpublish(), in one transaction:
-   - for a DOCUMENT: clears published_at and deletes its published content_snapshots rows (drafts stay)
-   - for a FOLDER: does the same for every published document under the folder
+   - for a document: clears published_at and deletes its published content_snapshots rows (drafts stay)
+   - for a folder: does the same for every published document under the folder
    - drops both /links lists, emits change events
 3. After commit: CONTENT_UNPUBLISHED webhook
 ```
@@ -53,7 +53,7 @@ Every write follows the same shape on the server: one transaction that changes t
 
 ```
 1. User clicks "Publish Translations" in the UI
-2. Angular TranslationService → POST /api/app/spaces/:spaceId/translations/publish   (TRANSLATION_PUBLISH)
+2. Angular TranslationService → POST /api/app/spaces/:spaceId/translations/publish   (CONTENT_WRITERS)
 3. TranslationService.publish() → TranslationSnapshotRepository.publish(), in one transaction:
    a. takes the space's translations lock
    b. reads every translation row of the space
@@ -78,19 +78,20 @@ Writes that drop the drafts: every translation save, delete all, machine transla
 ```
 1. User saves a translation key in the UI
 2. Angular TranslationService → /api/app/spaces/:spaceId/translations[...]   (POST / PATCH / PUT / DELETE)
-3. TranslationService.write(), in one transaction: row change + draft snapshots dropped + change events
+3. TranslationService → TranslationRepository.write(), in one transaction: row change + draft snapshots dropped + change events
 4. After commit: TRANSLATION_CHANGED webhook
 ```
 
-### Import Task (TRANSLATION_IMPORT)
+### Import Task (translation_import)
 
-A flat JSON import is the same `TRANSLATION_IMPORT` task kind with `task.locale` set; without `task.locale` it is a full import. Both run in the task worker (`apps/server/src/modules/tasks/services/translation-transfer.service.ts`), write all rows in one transaction and drop the draft snapshots (`repositories/translation-transfer.repository.ts`).
+A flat JSON import is the same `translation_import` task kind with `task.params.type` `'translation-json-flat'` (and `params.locale`); with any other `params` it is a full import. Both run in the task worker (`apps/server/src/modules/tasks/services/translation-transfer.service.ts`), write all rows in one transaction and drop the draft snapshots (`repositories/translation-transfer.repository.ts`).
 
-### CLI push on the Management API (POST /api/management/v1/spaces/:spaceId/translations/:locale)
+### CLI push on the Management API (POST /api/management/v1/spaces/:spaceId/translations/:locale/create, …/:locale/update, …/translations/delete)
 
 ```
-1. Manage endpoint writes all rows in one transaction
-2. The same transaction drops the draft snapshots
+1. Each action writes its rows in one transaction
+2. The same transaction drops the draft snapshots (when something was written)
+3. After commit: TRANSLATION_CHANGED webhook (when something was written)
 ```
 
 ---
@@ -138,7 +139,7 @@ Resolution is done at request time with batched `where id = any(...)` queries: l
 - **Top level** — the CDN handlers destructure them out and replace them with resolved maps, or omit the keys entirely when the corresponding `resolve*` flag is absent.
 - **Inside a `references` map** — `stripStorageIds()` (`apps/server/src/modules/contents/utils/strip-storage-ids.ts`) removes them, so a resolved reference carries only its metadata, `locale` and `data`.
 
-They are redundant on the wire: each one is a denormalized index of edges that already exist in `data`, since a `REFERENCE` field value is `{ kind: 'REFERENCE', uri }`. A consumer follows a further reference by reading that `uri` and looking it up in the same map — which is also why reference resolution can stay one level deep without losing information.
+They are redundant on the wire: each one is a denormalized index of edges that already exist in `data`, since a `reference` field value is `{ kind: 'reference', uri }`. A consumer follows a further reference by reading that `uri` and looking it up in the same map — which is also why reference resolution can stay one level deep without losing information.
 
 Do not reintroduce them into a response. `stripStorageIds` uses a rest-destructure so a field added to `ContentDocumentStorage` later is carried through rather than silently dropped, and its tests pin both behaviours.
 
@@ -152,6 +153,6 @@ Do not reintroduce them into a response. `stripStorageIds` uses a rest-destructu
 - `apps/server/src/shared/data-rules/content-snapshots.ts` — the contents lock, `dropContentDrafts`, `dropContentLinks`, `dropContentLocale`
 - `apps/server/src/modules/contents/utils/content-extract.ts` — locale extraction (`buildDocumentStorage`)
 - `apps/server/src/modules/contents/services/content-delivery.service.ts` — published/draft document reads, `/links`, link/reference/asset resolution (queries and the draft and `/links` builds in `repositories/content-delivery.repository.ts`)
-- `apps/server/src/modules/translations/services/translation-delivery.service.ts` — published/draft translation reads and the CLI push; `buildTranslationMap` in `utils/translation.utils.ts`
-- `apps/server/src/modules/tasks/services/*-transfer.service.ts` — imports; their `repositories/*-transfer.repository.ts` write each import in one transaction and drop the snapshots it makes stale (contents, translations)
-- `apps/server/src/modules/translations/controllers/translation.management.controller.ts` — CLI translation push endpoint (Management API)
+- `apps/server/src/modules/translations/services/translation-delivery.service.ts` — published/draft translation reads and the Management API translation actions (the CLI push); `buildTranslationMap` in `utils/translation.utils.ts`
+- `apps/server/src/modules/tasks/services/*-transfer.service.ts` — imports; their `repositories/*-transfer.repository.ts` write each import in one transaction and drop the snapshots it makes stale (translations; there is no content import task)
+- `apps/server/src/modules/translations/controllers/translation.management.controller.ts` — translation actions (create, update, delete: the CLI translation push) on the Management API

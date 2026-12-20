@@ -43,7 +43,7 @@ Content delivery with cache-busting and asset transformation. All content/transl
 - **Locale fallback** — If the requested locale doesn't exist in the space, or was never published, the space's
   `defaultLocale` is served. The `Content-Language` header names the locale served, on translations and contents (a
   document's body also has it in `locale`); it is CORS-safelisted, so a site's script can read it.
-- **`kind`** (on `/links`) — `DOCUMENT` or `FOLDER`; any other value answers `400` (it used to return the whole list,
+- **`kind`** (on `/links`) — `document` or `folder`; any other value answers `400` (it used to return the whole list,
   unfiltered).
 - **`resolveLink=true`** — Expands cross-content link IDs to `ContentMetadata` objects, taken from the `/links` list of the
   same version: a published read resolves folders and published documents only, a draft every item. A link to a
@@ -185,19 +185,19 @@ against `GET …/schemas` and sends nothing with `--dry-run`.
 
 Any other key is refused with `400 invalid-argument "Bad request body"`, the pre-5.0.0 `type` (`upsert` / `sync`) and
 `dryRun` included, so an older CLI's dry run never writes. Unlike the import Task, push also rejects (400
-`invalid-argument`) a `SCHEMA`/`SCHEMAS` field whose `schemas` list is missing or empty — the editor could add no block
+`invalid-argument`) a `schema`/`schemas` field whose `schemas` list is missing or empty — the editor could add no block
 to it. Imports still accept such fields, since existing spaces and their exports may hold them. Returns `404 not-found`
 when the space does not exist.
 
 **Checks** (before any write; any error answers `400 failed-precondition "Referential integrity check failed"` with
 `details: { errors: string[] }` and writes nothing):
 
-- A schema keeps its type, as in the app: `Schema 'card': its type is NODE and can't change to ROOT. Use a new name, or delete the schema in the app first.`
-  Documents need a ROOT schema, `SCHEMA`/`SCHEMAS` fields a NODE and `OPTION`/`OPTIONS` fields an ENUM, and schemas
+- A schema keeps its type, as in the app: `Schema 'card': its type is node and can't change to root. Use a new name, or delete the schema in the app first.`
+  Documents need a root schema, `schema`/`schemas` fields a node and `option`/`options` fields an enum, and schemas
   outside the push that use it are not checked again. To change a type, delete the schema in the app and push it again.
 - Created and updated schemas keep the rules across fields, checked against the schemas as the push leaves them
   (`Schema 'page': field 'hero' allows 'gone', which does not exist`): unique field names, a previewable
-  `previewField` among them, `schemas` naming NODE schemas, `source` an ENUM.
+  `previewField` among them, `schemas` naming node schemas, `source` an enum.
 - In the write transaction the schemas the written fields refer to are locked (`lockSchemaReferences`); one renamed,
   deleted or retyped in the app since the plan answers the same 400 (`Schema 'gone' was renamed or deleted meanwhile`).
 
@@ -228,7 +228,7 @@ changes). It answers `200` (not Nest's POST default of `201`), as the Express ap
 
 The token guards check `spaceId`, `contentId` and `assetId` first (`assertValidIdParams()` in `apps/server/src/infra/http/v1/v1-request.ts`; asset routes call `validIdParams()`). A value that doesn't match `^[A-Za-z0-9_-]{1,128}$` (`apps/server/src/infra/http/v1/id-param.ts`) gets `400 invalid-argument` — on the CDN with `Cache-Control: public, max-age=3600` (`CACHE_BAD_REQUEST_MAX_AGE`), on the Management API `no-store` — so a bad ID never reaches the token check, a query or a storage key.
 
-The check dates from the Firebase era, when IDs were spliced into Firestore and Storage paths and `GET /contents/X%2Fdraft?cv=…` could serve the **unpublished draft** file under a public token. IDs are now bound SQL parameters, but asset IDs still form storage keys (`spaces/{spaceId}/assets/{assetId}/original`), so the check stays.
+The check dates from the Firebase era, when IDs were spliced into Firestore and Storage paths and `GET /contents/X%2Fdraft?cv=…` could serve the **unpublished draft** file under a public token. IDs are now bound SQL parameters, but asset IDs still form storage keys (`spaces/{spaceId}/assets/{assetId}/{original_name}`), so the check stays.
 
 Two more guards back it up:
 

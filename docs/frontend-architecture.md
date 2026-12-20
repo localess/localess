@@ -8,7 +8,7 @@
 |-------|-----------|
 | Framework | Angular 22 (standalone, zoneless, signals), TypeScript 6.0 |
 | State | NgRx Signals (`@ngrx/signals`) |
-| UI Components | Spartan/Helm (`packages/ui/`); Angular Material only as residue in `app.config.ts` (see below) |
+| UI Components | Spartan/Helm (`packages/ui/`); Angular Material only as residue in `app.config.ts` and `styles.scss` (see below) |
 | Styling | Tailwind CSS 4 + SCSS |
 | Backend access | `HttpClient` against the NestJS server (`/api/auth`, `/api/app`, `/api/config`); live updates over SSE (`/api/app/events`, `/api/app/spaces/:spaceId/events`) |
 | Rich Text | TipTap editor |
@@ -28,7 +28,7 @@ apps/web/src/
     features/              ← all authenticated feature routes (lazy-loaded)
     auth/                  ← AuthModule: login/ (email + password), reset/ (request link), reset-confirm/ (set new password), password-change/ (first sign-in with a password someone else chose)
     shared/                ← reusable UI: components, pipes, directives, cross-feature validators, UI model helpers
-  environments/            ← build-time constants only (appName, production, version)
+  environments/            ← build-time constants only (appName, production, debug, version)
   assets/                  ← static files (version.json, icons)
 packages/ui/               ← 44+ reusable Spartan/Helm components (imported as @spartan-ng/helm/*)
 ```
@@ -53,7 +53,7 @@ All authenticated routes live under `/features` and are protected by `authGuard(
     contents                        → ContentsModule      [ANY_ROLE]
     assets                          → AssetsModule        [ANY_ROLE]
     schemas                         → SchemasModule       [ANY_ROLE]
-    tasks                           → TasksModule         [CONTENT_WRITERS]
+    tasks                           → TasksModule         [TRANSLATORS]
     developers/                     → DevelopersModule    [DEVELOPERS]
       webhooks, webhooks/:webhookId → WebhooksComponent / WebhookDetailComponent
       open-api                      → OpenApiComponent (nested under developers, not a standalone route)
@@ -61,6 +61,7 @@ All authenticated routes live under `/features` and are protected by `authGuard(
   admin/
     users                           → UsersModule         [ADMINS]
     spaces                          → SpacesModule        [ADMINS]
+    settings                        → SettingsModule      [ADMINS]
 ```
 
 Guards in brackets are `roleGuard(list)` (`core/guards/role.guard.ts`), reading the role from `UserStore`; the server enforces the same lists on every `/api/app` call (`@RequireRole`; see [User Roles](frontend-permissions.md)).
@@ -74,7 +75,7 @@ Guards in brackets are `roleGuard(list)` (`core/guards/role.guard.ts`), reading 
 The SPA is served by the NestJS server on the same origin as the API, so every call is a relative `/api/...` URL and the session cookie travels automatically. In development `pnpm dev` (or `pnpm start` alone) proxies `/api` to the server (`proxy.conf.cjs`).
 
 - **`apiInterceptor`** (`core/api/api.interceptor.ts`) — adds `X-Requested-With: XMLHttpRequest` to every `/api/` request (the server's CSRF rule for cookie-authenticated writes), and treats a `401` from `/api/app/**` or `/api/auth/me` as signed out: `UserStore.signedOut()` and a redirect to `/auth/login`.
-- **`AppConfigService`** (`core/api/app-config.service.ts`) — loads `GET /api/config` in `provideAppInitializer` before the first render: login providers, login message, whether password reset by email is available, Unsplash plugin, machine translation enabled. This replaced the build-time `LOCALESS_*` defines, `firebase-config*.json` and Remote Config, so one build serves every install. Falls back to defaults (everything off) if the call fails.
+- **`AppConfigService`** (`core/api/app-config.service.ts`) — loads `GET /api/config` in `provideAppInitializer` before the first render: login message, whether password reset by email is available, Unsplash plugin, machine translation enabled. This replaced the build-time `LOCALESS_*` defines, `firebase-config*.json` and Remote Config, so one build serves every install. Falls back to defaults (everything off) if the call fails.
 - **`ChangeEventsService`** (`core/api/change-events.service.ts`) — one shared `EventSource` per stream, closed with its last subscriber: `GET /api/app/events` (spaces, users) or `GET /api/app/spaces/:spaceId/events` (everything in the space, the space itself included). `TaskNotifierService` listens to the selected space and to every space where a task the user started still runs. Events are `{ spaceId, entity, id?, op }`; after a reconnect it emits a resync event (`entity: '*'`) because events sent while disconnected are lost. The server sends each user only events for data they may read (`apps/server/src/modules/events/utils/event-access.ts`), and ends a stream when its session's access changes (signed out, disabled, deleted, role changed: checked on every 25 s heartbeat and at once on an event about the user's own account); the `EventSource` reconnects with the new role and resyncs, or gets 401 and stops.
 - **Error toasts** — `apiErrorMessage(error, fallback)` (`core/utils/api-error.ts`) turns a failed request into the action's message plus the server's reason (`{ message }`), e.g. "Document can not be moved: 'blog/home' is already used"; without a reason the plain fallback stays. `uploadErrorMessage` (413 → "the file is too large") and `translateErrorMessage` (412 → translation not configured) build on it.
 - **`liveQuery(scope, fetch)`** (`core/api/live-query.ts`) — the replacement for Firestore's `collectionData`/`docData`: fetches once, then refetches (debounced 100 ms) whenever a matching change event arrives. A fetch failing with a network error, 502, 503 or 504 (a deploy or restart) is retried with backoff (1 s doubling to 30 s) until the server answers, so open pages catch up instead of going stale; other errors (403, 404, 500 …) reach the subscriber, and a newer change event cancels a pending retry. Services return these long-lived Observables, so components did not change.
@@ -84,7 +85,7 @@ The SPA is served by the NestJS server on the same origin as the API, so every c
   `PASSWORD_CHANGE_REQUIRED`) until the password is changed.
 - **Uploads** — multipart `HttpClient` requests with progress (`reportProgress`); the server streams them to storage and returns the finished asset.
 
-Angular Material residue: `app.config.ts` still registers `provideNativeDateAdapter()` and `MAT_PAGINATOR_DEFAULT_OPTIONS` (the latter has no remaining consumer — `ll-paginator` reads `PAGINATOR_DEFAULT_OPTIONS`). No `MatDialog` usage remains; dialogs use `HlmDialogService`.
+Angular Material residue: `app.config.ts` still registers `provideNativeDateAdapter()` and `MAT_PAGINATOR_DEFAULT_OPTIONS` (the latter has no remaining consumer — `ll-paginator` reads `PAGINATOR_DEFAULT_OPTIONS`), and `styles.scss` still includes the Material theme (`mat.theme`) and the `styles/_mat-*.scss` partials. No `MatDialog` usage remains; dialogs use `HlmDialogService`.
 
 ---
 
@@ -146,8 +147,8 @@ if one feature uses it, it lives in that feature.
   `create<Kind>Task` over `create` / `createImport`, `poll` over `findOne`, `translate` / `translateBatch` over
   `translateText`, `isKeyTaken`, `firstValue`), but calls the controller-named method or the same endpoint, never under
   another name in its place. URL builders that make no request are named for the URL (`TaskService.downloadUrl`).
-- **`stores/`** — the 4 NgRx Signal stores (see [frontend-state.md](frontend-state.md))
-- **`guards/`** — `roleGuard`, `spaceSelectionGuard`, the dirty-form (unsaved changes) guard
+- **`stores/`** — the 3 NgRx Signal stores (see [frontend-state.md](frontend-state.md))
+- **`guards/`** — `roleGuard`, `spaceSelectionGuard`, `guestGuard`, the dirty-form (unsaved changes) guard
 - **`utils/content-data.ts`** — `normalizeContent`, `copyBlock`: the shape documents are loaded, compared and saved in
 - **`AppErrorHandler`** (`error-handler/app-error-handler.service.ts`) — global Angular error handler for errors nobody handled (`provideBrowserGlobalErrorListeners()` in `app.config.ts` routes uncaught errors to it, including an HTTP call subscribed without an `error` callback). Shows a generic error toast via `NotificationService`, then delegates to the default handler (console). Chunk-load failures (a stale tab after a deploy) instead show a persistent "A new version is available" toast with a Reload action. A handled HTTP error is not reported here: the caller shows its own message, so the user sees one toast.
 - **`FormErrorHandlerService`** (`error-handler/form-error-handler.service.ts`) — maps reactive-form control errors to display messages
@@ -164,11 +165,11 @@ if one feature uses it, it lives in that feature.
 shared/           ← reusable UI only (`@shared/*`)
   models/        ← UI-only model helpers (labels, icons, sorting, form shapes). The API's JSON shapes themselves
                    (timestamps are ISO strings), enums and role lists come from `@localess/shared` (packages/shared)
-  components/    ← tree, table, paginator, filter-toolbar (see components/README.md), locale-icon, asset-card, background, logo,
+  components/    ← tree, table, paginator, filter-toolbar, upload-queue (see components/README.md), active-tasks, instance-label, locale-icon, asset-card, background, logo,
                    confirmation-dialog, image-preview-dialog, translate-locale-dialog, unsplash-assets-select-dialog, dialog (width constants)
   directives/    ← custom Angular directives
   pipes/         ← custom Angular pipes (incl. `hasRole`, see frontend-permissions.md)
-  validators/    ← reactive form validators used by more than one feature (`common`, `space`); single-feature validators
+  validators/    ← reactive form validators used by more than one feature (`common`, `label`, `space`); single-feature validators
                    live in their feature (e.g. `features/spaces/schemas/shared/schema.validator.ts`)
   generated/     ← auto-generated code (do not edit manually)
 ```

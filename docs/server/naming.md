@@ -17,7 +17,7 @@
 Module folders stay plural (`modules/spaces/`): a folder is the feature area, not one entity.
 
 Other files: `<name>.transformer.ts` with `to<Model>(entity)` functions (`toSpace`); utils by what they do
-(`translation.utils.ts`, `chunk-by-size.ts`, `permutation.ts`); workers `<name>.service.ts` or `<name>.runner.ts` in
+(`translation.utils.ts`, `chunk-by-size.ts`); workers `<name>.service.ts` or `<name>.runner.ts` in
 `workers/`.
 
 ## Controller and service methods
@@ -31,9 +31,9 @@ Other files: `<name>.transformer.ts` with `to<Model>(entity)` functions (`toSpac
   | One item | `findOne` | `GET /spaces/:spaceId` → `findOne` |
   | Another read | `find<What>` | `findFolders`, `findUsage`, `findTemplates`, `findOverview`, `findSourceSpaces` |
   | Create | `create` | `SpaceLocaleController.create` (`POST /spaces/:spaceId/locales`) |
-  | Change | `update`, `update<What>` | `updateData`, `updateAccess` |
+  | Change | `update`, `update<What>` | `updateData`, `updateStatus` |
   | Delete | `remove`, `remove<What>` | `removeAll` |
-  | A domain action | its verb | `publish`, `rename`, `move`, `setDefaultLocale`, `cancel`, `regenerate`, `invite` |
+  | A domain action | its verb | `publish`, `rename`, `move`, `setDefaultLocale`, `cancel`, `regenerate` |
   | A count | `count` | `GET /contents/count` |
 
   The web's service for the controller (`AssetController` → `AssetService`, a sub-entity's own: `TaskLogController` →
@@ -46,9 +46,9 @@ Other files: `<name>.transformer.ts` with `to<Model>(entity)` functions (`toSpac
   parent's.
 
 **Exceptions**, named after what they serve, not CRUD: the CDN and Management (v1) controllers (`contentBySlug`,
-`translationValues`, `pushSchemas`), auth (`login`, `logout`, `me`, `callback`), infra (`check`, `stream`), and plugins
+`translationValues`, `pushSchemas`), auth (`login`, `logout`, `me`, `requestPasswordReset`), infra (`check`), and plugins
 (`search`, `random`). A service method used only by other services (not a route) is named by what it does
-(`createFromTemplate`, `findPublic`, `findOneRow`).
+(`createFromTemplate`, `findPublic`).
 
 ## Injected dependencies
 
@@ -115,8 +115,8 @@ Other files: `<name>.transformer.ts` with `to<Model>(entity)` functions (`toSpac
   `export type X = z.infer<typeof zX>`: `zSpaceCreate` / `SpaceCreate`, `zSpacePageable` / `SpacePageable`. The
   server validates with `zX` (`@localess/shared/zod`); the web types its body with `X` (`@localess/shared`, type only,
   so it never loads zod). The constants both sides need (`SPACE_SORT_FIELDS`, `PASSWORD_MIN_LENGTH`) live in the
-  entity's `.model.ts`, and a name that is already a domain model is never reused (`TaskImport` is the import task,
-  so its request is `TaskImportCreate`).
+  entity's `.model.ts`, and a name that is already a domain model is never reused (`TaskSchemaImport` / `TaskTranslationImport` are the import tasks,
+  so the import request is `TaskImportCreate`).
 - **Rule, unknown fields:** a body schema is `z.strictObject` (an unknown field is a 400 that names it, not a field
   dropped in silence); a query schema is `z.object` (a link may carry parameters of its own: a cache-buster, a
   tracking tag). A field kept for clients of an older build is listed in the schema, as `content.zod.ts` does with

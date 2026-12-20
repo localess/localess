@@ -1,6 +1,6 @@
 # API token types, CDN API and Management API
 
-> Status: implemented (2026-10-14). **Paths since changed:** the CDN API moved to `/api/cdn/v1` (with `/api/v1` kept as a deprecated alias) and the Management API to `/api/management/v1`; this record keeps the paths as decided at the time, see [V1 API](../v1-api.md). Related: [V1 API](../v1-api.md) · [Auth Tokens](../auth-tokens.md) · [CDN & Caching](../cdn-caching.md)
+> Status: implemented (2026-10-14). **Paths since changed:** the CDN API moved to `/api/cdn/v1` (with `/api/v1` kept as a deprecated alias) and the Management API to `/api/management/v1`; this record keeps the paths as decided at the time, see [V1 API](../v1-api.md). **Management routes since changed (2026-12-13):** `POST …/translations/:locale` was replaced by the translation actions (`GET …/translations/keys`, `POST …/translations/:locale/create`, `…/:locale/update`, `…/translations/delete`), and `POST …/schemas` creates and updates only. Related: [V1 API](../v1-api.md) · [Auth Tokens](../auth-tokens.md) · [CDN & Caching](../cdn-caching.md)
 
 ## Goal
 

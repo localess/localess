@@ -12,14 +12,14 @@ Webhooks deliver HTTP POST notifications to external URLs when content or transl
 webhooks       (id uuid, space_id, name, url, enabled, events text[], headers jsonb, secret, created_at, updated_at)
                 — secret and each header value encrypted (see "Encrypted at rest" below); header names as they are
 webhook_logs   (id uuid, webhook_id → webhooks on delete cascade, delivery fields, created_at)
-                — execution history (not capped or pruned; one row per delivery)
+                — execution history (one row per delivery; pruned after `LOCALESS_WEBHOOK_LOG_DAYS`, see "Execution Logging")
 ```
 
-Postgres tables defined in `apps/server/src/infra/database/schema.ts`. Enabled webhooks for an event are found with a GIN index on `events` (`events @> array[event]`).
+Postgres tables defined in `apps/server/src/infra/database/schema.ts`. Enabled webhooks for an event are found with `events @> array[event]` among the space's webhooks (`WebhookDeliveryRepository.findTargets`; the only index is `webhooks_space_idx` on `space_id, name`, there is no GIN index on `events`).
 
 **Access control:** Developers and Admins (`@RequireRole(DEVELOPERS)` on `WebhookController` and `WebhookLogController`; the Developers route has `roleGuard(DEVELOPERS)`, the `webhooks` / `webhook_logs` events go to the same roles). Logs are read-only through the API; only the server's dispatcher writes them.
 
-App API (`apps/server/src/modules/webhooks/controllers/webhook.controller.ts`):
+App API (`apps/server/src/modules/webhooks/controllers/webhook.controller.ts`, the logs in `webhook-log.controller.ts`):
 
 | Method | Path | |
 |---|---|---|
@@ -81,7 +81,7 @@ rotation](deployment/updates.md#rotating-the-secret-key) like the integration ke
 - Without a secret key on the server (data directory not writable and `LOCALESS_SECRET_KEY` unset), creating a signed
   webhook, a new secret or a header value is a `503` with the reason; a webhook without them works.
 - When the server can't decrypt them (the secret key changed or was lost), a delivery sends nothing: it is logged as a
-  `SECRET` failure, "create a new secret, or enter the headers again". The URL's query values are not encrypted (the
+  `secret` failure, "create a new secret, or enter the headers again". The URL's query values are not encrypted (the
   list's search reads the URL); they are masked in answers and logs.
 - The Firebase import encrypts them the same way; without a secret key it leaves them out, with a warning.
 
@@ -98,9 +98,9 @@ the **path** (Netlify, Vercel or Slack hook URLs) can't be told apart from a pla
 |-------------------------|-------------------------|---------------------------------------------------|
 | `CONTENT_PUBLISHED`     | `content.published`     | `ContentService.publish()` (`POST …/contents/:id/publish`) |
 | `CONTENT_UNPUBLISHED`   | `content.unpublished`   | `ContentService.unpublish()` (`POST …/contents/:id/unpublish`) |
-| `CONTENT_CHANGED`       | `content.changed`       | Document data save, document metadata edit that keeps its slug (a slug change or move fires nothing), delete (one per deleted item, folders and their subtrees included), content import |
+| `CONTENT_CHANGED`       | `content.changed`       | Document data save, document metadata edit that keeps its slug (a slug change or move fires nothing), delete (one per deleted item, folders and their subtrees included) |
 | `TRANSLATION_PUBLISHED` | `translation.published` | `TranslationService.publish()` (`POST …/translations/publish`) |
-| `TRANSLATION_CHANGED`   | `translation.changed`   | Every translation write through the app API (`TranslationService.write()`), translation import with changes, a Management API translation push (`POST /api/management/v1/spaces/:s/translations/:locale`) that wrote something (not a dry run or a no-op) |
+| `TRANSLATION_CHANGED`   | `translation.changed`   | Every translation write through the app API (`TranslationService`: `create`, `update`, `updateLocale`, `rename`, `remove`, `removeAll`), translation import with changes, a Translate Locale task that wrote something, a Management API translation action (`POST /api/management/v1/spaces/:s/translations/:locale/create`, `…/:locale/update`, `…/translations/delete`) that wrote something (not when every key was skipped) |
 
 Events are dispatched only **after** the transaction that caused them commits, and the request does not wait for delivery (`WebhookDispatcher.dispatch()` is fire-and-forget; shutdown waits for deliveries in flight).
 ---
@@ -140,7 +140,7 @@ Body: JSON-serialised WebhookPayload
 
 - Timeout: **30 seconds**
 - Retries: **none**
-- Redirects: **not followed.** A 3xx is logged as an `HTTP` failure with its status code.
+- Redirects: **not followed.** A 3xx is logged as an `http` failure with its status code.
 - Response body: at most 4 KB is read, which is all that gets logged.
 - All enabled webhooks for an event fire concurrently via `Promise.allSettled()` (one failure does not block others). Each webhook signs its own copy of the payload, so no webhook ever sees another's signature.
 
@@ -148,12 +148,12 @@ Body: JSON-serialised WebhookPayload
 
 Delivery runs from the Localess server, inside your network, and the URL and headers are chosen by a space manager. So `apps/server/src/shared/utils/webhook-request.ts` limits where a webhook can go. Without these limits, a webhook, or a redirect from one, could reach internal services or a cloud metadata server (`169.254.169.254`, which on most clouds issues instance credentials) and the reply would show up in the webhook log.
 
-- **URL** (`checkWebhookUrl`): `https:` only, on the default port, with no credentials in the URL. `localhost`, `*.localhost`, `*.internal`, `metadata.google.internal` and private IP literals are refused. The WHATWG URL parser normalises shorthand forms such as `0x7f.1` and `2130706433` before the check.
+- **URL** (`checkWebhookUrl`): `https:` only, on the default port, with no credentials in the URL. `localhost`, `*.localhost`, `*.internal`, `metadata`, `metadata.google.internal` and private IP literals are refused. The WHATWG URL parser normalises shorthand forms such as `0x7f.1` and `2130706433` before the check.
 - **Resolved address** (`isBlockedAddress`, applied in the socket's DNS `lookup`): the connection is refused if the host resolves to any loopback, private, link-local, CGNAT, multicast, reserved or documentation range, IPv4 or IPv6, including IPv4-mapped IPv6. The check runs on the exact address being connected to, so DNS rebinding can't get around it.
 - **Headers** (`sanitizeWebhookHeaders`): custom headers can't set `Host`, `Metadata-Flavor`, `Content-Length`, `Transfer-Encoding`, `Connection`, `Content-Type`, `User-Agent`, or any `X-Webhook-*` or `webhook-*` header: saving one is a 400 (`isReservedWebhookHeader`), and one stored before is dropped at delivery.
 - **Local development** (`LOCALESS_WEBHOOK_ALLOW_INTERNAL=true`, default `false`): `http:` and local or private targets are allowed, and the resolved-address check is skipped, so a local receiver can be used. Never enable it in production.
 
-A refused delivery sends nothing. It is logged as a `NETWORK` failure with `errorMessage` "Webhook URL is not allowed: …".
+A refused delivery sends nothing. It is logged as a `network` failure with `errorMessage` "Webhook URL is not allowed: …".
 
 ---
 
@@ -203,18 +203,19 @@ Every delivery — success or failure — inserts a `webhook_logs` row and emits
 
 ```typescript
 enum WebhookStatus {
-  SUCCESS = 'SUCCESS',
-  FAILURE = 'FAILURE',
+  SUCCESS = 'success',
+  FAILURE = 'failure',
 }
 
 enum WebhookErrorType {
-  TIMEOUT = 'TIMEOUT',
-  NETWORK = 'NETWORK',
-  HTTP = 'HTTP',
-  SECRET = 'SECRET',     // its secret or a header value can't be decrypted on this server: nothing was sent
+  TIMEOUT = 'timeout',
+  NETWORK = 'network',
+  HTTP = 'http',
+  SECRET = 'secret',     // its secret or a header value can't be decrypted on this server: nothing was sent
 }
 
 interface WebhookLogBase {
+  id: string;
   event: WebhookEvent;
   url: string;
   requestSize: number;
@@ -255,14 +256,14 @@ Every delivery adds a row; `WebhookLogCleanupService` deletes rows older than `L
 |------------------------------------------------------------------------------|-------------------------|
 | `apps/server/src/modules/contents/services/content.service.ts` — `publish()`              | `CONTENT_PUBLISHED`     |
 | `apps/server/src/modules/contents/services/content.service.ts` — `unpublish()`            | `CONTENT_UNPUBLISHED`   |
-| `apps/server/src/modules/contents/services/content.service.ts` — `update()`, `updateData()`, `delete()` | `CONTENT_CHANGED` |
+| `apps/server/src/modules/contents/services/content.service.ts` — `update()`, `updateData()`, `remove()` | `CONTENT_CHANGED` |
 | `apps/server/src/modules/translations/services/translation.service.ts` — `publish()` | `TRANSLATION_PUBLISHED` |
 | `apps/server/src/modules/translations/services/translation.service.ts` — writes   | `TRANSLATION_CHANGED`   |
-| `apps/server/src/modules/tasks/services/content-transfer.service.ts`, `translation-transfer.service.ts` — imports | `CONTENT_CHANGED` / `TRANSLATION_CHANGED` |
+| `apps/server/src/modules/tasks/services/translation-transfer.service.ts` (import), `translation-translate.service.ts` (Translate Locale) | `TRANSLATION_CHANGED` |
 
 All call `WebhookDispatcher.dispatch(spaceId, event, data)` from `apps/server/src/shared/services/webhook-dispatcher.service.ts`.
 
-> Translation pushes through the Management API (`POST /api/management/v1/.../translations/:locale`) dispatch `translation.changed` too (`TranslationDeliveryService.push()`).
+> Translation actions on the Management API (`POST /api/management/v1/.../translations/:locale/create`, `…/:locale/update`, `…/translations/delete`) dispatch `translation.changed` too, when something was written (`TranslationDeliveryService.create()` / `update()` / `remove()`).
 
 ---
 
@@ -301,7 +302,7 @@ Webhooks created in the app start enabled (`WebhookRepository.create` sets `enab
 |--------------------------------------------------|---------------------------------------------------------------------------|
 | `apps/server/src/infra/database/schema.ts`                  | `webhooks` and `webhook_logs` tables                                      |
 | `packages/shared/src/models/webhook.model.ts`         | Types — `WebhookEvent` and friends (server and web)                       |
-| `apps/server/src/modules/webhooks/controllers/webhook.controller.ts` | App API — CRUD, status toggle, logs, URL validation                   |
+| `apps/server/src/modules/webhooks/controllers/webhook.controller.ts` | App API — CRUD, status toggle, signing secret (logs: `webhook-log.controller.ts`; URL validation: `services/webhook.service.ts`) |
 | `apps/server/src/shared/services/webhook-dispatcher.service.ts` | HTTP dispatch, HMAC signing, execution logging                         |
 | `apps/server/src/shared/utils/webhook-request.ts`       | Destination checks (URL, resolved address, headers), guarded POST         |
 | `apps/web/src/app/features/spaces/developers/webhooks/webhook.service.ts`     | Frontend HttpClient CRUD + log queries (live queries over SSE)            |

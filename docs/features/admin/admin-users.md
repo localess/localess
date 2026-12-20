@@ -28,12 +28,12 @@ apps/web/src/app/shared/models/user-role.model.ts
 
 Displays one page of users (`ll-table`, `ll-paginator`), paged, sorted and searched on the server: `GET /api/app/users` answers a `Page<User>` (`?page=&size=&sort=&direction=`, `?search=` on email or display name, `?active=active|inactive`; sorts: `email` (default), `name`, `role`, `createdAt`, `updatedAt`). A `PagedList` (`core/utils/paged-list.ts`) holds the query.
 
-**Injected services:** `HlmDialogService`, `ChangeDetectorRef`, `NotificationService`, `UserService`, `Injector`
+**Injected services:** `HlmDialogService`, `ChangeDetectorRef`, `NotificationService`, `UserService`, `Injector`, `UserStore`
 
 The **Sign-in** column shows a mail icon when the user has a password (`hasPassword`), and *No password* otherwise: such a user can't sign in until they open a password reset link (⋮ → Copy password reset link).
 
 **Key behaviour:**
-- `loadData()` — fetches all users via `UserService`
+- `loadData()` — fetches the current page of users via `UserService`, again whenever the query changes
 - `onFilterChange(value: FilterToolbarValue)` — sends the toolbar's search and the Active filter to the server, from the first page; `onSortChange()` sends the sorted column and direction
 - `openAddDialog()` — opens `UserAddDialogComponent`
 - `openEditDialog(user)` — opens `UserDialogComponent` to change the role

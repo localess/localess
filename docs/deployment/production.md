@@ -70,7 +70,7 @@ One instance is the default and is enough for most installs. The design allows m
   not available yet. Such a driver answers `localPath()` with nothing: exiftool and ffmpeg then read a
   temporary copy of the file (`withLocalFile`), where the filesystem driver gives them the stored file.
 - **Tasks:** set `LOCALESS_TASK_WORKER=false` on replicas that should only serve requests. Keep at
-  least one instance with the worker on. Exports load a whole space into memory, so give worker
+  least one instance with the worker on. Imports hold their file's entries in memory, so give worker
   instances the memory headroom.
 - **Sessions** are stored in Postgres, so no sticky sessions are needed — except that each SSE
   connection naturally stays on the instance that opened it.

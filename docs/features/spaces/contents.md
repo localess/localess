@@ -34,28 +34,28 @@ apps/web/src/app/features/spaces/contents/
     document-status/                     ← published/draft/unpublished badge
     editor-toolbar/                      ← formatting toolbar shared by both editors below
     translate-menu/                      ← AI translate button + locale menu, shared by both
-    markdown-editor/                     ← MARKDOWN field editor (source + WYSIWYG modes)
-    rich-text-editor/                    ← RICH_TEXT field editor (TipTap, stores JSON)
-    asset-select/                        ← ASSET field (single asset)
-    assets-select/                       ← ASSETS field (multiple assets)
+    markdown-editor/                     ← markdown field editor (source + WYSIWYG modes)
+    rich-text-editor/                    ← richtext field editor (TipTap, stores JSON)
+    asset-select/                        ← asset field (single asset)
+    assets-select/                       ← assets field (multiple assets)
     assets-select-dialog/                ← AssetsSelectDialogComponent, opened by asset-select / assets-select
-    link-select/                         ← LINK field (internal content / external URL)
-    reference-select/                    ← REFERENCE field (single content reference)
-    references-select/                   ← REFERENCES field (multiple content references)
+    link-select/                         ← link field (internal content / external URL)
+    reference-select/                    ← reference field (single content reference)
+    references-select/                   ← references field (multiple content references)
     references-select-dialog/            ← ReferencesSelectDialogComponent, opened by reference-select / references-select
 ```
 
 ## ContentsComponent
 
 File-system-like browser that shows a breadcrumb path and lists folders/documents at the current path level. Driven by
-`SpaceStore.contentPath`.
+`SpaceStore.contentFolderId`.
 
-**Injected services:** `ContentService`, `SchemaService`, `SpaceTokenService`, `HlmDialogService` (injected twice, as `dialog` and
+**Injected services:** `ContentService`, `SpaceTokenService`, `HlmDialogService` (injected twice, as `dialog` and
 `hlmDialog`), `Router`, `Injector`, `SpaceStore`, `NotificationService`
 
 **Key behaviour:**
 
-- Schemas from `SpaceStore.schemas()` (the ROOT ones for the Add Document dialog, every one for the Schema column)
+- Schemas from `SpaceStore.schemas()` (the root schemas for the Add Document dialog, every one for the Schema column)
 - One page of the current folder (`SpaceStore.contentFolderId`, `null` at the root), paged, sorted and searched on the
   server: `GET /api/app/spaces/:s/contents` (`ContentService.findAll`, live; without the documents' data; see
   [Pagination](../../server/pagination.md#contents-a-folders-page-or-everything-under-it)). The query is a
@@ -70,16 +70,16 @@ File-system-like browser that shows a breadcrumb path and lists folders/document
 - Narrow windows: the table's Schema (below `@md/table`) and Updated At (below `@lg/table`) columns step aside, the References picker's too; the document editor's title and toolbar wrap onto two lines, so Save and Publish stay on screen
 - `onRowSelect(item)` — opens a folder (`SpaceStore.changeContentFolder(id)`) or navigates to the document editor
 - `navigateToFolder(id)` — breadcrumb navigation (`null`: the root)
-- `openAddDocumentDialog()` — pick schema → creates `ContentDocument` with `kind: DOCUMENT`
-- `openAddFolderDialog()` — creates `ContentFolder` with `kind: FOLDER`
+- `openAddDocumentDialog()` — pick schema → creates `ContentDocument` with `kind: 'document'`
+- `openAddFolderDialog()` — creates `ContentFolder` with `kind: 'folder'`
 - `openEditDialog(element)` — edit document/folder name and slug. Slugs are unique among siblings (a clash, even with a write that commits at the same moment, is a 409 "'x' is already used"); a folder rename changes one row, the paths under it follow (they are computed)
 - `openDeleteDialog(element)` — confirmation → deletes the document, or the folder with all its sub-folders and documents
 - `openPublishDialog()` — publishes the selected document (`POST /api/app/spaces/:s/contents/:contentId/publish`), which writes one published `content_snapshots` row per locale (see [Publish Flow](../../publish-flow.md))
 - `openUnpublishDialog()` — removes the published snapshot (`POST …/:contentId/unpublish` deletes the published `content_snapshots` rows)
 - `openMoveDialog()` — moves a document or folder (`PATCH …/:contentId { parentId }`, `null`: the root). The dialog (`move-dialog/`) shows a tree (`ll-tree` with `selectGroups`): Root, with every folder of `SpaceStore.contentFolders()` under it by name; the path to where the item is opens, and that folder is marked *(current)*, Move staying disabled until another one is chosen; a folder with folders under it is a target like any other (a click selects and opens it); a moved folder and everything under it are left out. The filter box (as you type: every folder is already there) keeps a match's parents, with every branch open
 - `openCloneDialog()` — deep clones a document (`POST …/:contentId/clone`): a new name and slug with a random suffix, never published; the server works out the asset, link and reference ids of its data again, so the CDN resolves them before anyone edits the clone
-- `openLinksV1InNewTab()` — opens the CDN API URL for the document in a browser tab
-- `copiedSlug()` / `copiedFullSlug()` — success snackbar after copying the slug / full slug to the clipboard
+- `openLinksV1InNewTab()` — developers only (the **Links** item): opens the CDN API links URL of the space in a browser tab
+- `copiedSlug()` / `copiedFullSlug()` — success toast after copying the slug / full slug to the clipboard
 
 ## EditDocumentComponent (routed)
 
@@ -88,6 +88,41 @@ Full schema-driven editor for a single `ContentDocument`. Loaded via `documentRe
 - Protected by `isFormDirtyGuard` — warns user if they navigate away with unsaved changes
 - Uses `EditDocumentSchemaComponent` for rendering schema fields
 - Supports locale switching to edit per-locale field values
+- **Stale values** — a value that points to something deleted is kept in the draft, flagged in the form with a Remove
+  button, and left out by the API. Nothing removes it but the user. The kinds (`StaleReason` in
+  `features/spaces/contents/shared/stale-content.ts`):
+  - a block its `schema`/`schemas` field no longer lists (`isListedBlock()`): its row says "No longer allowed in this field",
+    and it still opens in the form;
+  - a block whose schema was deleted: its row says "Block of a deleted schema 'banner'", and opening it shows
+    `DeletedSchemaBlockComponent` instead of a form: every stored key with its value as text and a Copy button, the
+    blocks it holds (openable), and Remove (`removeSelectedBlock()`). A document whose schema was deleted opens the same way,
+    without Remove;
+  - an `option`/`options` value its enum no longer has (`listedOptionValue()`): "'green' was removed from Colors: the API
+    leaves it out.", with Remove. The select lists the values in the enum's own order;
+  - a `reference`/`references` id, or a `link` Internal Reference, whose document was deleted, and an `asset`/`assets` file
+    that was deleted (below). Documents count as deleted only once `contentsLoaded`, files once `assetFilesLoaded`; the
+    editor loads the files when a schema of the space has an asset field.
+
+  `extractContent()` (`packages/shared/src/content.ts`) leaves blocks and option values out of the API's snapshots and the
+  preview; a translation left with no option falls back to the default locale's value. The CDN leaves out deleted documents
+  and files when it resolves references, links and assets.
+
+  **Save** (`validateContent()`) counts a stale value as no value (`liveValue()`): a required field that holds only stale
+  values blocks the save, like an empty one. A list with something else left, and an optional field, do not. The blocks of a
+  deleted or unlisted schema are not validated. A save that keeps stale values says so instead of the success toast:
+  "Saved in draft. N values point to deleted content …" (`findStaleValues()`, every locale, listed blocks only).
+- A `link`, `reference` or `asset` picker nobody filled is no value (`isEmptyPointer()`): the form used to write its group's
+  object (`{ "kind": null, "uri": null }`) whenever another field changed. The editor deletes the key instead, and
+  `extractContent()` leaves out such objects already stored (a translation falls back to the default locale's value).
+- A `link` URL that runs script (`javascript:`, `data:`, `vbscript:`, whatever its spacing or case) is refused on the `uri`
+  control (`ContentValidator.safeUrl`); `@localess/client`'s `findLink` turns one already stored into `'#'`.
+- A `reference`/`references` picker opens in the folder its field's `path` names and offers only the documents under it
+  ([reference-path-filter.md](../../roadmap/reference-path-filter.md)). A picked id whose document was deleted (or a folder's)
+  shows as "The document this field points to was deleted." with a Remove button, instead of nothing. A `link` Internal
+  Reference to a deleted document shows "The document this link points to was deleted.", and Remove clears the link.
+- An `asset`/`assets` file deleted from the space shows as "The file this field points to was deleted." with a Remove
+  button, once the space's files are loaded (`assetFilesLoaded`). A file of a type the field's `fileType` does not take (picked
+  before it was set) is flagged, "The field takes image files; this one is application/pdf.", and kept (`fileTypeMismatch`).
 
 ### Visual Editor Bridge
 
@@ -129,7 +164,7 @@ blocks found on this page". An `unload` clears the reported blocks.
 dropped. `EditDocumentComponent` triggers it via `this.previewComponent()?.sendEvent(...)`.
 
 **Preview security.** The iframe `src` is trusted with `bypassSecurityTrustResourceUrl`, and the environment URL comes from the space,
-which a space manager writes through `PATCH /api/app/spaces/:id`. The server only checks that it is an absolute `http(s)` URL (`zPreviewUrl`), not
+which a developer writes through `POST` / `PUT /api/app/spaces/:s/environments`. The server only checks that it is an absolute `http(s)` URL (`zPreviewUrl`), not
 the different-origin rule. So `ContentPreviewComponent` checks it at render time with `isSafePreviewUrl()`
 (`shared/validators/space.validator.ts`). The URL must be an absolute `http:`/`https:` URL on a different origin from the app. A value that fails
 the check is never loaded; `invalidEnvironmentUrl()` shows an "Invalid preview URL" message instead. Together these rules keep a
@@ -159,8 +194,8 @@ A block is an object with an `_id`, so the script needs no schemas:
 
 | Block in…                  | Actions                                                                                      |
 |----------------------------|----------------------------------------------------------------------------------------------|
-| a list (`SCHEMAS` field)   | `moveUp` (not on the first item), `moveDown` (not on the last), `duplicate`, `remove`        |
-| a single `SCHEMA` field    | `remove`                                                                                     |
+| a list (`schemas` field)   | `moveUp` (not on the first item), `moveDown` (not on the last), `duplicate`, `remove`        |
+| a single `schema` field    | `remove`                                                                                     |
 | the root, or not found     | none: no toolbar                                                                             |
 
 The toolbar shows the actions as icon buttons in the block's top-right corner. It is a `<localess-toolbar>` element attached to
@@ -189,13 +224,13 @@ the content again whenever they change.
 app is emitted by `ContentPreviewComponent` and handled in `EditDocumentComponent`, which sets `hoverSchemaPath`/`hoverSchemaField` signals
 passed into `EditDocumentSchemaComponent` to highlight the corresponding field in the form.
 
-## Field Editors: MARKDOWN vs RICH_TEXT
+## Field Editors: `markdown` vs `richtext`
 
 Both are TipTap-based, but they store different things, and that difference is the whole reason there are two components:
 
 |                    | `RichTextEditorComponent`                                               | `MarkdownEditorComponent`          |
 | ------------------ | ----------------------------------------------------------------------- | ---------------------------------- |
-| Field kind         | `RICH_TEXT`                                                             | `MARKDOWN`                         |
+| Field kind         | `richtext`                                                              | `markdown`                         |
 | Form control value | TipTap JSON doc (`outputFormat="json"` via ngx-tiptap's value accessor) | **markdown string, in both modes** |
 | API payload        | `ContentRichText` node tree                                             | `type: string`                     |
 | AI translate       | HTML interchange (see below)                                            | plain text                         |
@@ -233,7 +268,7 @@ Two implementation notes:
 ### AI translation
 
 `ll-translate-menu` (`shared/translate-menu/`) is the one copy of the translate button and its source-locale dropdown, used by **every**
-translatable field — TEXT and TEXTAREA in `edit-document-schema.component.html`, plus both editors. Each host still runs its own
+translatable field — `text` and `textarea` in `edit-document-schema.component.html`, plus both editors. Each host still runs its own
 translation, because the field kinds send different things to the provider; the component only reports which locale to translate from, via
 `(translateFrom)`.
 
@@ -241,8 +276,8 @@ Its `placement` input exists because the two contexts need different nudging to 
 
 | `placement`         | Used by                      | Why                                                                                                                                                                                                                                       |
 | ------------------- | ---------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `toolbar` (default) | RICH_TEXT / MARKDOWN editors | `ms-auto` pushes it to the end of the block-start toolbar row. An `align="inline-end"` addon can't be used: an input group containing a block-start addon is switched to `flex-col`, so the addon would stack _below_ the editor.         |
-| `addon`             | TEXT / TEXTAREA              | Sits alone in an `align="inline-end"` addon. That addon pulls a button flush with `has-[>button]:me-[-0.3rem]`, which only matches a **direct** child — this component sits in between — so the offset is reapplied on the button itself. |
+| `toolbar` (default) | richtext / markdown editors  | `ms-auto` pushes it to the end of the block-start toolbar row. An `align="inline-end"` addon can't be used: an input group containing a block-start addon is switched to `flex-col`, so the addon would stack _below_ the editor.         |
+| `addon`             | text / textarea              | Sits alone in an `align="inline-end"` addon. That addon pulls a button flush with `has-[>button]:me-[-0.3rem]`, which only matches a **direct** child — this component sits in between — so the offset is reapplied on the button itself. |
 
 **Unsupported locales are disabled, not offered.** A space can hold any of the 500 selectable locales, but the provider accepts roughly 200,
 and it answers the two directions separately — Google's `SupportedLanguage` carries `supportSource` and `supportTarget`. So:
@@ -271,14 +306,14 @@ default `start` alignment opens the menu rightward into the viewport edge; CDK t
 ("Translate from English (Default) to German") wraps, needing 293px against 292px available. Anchoring the menu's right edge to the trigger
 lets it grow leftwards instead.
 
-`TranslateData` carries a `format?: 'text' | 'html'` (default `text`) which `POST /api/app/translate` threads to the provider (`apps/server/src/modules/translations/services/translate.service.ts`):
+`TranslateData` carries a `format?: 'text' | 'html'` (default `text`) which `POST /api/app/translate` threads to the provider (`apps/server/src/shared/services/translate.service.ts`):
 
 |        | `format: 'text'`         | `format: 'html'`          |
 | ------ | ------------------------ | ------------------------- |
 | Google | `mimeType: 'text/plain'` | `mimeType: 'text/html'`   |
 | DeepL  | no options               | `{ tagHandling: 'html' }` |
 
-In HTML mode **both providers pass markup through untouched and translate only text nodes**, which is what makes a RICH_TEXT field
+In HTML mode **both providers pass markup through untouched and translate only text nodes**, which is what makes a `richtext` field
 translatable without losing its structure or marks:
 
 ```
@@ -286,7 +321,7 @@ stored JSON → generateHTML() → provider (format: 'html') → editor.setConte
 ```
 
 The last step goes through ngx-tiptap's value accessor (`setContent` emits an `update`), so the translated document reaches the form control
-the same way a keystroke would. MARKDOWN fields keep sending plain text — markdown _is_ text, so there is nothing to protect.
+the same way a keystroke would. `markdown` fields keep sending plain text — markdown _is_ text, so there is nothing to protect.
 
 Two things to know when touching this:
 
@@ -298,9 +333,9 @@ Two things to know when touching this:
 
 #### Whole-document translation
 
-Driven from the browser, not the server. `collectTranslatableFields()` (`features/spaces/contents/shared/content.utils.ts`) walks `documentData`, serializing RICH_TEXT with
+Driven from the browser, not the server. `collectTranslatableFields()` (`features/spaces/contents/shared/content.utils.ts`) walks `documentData`, serializing `richtext` values with
 `generateHTML(json, createRichTextExtensions())` and everything else as plain text, and returns entries carrying an `apply` closure. Those
-go to `POST /api/app/translate` in batch mode (`items`) as `{id, content, format}`; `translateItems` (`apps/server/src/modules/translations/utils/translate-batch.ts`) groups
+go to `POST /api/app/translate` in batch mode (`items`) as `{id, content, format}`; `translateItems` (`apps/server/src/shared/utils/translate-batch.ts`) groups
 by format, chunks to 27,000 code points and translates each chunk in **one** provider round-trip — both Google and DeepL accept arrays.
 
 **Locale ids are not language codes.** `default` is a storage sentinel, not a language — see
@@ -310,15 +345,15 @@ every locale picker returns.
 
 `toProviderLocale(localeId, fallbackLocaleId)` in `locale.model.ts` resolves it back to the real language before a request leaves the
 browser, so the provider is told the source language instead of auto-detecting, and translating _into_ the default locale asks for a
-language that exists. **All four** request builders use it — the whole-document dialog, `edit-document-schema` for TEXT/TEXTAREA, and the
+language that exists. **All four** request builders use it — the whole-document dialog, `edit-document-schema` for `text`/`textarea`, and the
 two editors' per-field buttons, which take a `fallbackLocale` input for the purpose.
 
 `sourceLocale` is a plain `string` — not nullable — the whole way down, because a space always has a default locale and every request
 therefore knows its language. Nothing asks the provider to auto-detect. If the sentinel somehow cannot be resolved, the raw `default` is
 sent and the provider rejects it, which surfaces the missing space instead of quietly translating from a guessed language.
 
-(`translateWithGoogle` keeps a nullable source locale: `translations.ts` calls it directly for translation keys, a separate path where
-auto-detect still applies.)
+(The server's `TranslateService.translate()` / `translateBatch()` keep a nullable source locale, `null` meaning auto-detect, but
+`POST /api/app/translate` requires one.)
 
 **Blank values are never sent.** `isBlankValue()` skips absent values, strings that are only whitespace, and TipTap documents whose only
 content is empty paragraphs or a lone image — a provider request that returns whitespace is wasted. The same check decides whether a target
@@ -335,13 +370,13 @@ Three things worth knowing:
 
 - It requires the editor to be open; there is no headless whole-document translate. The per-field `POST /api/app/translate` endpoint remains available
   programmatically.
-- A single RICH_TEXT field whose HTML exceeds 27,000 code points cannot be sent (Google caps a request at 30,000) and is reported in
+- A single `richtext` field whose HTML exceeds 27,000 code points cannot be sent (Google caps a request at 30,000) and is reported in
   `failed[]`. It is not split — splitting HTML at safe boundaries is its own problem.
 - This is why `apps/server/` carries no `@tiptap` dependency. Doing the conversion server-side needs `@tiptap/html`, whose `happy-dom` peer
   measured **365 ms** to load, and would require the extension list to be
   duplicated across both npm projects, where a mismatch silently drops nodes rather than erroring.
 
-Translate Locale for translation keys is a different feature that shares the name: a task (`TRANSLATION_TRANSLATE`,
+Translate Locale for translation keys is a different feature that shares the name: a task (`translation_translate`,
 `apps/server/src/modules/tasks/services/translation-translate.service.ts`) using the same provider and `translateItems` batching,
 writing its values in one transaction at the end. Both open the shared `TranslateLocaleDialogComponent`, whose `mode` says the
 difference before the author starts: `review` here ("…are filled… Nothing is saved: review them, then press Save.", button
@@ -425,15 +460,14 @@ renders identically, and flagging it would disable WYSIWYG for most documents.
 | `EditDialogComponent`         | Edit document/folder name and slug      |
 | `MoveDialogComponent`         | Pick destination folder                 |
 | `ConfirmationDialogComponent` | Delete / unpublish confirmation         |
-| `ReferencesSelectDialogComponent` | Pick content documents for `REFERENCE`/`REFERENCES` fields (`shared/references-select-dialog/`): the same paged list, toolbar (search, scope) and sort as the Contents table; the selection is kept across pages and folders |
-| `AssetsSelectDialogComponent` | Pick assets for `ASSET`/`ASSETS` fields (`shared/assets-select-dialog/`): the same paged list, toolbar (search, scope) and sort as the Assets page, files of the field's type (folders stay to browse); the selection is kept across pages and folders; uploads into the open folder |
+| `ReferencesSelectDialogComponent` | Pick content documents for `reference`/`references` fields (`shared/references-select-dialog/`): the same paged list, toolbar (search, scope) and sort as the Contents table; the selection is kept across pages and folders |
+| `AssetsSelectDialogComponent` | Pick assets for `asset`/`assets` fields (`shared/assets-select-dialog/`): the same paged list, toolbar (search, scope) and sort as the Assets page, files of the field's type (folders stay to browse); the selection is kept across pages and folders; uploads into the open folder |
 
 ## Services Used
 
 | Service               | Purpose                                                |
 | --------------------- | ------------------------------------------------------ |
 | `ContentService`      | CRUD, publish, unpublish, move, clone via `/api/app/spaces/:s/contents` (reads are live) |
-| `SchemaService`       | Load schemas for picker + editor field rendering       |
 | `SpaceTokenService`   | API token for CDN preview links (developers only: the Draft / Published JSON and Links items) |
-| `NotificationService` | Snackbar feedback                                      |
-| `SpaceStore`          | Current space, `contentPath` for breadcrumb navigation |
+| `NotificationService` | Toast feedback                                         |
+| `SpaceStore`          | Current space, its schemas, `contentFolderId` (the folder shown) and `contentFolders()` for the breadcrumbs |

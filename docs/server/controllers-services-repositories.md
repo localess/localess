@@ -18,7 +18,7 @@
 
 **Not a sub-entity:**
 
-- Another kind of the same row: an asset or content folder is the asset or content with `kind = FOLDER`, one tree,
+- Another kind of the same row: an asset or content folder is an asset or content row with `kind = folder`, one tree,
   served by the asset and content sets.
 - An action on the entity: `publish`, `clone`, `rename`, `status`, `password-reset-link`, `default-locale` (a column of the space, set apart from `PATCH` as its own process) stay on its controller.
 

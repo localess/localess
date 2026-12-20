@@ -42,7 +42,7 @@ pnpm e2e:smoke         # only the @smoke critical path (~30 s), against the exis
 pnpm demos             # product videos for the website (apps/e2e/demos) into apps/e2e/demo-videos (WebM; MP4 + poster with ffmpeg)
 
 # Server CLI (apps/server/src/cli; needs `pnpm server:build` first)
-pnpm localess <command>                       # db:migrate, check, admin:create --email <email>
+pnpm localess <command>                       # db:migrate, check, admin:create --email <email>, secret:rotate, secret:reseal
 pnpm localess:check                           # Health check of an installation
 pnpm --filter @localess/server db:generate    # Generate a Drizzle migration after editing the schema
 
@@ -61,7 +61,7 @@ pnpm --filter @localess/web add <pkg>         # add to one workspace; versions u
 - **Database**: Postgres via Drizzle ORM; migrations in `apps/server/drizzle` run on every boot; `embedded-postgres` starts a local one when `DATABASE_URL` is unset
 - **Auth**: Session cookies + argon2id passwords (`apps/server/src/auth`); Google/Microsoft sign-in was removed in 5.0.0 ([docs/roadmap/social-login.md](docs/roadmap/social-login.md))
 - **Storage**: Local disk driver (`apps/server/src/infra/storage`); an S3-compatible driver is an open decision (see docs/deployment/production.md)
-- **UI**: Spartan/Helm component library (`packages/ui/`); Angular Material remains only as residual providers in `app.config.ts`
+- **UI**: Spartan/Helm component library (`packages/ui/`); Angular Material remains only as residue: providers in `app.config.ts`, the theme and `styles/_mat-*.scss` in `styles.scss`
 - **Styling**: Tailwind CSS 4 + SCSS
 - **Rich Text**: TipTap editor
 
@@ -94,7 +94,7 @@ apps/web/src/app/
 │   ├── api/       # Runtime config, SSE change events, liveQuery, apiInterceptor
 │   ├── services/  # App API services used by several features or by a store
 │   ├── stores/    # 3 NgRx Signal stores (UserStore, SpaceStore, LocalSettingsStore)
-│   ├── guards/    # roleGuard, spaceSelectionGuard, dirty-form guard
+│   ├── guards/    # roleGuard, guestGuard, spaceSelectionGuard, dirty-form guard
 │   └── error-handler/, title/, utils/
 ├── shared/        # Reusable UI only (@shared/*)
 │   ├── components/# Dialogs, table, paginator, tree, filter-toolbar, locale-icon, logo, etc. (toasts via NotificationService/Sonner)
@@ -102,7 +102,8 @@ apps/web/src/app/
 │   └── pipes/, directives/, validators/ (cross-feature validators only)
 ├── features/      # Lazy-loaded feature routes; each owns the services, validators and models only it uses
 │   ├── admin/     # Space & user administration
-│   └── spaces/    # Main workspace: contents, translations, schemas, assets, tasks, dashboard
+│   ├── spaces/    # Main workspace: contents, translations, schemas, assets, tasks, developers (webhooks, Open API), settings, dashboard
+│   └── me/, welcome/, whats-new/  # Own profile, the page without a space, the What's New dialog
 ├── auth/          # Auth: login (email + password), reset, first-sign-in password change
 └── app.config.ts  # Root provider configuration (HTTP, interceptors, runtime config)
 
@@ -178,7 +179,7 @@ Detailed documentation lives in `docs/`. Read the relevant file when working on 
 | NgRx Signal stores, state patterns | [docs/frontend-state.md](docs/frontend-state.md) | Adding/editing stores or components |
 | User roles (Admin, Developer, Editor, Translator, Viewer), the role lists, `@RequireRole`, route guards, `hasRole` | [docs/frontend-permissions.md](docs/frontend-permissions.md) | Auth, guards, user management, any new route or button that changes data |
 | Spartan UI migration (checkbox, select, notifications) | [docs/spartan-ui-migration.md](docs/spartan-ui-migration.md) | Migrating Material → Spartan, dialogs, forms |
-| **Shared components** (`ll-table`, `ll-paginator`, `ll-tree`, `ll-filter-toolbar`) — index, required doc structure | [docs/components/README.md](docs/components/README.md) | Anything in `apps/web/src/app/shared/components/`; read before adding or changing one |
+| **Shared components** (`ll-table`, `ll-paginator`, `ll-tree`, `ll-filter-toolbar`, `ll-upload-queue`) — index, required doc structure | [docs/components/README.md](docs/components/README.md) | Anything in `apps/web/src/app/shared/components/`; read before adding or changing one |
 | **Firebase → NestJS/Postgres migration** — plan, phases, progress log | [docs/roadmap/firebase-to-nestjs-postgres.md](docs/roadmap/firebase-to-nestjs-postgres.md), [apps/server/README.md](apps/server/README.md) | Anything in `apps/server/`, or replacing a Firebase dependency |
 | Repository layout, workspaces, structure refactoring phases | [docs/roadmap/monorepo-structure.md](docs/roadmap/monorepo-structure.md) | Moving files between apps/packages, workspace scripts, Dockerfile |
 | Import / Export — Translations and Schemas only (`.localess.zip`: manifest + JSON Lines; one locale as key-value JSON is a direct download); why Contents and Assets move with the full export; the Tasks engine (one task per space, progress, result, all-or-nothing, roles by kind) | [docs/roadmap/import-export.md](docs/roadmap/import-export.md), [docs/features/spaces/tasks.md](docs/features/spaces/tasks.md) | Translations/Schemas import or export, Translate Locale, the Tasks page, `apps/server/src/modules/tasks/` |
@@ -195,8 +196,11 @@ Detailed documentation lives in `docs/`. Read the relevant file when working on 
 | Space export and backups (TODO) — a whole space as one `.localess.zip` (entity state, no published versions) vs in-app backups with restore points; both on the Tasks engine, one task per space; what is decided and what is open | [docs/roadmap/space-export-backup.md](docs/roadmap/space-export-backup.md) | Exporting or importing a whole space, backups, restore |
 | Confirming a new email address (TODO) — a profile email change applies at once (current password, other sessions end, the old address told); no link to the new address yet, `email_verified` only shown; the SMTP and no-SMTP flows to decide | [docs/roadmap/email-confirmation.md](docs/roadmap/email-confirmation.md) | Me → email change, `PUT /api/app/me/email`, `email_verified`, password reset mails |
 | Management API, what is planned (TODO) — publish translations from the API and the CLI (`POST …/translations/publish`, `localess translation publish`); later items added one section each | [docs/roadmap/management-api.md](docs/roadmap/management-api.md) | `*.management.controller.ts`, management tokens, the CLI's commands |
-| Search for contents and assets (TODO) — none today; `?name=` stays a name prefix, search gets its own parameter; fields, matching, index, scope to decide | [docs/roadmap/search.md](docs/roadmap/search.md) | Contents or Assets lists, the pickers, the `?name=` filter of the App API |
-| Reference field Path setting (TODO) — stored but unused by the picker since 2024; options: filter, open in folder, remove | [docs/roadmap/reference-path-filter.md](docs/roadmap/reference-path-filter.md) | Reference / References fields, the references picker dialog |
+| Search for contents and assets (TODO) — `?search=` on the paged App API lists today (contains; name and slug for contents, name for assets; `?name=` is gone); ranking, accents, more fields, the index to decide | [docs/roadmap/search.md](docs/roadmap/search.md) | Contents or Assets lists, the pickers, the `?search=` filter of the App API |
+| Reference field Path setting (done 2026-12) — the picker opens in the path's folder and offers only its documents; a path naming no folder offers the space, with a hint | [docs/roadmap/reference-path-filter.md](docs/roadmap/reference-path-filter.md) | Reference / References fields, the references picker dialog |
+| A node schema's usage doesn't count its blocks in documents (TODO) — rename/delete checks fields and `contents.schema` only; count the blocks, or offer the cleanup | [docs/roadmap/schema-usage-in-blocks.md](docs/roadmap/schema-usage-in-blocks.md) | Schema rename/delete, `findUsage`, `isListedBlock` |
+| Earliest and latest dates (TODO) — `minDate`/`maxDate` for `date` and `datetime` fields, on every path | [docs/roadmap/date-min-max.md](docs/roadmap/date-min-max.md) | `date` / `datetime` fields |
+| Count limits for list fields (TODO) — `minValues`/`maxValues` on `references`, `assets` and `schemas`, as `options` has | [docs/roadmap/list-count-limits.md](docs/roadmap/list-count-limits.md) | `references` / `assets` / `schemas` fields |
 | Social login (Google, Microsoft) — removed from the community edition in 5.0.0: what went, users without a password, how to bring it back | [docs/roadmap/social-login.md](docs/roadmap/social-login.md) | Sign-in, `apps/server/src/auth/`, the login page, Admin → Users |
 | Database structure review — per-table decisions (locales, default locale, environments), open TODOs | [docs/roadmap/database-structure.md](docs/roadmap/database-structure.md) | `apps/server/src/infra/database/schema.ts`, new tables or columns, space locales/environments |
 | End-to-end tests (Playwright) — how a run works, fixtures, error guard, page objects, conventions; the test plan (what is covered, planned, bugs found); the product videos (`demos/`); the e2e skills (`writing-localess-e2e-tests`: one test or covering a whole feature; `playwright-best-practices`) and the Playwright Test Agents (`.claude/agents/`, drafts only) | [apps/e2e/README.md](apps/e2e/README.md), [apps/e2e/TEST-PLAN.md](apps/e2e/TEST-PLAN.md) | Any `apps/e2e/` test, or any UI change to a covered flow (labels, button names, dialogs, toasts are what the tests look for) |

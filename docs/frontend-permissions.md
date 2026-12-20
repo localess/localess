@@ -22,11 +22,11 @@ no access yet (the user can sign in and sees "Please contact your administrator"
 
 | Role | Who it is for | Can do |
 |---|---|---|
-| `ADMIN` | runs the installation | Invites and manages users, creates and deletes spaces (Admin → Spaces, the Firebase import), regenerates asset metadata, and does everything a developer does in every space |
-| `DEVELOPER` | builds the site that reads Localess | Everything an editor does, plus schemas (edit, import, export), Space Settings (general, locales, environments, API tokens), webhooks, Open API, and deleting all translations |
-| `EDITOR` | writes and publishes content | Contents, assets and translations (create, edit, delete, publish), translation keys (add, rename, labels), translations import and export, Unsplash |
-| `TRANSLATOR` | translates | Edits translation values, Translate Locale (a task: sees its own kind on the Tasks page), machine translation; reads contents, assets and schemas. Can't add, rename or delete keys, nor publish |
-| `VIEWER` | reviews, follows along | Reads contents, assets, translations and schemas; changes nothing |
+| `admin` | runs the installation | Invites and manages users, creates and deletes spaces (Admin → Spaces, the Firebase import), regenerates asset metadata, and does everything a developer does in every space |
+| `developer` | builds the site that reads Localess | Everything an editor does, plus schemas (edit, import, export), Space Settings (general, locales, environments, API tokens), webhooks, Open API, and deleting all translations |
+| `editor` | writes and publishes content | Contents, assets and translations (create, edit, delete, publish), translation keys (add, rename, labels), translations import and export, Unsplash |
+| `translator` | translates | Edits translation values, Translate Locale (a task: sees its own kind on the Tasks page), machine translation; reads contents, assets and schemas. Can't add, rename or delete keys, nor publish |
+| `viewer` | reviews, follows along | Reads contents, assets, translations and schemas; changes nothing |
 
 Permissions are global: a role applies to every space. The role is read from the `users` row on **every request** (the
 session resolves to the current row), so a change applies at once on the server.
@@ -36,7 +36,7 @@ Blocking sign-in is the separate `users.disabled` flag: a disabled user can't lo
 ### The role lists
 
 A route or a screen names the roles it lets in by one of the lists of `packages/shared/src/roles.ts`, the same on the
-server and in the web. The lists nest (each one is the next with one role more); `ADMIN` is in every list and never let
+server and in the web. The lists nest (each one is the next with one role more); `admin` is in every list and never let
 in implicitly:
 
 | List | Roles | Guards |
@@ -60,8 +60,8 @@ current role:
 | Decorator | Passes when |
 |---|---|
 | `@Public()` | always (login, password reset, `/api/config`, the public `/api/cdn/v1` API, health) |
-| `@RequireRole('ADMIN')` | the role is the one named |
-| `@RequireRole(CONTENT_WRITERS)` | the role is in the list (one of `roles.ts`, or an inline `['ADMIN', 'EDITOR']`) |
+| `@RequireRole('admin')` | the role is the one named |
+| `@RequireRole(CONTENT_WRITERS)` | the role is in the list (one of `roles.ts`, or an inline `['admin', 'editor']`) |
 | `@SignedIn()` | any signed-in session, even without a role (`GET /api/auth/me`, the profile writes under `/api/app/me`) |
 | *(none)* | **refused** (403, logged): every session route declares `@RequireRole` or `@SignedIn`, so a forgotten role never opens a route to every signed-in user. `architecture.test.ts` fails on such a route before it runs |
 
@@ -89,7 +89,7 @@ The guard waits until `UserStore.loaded()` (the `GET /api/auth/me` check has ans
 tab is decided on the real role; a role outside the list is redirected to `/features`. Every section has its guard:
 Translations, Contents, Assets, Schemas (`ANY_ROLE`), Tasks (`TRANSLATORS`; its sidebar link is `CONTENT_WRITERS`: the
 page lists imports and exports only, a translator reaches a Translate Locale task through its **View task** link, see
-[Tasks](features/spaces/tasks.md)), Developers and Settings (`DEVELOPERS`), Admin → Users and Admin → Spaces (`ADMINS`).
+[Tasks](features/spaces/tasks.md)), Developers and Settings (`DEVELOPERS`), Admin → Users, Admin → Spaces and Admin → Settings (`ADMINS`).
 
 ---
 

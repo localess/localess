@@ -88,7 +88,7 @@ email. The owner then gets back in with a reset link (by email, or from an admin
 Sign-in is by email and password. Google and Microsoft sign-in were removed from the community edition in 5.0.0
 ([Social login](../roadmap/social-login.md)); a user added without a password gets one from a reset link (Admin → Users
 → ⋮ → Copy password reset link, or "Forgot password?" with SMTP). Sessions are an HttpOnly cookie with a 30-day sliding
-expiry; role and permission changes apply on the user's next request.
+expiry; role changes apply on the user's next request.
 
 ## Password reset email
 
@@ -150,7 +150,7 @@ The integration keys of Admin → Settings → Integrations, and each webhook's 
   database**, for example in a password manager. Several instances sharing one database need the same secret: set
   `LOCALESS_SECRET_KEY` on all of them.
 - If the secret is lost or changes, only the saved keys are affected: integration cards say the key can't be read, and
-  an admin enters it again; a webhook's deliveries fail as `SECRET` (nothing is sent) until it gets a new secret or its
+  an admin enters it again; a webhook's deliveries fail as `secret` (nothing is sent) until it gets a new secret or its
   headers are entered again. Everything else keeps working.
 - If the data directory isn't writable and `LOCALESS_SECRET_KEY` is unset, the server still starts; integrations from
   the environment work, and saving a key in the app (an integration key, a webhook secret or header value) is refused
@@ -170,7 +170,7 @@ The integration keys of Admin → Settings → Integrations, and each webhook's 
 | `LOCALESS_WEBHOOK_ALLOW_INTERNAL` | `false` | Let webhooks call loopback/private addresses. Local development only — it disables SSRF protection |
 | `LOCALESS_TEST_TEMPLATES` | `false` | Offer the test-only space templates (large generated data) — for development and e2e only; `pnpm dev` turns it on (`apps/server/dev.env`) |
 
-The task queue is the `tasks` table: any instance with the worker on claims the oldest pending task,
-one at a time. A task still running after an hour (for example because the process was killed) is
+The task queue is the `tasks` table: any instance with the worker on claims the oldest queued task,
+one at a time. A running task with no heartbeat for 5 minutes (for example because the process was killed) is
 marked as failed, not retried.
 
