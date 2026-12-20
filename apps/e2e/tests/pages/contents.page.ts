@@ -176,9 +176,9 @@ export class ContentsPage {
 
   // --- Editor ---------------------------------------------------------------------------------------------
 
-  /** A schema field in the editor, by its display name. */
+  /** A schema field in the editor, by its display name (a required field's label also holds its "*" and, for screen readers, "(required)"). */
   field(label: string): Locator {
-    return this.page.getByLabel(label, { exact: true });
+    return this.page.getByLabel(new RegExp(`^\\s*${escapeRegExp(label)}(\\s*\\*?\\s*\\(required\\))?\\s*$`));
   }
 
   /** A Schema / Schemas field (a fieldset named after the field). */

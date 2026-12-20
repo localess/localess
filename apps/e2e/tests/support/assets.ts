@@ -4,7 +4,7 @@ import type { AppApi } from './app-api';
 
 export interface AssetDto {
   id: string;
-  kind: 'FILE' | 'FOLDER';
+  kind: 'file' | 'folder';
   name: string;
   extension?: string;
   type?: string;
@@ -25,7 +25,7 @@ export function allAssets(api: AppApi, spaceId: string): Promise<AssetDto[]> {
 
 /** The name the app lists: `hero.png` for a file (name and extension), `Images` for a folder. */
 export function listedName(asset: AssetDto): string {
-  return asset.kind === 'FILE' ? `${asset.name}${asset.extension ?? ''}` : asset.name;
+  return asset.kind === 'file' ? `${asset.name}${asset.extension ?? ''}` : asset.name;
 }
 
 /**

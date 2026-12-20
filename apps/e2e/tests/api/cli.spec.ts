@@ -54,7 +54,7 @@ test.describe('Server CLI', () => {
     const [, userId, spaceId] = created!;
     try {
       // Post-check: an admin in the API, who signs in with that password.
-      expect(await api.findUserByEmail(email)).toMatchObject({ id: userId, role: 'ADMIN', displayName: 'CLI Admin' });
+      expect(await api.findUserByEmail(email)).toMatchObject({ id: userId, role: 'admin', displayName: 'CLI Admin' });
       expect(await api.findSpace(spaceId)).toMatchObject({ name: 'Hello World' });
       const client = await anonymousRequest(playwright, baseURL);
       expect((await client.post('/api/auth/login', { headers: CSRF, data: { email, password } })).ok()).toBeTruthy();

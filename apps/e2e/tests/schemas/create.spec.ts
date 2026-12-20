@@ -15,9 +15,9 @@ test.describe('Schemas → create', () => {
 
     // Action → post-check, per type.
     for (const [type, apiType, editor] of [
-      ['Root', 'ROOT', 'comp'],
-      ['Node', 'NODE', 'comp'],
-      ['Enum', 'ENUM', 'enum'],
+      ['Root', 'root', 'comp'],
+      ['Node', 'node', 'comp'],
+      ['Enum', 'enum', 'enum'],
     ] as const) {
       const name = `My${type}`;
       await schemas.create({ displayName: `My ${type}`, type });
@@ -58,7 +58,7 @@ test.describe('Schemas → create', () => {
 
   test('refuses an ID that exists', async ({ page, api, space }) => {
     const name = uniqueId('Page');
-    await api.createSchema(space.id, { name, type: 'ROOT', displayName: 'Original' });
+    await api.createSchema(space.id, { name, type: 'root', displayName: 'Original' });
     const schemas = new SchemasPage(page);
 
     // Pre-check

@@ -28,7 +28,7 @@ test.describe('Assets → upload', () => {
     await page.reload();
     await expect(row.getByRole('cell', { name: 'image/png', exact: true })).toBeVisible();
     const stored = await assetNamed(api, space.id, 'hero.png');
-    expect(stored).toMatchObject({ kind: 'FILE', name: 'hero', extension: '.png', type: 'image/png', size: PNG_1X1.length });
+    expect(stored).toMatchObject({ kind: 'file', name: 'hero', extension: '.png', type: 'image/png', size: PNG_1X1.length });
     expect(await original(request, space.id, stored!.id)).toEqual(PNG_1X1);
   });
 

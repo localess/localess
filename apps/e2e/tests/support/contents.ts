@@ -14,11 +14,11 @@ export interface ContentRow extends ContentDto {
 export async function pageSchema(
   api: AppApi,
   space: TestSpace,
-  fields: SchemaFieldInput[] = [{ name: 'title', kind: 'TEXT', displayName: 'Title', translatable: true }],
+  fields: SchemaFieldInput[] = [{ name: 'title', kind: 'text', displayName: 'Title', translatable: true }],
   displayName = 'Page',
 ): Promise<{ id: string; name: string; displayName: string }> {
   const name = uniqueId('Page');
-  const schema = await api.createSchema(space.id, { name, type: 'ROOT', displayName, fields });
+  const schema = await api.createSchema(space.id, { name, type: 'root', displayName, fields });
   return { id: schema.id, name, displayName };
 }
 

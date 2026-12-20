@@ -35,8 +35,8 @@ test.describe('Admin → Users', () => {
       await page.reload();
       await users.find(email);
       await expect(await users.roleCell(email)).toHaveText('Admin');
-      expect(await api.findUserByEmail(email)).toMatchObject({ email, displayName: 'New Admin', role: 'ADMIN' });
-      expect(await probe.accessOf(email, 'admin-password')).toMatchObject({ signIn: true, role: 'ADMIN', users: 200, spaces: 200 });
+      expect(await api.findUserByEmail(email)).toMatchObject({ email, displayName: 'New Admin', role: 'admin' });
+      expect(await probe.accessOf(email, 'admin-password')).toMatchObject({ signIn: true, role: 'admin', users: 200, spaces: 200 });
       const own = await signInAs({ id: '', email, password: 'admin-password' });
       await own.goto('/features/welcome');
       await expect(new Shell(own).navLink('Users')).toBeVisible();
@@ -60,8 +60,8 @@ test.describe('Admin → Users', () => {
       await page.reload();
       await users.find(email);
       await expect(await users.roleCell(email)).toHaveText('Translator');
-      expect(await api.findUserByEmail(email)).toMatchObject({ role: 'TRANSLATOR' });
-      expect(await probe.accessOf(email, 'translator-password')).toMatchObject({ signIn: true, role: 'TRANSLATOR', users: 403 });
+      expect(await api.findUserByEmail(email)).toMatchObject({ role: 'translator' });
+      expect(await probe.accessOf(email, 'translator-password')).toMatchObject({ signIn: true, role: 'translator', users: 403 });
       const own = await signInAs({ id: '', email, password: 'translator-password' });
       await own.goto(`/features/spaces/${space.id}/dashboard`);
       await expect(new Shell(own).navLink('Translations')).toBeVisible();
@@ -95,8 +95,8 @@ test.describe('Admin → Users', () => {
       await page.reload();
       await users.find(email);
       await expect(await users.roleCell(email)).toHaveText('Editor');
-      expect(await api.findUserByEmail(email)).toMatchObject({ role: 'EDITOR', passwordChangeRequired: true });
-      expect(await probe.accessOf(email, 'given-password')).toEqual({ signIn: true, role: 'EDITOR', users: 403, spaces: 403 });
+      expect(await api.findUserByEmail(email)).toMatchObject({ role: 'editor', passwordChangeRequired: true });
+      expect(await probe.accessOf(email, 'given-password')).toEqual({ signIn: true, role: 'editor', users: 403, spaces: 403 });
     });
 
     test('the role cards offer None and the five roles, each with what it lets the user do', async ({ page }) => {
@@ -109,12 +109,12 @@ test.describe('Admin → Users', () => {
       await expect(cards).toHaveCount(6);
       const names = await cards.evaluateAll(all => all.map(it => it.getAttribute('aria-labelledby')));
       expect(names).toEqual([
-        'role-NONE-title',
-        'role-ADMIN-title',
-        'role-DEVELOPER-title',
-        'role-EDITOR-title',
-        'role-TRANSLATOR-title',
-        'role-VIEWER-title',
+        'role-none-title',
+        'role-admin-title',
+        'role-developer-title',
+        'role-editor-title',
+        'role-translator-title',
+        'role-viewer-title',
       ]);
       // None is chosen at first; each card says what the role may do.
       await expect(form.getByRole('radio', { name: 'None', exact: true })).toBeChecked();
@@ -155,7 +155,7 @@ test.describe('Admin → Users', () => {
     });
 
     test('refuses an email that is already taken', async ({ page, api, createUser, probe }) => {
-      const existing = await createUser({ role: 'VIEWER' });
+      const existing = await createUser({ role: 'viewer' });
       const users = new AdminUsersPage(page);
 
       // Pre-check: one user with that email.
@@ -179,7 +179,7 @@ test.describe('Admin → Users', () => {
 
   test.describe('for admins only', () => {
     test('a developer has no Users link, and the page sends them back', async ({ createUser, signInAs }) => {
-      const developer = await createUser({ role: 'DEVELOPER' });
+      const developer = await createUser({ role: 'developer' });
       const own = await signInAs(developer);
       await own.goto('/features/welcome');
       await expect(new Shell(own).navLink('Users')).toHaveCount(0);
@@ -192,21 +192,21 @@ test.describe('Admin → Users', () => {
 
   test.describe('role and access', () => {
     test('changes the role Viewer → Admin → None → Editor; access follows each change', async ({ page, api, createUser, space, probe }) => {
-      const user = await createUser({ role: 'VIEWER' });
+      const user = await createUser({ role: 'viewer' });
       const users = new AdminUsersPage(page);
       const createFolder = () => probe.request.post(`/api/app/spaces/${space.id}/assets/folders`, { data: { name: uniqueId('folder-') } });
 
       // Pre-check: a viewer reads, writes nothing, no admin access.
       await users.goto(user.email);
       await expect(await users.roleCell(user.email)).toHaveText('Viewer');
-      expect(await probe.accessOf(user.email, user.password)).toMatchObject({ role: 'VIEWER', users: 403, spaces: 200 });
+      expect(await probe.accessOf(user.email, user.password)).toMatchObject({ role: 'viewer', users: 403, spaces: 200 });
       expect((await createFolder()).status()).toBe(403);
 
       // Action 1: → Admin. Post-check.
       await users.editAccess(user.email, { role: 'Admin' });
       await expect(await users.roleCell(user.email)).toHaveText('Admin');
-      expect(await api.findUserByEmail(user.email)).toMatchObject({ role: 'ADMIN' });
-      expect(await probe.accessOf(user.email, user.password)).toMatchObject({ role: 'ADMIN', users: 200, spaces: 200 });
+      expect(await api.findUserByEmail(user.email)).toMatchObject({ role: 'admin' });
+      expect(await probe.accessOf(user.email, user.password)).toMatchObject({ role: 'admin', users: 200, spaces: 200 });
 
       // Action 2: → None. Post-check.
       await users.editAccess(user.email, { role: 'None' });
@@ -219,15 +219,15 @@ test.describe('Admin → Users', () => {
       await page.reload();
       await users.find(user.email);
       await expect(await users.roleCell(user.email)).toHaveText('Editor');
-      expect(await api.findUserByEmail(user.email)).toMatchObject({ role: 'EDITOR' });
-      expect(await probe.accessOf(user.email, user.password)).toMatchObject({ role: 'EDITOR', users: 403 });
+      expect(await api.findUserByEmail(user.email)).toMatchObject({ role: 'editor' });
+      expect(await probe.accessOf(user.email, user.password)).toMatchObject({ role: 'editor', users: 403 });
       expect((await createFolder()).status()).toBe(201);
     });
   });
 
   test.describe('status', () => {
     test('disables a user (sign-in refused), then enables them again', async ({ page, api, createUser, probe }) => {
-      const user = await createUser({ role: 'VIEWER' });
+      const user = await createUser({ role: 'viewer' });
       const users = new AdminUsersPage(page);
 
       // Pre-check: active, can sign in.
@@ -253,7 +253,7 @@ test.describe('Admin → Users', () => {
     });
 
     test('disabling signs out a user who is signed in', async ({ page, createUser, signInAs }) => {
-      const user = await createUser({ role: 'VIEWER' });
+      const user = await createUser({ role: 'viewer' });
       const own = await signInAs(user);
       const users = new AdminUsersPage(page);
 
@@ -285,7 +285,7 @@ test.describe('Admin → Users', () => {
     test.use({ permissions: ['clipboard-read', 'clipboard-write'] });
 
     test('copies a link that lets the user set a new password', async ({ page, signedOutPage, createUser, probe }) => {
-      const user = await createUser({ role: 'VIEWER' });
+      const user = await createUser({ role: 'viewer' });
       const users = new AdminUsersPage(page);
 
       // Pre-check: the current password works.
@@ -309,7 +309,7 @@ test.describe('Admin → Users', () => {
 
   test.describe('delete', () => {
     test('deletes a user, who can then no longer sign in @smoke', async ({ page, api, createUser, probe }) => {
-      const user = await createUser({ role: 'VIEWER' });
+      const user = await createUser({ role: 'viewer' });
       const users = new AdminUsersPage(page);
 
       // Pre-check
@@ -331,7 +331,7 @@ test.describe('Admin → Users', () => {
     });
 
     test('cancelling the confirmation keeps the user', async ({ page, api, createUser, probe }) => {
-      const user: TestUser = await createUser({ role: 'VIEWER' });
+      const user: TestUser = await createUser({ role: 'viewer' });
       const users = new AdminUsersPage(page);
 
       // Pre-check

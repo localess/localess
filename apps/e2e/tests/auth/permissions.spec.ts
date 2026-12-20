@@ -10,7 +10,7 @@ test.describe('What a restricted user sees', () => {
     createUser,
     signInAs,
   }) => {
-    const user = await createUser({ role: 'TRANSLATOR' });
+    const user = await createUser({ role: 'translator' });
     const page = await signInAs(user);
     const shell = new Shell(page);
 
@@ -44,11 +44,11 @@ test.describe('What a restricted user sees', () => {
     const more = (on: typeof page) => on.getByRole('button', { name: 'More', exact: true });
     const json = /^(Draft|Published) .* JSON$/;
 
-    for (const role of ['VIEWER', 'TRANSLATOR', 'EDITOR'] as const) {
+    for (const role of ['viewer', 'translator', 'editor'] as const) {
       const user = await signInAs(await createUser({ role }));
       const translations = new TranslationsPage(user);
       await translations.gotoWithoutPublish(space.id);
-      if (role === 'VIEWER') {
+      if (role === 'viewer') {
         // Nothing in it for a viewer: no Translate Locale, no import or export.
         await expect(more(user)).toHaveCount(0);
       } else {

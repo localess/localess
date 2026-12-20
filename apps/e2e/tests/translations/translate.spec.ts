@@ -18,7 +18,7 @@ async function expectTaskDone(page: Page, api: AppApi, spaceId: string, finished
   await expect
     .poll(
       async () => {
-        const tasks = await api.get<{ total: number }>(`/api/app/spaces/${spaceId}/tasks?kind=TRANSLATION_TRANSLATE&status=FINISHED`);
+        const tasks = await api.get<{ total: number }>(`/api/app/spaces/${spaceId}/tasks?kind=translation_translate&status=finished`);
         return tasks.total;
       },
       { timeout: TASK_ENDS_WITHIN },

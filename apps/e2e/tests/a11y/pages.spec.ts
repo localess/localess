@@ -31,7 +31,7 @@ const KNOWN_CONTRAST = [
   /^kbd$/,
   /#brn-tabs-label-danger-zone$/,
   // The description of a choice card (token type, space template, user role) on the selected card's background: 4.27:1.
-  /^#(token-type-\w+|EMPTY|blog|ecommerce|marketing|role-[A-Z]+)-description$/,
+  /^#(token-type-\w+|empty|blog|ecommerce|marketing|role-[a-z]+)-description$/,
   // The destructive button: white on the destructive colour (a confirmation's OK, the Danger Zone's button).
   /\.spartan-button-variant-destructive$/,
   /^#deleteTranslations$/,
@@ -82,9 +82,9 @@ async function withData(api: AppApi, spaceId: string): Promise<SpaceData> {
   await api.createTranslation(spaceId, { key: 'home.title', locales: { en: 'Hello', de: 'Hallo' } });
   const schema = await api.createSchema(spaceId, {
     name: 'page',
-    type: 'ROOT',
+    type: 'root',
     displayName: 'Page',
-    fields: [{ name: 'title', kind: 'TEXT', displayName: 'Title' }],
+    fields: [{ name: 'title', kind: 'text', displayName: 'Title' }],
   });
   const doc = await api.createDocument(spaceId, { name: 'Home', slug: 'home', schema: 'page' });
   await api.uploadAsset(spaceId, pngFile('hero.png'));
@@ -272,7 +272,7 @@ test.describe('Accessibility of dialogs', () => {
   }
 
   test('Admin → Users: Add User and User (edit)', async ({ page, createUser }) => {
-    const user = await createUser({ role: 'VIEWER' });
+    const user = await createUser({ role: 'viewer' });
     const users = new AdminUsersPage(page);
     await users.goto(user.email);
     await page.getByRole('button', { name: 'Add User' }).click();
@@ -293,7 +293,7 @@ test.describe('Accessibility of dialogs', () => {
   });
 
   test('Me: Update Profile, Update Email, Update Password', async ({ createUser, signInAs }) => {
-    const user = await createUser({ role: 'VIEWER' });
+    const user = await createUser({ role: 'viewer' });
     const page = await signInAs(user);
     const me = new MePage(page);
     await me.goto(user.email);

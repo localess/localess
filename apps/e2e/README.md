@@ -30,8 +30,8 @@ CI (`.github/workflows/build.yml`) builds the SPA and the server once (`e2e-buil
 two shards (`e2e`, `--shard=1/2` and `2/2`, each writing a blob report with `E2E_BLOB=1`) and merges them into one HTML
 report (`e2e-report`). A test that passes only on its retry fails the run (`failOnFlakyTests`).
 
-Environment: `E2E_PORT` (3100), `E2E_MAIL_PORT` (3102, and 3103 for its mailbox), `E2E_PG_PORT`
-(5544), the limits server's `E2E_LIMITS_PORT` (3110), `E2E_LIMITS_MAIL_PORT` (3112–3113),
+Environment: `E2E_PORT` (3100), `E2E_MAIL_PORT` (3102, 3103 for its mailbox and 3104 for the fake Unsplash), `E2E_PG_PORT`
+(5544), the limits server's `E2E_LIMITS_PORT` (3110), `E2E_LIMITS_MAIL_PORT` (3112–3114),
 `E2E_LIMITS_PG_PORT` (5545), `E2E_WORKERS` (a number or a percentage; CI 2, locally half the cores).
 
 Two other setups, both run in CI (`.github/workflows/build.yml`):
@@ -53,7 +53,7 @@ Two other setups, both run in CI (`.github/workflows/build.yml`):
 2. The script deletes `apps/e2e/.data` and starts `apps/server/dist/main.js` on port 3100 with an embedded Postgres
    on port 5544, serving `apps/web/dist/browser`. It refuses to start if either build is missing. The ports differ
    from `pnpm dev` (3000 / 5433), so both can run at once. Next to it the script starts a mail catcher for "forgot password" emails (SMTP on 3102, the received mails as JSON on 3103,
-   read by `tests/support/mail.ts`).
+   read by `tests/support/mail.ts`) and a fake Unsplash API for Admin → Settings → Integrations (3104).
 3. The server seeds the first admin from `LOCALESS_ADMIN_EMAIL` / `LOCALESS_ADMIN_PASSWORD` (`ADMIN` in
    `tests/support/env.ts`: `initialPassword`) with the "Hello World" space, as on a new installation. That password
    must be changed at the first sign-in, so the setup project changes it to `ADMIN.password` (below). Machine translation uses the `stub` provider, and webhooks
@@ -67,19 +67,20 @@ Two other setups, both run in CI (`.github/workflows/build.yml`):
 5. Tests run in parallel against that one server. That works because every test owns its data (below).
 6. A second server starts next to it with low limits, for `tests/limits` only (project `limits`): uploads up to 1 MB
    and 3 sign-in attempts a minute (`LIMITS` in `tests/support/env.ts`), on port 3110 with its own embedded Postgres
-   (5545), data directory (`.data-limits`) and mail catcher (3112–3113). Not started with
+   (5545), data directory (`.data-limits`) and mail catcher (3112–3114). Not started with
    `E2E_BASE_URL`.
 
 ## Layout
 
 ```
-playwright.config.ts        # server, ports, projects (setup → ui, api), reporters, traces
-scripts/start-server.mjs    # wipes .data and starts the built server
+playwright.config.ts        # server, ports, projects (setup → ui, api; limits), reporters, traces
+playwright.demos.config.ts  # the product videos (demos/), on their own server
+scripts/start-server.mjs    # wipes the data directory and starts the built server (mail catcher, fake Unsplash)
 TEST-PLAN.md                # the catalogue: what can be tested, how, and what is automated
 tests/
 ├── support/
 │   ├── env.ts              # port, seeded admin credentials, session file
-│   ├── fixtures.ts         # `test`: api, space, createUser, signInAs, cleanup, error guard, offline browser
+│   ├── fixtures.ts         # `test`: api, space, createUser, signInAs, newClient, cleanup, error guard, offline browser
 │   ├── app-api.ts          # App API client for test data (spaces, translations, schemas, contents, assets, ...)
 │   ├── files.ts            # a 1×1 PNG, a PDF and a text file for uploads
 │   ├── assets.ts           # asset read-back from the App API and the CDN
@@ -91,20 +92,22 @@ tests/
 │   ├── contents.ts         # content read-back, a CDN client (public / preview), a Root schema helper
 │   ├── preview-site.ts     # a local customer site for the Visual Editor (loads sync-v1.js)
 │   ├── app-routes.ts       # the App API routes and their access, read from the server's controllers
+│   ├── requests.ts         # `recordListReads`: the list reads (assets, contents) a page makes
+│   ├── large-translations.ts, contents-fields.ts, assets-large.ts, contents-large.ts  # the test templates' rules, restated
 │   └── mail.ts             # mails from the mail catcher ("forgot password")
 ├── pages/                  # page objects (one per page) and shared helpers (dialogs: `dialog`, `expectRefused`, `cancel`,
 │                           # `answerConfirm`, row menus; toasts; drag and drop)
 ├── auth.setup.ts           # signs in once for the other specs
 ├── seed.spec.ts            # where the Playwright Test Agents start (a fresh space)
-├── api/                    # platform, CDN API, Management API (translations, schemas, OpenAPI), role matrix, users for admins only
+├── api/                    # platform, CDN API, Management API (translations, schemas, OpenAPI), role matrix, users for admins only, CLI, test templates
 ├── auth/                   # login, logout, deep links, password reset (link and email), restricted users
-├── admin/                  # Admin → Users, Admin → Spaces
+├── admin/                  # Admin → Users, Admin → Spaces (templates, paging), Admin → Settings → Integrations
 ├── me/                     # profile
 ├── space/                  # settings (general, locales, environments, tokens, danger zone), dashboard, navigation
-├── translations/           # add, edit, delete, labels, search and language, machine translation, import and export, list and tree views
-├── assets/                 # upload, create folder, rename, move, delete, grid layout and preview
+├── translations/           # add, edit, delete, labels, search and language, machine translation, import and export, list and tree views, a large space
+├── assets/                 # upload, create folder, rename, move, delete, search, grid layout and preview, a narrow window, 1,000 files
 ├── schemas/                # create, fields (and the content editor), settings, references, enum values, edit ID and delete, list, import and export
-├── contents/               # folders and documents, lifecycle, every field kind, blocks, validation, locales, delivery, Visual Editor
+├── contents/               # folders and documents, lifecycle, every field kind, blocks, validation, locales, delivery, Visual Editor, a narrow window, the prepared spaces
 ├── developers/             # webhooks: create, edit, disable / enable, delete, delivery logs
 ├── tasks/                  # the Tasks page (history, download, delete, roles) and the action bar's active tasks
 ├── confirmations/          # Cancel changes nothing: destructive confirmations and form dialogs
@@ -150,7 +153,8 @@ Import `test` and `expect` from `./support/fixtures` (not `@playwright/test`):
 | `signInAs(user)` | A page in its own browser context, signed in as that user (no localStorage: like a fresh browser) |
 | `signedOutPage()` | A page in its own browser context, signed out (no session, no localStorage), with the error guard and offline routing |
 | `page` | As usual, plus the **error guard** (below) |
-| `anonymousRequest()` | An HTTP client without the admin session (for token-only and signed-out checks) |
+| `newClient(headers?)` | An HTTP client without the admin session (for token-only and signed-out checks), disposed after the test; outside a fixture, `anonymousRequest(playwright, baseURL)` |
+| `cleanup` | `cleanup.space(name)` / `cleanup.user(email)`: deletes, after the test, a space or user the test creates through the UI |
 | `probe` | Signs in with an email and password in a client of its own: `canSignIn`, `accessOf` (role, which App API areas answer), then `probe.request` as that user |
 
 **Prepared spaces.** Instead of building large test data call by call, a spec can start from a **test template**
@@ -167,7 +171,7 @@ example: `assets/template-large.spec.ts`; design `docs/roadmap/assets-template.m
 
 **Error guard.** Every page (`page`, `signInAs` and `signedOutPage` pages, and popups they open) records uncaught
 errors, everything reported to Angular's `ErrorHandler` (what users see as the "An error occurred." toast) and every
-server error (5xx) of an `/api/` call, also one the app handles quietly; the test fails if there were any. Open browser
+server error (5xx) of an `/api/` call, also one the app handles quietly, and every Content Security Policy violation; the test fails if there were any. Open browser
 contexts through these fixtures, not `browser.newContext()`, or the page has no guard and reaches the internet. A test
 that expects one (a known issue) declares it: `test.use({ allowedAppErrors: [/403 \S+\/api\/app\/spaces /] })`.
 Errors after teardown has started deleting the test's data are ignored. Teardown fails when it can't delete what a

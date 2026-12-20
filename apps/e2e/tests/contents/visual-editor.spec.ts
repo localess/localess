@@ -71,11 +71,11 @@ test.describe('Contents → Visual Editor', () => {
     const card = uniqueId('Card');
     await api.createSchema(space.id, {
       name: card,
-      type: 'NODE',
+      type: 'node',
       displayName: 'Card',
-      fields: [{ name: 'heading', kind: 'TEXT', displayName: 'Heading' }],
+      fields: [{ name: 'heading', kind: 'text', displayName: 'Heading' }],
     });
-    const schema = await pageSchema(api, space, [{ name: 'body', kind: 'SCHEMAS', displayName: 'Body', schemas: [card] }]);
+    const schema = await pageSchema(api, space, [{ name: 'body', kind: 'schemas', displayName: 'Body', schemas: [card] }]);
     const doc = await api.createDocument(space.id, { name: 'Landing', slug: 'landing', schema: schema.name });
     const body = ['First', 'Second', 'Third'].map(heading => ({ _id: randomUUID(), _schema: card, heading }));
     await api.saveDocumentData(space.id, doc, { body });
