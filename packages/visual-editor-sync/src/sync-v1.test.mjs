@@ -499,7 +499,7 @@ describe('sync-v1 block toolbar', () => {
   const page = (ids = ['a', 'b']) => ({
     _id: 'root',
     schema: 'Page',
-    hero: { _id: 'hero', schema: 'Hero', image: { kind: 'ASSET', uri: 'x.png' } },
+    hero: { _id: 'hero', schema: 'Hero', image: { kind: 'asset', uri: 'x.png' } },
     body: ids.map(id => ({ _id: id, schema: 'Card' })),
   });
 
