@@ -54,6 +54,8 @@ export class MarkdownEditorComponent implements OnDestroy {
   private readonly notificationService = inject(NotificationService);
 
   // Input
+  /** Marks the label required (the editor's default locale only). */
+  required = input(false);
   data = input.required<ContentData>();
   form = input.required<FormControl>();
   component = input.required<SchemaFieldMarkdown>();

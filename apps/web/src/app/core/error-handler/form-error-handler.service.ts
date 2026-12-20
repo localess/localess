@@ -34,7 +34,7 @@ export class FormErrorHandlerService {
           case `^${CommonPattern.ID}$`:
             return `Should contain only a-z, A-Z, 0-9, hyphen (-), dot (.) and underscore (_). Should start with a-z or A-Z and end with a-z or A-Z or 0-9.`;
           case `^${CommonPattern.ENUM_VALUE}$`:
-            return `Should contain only a-z, A-Z, 0-9 and underscore (_). Should start with a-z and end with a-z or A-Z or 0-9.`;
+            return `Should contain only a-z, A-Z, 0-9, hyphen (-) and underscore (_). Should start with a letter and end with a letter or a digit.`;
           // A schema name follows the same pattern (SCHEMA_NAME_PATTERN), with its own length limit.
           case String(TRANSLATION_KEY_PATTERN):
             return 'Should contain only a-z, A-Z, 0-9, dot (.), hyphen (-) and underscore (_). Should start with a letter and end with a letter or a digit.';
@@ -70,6 +70,21 @@ export class FormErrorHandlerService {
       }
       if (errors['requireObject']) {
         return `Choose value from the drop-down.`;
+      }
+      if (errors['duplicateEnumValue']) {
+        return `The value '${errors['duplicateEnumValue'].value}' is used twice.`;
+      }
+      if (errors['unsafeUrl']) {
+        return `A link can't be a ${errors['unsafeUrl'].scheme}: URL: it would run script on the site.`;
+      }
+      if (errors['wholeNumber']) {
+        return `Should be a whole number.`;
+      }
+      if (errors['fieldRange']) {
+        return `${errors['fieldRange'].message}.`;
+      }
+      if (errors['typeNameTaken']) {
+        return `Takes the name ${errors['typeNameTaken'].typeName} in types and components, as the schema '${errors['typeNameTaken'].other}' does.`;
       }
       if (errors['reservedName']) {
         return `The value is already reserved.`;

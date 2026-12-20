@@ -327,7 +327,7 @@ describe('TranslationsComponent', () => {
   describe('openExportDialog', () => {
     it('downloads one locale at once, without a task', () => {
       const { component, open, createTranslationExport } = setup();
-      open.mockReturnValue({ closed$: of({ kind: 'LOCALE', locale: 'de' }) });
+      open.mockReturnValue({ closed$: of({ kind: 'locale', locale: 'de' }) });
 
       component.openExportDialog([en, de]);
 
@@ -337,7 +337,7 @@ describe('TranslationsComponent', () => {
 
     it('exports all translations as a task, and watches it', () => {
       const { component, open, createTranslationExport, watch } = setup();
-      open.mockReturnValue({ closed$: of({ kind: 'FULL' }) });
+      open.mockReturnValue({ closed$: of({ kind: 'full' }) });
 
       component.openExportDialog([en, de]);
 

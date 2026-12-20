@@ -245,17 +245,17 @@ describe('SpacesComponent', () => {
 
   it('labels spaces being imported or whose import failed', () => {
     const { component } = setup();
-    expect(component.importLabel(imported('RUNNING'))).toBe('Importing');
-    expect(component.importLabel(imported('FAILED'))).toBe('Import failed');
-    expect(component.importLabel(imported('FINISHED'))).toBeUndefined();
+    expect(component.importLabel(imported('running'))).toBe('Importing');
+    expect(component.importLabel(imported('failed'))).toBe('Import failed');
+    expect(component.importLabel(imported('finished'))).toBeUndefined();
     expect(component.importLabel({} as Space)).toBeUndefined();
   });
 
   it('tells what to do with a space whose import failed', () => {
     const { component } = setup();
-    expect(component.importHint(imported('FAILED'))).toBe('Delete the space and import it again');
-    expect(component.importHint(imported('RUNNING'))).toBe('It opens once the import has finished');
-    expect(component.importHint(imported('FINISHED'))).toBeNull();
+    expect(component.importHint(imported('failed'))).toBe('Delete the space and import it again');
+    expect(component.importHint(imported('running'))).toBe('It opens once the import has finished');
+    expect(component.importHint(imported('finished'))).toBeNull();
     expect(component.importHint({} as Space)).toBeNull();
   });
 

@@ -4,10 +4,13 @@
       <div (mouseenter)="onFieldHover(field.name)" (mouseleave)="onSchemaLeave()">
         @switch (field.kind) {
           <!--TEXT-->
-          @case ('TEXT') {
+          @case ('text') {
             <div hlmField class="gap-2">
               <label hlmFieldLabel [for]="'schema-field-' + field.name">
                 {{ field.displayName || field.name }}
+                @if (isRequiredHere(field)) {
+                  <span class="text-destructive" aria-hidden="true">*</span><span class="sr-only">(required)</span>
+                }
                 @if (field.description) {
                   <ng-icon hlm size="sm" name="lucideInfo" [hlmTooltip]="field.description" />
                 }
@@ -38,7 +41,7 @@
               </div>
               @if (field.maxLength) {
                 <p hlmFieldDescription class="content-end">
-                  {{ field.maxLength - form.controls[field.name]?.value?.length || 0 }} characters left
+                  {{ field.maxLength - (form.controls[field.name]?.value?.length ?? 0) }} characters left
                 </p>
               }
               @if (form.controls[field.name]?.errors; as errors) {
@@ -47,10 +50,13 @@
             </div>
           }
           <!--TEXTAREA-->
-          @case ('TEXTAREA') {
+          @case ('textarea') {
             <div hlmField class="gap-2">
               <label hlmFieldLabel [for]="'schema-field-' + field.name">
                 {{ field.displayName || field.name }}
+                @if (isRequiredHere(field)) {
+                  <span class="text-destructive" aria-hidden="true">*</span><span class="sr-only">(required)</span>
+                }
                 @if (field.description) {
                   <ng-icon hlm size="sm" name="lucideInfo" [hlmTooltip]="field.description" />
                 }
@@ -82,7 +88,7 @@
               </div>
               @if (field.maxLength) {
                 <p hlmFieldDescription class="content-end">
-                  {{ field.maxLength - form.controls[field.name]?.value?.length || 0 }} characters left
+                  {{ field.maxLength - (form.controls[field.name]?.value?.length ?? 0) }} characters left
                 </p>
               }
               @if (form.controls[field.name]?.errors; as errors) {
@@ -91,9 +97,10 @@
             </div>
           }
           <!--RICH_TEXT-->
-          @case ('RICH_TEXT') {
+          @case ('richtext') {
             @if (form.controls[field.name]) {
               <ll-rich-text-editor
+                [required]="isRequiredHere(field)"
                 [data]="data()"
                 [form]="controlOf(field.name)"
                 [component]="field"
@@ -103,9 +110,10 @@
             }
           }
           <!--MARKDOWN-->
-          @case ('MARKDOWN') {
+          @case ('markdown') {
             @if (form.controls[field.name]) {
               <ll-markdown-editor
+                [required]="isRequiredHere(field)"
                 [data]="data()"
                 [form]="controlOf(field.name)"
                 [component]="field"
@@ -116,10 +124,13 @@
             }
           }
           <!--NUMBER-->
-          @case ('NUMBER') {
+          @case ('number') {
             <div hlmField class="gap-2">
               <label hlmFieldLabel [for]="'schema-field-' + field.name">
                 {{ field.displayName || field.name }}
+                @if (isRequiredHere(field)) {
+                  <span class="text-destructive" aria-hidden="true">*</span><span class="sr-only">(required)</span>
+                }
                 @if (field.description) {
                   <ng-icon hlm size="sm" name="lucideInfo" [hlmTooltip]="field.description" />
                 }
@@ -144,10 +155,13 @@
             </div>
           }
           <!--COLOR-->
-          @case ('COLOR') {
+          @case ('color') {
             <div hlmField class="gap-2">
               <label hlmFieldLabel [for]="'schema-field-' + field.name">
                 {{ field.displayName || field.name }}
+                @if (isRequiredHere(field)) {
+                  <span class="text-destructive" aria-hidden="true">*</span><span class="sr-only">(required)</span>
+                }
                 @if (field.description) {
                   <ng-icon hlm size="sm" name="lucideInfo" [hlmTooltip]="field.description" />
                 }
@@ -161,8 +175,29 @@
                   type="color"
                   [id]="'schema-field-' + field.name"
                   [formControlName]="field.name"
-                  [placeholder]="(!isDefaultLocale() && data()[field.name]) || ''"
+                  [class.opacity-30]="!form.controls[field.name]?.value"
                   autocomplete="off" />
+                <div hlmInputGroupAddon align="inline-end">
+                  @if (form.controls[field.name]?.value; as color) {
+                    <span class="text-muted-foreground font-mono text-sm">{{ color }}</span>
+                    @if (form.controls[field.name]?.enabled) {
+                      <button
+                        hlmInputGroupButton
+                        type="button"
+                        size="icon-xs"
+                        aria-label="Clear the color"
+                        hlmTooltip="Clear the color"
+                        (click)="clearValue(field.name)">
+                        <ng-icon hlm size="sm" name="lucideX" />
+                      </button>
+                    }
+                  } @else if (defaultLocaleValue(field); as color) {
+                    <span class="inline-block size-4 rounded-sm border" [style.background-color]="color"></span>
+                    <span class="text-muted-foreground font-mono text-sm">{{ color }} (default)</span>
+                  } @else {
+                    <span class="text-muted-foreground text-sm">Not set</span>
+                  }
+                </div>
               </div>
               @if (form.controls[field.name]?.errors; as errors) {
                 <hlm-field-error>{{ fe.errors(errors) }}</hlm-field-error>
@@ -170,10 +205,13 @@
             </div>
           }
           <!--DATE-->
-          @case ('DATE') {
+          @case ('date') {
             <div hlmField class="gap-2">
               <label hlmFieldLabel [for]="'schema-field-' + field.name">
                 {{ field.displayName || field.name }}
+                @if (isRequiredHere(field)) {
+                  <span class="text-destructive" aria-hidden="true">*</span><span class="sr-only">(required)</span>
+                }
                 @if (field.description) {
                   <ng-icon hlm size="sm" name="lucideInfo" [hlmTooltip]="field.description" />
                 }
@@ -187,8 +225,12 @@
                   type="date"
                   [id]="'schema-field-' + field.name"
                   [formControlName]="field.name"
-                  [placeholder]="(!isDefaultLocale() && data()[field.name]) || ''"
                   autocomplete="off" />
+                @if (!form.controls[field.name]?.value && defaultLocaleValue(field); as value) {
+                  <div hlmInputGroupAddon align="inline-end">
+                    <span class="text-muted-foreground font-mono text-sm">{{ value }} (default)</span>
+                  </div>
+                }
               </div>
               @if (form.controls[field.name]?.errors; as errors) {
                 <hlm-field-error>{{ fe.errors(errors) }}</hlm-field-error>
@@ -196,10 +238,13 @@
             </div>
           }
           <!--DATE TIME-->
-          @case ('DATETIME') {
+          @case ('datetime') {
             <div hlmField class="gap-2">
               <label hlmFieldLabel [for]="'schema-field-' + field.name">
                 {{ field.displayName || field.name }}
+                @if (isRequiredHere(field)) {
+                  <span class="text-destructive" aria-hidden="true">*</span><span class="sr-only">(required)</span>
+                }
                 @if (field.description) {
                   <ng-icon hlm size="sm" name="lucideInfo" [hlmTooltip]="field.description" />
                 }
@@ -213,8 +258,12 @@
                   type="datetime-local"
                   [id]="'schema-field-' + field.name"
                   [formControlName]="field.name"
-                  [placeholder]="(!isDefaultLocale() && data()[field.name]) || ''"
                   autocomplete="off" />
+                @if (!form.controls[field.name]?.value && defaultLocaleValue(field); as value) {
+                  <div hlmInputGroupAddon align="inline-end">
+                    <span class="text-muted-foreground font-mono text-sm">{{ value }} (default)</span>
+                  </div>
+                }
               </div>
               @if (form.controls[field.name]?.errors; as errors) {
                 <hlm-field-error>{{ fe.errors(errors) }}</hlm-field-error>
@@ -222,12 +271,15 @@
             </div>
           }
           <!--BOOLEAN-->
-          @case ('BOOLEAN') {
+          @case ('boolean') {
             <div hlmField orientation="horizontal" class="gap-2">
               <hlm-switch [inputId]="'schema-field-' + field.name" [formControlName]="field.name" />
               <div hlmFieldContent>
                 <label hlmFieldLabel [for]="'schema-field-' + field.name">
                   {{ field.displayName || field.name }}
+                  @if (isRequiredHere(field)) {
+                    <span class="text-destructive" aria-hidden="true">*</span><span class="sr-only">(required)</span>
+                  }
                   @if (field.description) {
                     <ng-icon hlm size="sm" name="lucideInfo" [hlmTooltip]="field.description" />
                   }
@@ -235,6 +287,16 @@
                     <ng-icon hlm size="sm" name="lucideLanguages" hlmTooltip="The field is translatable" />
                   }
                 </label>
+                @if (booleanDefaultHint(field); as hint) {
+                  @if (form.controls[field.name]?.value === null || form.controls[field.name]?.value === undefined) {
+                    <span class="text-muted-foreground text-sm">{{ hint }}</span>
+                  } @else {
+                    <button hlmBtn variant="ghost" size="sm" type="button" class="w-fit" (click)="clearValue(field.name)">
+                      <ng-icon hlm size="sm" name="lucideRotateCcw" />
+                      Use default
+                    </button>
+                  }
+                }
                 @if (form.controls[field.name]?.errors; as errors) {
                   <hlm-field-error>{{ fe.errors(errors) }}</hlm-field-error>
                 }
@@ -242,11 +304,14 @@
             </div>
           }
           <!--OPTION-->
-          @case ('OPTION') {
+          @case ('option') {
             <div hlmField class="gap-2">
               <!-- The trigger is the control; the host keeps schema-field-<name> for focus and highlight. -->
               <label hlmFieldLabel [for]="'schema-field-' + field.name + '-trigger'">
                 {{ field.displayName || field.name }}
+                @if (isRequiredHere(field)) {
+                  <span class="text-destructive" aria-hidden="true">*</span><span class="sr-only">(required)</span>
+                }
                 @if (field.description) {
                   <ng-icon hlm size="sm" name="lucideInfo" [hlmTooltip]="field.description" />
                 }
@@ -259,10 +324,8 @@
                 [formControlName]="field.name"
                 [itemToString]="optionItemToStringMap().get(field.source)">
                 <hlm-select-trigger class="w-full" [buttonId]="'schema-field-' + field.name + '-trigger'">
-                  <hlm-select-value
-                    class="flex-1"
-                    [placeholder]="(!isDefaultLocale() && placeholderValue(field.name)) || 'Select a value'" />
-                  @if (form.controls[field.name]?.value) {
+                  <hlm-select-value class="flex-1" [placeholder]="optionPlaceholder(field) || 'Select a value'" />
+                  @if (form.controls[field.name]?.value?.length) {
                     <span
                       role="button"
                       tabindex="0"
@@ -282,17 +345,28 @@
                   }
                 </hlm-select-content>
               </hlm-select>
+              @if (unlistedOptionsMessage(field); as message) {
+                <div class="flex items-center justify-between gap-2">
+                  <p class="text-destructive text-sm">{{ message }}</p>
+                  <button hlmBtn variant="outline" size="sm" [disabled]="isLockedInLocale(field)" (click)="removeUnlistedOptions(field)">
+                    Remove
+                  </button>
+                </div>
+              }
               @if (form.controls[field.name]?.errors; as errors) {
                 <hlm-field-error>{{ fe.errors(errors) }}</hlm-field-error>
               }
             </div>
           }
           <!--OPTIONS-->
-          @case ('OPTIONS') {
+          @case ('options') {
             <div hlmField class="gap-2">
               <!-- The trigger is the control; the host keeps schema-field-<name> for focus and highlight. -->
               <label hlmFieldLabel [for]="'schema-field-' + field.name + '-trigger'">
                 {{ field.displayName || field.name }}
+                @if (isRequiredHere(field)) {
+                  <span class="text-destructive" aria-hidden="true">*</span><span class="sr-only">(required)</span>
+                }
                 @if (field.description) {
                   <ng-icon hlm size="sm" name="lucideInfo" [hlmTooltip]="field.description" />
                 }
@@ -305,10 +379,8 @@
                 [formControlName]="field.name"
                 [itemToString]="optionItemToStringMap().get(field.source)">
                 <hlm-select-trigger class="w-full" [buttonId]="'schema-field-' + field.name + '-trigger'">
-                  <hlm-select-value
-                    class="flex-1"
-                    [placeholder]="(!isDefaultLocale() && placeholderValue(field.name)) || 'Select a value'" />
-                  @if (form.controls[field.name]?.value) {
+                  <hlm-select-value class="flex-1" [placeholder]="optionPlaceholder(field) || 'Select a value'" />
+                  @if (form.controls[field.name]?.value?.length) {
                     <span
                       role="button"
                       tabindex="0"
@@ -328,15 +400,24 @@
                   }
                 </hlm-select-content>
               </hlm-select-multiple>
+              @if (unlistedOptionsMessage(field); as message) {
+                <div class="flex items-center justify-between gap-2">
+                  <p class="text-destructive text-sm">{{ message }}</p>
+                  <button hlmBtn variant="outline" size="sm" [disabled]="isLockedInLocale(field)" (click)="removeUnlistedOptions(field)">
+                    Remove
+                  </button>
+                </div>
+              }
               @if (form.controls[field.name]?.errors; as errors) {
                 <hlm-field-error>{{ fe.errors(errors) }}</hlm-field-error>
               }
             </div>
           }
           <!--LINK-->
-          @case ('LINK') {
+          @case ('link') {
             @if (form.controls[field.name]) {
               <ll-link-select
+                [required]="isRequiredHere(field)"
                 [form]="groupOf(field.name)"
                 [component]="field"
                 [documents]="documents()"
@@ -344,21 +425,32 @@
             }
           }
           <!--REFERENCE-->
-          @case ('REFERENCE') {
+          @case ('reference') {
             @if (form.controls[field.name] && space(); as sp) {
-              <ll-reference-select [form]="groupOf(field.name)" [component]="field" [space]="sp" [locked]="isLockedInLocale(field)" />
+              <ll-reference-select
+                [required]="isRequiredHere(field)"
+                [form]="groupOf(field.name)"
+                [component]="field"
+                [space]="sp"
+                [locked]="isLockedInLocale(field)" />
             }
           }
           <!--REFERENCE-->
-          @case ('REFERENCES') {
+          @case ('references') {
             @if (form.controls[field.name] && space(); as sp) {
-              <ll-references-select [form]="arrayOf(field.name)" [component]="field" [space]="sp" [locked]="isLockedInLocale(field)" />
+              <ll-references-select
+                [required]="isRequiredHere(field)"
+                [form]="arrayOf(field.name)"
+                [component]="field"
+                [space]="sp"
+                [locked]="isLockedInLocale(field)" />
             }
           }
           <!--ASSET-->
-          @case ('ASSET') {
+          @case ('asset') {
             @if (space(); as sp) {
               <ll-asset-select
+                [required]="isRequiredHere(field)"
                 [component]="field"
                 [form]="groupOf(field.name)"
                 [space]="sp"
@@ -367,9 +459,10 @@
             }
           }
           <!--ASSETS-->
-          @case ('ASSETS') {
+          @case ('assets') {
             @if (space(); as sp) {
               <ll-assets-select
+                [required]="isRequiredHere(field)"
                 [component]="field"
                 [form]="arrayOf(field.name)"
                 [space]="sp"
@@ -378,11 +471,14 @@
             }
           }
           <!--SCHEMA-->
-          @case ('SCHEMA') {
+          @case ('schema') {
             <div hlmFieldGroup>
               <fieldset hlmFieldSet class="gap-2" [attr.aria-label]="field.displayName || field.name">
                 <legend hlmFieldLegend class="flex w-full justify-between">
                   {{ field.displayName || field.name }}
+                  @if (isRequiredHere(field)) {
+                    <span class="text-destructive" aria-hidden="true">*</span><span class="sr-only">(required)</span>
+                  }
                   <button
                     hlmBtn
                     variant="ghost"
@@ -425,13 +521,18 @@
                           <div hlmItemTitle class="line-clamp-1">
                             {{ sch.displayName }} <span class="text-muted-foreground">#{{ sch.name }}</span>
                           </div>
-                          @if (sch.previewField) {
+                          @if (isUnlistedBlock(field, item)) {
+                            <p hlmItemDescription class="text-destructive line-clamp-2">
+                              No longer allowed in this field: the API leaves it out. Remove it, or open it to copy its content.
+                            </p>
+                          } @else if (sch.previewField) {
                             <p hlmItemDescription class="line-clamp-1"> {{ previewText(item, sch, selectedLocaleId()) }}</p>
                           }
                         } @else {
-                          <div hlmItemTitle class="text-destructive line-clamp-1">
-                            Schema with ID <b>#{{ item._schema }}</b> can't be found.
-                          </div>
+                          <div hlmItemTitle class="text-destructive line-clamp-1">Block of a deleted schema '{{ item._schema }}'</div>
+                          <p hlmItemDescription class="line-clamp-2">
+                            The API leaves it out. Open it to read and copy its content, then remove it.
+                          </p>
                         }
                       </div>
                       <div role="none" hlmItemActions (click)="$event.preventDefault(); $event.stopImmediatePropagation()">
@@ -452,11 +553,14 @@
             </div>
           }
           <!--SCHEMAS-->
-          @case ('SCHEMAS') {
+          @case ('schemas') {
             <div hlmFieldGroup>
               <fieldset hlmFieldSet class="gap-2" [attr.aria-label]="field.displayName || field.name">
                 <legend hlmFieldLegend class="flex w-full justify-between">
                   {{ field.displayName || field.name }}
+                  @if (isRequiredHere(field)) {
+                    <span class="text-destructive" aria-hidden="true">*</span><span class="sr-only">(required)</span>
+                  }
                   <button
                     hlmBtn
                     variant="ghost"
@@ -505,13 +609,18 @@
                           <div hlmItemTitle class="line-clamp-1">
                             {{ sch.displayName }} <span class="text-muted-foreground">#{{ sch.name }}</span>
                           </div>
-                          @if (sch.previewField) {
+                          @if (isUnlistedBlock(field, item)) {
+                            <p hlmItemDescription class="text-destructive line-clamp-2">
+                              No longer allowed in this field: the API leaves it out. Remove it, or open it to copy its content.
+                            </p>
+                          } @else if (sch.previewField) {
                             <p hlmItemDescription class="line-clamp-1"> {{ previewText(item, sch, selectedLocaleId()) }}</p>
                           }
                         } @else {
-                          <div hlmItemTitle class="text-destructive line-clamp-1">
-                            Schema with ID <b>#{{ item._schema }}</b> can't be found.
-                          </div>
+                          <div hlmItemTitle class="text-destructive line-clamp-1">Block of a deleted schema '{{ item._schema }}'</div>
+                          <p hlmItemDescription class="line-clamp-2">
+                            The API leaves it out. Open it to read and copy its content, then remove it.
+                          </p>
                         }
                       </div>
                       <div role="none" hlmItemActions (click)="$event.preventDefault(); $event.stopImmediatePropagation()">

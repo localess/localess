@@ -79,7 +79,7 @@ export class ContentService {
   /** `parentId` absent: the root. */
   createDocument(spaceId: string, parentId: string | undefined, entity: ContentDocumentCreate): Observable<ContentDocument> {
     return this.create<ContentDocument>(spaceId, {
-      kind: 'DOCUMENT',
+      kind: 'document',
       parentId,
       name: entity.name,
       slug: entity.slug,
@@ -90,7 +90,7 @@ export class ContentService {
   /** `parentId` absent: the root. */
   createFolder(spaceId: string, parentId: string | undefined, entity: ContentFolderCreate): Observable<ContentFolder> {
     return this.create<ContentFolder>(spaceId, {
-      kind: 'FOLDER',
+      kind: 'folder',
       parentId,
       name: entity.name,
       slug: entity.slug,

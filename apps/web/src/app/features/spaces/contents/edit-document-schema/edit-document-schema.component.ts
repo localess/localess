@@ -30,7 +30,9 @@ import {
   ContentLink,
   ContentReference,
   ContentValue,
+  isEmptyPointer,
   isFieldTranslatable,
+  listedOptionValue,
   Locale,
   Schema,
   SchemaComponent,
@@ -41,10 +43,18 @@ import {
   Space,
 } from '@localess/shared';
 import { provideIcons } from '@ng-icons/core';
-import { lucideBookCopy, lucideCirclePlus, lucideGripVertical, lucideInfo, lucideLanguages, lucideTrash, lucideX } from '@ng-icons/lucide';
+import {
+  lucideBookCopy,
+  lucideCirclePlus,
+  lucideGripVertical,
+  lucideInfo,
+  lucideLanguages,
+  lucideRotateCcw,
+  lucideTrash,
+  lucideX,
+} from '@ng-icons/lucide';
 import { tablerRowInsertBottom, tablerRowInsertTop } from '@ng-icons/tabler-icons';
 import { toProviderLocale } from '@shared/models/locale.model';
-import { sortSchemaEnumValue } from '@shared/models/schema.model';
 import { HlmAccordionImports } from '@spartan-ng/helm/accordion';
 import { HlmButtonImports } from '@spartan-ng/helm/button';
 import { HlmDropdownMenuImports } from '@spartan-ng/helm/dropdown-menu';
@@ -63,18 +73,20 @@ import { v4 } from 'uuid';
 import { AssetSelectComponent } from '../shared/asset-select/asset-select.component';
 import { AssetsSelectComponent } from '../shared/assets-select/assets-select.component';
 import { duplicateBlock, removeBlock } from '../shared/block-actions';
-import { extractSchemaContent } from '../shared/content.utils';
+import { extractSchemaContent, isEmptyRichText } from '../shared/content.utils';
 import { ContentHelperService } from '../shared/content-helper.service';
 import { LinkSelectComponent } from '../shared/link-select/link-select.component';
 import { MarkdownEditorComponent } from '../shared/markdown-editor/markdown-editor.component';
 import { ReferenceSelectComponent } from '../shared/reference-select/reference-select.component';
 import { ReferencesSelectComponent } from '../shared/references-select/references-select.component';
 import { RichTextEditorComponent } from '../shared/rich-text-editor/rich-text-editor.component';
+import { staleBlockReason } from '../shared/stale-content';
 import { TranslateMenuComponent } from '../shared/translate-menu/translate-menu.component';
 import { SchemaSelectChange } from './edit-document-schema.model';
 
 // Preview updates are sent at most this often while typing.
 const FORM_CHANGE_INTERVAL = 200;
+const CLEARED_AS_NO_VALUE: readonly SchemaFieldKind[] = [SchemaFieldKind.COLOR, SchemaFieldKind.DATE, SchemaFieldKind.DATETIME];
 
 const isObject = (value: ContentValue | undefined): value is Exclude<ContentValue, string | number | boolean | unknown[]> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -123,6 +135,7 @@ const isBlock = (value: unknown): value is ContentData =>
       lucideLanguages,
       lucideInfo,
       lucideX,
+      lucideRotateCcw,
     }),
   ],
 })
@@ -144,6 +157,34 @@ export class EditDocumentSchemaComponent {
   isDefaultLocale = computed(() => this.selectedLocale().id === CONTENT_DEFAULT_LOCALE.id);
 
   /** A non-translatable field viewed outside the default locale: its shared value is read-only. */
+  /** Removes a field's value, as an emptied input does: the field then holds no value (another locale falls back). */
+  clearValue(fieldName: string): void {
+    const control = this.form.controls[fieldName];
+    control.setValue(null);
+    control.markAsDirty();
+  }
+
+  /**
+   * In another locale, the default locale's value a translatable COLOR, DATE or DATETIME field falls back to while it
+   * has none of its own: their inputs ignore `placeholder`, so the template shows it next to the input.
+   */
+  defaultLocaleValue(field: SchemaField): string | undefined {
+    if (this.isDefaultLocale() || !isFieldTranslatable(field)) return undefined;
+    const value = this.data()[field.name];
+    return typeof value === 'string' && value ? value : undefined;
+  }
+
+  /** In another locale, what a translatable BOOLEAN field falls back to while it has no value of its own. */
+  booleanDefaultHint(field: SchemaField): string | undefined {
+    if (this.isDefaultLocale() || !isFieldTranslatable(field)) return undefined;
+    return this.data()[field.name] === true ? 'Default: on' : 'Default: off';
+  }
+
+  /** Whether the form marks the field required: `required` is checked in the default locale only. */
+  isRequiredHere(field: SchemaField): boolean {
+    return this.isDefaultLocale() && !!field.required;
+  }
+
   isLockedInLocale(field: SchemaField): boolean {
     return !this.isDefaultLocale() && !isFieldTranslatable(field);
   }
@@ -208,10 +249,6 @@ export class EditDocumentSchemaComponent {
         this.schemas()
           .filter(it => it.type === SchemaType.ENUM)
           .map(it => it as SchemaEnum)
-          .map(it => {
-            it.values?.sort(sortSchemaEnumValue);
-            return it;
-          })
           .map(it => [it.name, it]),
       ),
   );
@@ -220,7 +257,18 @@ export class EditDocumentSchemaComponent {
     for (const [id, schema] of this.schemaEnumMapByName()) {
       const values = schema.values ?? [];
       const toLabel = (v: string) => values.find(o => o.value === v)?.name ?? v;
-      map.set(id, (value: string | string[]) => (Array.isArray(value) ? value.map(toLabel).join(', ') : toLabel(value)));
+      const rank = (v: string) => {
+        const index = values.findIndex(o => o.value === v);
+        return index === -1 ? values.length : index;
+      };
+      map.set(id, (value: string | string[]) =>
+        Array.isArray(value)
+          ? [...value]
+              .sort((a, b) => rank(a) - rank(b))
+              .map(toLabel)
+              .join(', ')
+          : toLabel(value),
+      );
     }
     return map;
   });
@@ -317,14 +365,32 @@ export class EditDocumentSchemaComponent {
     this.formChange.emit(JSON.stringify(formValue));
   }
 
+  /** `values` sorted as `source` lists them; a value it does not have goes last. Anything but a list is returned as it is. */
+  private inEnumOrder(source: string, values: unknown): unknown {
+    if (!Array.isArray(values)) return values;
+    const order = (this.schemaEnumMapByName().get(source)?.values ?? []).map(it => it.value);
+    const rank = (value: unknown) => {
+      const index = typeof value === 'string' ? order.indexOf(value) : -1;
+      return index === -1 ? order.length : index;
+    };
+    return [...(values as unknown[])].sort((a, b) => rank(a) - rank(b));
+  }
+
   private writeFormValue(rootSchema: SchemaComponent, formValue: Record<string, unknown>): void {
     for (const field of rootSchema.fields || []) {
       if (field.kind === SchemaFieldKind.SCHEMAS) continue;
       if (field.kind === SchemaFieldKind.SCHEMA) continue;
-      const value = formValue[field.name];
+      // The values an OPTIONS select gives in the order they were picked are stored in their enum's order.
+      const value = field.kind === SchemaFieldKind.OPTIONS ? this.inEnumOrder(field.source, formValue[field.name]) : formValue[field.name];
+      // An emptied rich text editor leaves a document of empty paragraphs: stored as no value, as `''` is.
+      const emptyRichText = field.kind === SchemaFieldKind.RICH_TEXT && isEmptyRichText(value);
+      // A cleared date, date-time or color input gives `''`, which is no date or color: stored as no value.
+      const emptyPicker = value === '' && CLEARED_AS_NO_VALUE.includes(field.kind);
+      // A link, reference or asset picker nobody filled still gives its group's object: stored as no value.
+      const emptyPointer = isEmptyPointer(field, value);
       if (this.isDefaultLocale()) {
         // check everything
-        if (value === null) {
+        if (value === null || emptyRichText || emptyPicker || emptyPointer) {
           delete this.data()[field.name];
         } else {
           this.data()[field.name] = value;
@@ -332,7 +398,7 @@ export class EditDocumentSchemaComponent {
       } else {
         // check only locale
         if (isFieldTranslatable(field)) {
-          if (value === undefined || value === null || value === '') {
+          if (value === undefined || value === null || value === '' || emptyRichText || emptyPointer) {
             delete this.data()[`${field.name}_i18n_${this.selectedLocaleId()}`];
           } else if (Array.isArray(value) && value.length === 0) {
             delete this.data()[`${field.name}_i18n_${this.selectedLocaleId()}`];
@@ -504,16 +570,60 @@ export class EditDocumentSchemaComponent {
   }
 
   /** What a select shows before a value is chosen in another locale: the default locale's value, an option list joined. */
-  protected placeholderValue(name: string): string | undefined {
-    const value = this.data()[name];
-    if (Array.isArray(value) && value.every(it => typeof it === 'string')) return value.join(', ') || undefined;
-    return typeof value === 'string' ? value || undefined : undefined;
+  /** In another locale, the names of the default locale's OPTION/OPTIONS value, shown while the locale has none. */
+  protected optionPlaceholder(field: SchemaField): string | undefined {
+    if (this.isDefaultLocale()) return undefined;
+    return this.optionNames(field, this.data()[field.name]);
+  }
+
+  /** An OPTION/OPTIONS value as the names its ENUM gives it; a value the ENUM does not have shows as it is. */
+  private optionNames(field: SchemaField, value: unknown): string | undefined {
+    if (field.kind !== SchemaFieldKind.OPTION && field.kind !== SchemaFieldKind.OPTIONS) return undefined;
+    const isList = Array.isArray(value) && value.length > 0 && value.every(it => typeof it === 'string');
+    if (!isList && (typeof value !== 'string' || !value)) return undefined;
+    const names = this.optionItemToStringMap().get(field.source);
+    if (names) return names(value as string | string[]);
+    return Array.isArray(value) ? value.join(', ') : (value as string);
+  }
+
+  /**
+   * The OPTION/OPTIONS values in the form that the field's ENUM no longer has: kept on save until removed
+   * (`removeUnlistedOptions`), and left out by the API.
+   */
+  unlistedOptionsMessage(field: SchemaField): string | undefined {
+    if (field.kind !== SchemaFieldKind.OPTION && field.kind !== SchemaFieldKind.OPTIONS) return undefined;
+    const source = this.schemaEnumMapByName().get(field.source);
+    if (!source) return undefined;
+    const value: unknown = this.form.controls[field.name]?.value;
+    const values: unknown[] = Array.isArray(value) ? value : value === null || value === undefined || value === '' ? [] : [value];
+    const listed = new Set((source.values ?? []).map(it => it.value));
+    const gone = values.filter(it => typeof it !== 'string' || !listed.has(it));
+    if (gone.length === 0) return undefined;
+    const quoted = gone.map(it => `'${String(it)}'`).join(', ');
+    const enumName = source.displayName || source.name;
+    return gone.length === 1
+      ? `${quoted} was removed from ${enumName}: the API leaves it out.`
+      : `${quoted} were removed from ${enumName}: the API leaves them out.`;
+  }
+
+  /** Takes the values its ENUM no longer has out of an OPTION/OPTIONS field (`unlistedOptionsMessage`). */
+  removeUnlistedOptions(field: SchemaField): void {
+    const control = this.form.controls[field.name];
+    if (!control) return;
+    const kept = listedOptionValue(field, control.value, this.schemaMapByName());
+    control.setValue(kept ?? null);
+    control.markAsDirty();
+  }
+
+  /** Whether a block's schema still exists, but `field` no longer allows it: kept on save until removed, left out by the API. */
+  isUnlistedBlock(field: SchemaField, item: ContentData): boolean {
+    return staleBlockReason(field, item, this.schemaMapByName()) === 'schema-unlisted';
   }
 
   /** A LINK field's value. */
   protected linkValue(name: string): ContentLink | undefined {
     const value = this.data()[name];
-    return isObject(value) && 'kind' in value && value.kind === 'LINK' ? (value as ContentLink) : undefined;
+    return isObject(value) && 'kind' in value && value.kind === 'link' ? (value as ContentLink) : undefined;
   }
 
   /** A SCHEMA field's block. */
@@ -536,15 +646,22 @@ export class EditDocumentSchemaComponent {
     return field.kind;
   }
 
+  /**
+   * The block's preview field value in `localeId`. A translatable one without a value of its own there shows the
+   * default locale's, as the API serves it (`extractContent`).
+   */
   previewText(content: ContentData, schema: SchemaComponent, localeId: string): string | undefined {
     if (schema.previewField) {
       const field = schema.fields?.find(it => it.name === schema.previewField);
       if (field) {
+        let value = content[schema.previewField];
         if (isFieldTranslatable(field) && !this.isDefaultLocale()) {
-          return content[schema.previewField + '_i18n_' + localeId] as string | undefined;
-        } else {
-          return content[schema.previewField] as string | undefined;
+          const translated = content[schema.previewField + '_i18n_' + localeId];
+          if (translated !== undefined) value = translated;
         }
+        if (typeof value === 'boolean') return value ? 'Yes' : 'No';
+        if (field.kind === SchemaFieldKind.OPTION || field.kind === SchemaFieldKind.OPTIONS) return this.optionNames(field, value);
+        return value as string | undefined;
       }
     }
     return undefined;

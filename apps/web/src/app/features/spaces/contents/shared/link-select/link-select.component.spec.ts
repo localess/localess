@@ -3,6 +3,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { FormControl, FormGroup, ReactiveFormsModule } from '@angular/forms';
 import { ContentDocument, ContentKind, ContentLink, SchemaFieldKind, SchemaFieldLink } from '@localess/shared';
 import { LocalSettingsStore } from '@core/stores/local-settings.store';
+import { SpaceStore } from '@core/stores/space.store';
 import { LinkSelectComponent } from './link-select.component';
 
 // ── Test helpers ──────────────────────────────────────────────────────────────
@@ -21,7 +22,7 @@ function makeDoc(id: string, name = `Doc ${id}`, fullSlug = `/doc-${id}`): Conte
 
 function makeForm(type = 'url', uri: string | null = null, target = '_self'): FormGroup {
   return new FormGroup({
-    kind: new FormControl('LINK'),
+    kind: new FormControl('link'),
     type: new FormControl(type),
     uri: new FormControl(uri),
     target: new FormControl(target),
@@ -46,7 +47,10 @@ describe('LinkSelectComponent', () => {
   beforeEach(async () => {
     await TestBed.configureTestingModule({
       imports: [LinkSelectComponent, ReactiveFormsModule],
-      providers: [{ provide: LocalSettingsStore, useValue: mockSettingsStore }],
+      providers: [
+        { provide: LocalSettingsStore, useValue: mockSettingsStore },
+        { provide: SpaceStore, useValue: { contentsLoaded: signal(true) } },
+      ],
       schemas: [NO_ERRORS_SCHEMA],
     }).compileComponents();
 
@@ -142,6 +146,34 @@ describe('LinkSelectComponent', () => {
       fixture.detectChanges();
 
       expect(component.selectedDocument()).toBeNull();
+    });
+  });
+
+  // ── Internal Reference to a deleted document ──────────────────────────────
+
+  describe('an Internal Reference whose document was deleted', () => {
+    it('is flagged, and Remove clears the link', () => {
+      const form = makeForm('content', 'gone');
+      setInputs({ form, documents: [makeDoc('other-id')] });
+      fixture.detectChanges();
+
+      expect(component.deletedDocumentId()).toBe('gone');
+      expect((fixture.nativeElement as HTMLElement).textContent).toContain('The document this link points to was deleted.');
+
+      component.onDocumentSelect(null);
+      fixture.detectChanges();
+      expect(form.get('uri')!.value).toBeNull();
+      expect(component.deletedDocumentId()).toBeUndefined();
+    });
+
+    it('is not flagged for a document that exists, or a Public URL', () => {
+      setInputs({ form: makeForm('content', 'abc'), documents: [makeDoc('abc')] });
+      fixture.detectChanges();
+      expect(component.deletedDocumentId()).toBeUndefined();
+
+      fixture.componentRef.setInput('form', makeForm('url', 'https://example.com'));
+      fixture.detectChanges();
+      expect(component.deletedDocumentId()).toBeUndefined();
     });
   });
 
@@ -328,7 +360,7 @@ describe('LinkSelectComponent', () => {
 
     it('should return the document matching the default uri', () => {
       const doc = makeDoc('abc');
-      const defaultLink: ContentLink = { kind: 'LINK', type: 'content', target: '_self', uri: 'abc' };
+      const defaultLink: ContentLink = { kind: 'link', type: 'content', target: '_self', uri: 'abc' };
 
       setInputs({ form: makeForm(), documents: [doc], default: defaultLink });
       fixture.detectChanges();
@@ -337,7 +369,7 @@ describe('LinkSelectComponent', () => {
     });
 
     it('should return undefined when default uri does not match any document', () => {
-      const defaultLink: ContentLink = { kind: 'LINK', type: 'content', target: '_self', uri: 'missing' };
+      const defaultLink: ContentLink = { kind: 'link', type: 'content', target: '_self', uri: 'missing' };
 
       setInputs({ form: makeForm(), documents: [makeDoc('other')], default: defaultLink });
       fixture.detectChanges();

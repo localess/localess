@@ -223,7 +223,7 @@
       [maxSize]="75"
       class="flex justify-around overflow-hidden">
       <div class="flex h-full max-w-5xl min-w-96 grow flex-col gap-4 overflow-auto px-4 py-2">
-        @if (rootSchema()) {
+        @if (formReady()) {
           <nav hlmBreadcrumb aria-label="Blocks">
             <ol hlmBreadcrumbList>
               @for (schemaPathItem of schemaPath(); track schemaPathItem.contentId; let isLast = $last; let isFirst = $first) {
@@ -239,12 +239,16 @@
                     <span hlmBreadcrumbPage>
                       @if (schemaMapByName().get(schemaPathItem.schemaName); as sch) {
                         {{ sch.displayName || sch.id }}
+                      } @else {
+                        <span class="text-destructive">#{{ schemaPathItem.schemaName }}</span>
                       }
                     </span>
                   } @else {
                     <button hlmBreadcrumbButton (click)="navigateToSchemaBackwards(schemaPathItem)">
                       @if (schemaMapByName().get(schemaPathItem.schemaName); as sch) {
                         {{ sch.displayName || sch.id }}
+                      } @else {
+                        <span class="text-destructive">#{{ schemaPathItem.schemaName }}</span>
                       }
                     </button>
                   }
@@ -253,22 +257,30 @@
             </ol>
           </nav>
           <div class="flex max-w-(--breakpoint-lg) flex-col overflow-x-hidden overflow-y-auto">
-            <ll-content-document-schema-edit
-              [data]="selectedDocumentData"
-              [schemas]="schemas()"
-              [refresh]="formRefresh()"
-              [selectedLocale]="selectedLocale()"
-              [availableLocales]="availableLocales()"
-              [hoverSchemaPath]="hoverSchemaPath()"
-              [hoverSchemaField]="isSamePath() ? hoverSchemaField() : undefined"
-              [clickSchemaField]="clickSchemaField()"
-              [documents]="documents()"
-              [space]="selectedSpace()"
-              (schemaChange)="onSchemaChange($event)"
-              (formChange)="onFormChange()"
-              (structureChange)="onStructureChange()"
-              (schemaHover)="onFormSchemaHover($event)"
-              (schemaLeave)="onFormSchemaLeave()" />
+            @if (isSchemaDeleted(selectedDocumentData._schema)) {
+              <ll-deleted-schema-block
+                [data]="selectedDocumentData"
+                [removable]="schemaPath().length > 1"
+                (open)="onSchemaChange($event)"
+                (remove)="removeSelectedBlock()" />
+            } @else {
+              <ll-content-document-schema-edit
+                [data]="selectedDocumentData"
+                [schemas]="schemas()"
+                [refresh]="formRefresh()"
+                [selectedLocale]="selectedLocale()"
+                [availableLocales]="availableLocales()"
+                [hoverSchemaPath]="hoverSchemaPath()"
+                [hoverSchemaField]="isSamePath() ? hoverSchemaField() : undefined"
+                [clickSchemaField]="clickSchemaField()"
+                [documents]="documents()"
+                [space]="selectedSpace()"
+                (schemaChange)="onSchemaChange($event)"
+                (formChange)="onFormChange()"
+                (structureChange)="onStructureChange()"
+                (schemaHover)="onFormSchemaHover($event)"
+                (schemaLeave)="onFormSchemaLeave()" />
+            }
           </div>
         }
       </div>

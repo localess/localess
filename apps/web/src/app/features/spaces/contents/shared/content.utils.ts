@@ -15,6 +15,27 @@ import { TranslatableField } from './translatable-field.model';
 
 // Pure functions over document content. Code that builds forms stays in ContentHelperService.
 
+/**
+ * The text characters of a RICH_TEXT value, what its `minLength`/`maxLength` count: the text of a TipTap document, or the
+ * length of a plain string (a value from before the field was rich text).
+ */
+export function richTextLength(value: unknown): number {
+  if (typeof value === 'string') return value.length;
+  if (typeof value !== 'object' || value === null) return 0;
+  const node = value as JSONContent;
+  return (typeof node.text === 'string' ? node.text.length : 0) + (node.content ?? []).reduce((sum, it) => sum + richTextLength(it), 0);
+}
+
+/**
+ * Whether a RICH_TEXT value holds nothing: absent, `''`, or a document of empty paragraphs only, which is what an editor
+ * emptied by hand leaves. An image or a rule alone is content.
+ */
+export function isEmptyRichText(value: unknown): boolean {
+  if (value === undefined || value === null || value === '') return true;
+  if (typeof value !== 'object') return false;
+  return ((value as JSONContent).content ?? []).every(it => it.type === 'paragraph' && !it.content?.length);
+}
+
 /** Whether a TipTap document carries any text worth translating. */
 function hasTranslatableText(node: JSONContent): boolean {
   if (typeof node.text === 'string' && node.text.trim() !== '') return true;

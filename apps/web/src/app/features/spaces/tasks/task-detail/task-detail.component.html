@@ -27,7 +27,7 @@
     <div class="grid grid-cols-2 gap-4 md:grid-cols-4">
       <div class="rounded-lg border p-3">
         <p class="text-muted-foreground text-xs font-medium">Status</p>
-        <span hlmBadge [variant]="t.status === 'ERROR' ? 'destructive' : t.status === 'FINISHED' ? 'default' : 'secondary'" class="mt-1">
+        <span hlmBadge [variant]="t.status === 'error' ? 'destructive' : t.status === 'finished' ? 'default' : 'secondary'" class="mt-1">
           {{ taskStatusLabels[t.status] }}
         </span>
       </div>
@@ -104,6 +104,7 @@
           <td llCell *llCellDef="let element">
             <span
               hlmBadge
+              class="uppercase"
               [variant]="
                 element.level === TaskLogLevel.ERROR ? 'destructive' : element.level === TaskLogLevel.WARN ? 'outline' : 'secondary'
               ">

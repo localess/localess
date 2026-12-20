@@ -12,7 +12,7 @@ import { DIALOG_WIDTH_FULL_SCREEN, DIALOG_WIDTH_IMAGE_PREVIEW } from '@shared/co
 import { ImagePreviewDialogComponent } from '@shared/components/image-preview-dialog/image-preview-dialog.component';
 import { ImagePreviewDialogContext } from '@shared/components/image-preview-dialog/image-preview-dialog.model';
 import { ImagePreviewDirective } from '@shared/directives/image-preview.directive';
-import { filePreview } from '@shared/models/asset.model';
+import { filePreview, fileTypeMismatch } from '@shared/models/asset.model';
 import { FormatFileSizePipe } from '@shared/pipes/digital-store.pipe';
 import { HlmAccordionImports } from '@spartan-ng/helm/accordion';
 import { HlmButtonImports } from '@spartan-ng/helm/button';
@@ -61,6 +61,8 @@ export class AssetsSelectComponent implements OnInit {
   private readonly dialog = inject(HlmDialogService);
 
   // Inputs
+  /** Marks the label required (the editor's default locale only). */
+  required = input(false);
   form = input.required<FormArray>();
   component = input.required<SchemaFieldAssets>();
   space = input.required<Space>();
@@ -81,8 +83,17 @@ export class AssetsSelectComponent implements OnInit {
       return file ? [file] : [];
     }),
   );
+  /** The ids picked whose file was deleted: known once the space's files are loaded, so nothing flashes before. */
+  readonly missingIds = computed(() =>
+    this.spaceStore.assetFilesLoaded() ? this.ids().filter(id => !this.spaceStore.assetFileById().get(id)) : [],
+  );
   // Settings
   settingsStore = inject(LocalSettingsStore);
+
+  /** Why the field should not hold `asset` (a file type it does not take); `undefined` when it takes it. */
+  mismatch(asset: AssetFileSummary): string | undefined {
+    return fileTypeMismatch(assetFieldFileType(this.component()), asset.type);
+  }
 
   ngOnInit(): void {
     this.spaceStore.loadAssetFiles();
@@ -117,6 +128,7 @@ export class AssetsSelectComponent implements OnInit {
           spaceId: this.space().id,
           multiple: true,
           fileType: assetFieldFileType(this.component()),
+          picked: this.ids(),
         },
         contentClass: DIALOG_WIDTH_FULL_SCREEN,
       })
@@ -124,7 +136,8 @@ export class AssetsSelectComponent implements OnInit {
       .subscribe({
         next: selectedAssets => {
           if (selectedAssets) {
-            this.ids.update(current => [...current, ...selectedAssets.map(it => it.id)]);
+            // Each file once: one already in the list is not added again, and a duplicate stored earlier goes.
+            this.ids.update(current => [...new Set([...current, ...selectedAssets.map(it => it.id)])]);
             this.form().clear();
             this.ids().forEach(id => this.form().push(this.assetToForm(id)));
             this.assetsChange.emit(this.ids());

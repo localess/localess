@@ -32,11 +32,11 @@
           @if (importLabel(element); as label) {
             <span
               hlmBadge
-              [variant]="element.firebaseImport?.status === 'FAILED' ? 'destructive' : 'secondary'"
+              [variant]="element.firebaseImport?.status === 'failed' ? 'destructive' : 'secondary'"
               [hlmTooltip]="importHint(element)"
               >{{ label }}</span
             >
-            @if (element.firebaseImport?.status === 'FAILED') {
+            @if (element.firebaseImport?.status === 'failed') {
               <span class="text-muted-foreground block text-xs">{{ importHint(element) }}</span>
             }
           }

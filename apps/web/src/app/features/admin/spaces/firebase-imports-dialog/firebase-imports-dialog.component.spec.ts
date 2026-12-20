@@ -10,8 +10,8 @@ import { FirebaseImportsDialogComponent } from './firebase-imports-dialog.compon
 
 describe('FirebaseImportsDialogComponent', () => {
   const runs = [
-    { id: 'r2', sourceSpaceName: 'B', status: 'FAILED', stages: [] },
-    { id: 'r1', sourceSpaceName: 'A', status: 'FINISHED', stages: [] },
+    { id: 'r2', sourceSpaceName: 'B', status: 'failed', stages: [] },
+    { id: 'r1', sourceSpaceName: 'A', status: 'finished', stages: [] },
   ] as unknown as FirebaseImport[];
 
   function setup(cancel = vi.fn(), list: FirebaseImport[] = runs, poll = vi.fn().mockReturnValue(EMPTY)) {
@@ -37,7 +37,7 @@ describe('FirebaseImportsDialogComponent', () => {
 
   it('words each status', () => {
     const component = setup();
-    expect(['RUNNING', 'FINISHED', 'FAILED'].map(status => component.statusLabel({ status } as FirebaseImport))).toEqual([
+    expect(['running', 'finished', 'failed'].map(status => component.statusLabel({ status } as FirebaseImport))).toEqual([
       'Importing',
       'Imported',
       'Failed',
@@ -45,8 +45,8 @@ describe('FirebaseImportsDialogComponent', () => {
   });
 
   it('follows a running run while the list is open, in the list and in the open view', () => {
-    const running = { id: 'r3', sourceSpaceName: 'C', status: 'RUNNING', stages: [] } as unknown as FirebaseImport;
-    const ended = { ...running, status: 'FINISHED' } as FirebaseImport;
+    const running = { id: 'r3', sourceSpaceName: 'C', status: 'running', stages: [] } as unknown as FirebaseImport;
+    const ended = { ...running, status: 'finished' } as FirebaseImport;
     const poll = vi.fn().mockReturnValue(of(ended));
     const component = setup(vi.fn(), [running, ...runs], poll);
     expect(poll).toHaveBeenCalledExactlyOnceWith('r3');
@@ -62,10 +62,10 @@ describe('FirebaseImportsDialogComponent', () => {
   });
 
   it('cancels a running run, in the list and in the open view', () => {
-    const cancelled = { id: 'r2', sourceSpaceName: 'B', status: 'FAILED', stages: [] } as unknown as FirebaseImport;
+    const cancelled = { id: 'r2', sourceSpaceName: 'B', status: 'failed', stages: [] } as unknown as FirebaseImport;
     const cancel = vi.fn().mockReturnValue(of(cancelled));
     const component = setup(cancel);
-    component.select({ ...runs[0], status: 'RUNNING' });
+    component.select({ ...runs[0], status: 'running' });
     component.cancel(component.selectedRun()!);
     expect(cancel).toHaveBeenCalledWith('r2');
     expect(component.selectedRun()).toBe(cancelled);
@@ -105,18 +105,18 @@ describe('FirebaseImportsDialogComponent', () => {
         {
           id: 'r1',
           sourceSpaceName: 'TrueSeducer',
-          status: 'FINISHED',
+          status: 'finished',
           spaceId: 's1',
           origin: 'https://localess-prod.web.app',
           startedBy: { name: 'QA', email: 'qa@example.com' },
           startedAt: '2026-10-26T10:04:00.000Z',
           finishedAt: '2026-10-26T10:04:46.000Z',
-          stages: [{ stage: 'schemas', status: 'DONE', count: 21, warningCount: 2 }],
+          stages: [{ stage: 'schemas', status: 'done', count: 21, warningCount: 2 }],
         },
         {
           id: 'r2',
           sourceSpaceName: 'Localess.ORG',
-          status: 'FAILED',
+          status: 'failed',
           spaceId: 's2',
           origin: 'https://localess-prod.web.app',
           startedBy: { name: 'QA', email: 'qa@example.com' },

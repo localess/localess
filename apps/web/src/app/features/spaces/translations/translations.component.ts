@@ -338,7 +338,7 @@ export class TranslationsComponent implements OnInit {
         filter(it => it !== undefined),
       )
       .subscribe(it => {
-        if (it.kind === 'LOCALE') {
+        if (it.kind === 'locale') {
           saveAs(this.translationService.exportLocaleUrl(this.spaceId(), it.locale), `${it.locale}.json`);
           return;
         }

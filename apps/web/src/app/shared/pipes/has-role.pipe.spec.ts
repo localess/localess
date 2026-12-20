@@ -21,12 +21,12 @@ describe('HasRolePipe', () => {
   });
 
   it('is true for a role of the named list', () => {
-    expect(check('EDITOR', 'CONTENT_WRITERS')).toBe(true);
-    expect(check('ADMIN', 'ADMINS')).toBe(true);
+    expect(check('editor', 'CONTENT_WRITERS')).toBe(true);
+    expect(check('admin', 'ADMINS')).toBe(true);
   });
 
   it('is false for a role outside it, and without a role', () => {
-    expect(check('TRANSLATOR', 'CONTENT_WRITERS')).toBe(false);
+    expect(check('translator', 'CONTENT_WRITERS')).toBe(false);
     expect(check(undefined, 'ANY_ROLE')).toBe(false);
   });
 });

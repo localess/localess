@@ -16,16 +16,16 @@ pnpm test         # Vitest + happy-dom via @angular/build:unit-test
 pnpm lint:fix     # ESLint + prettier
 ```
 
-All of them build `packages/visual-editor-sync` first: its `sync-v1.js` is copied into the app as `/scripts/sync-v1.js`.
+All but `lint:fix` build `packages/visual-editor-sync` first: its `sync-v1.js` is copied into the app as `/scripts/sync-v1.js`.
 
 ## Layout
 
 ```
 src/app/
-├── core/      # app-wide singletons and state (@core/*): api/, services/, stores/, guards/, error-handler/, utils/
+├── core/      # app-wide singletons and state (@core/*): api/, services/, stores/, guards/, error-handler/, title/, utils/
 ├── shared/    # reusable UI only (@shared/*): components/, pipes/, directives/, cross-feature validators/, UI models/
 ├── features/  # lazy-loaded routes; each owns the services, validators and models only it uses
-└── auth/      # login and password reset
+└── auth/      # login, password reset and the first-sign-in password change
 ```
 
 Code used by one feature lives in that feature; code used by several features (or by a store) goes to `core/`, or

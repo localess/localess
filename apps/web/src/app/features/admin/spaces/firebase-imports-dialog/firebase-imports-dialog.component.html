@@ -6,7 +6,7 @@
   <!-- The dialog box grows with its content and nothing scrolls it: long lists scroll on their own. -->
   <ll-firebase-import-progress class="block max-h-[50vh] overflow-y-auto" [run]="run" />
   <div class="flex justify-end gap-2">
-    @if (run.status === 'RUNNING') {
+    @if (run.status === 'running') {
       <button hlmBtn variant="outline" (click)="cancel(run)">Cancel import</button>
     }
     <button hlmBtn variant="outline" (click)="select(undefined)">Back</button>
@@ -24,10 +24,10 @@
           <button type="button" class="flex min-w-0 flex-1 items-center gap-3 text-left" (click)="select(run)">
             <div hlmItemMedia variant="icon" class="size-9 rounded-md border" [class]="mediaClass(run)">
               @switch (run.status) {
-                @case ('RUNNING') {
+                @case ('running') {
                   <hlm-spinner class="size-4" />
                 }
-                @case ('FAILED') {
+                @case ('failed') {
                   <ng-icon hlm size="sm" name="lucideCircleX" class="text-destructive" />
                 }
                 @default {
@@ -38,7 +38,7 @@
             <div hlmItemContent class="min-w-0">
               <div hlmItemTitle class="flex-wrap">
                 {{ run.sourceSpaceName }}
-                <span hlmBadge [variant]="run.status === 'FAILED' ? 'destructive' : run.status === 'RUNNING' ? 'secondary' : 'outline'">{{
+                <span hlmBadge [variant]="run.status === 'failed' ? 'destructive' : run.status === 'running' ? 'secondary' : 'outline'">{{
                   statusLabel(run)
                 }}</span>
                 @if (warningCount(run); as warnings) {
@@ -57,9 +57,9 @@
             </div>
           </button>
           <div hlmItemActions>
-            @if (run.status === 'RUNNING') {
+            @if (run.status === 'running') {
               <button hlmBtn variant="outline" size="sm" (click)="cancel(run)">Cancel</button>
-            } @else if (run.status === 'FINISHED' && run.spaceId) {
+            } @else if (run.status === 'finished' && run.spaceId) {
               <button hlmBtn variant="outline" size="sm" (click)="openSpace(run)">Open space</button>
             }
             <button hlmBtn variant="ghost" size="icon" aria-label="Details" (click)="select(run)">

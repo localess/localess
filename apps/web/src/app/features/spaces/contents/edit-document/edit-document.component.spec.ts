@@ -35,7 +35,7 @@ const rootSchema: Schema = {
   id: 'root1',
   name: 'root1',
   type: SchemaType.ROOT,
-  fields: [{ name: 'child', kind: SchemaFieldKind.SCHEMA } as never],
+  fields: [{ name: 'child', kind: SchemaFieldKind.SCHEMA, schemas: ['child1'] } as never],
 } as unknown as Schema;
 
 const childSchema: Schema = { id: 'child1', name: 'child1', type: SchemaType.NODE, fields: [] } as unknown as Schema;
@@ -72,8 +72,9 @@ describe('EditDocumentComponent', () => {
     vi.unstubAllGlobals();
   });
 
-  function setup(document: ContentDocument, options: { schemas?: Schema[]; selectedSpace?: Space } = {}) {
+  function setup(document: ContentDocument, options: { schemas?: Schema[]; selectedSpace?: Space; documentIds?: string[] } = {}) {
     const schemas = signal(options.schemas ?? [rootSchema, childSchema]);
+    const contentById = signal(new Map((options.documentIds ?? []).map(id => [id, { id, kind: ContentKind.DOCUMENT }])));
     const selectedSpace = signal(options.selectedSpace ?? space());
 
     const publish = vi.fn().mockReturnValue(of(undefined));
@@ -85,6 +86,7 @@ describe('EditDocumentComponent', () => {
     const navigate = vi.fn();
     const success = vi.fn();
     const error = vi.fn();
+    const warning = vi.fn();
     const open = vi.fn();
 
     TestBed.overrideComponent(EditDocumentComponent, { set: { template: '<div></div>' } });
@@ -94,7 +96,7 @@ describe('EditDocumentComponent', () => {
         { provide: TranslateService, useValue: { translateBatch } },
         { provide: SpaceTokenService, useValue: { firstValue } },
         { provide: HlmDialogService, useValue: { open } },
-        { provide: NotificationService, useValue: { success, error } },
+        { provide: NotificationService, useValue: { success, error, warning } },
         { provide: PlatformService, useValue: { isActionSave } },
         { provide: Router, useValue: { navigate } },
         {
@@ -105,6 +107,12 @@ describe('EditDocumentComponent', () => {
             selectedSpace,
             locales: computed(() => (selectedSpace()?.spaceLocales ?? []).flatMap(it => (it.locale ? [it.locale] : []))),
             defaultLocale: computed(() => selectedSpace()?.defaultLocale),
+            schemasLoaded: signal(true),
+            contentsLoaded: signal(true),
+            contentById,
+            assetFilesLoaded: signal(false),
+            assetFileById: signal(new Map()),
+            loadAssetFiles: vi.fn(),
           },
         },
       ],
@@ -128,6 +136,7 @@ describe('EditDocumentComponent', () => {
       navigate,
       success,
       error,
+      warning,
       open,
     };
   }
@@ -310,6 +319,115 @@ describe('EditDocumentComponent', () => {
       expect(updateDocumentData).not.toHaveBeenCalled();
       expect(error).toHaveBeenCalledWith('Content is not valid. Please check all fields are filled correctly.');
       expect(component.isSaveLoading()).toBe(false);
+    });
+
+    it('keeps a block whose schema was deleted, and says so after the save', () => {
+      const { component, updateDocumentData, success, warning } = setup(
+        documentOf({ _id: 'd1', _schema: 'root1', child: { _id: 'c1', _schema: 'child1' } }),
+        { schemas: [rootSchema] },
+      );
+
+      component.save();
+
+      expect(updateDocumentData).toHaveBeenCalledWith('space-1', 'doc1', {
+        _id: 'd1',
+        _schema: 'root1',
+        child: { _id: 'c1', _schema: 'child1' },
+      });
+      expect(success).not.toHaveBeenCalled();
+      expect(warning).toHaveBeenCalledWith(expect.stringContaining('Saved in draft. 1 value points to deleted content'));
+    });
+
+    it('keeps the option values their enum no longer has, and says so after the save', () => {
+      const colorRoot = {
+        id: 'root1',
+        name: 'root1',
+        type: SchemaType.ROOT,
+        fields: [{ name: 'color', kind: SchemaFieldKind.OPTION, source: 'colors', translatable: true }],
+      } as unknown as Schema;
+      const colors = { id: 'colors', name: 'colors', type: SchemaType.ENUM, values: [{ name: 'Red', value: 'red' }] } as unknown as Schema;
+      const { component, updateDocumentData, warning } = setup(
+        documentOf({ _id: 'd1', _schema: 'root1', color: 'red', color_i18n_de: 'green' }),
+        { schemas: [colorRoot, colors] },
+      );
+
+      component.save();
+
+      expect(updateDocumentData).toHaveBeenCalledWith('space-1', 'doc1', { _id: 'd1', _schema: 'root1', color: 'red', color_i18n_de: 'green' });
+      expect(warning).toHaveBeenCalledWith(expect.stringContaining('1 value points to deleted content'));
+    });
+
+    it('does not save when a required field holds only something deleted', () => {
+      const refRoot = {
+        id: 'root1',
+        name: 'root1',
+        type: SchemaType.ROOT,
+        fields: [{ name: 'related', kind: SchemaFieldKind.REFERENCE, required: true }],
+      } as unknown as Schema;
+      const { component, updateDocumentData, error } = setup(
+        documentOf({ _id: 'd1', _schema: 'root1', related: { kind: 'reference', uri: 'gone' } }),
+        { schemas: [refRoot], documentIds: ['other'] },
+      );
+
+      component.save();
+
+      expect(updateDocumentData).not.toHaveBeenCalled();
+      expect(error).toHaveBeenCalledWith('Content is not valid. Please check all fields are filled correctly.');
+      expect(component.contentErrors.map(it => [it.fieldName, it.errors])).toEqual([['related', { required: true }]]);
+    });
+
+    it('saves, with the warning, when the field that holds something deleted is optional', () => {
+      const refRoot = {
+        id: 'root1',
+        name: 'root1',
+        type: SchemaType.ROOT,
+        fields: [{ name: 'related', kind: SchemaFieldKind.REFERENCE }],
+      } as unknown as Schema;
+      const { component, updateDocumentData, warning } = setup(
+        documentOf({ _id: 'd1', _schema: 'root1', related: { kind: 'reference', uri: 'gone' } }),
+        { schemas: [refRoot], documentIds: ['other'] },
+      );
+
+      component.save();
+
+      expect(updateDocumentData).toHaveBeenCalled();
+      expect(warning).toHaveBeenCalledWith(expect.stringContaining('1 value points to deleted content'));
+    });
+
+    it('removeSelectedBlock() removes the block the form shows and takes the form up to the block that held it', () => {
+      const { component } = setup(documentOf({ _id: 'd1', _schema: 'root1', child: { _id: 'c1', _schema: 'gone' } }));
+      component.navigateToSchemaForwards({ contentId: 'c1', schemaName: 'gone', fieldName: 'child' });
+      expect(component.isSchemaDeleted('gone')).toBe(true);
+      expect(component.isSchemaDeleted('child1')).toBe(false);
+
+      component.removeSelectedBlock();
+
+      expect(component.schemaPath().map(it => it.contentId)).toEqual(['d1']);
+      expect(component.selectedDocumentData).toBe(component.documentData);
+      expect(component.documentData['child']).toBeUndefined();
+    });
+
+    it('opens a document whose schema was deleted, to read it', () => {
+      const { component } = setup(documentOf({ _id: 'd1', _schema: 'root1', title: 'Hello' }), { schemas: [childSchema] });
+
+      expect(component.formReady()).toBe(true);
+      expect(component.isSchemaDeleted(component.selectedDocumentData._schema)).toBe(true);
+      expect(component.schemaPath().map(it => it.contentId)).toEqual(['d1']);
+    });
+
+    it('keeps every block and says nothing when each field lists its blocks', () => {
+      const { component, updateDocumentData, warning } = setup(
+        documentOf({ _id: 'd1', _schema: 'root1', child: { _id: 'c1', _schema: 'child1' } }),
+      );
+
+      component.save();
+
+      expect(updateDocumentData).toHaveBeenCalledWith('space-1', 'doc1', {
+        _id: 'd1',
+        _schema: 'root1',
+        child: { _id: 'c1', _schema: 'child1' },
+      });
+      expect(warning).not.toHaveBeenCalled();
     });
 
     it('notifies an error on a failed save, and Save can be pressed again', async () => {
@@ -639,7 +757,7 @@ describe('EditDocumentComponent', () => {
       id: 'root1',
       name: 'root1',
       type: SchemaType.ROOT,
-      fields: [{ name: 'children', kind: SchemaFieldKind.SCHEMAS } as never],
+      fields: [{ name: 'children', kind: SchemaFieldKind.SCHEMAS, schemas: ['child1'] } as never],
     } as unknown as Schema;
     const children = () => [
       { _id: 'a', _schema: 'child1' },

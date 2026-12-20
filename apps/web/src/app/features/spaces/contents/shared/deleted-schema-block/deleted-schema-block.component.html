@@ -1,0 +1,71 @@
+<div class="flex flex-col gap-4">
+  <div hlmItem variant="outline" role="alert" class="border-destructive">
+    <div hlmItemMedia>
+      <ng-icon hlm size="sm" name="lucideTriangleAlert" class="text-destructive" />
+    </div>
+    <div hlmItemContent>
+      <div hlmItemTitle class="text-destructive">This block's schema '{{ data()._schema }}' was deleted.</div>
+      <p hlmItemDescription>
+        Its content can be read and copied, not edited. The API leaves it out.
+        @if (removable()) {
+          Remove it, or copy what you need first.
+        }
+      </p>
+    </div>
+    @if (removable()) {
+      <div role="none" hlmItemActions>
+        <button hlmBtn variant="outline" size="sm" (click)="remove.emit()">
+          <ng-icon hlm size="sm" name="lucideTrash" />
+          Remove
+        </button>
+      </div>
+    }
+  </div>
+  <div hlmItemGroup role="list" class="gap-2">
+    @for (entry of entries(); track entry.key) {
+      <div hlmItem variant="outline" role="listitem" class="items-start">
+        <div hlmItemContent class="min-w-0">
+          <div hlmItemTitle>{{ entry.label }}</div>
+          @if (entry.blocks; as blocks) {
+            <div class="flex flex-col gap-1">
+              @for (block of blocks; track block._id) {
+                <button
+                  hlmBtn
+                  variant="ghost"
+                  size="sm"
+                  class="justify-between"
+                  [class.text-destructive]="isSchemaDeleted(block._schema)"
+                  (click)="open.emit({ contentId: block._id, fieldName: entry.key, schemaName: block._schema })">
+                  @if (isSchemaDeleted(block._schema)) {
+                    Block of a deleted schema '{{ block._schema }}'
+                  } @else {
+                    {{ schemaLabel(block._schema) }}
+                  }
+                  <ng-icon hlm size="sm" name="lucideChevronRight" />
+                </button>
+              }
+            </div>
+          } @else {
+            <pre class="text-muted-foreground font-sans text-sm break-words whitespace-pre-wrap">{{ entry.text }}</pre>
+          }
+        </div>
+        @if (entry.text !== undefined) {
+          <div role="none" hlmItemActions>
+            <button
+              hlmBtn
+              size="icon"
+              variant="outline"
+              [cdkCopyToClipboard]="entry.text"
+              (cdkCopyToClipboardCopied)="copied(entry.label)"
+              [hlmTooltip]="'Copy ' + entry.label"
+              [attr.aria-label]="'Copy ' + entry.label">
+              <ng-icon hlm size="sm" name="lucideCopy" />
+            </button>
+          </div>
+        }
+      </div>
+    } @empty {
+      <p class="text-muted-foreground text-sm">It holds nothing.</p>
+    }
+  </div>
+</div>

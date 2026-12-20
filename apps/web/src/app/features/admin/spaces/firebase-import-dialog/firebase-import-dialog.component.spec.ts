@@ -22,7 +22,7 @@ describe('FirebaseImportDialogComponent', () => {
   }
 
   it('connects, lists spaces with imported ones disabled, starts the selected one', () => {
-    const start = vi.fn().mockReturnValue(of({ id: 'r1', status: 'RUNNING', stages: [] }));
+    const start = vi.fn().mockReturnValue(of({ id: 'r1', status: 'running', stages: [] }));
     const component = setup({
       findSourceSpaces: vi.fn().mockReturnValue(
         of([
@@ -31,7 +31,7 @@ describe('FirebaseImportDialogComponent', () => {
         ]),
       ),
       start,
-      poll: vi.fn().mockReturnValue(of({ id: 'r1', status: 'FINISHED', stages: [] })),
+      poll: vi.fn().mockReturnValue(of({ id: 'r1', status: 'finished', stages: [] })),
     });
     expect(component.step()).toBe(1);
     component.form.setValue({ origin: 'https://cms.example.com', token: 't' });
@@ -44,7 +44,7 @@ describe('FirebaseImportDialogComponent', () => {
     component.startImport();
     expect(start).toHaveBeenCalledWith('https://cms.example.com', 't', 'a');
     expect(component.step()).toBe(3);
-    expect(component.run()).toMatchObject({ id: 'r1', status: 'FINISHED' });
+    expect(component.run()).toMatchObject({ id: 'r1', status: 'finished' });
   });
 
   it('goes back from the spaces to the connection', () => {
@@ -63,19 +63,19 @@ describe('FirebaseImportDialogComponent', () => {
     const component = setup({});
     const close = TestBed.inject(BrnDialogRef).close;
     const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
-    component.run.set({ id: 'r1', status: 'FINISHED', spaceId: 's1', stages: [] } as never);
+    component.run.set({ id: 'r1', status: 'finished', spaceId: 's1', stages: [] } as never);
     component.openSpace();
     expect(close).toHaveBeenCalled();
     expect(navigate).toHaveBeenCalledWith(['/features', 'spaces', 's1', 'dashboard']);
   });
 
   it('cancels the running import and shows the failed run', () => {
-    const cancel = vi.fn().mockReturnValue(of({ id: 'r1', status: 'FAILED', stages: [] }));
+    const cancel = vi.fn().mockReturnValue(of({ id: 'r1', status: 'failed', stages: [] }));
     const component = setup({ cancel });
-    component.run.set({ id: 'r1', status: 'RUNNING', stages: [] } as never);
+    component.run.set({ id: 'r1', status: 'running', stages: [] } as never);
     component.cancel();
     expect(cancel).toHaveBeenCalledWith('r1');
-    expect(component.run()).toMatchObject({ id: 'r1', status: 'FAILED' });
+    expect(component.run()).toMatchObject({ id: 'r1', status: 'failed' });
   });
 
   it('shows why a cancel was refused', () => {
@@ -84,7 +84,7 @@ describe('FirebaseImportDialogComponent', () => {
         .fn()
         .mockReturnValue(throwError(() => new HttpErrorResponse({ status: 409, error: { message: 'The import is not running' } }))),
     });
-    component.run.set({ id: 'r1', status: 'RUNNING', stages: [] } as never);
+    component.run.set({ id: 'r1', status: 'running', stages: [] } as never);
     component.cancel();
     expect(component.error()).toBe('The import is not running');
   });
@@ -167,7 +167,7 @@ describe('FirebaseImportDialogComponent', () => {
       const fixture = render({});
       fixture.componentInstance.run.set({
         id: 'r1',
-        status: 'FINISHED',
+        status: 'finished',
         sourceSpaceName: 'A',
         origin: 'https://cms.example.com',
         stages: [],

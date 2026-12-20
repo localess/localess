@@ -1,7 +1,12 @@
 <div hlmFieldGroup>
   <fieldset hlmFieldSet class="gap-2">
     <legend hlmFieldLegend class="flex w-full justify-between">
-      <span> {{ component().displayName || component().name }} </span>
+      <span>
+        {{ component().displayName || component().name }}
+        @if (required()) {
+          <span class="text-destructive" aria-hidden="true">*</span><span class="sr-only">(required)</span>
+        }
+      </span>
       <button
         hlmBtn
         variant="ghost"
@@ -24,7 +29,7 @@
       cdkDropList
       [cdkDropListDisabled]="locked()"
       (cdkDropListDropped)="referenceDropDrop($event)">
-      @for (content of contents(); track content.id) {
+      @for (content of contents(); track $index) {
         <div hlmItem variant="outline" role="listitem" cdkDrag cdkDragPreviewContainer="parent">
           <div hlmItemMedia>
             <ll-document-status [updatedAt]="content.updatedAt" [publishedAt]="content.publishedAt" />
@@ -61,6 +66,26 @@
         </div>
       }
     </div>
+    @for (id of missingIds(); track $index) {
+      <div hlmItem variant="outline" role="listitem">
+        <div hlmItemContent class="min-w-0 overflow-hidden">
+          <div hlmItemTitle class="text-destructive">The document this field points to was deleted.</div>
+          <p hlmItemDescription class="line-clamp-1 truncate">{{ id }}: the API leaves it out. Remove it, or pick another.</p>
+        </div>
+        <div role="none" hlmItemActions>
+          <button
+            hlmBtn
+            size="icon"
+            variant="outline"
+            [disabled]="locked()"
+            (click)="deleteReference(id)"
+            hlmTooltip="Remove"
+            aria-label="Remove">
+            <ng-icon hlm size="sm" name="lucideTrash" />
+          </button>
+        </div>
+      </div>
+    }
     @if (form().errors; as errors) {
       <hlm-field-error>{{ fe.errors(errors) }}</hlm-field-error>
     }

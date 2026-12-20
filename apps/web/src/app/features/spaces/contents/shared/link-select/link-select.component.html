@@ -4,6 +4,9 @@
       <div hlmField class="gap-2">
         <label hlmFieldLabel [for]="'schema-field-' + component().name">
           {{ component().displayName || component().name }}
+          @if (required()) {
+            <span class="text-destructive" aria-hidden="true">*</span><span class="sr-only">(required)</span>
+          }
           @if (component().description; as description) {
             <ng-icon hlm size="sm" name="lucideInfo" [hlmTooltip]="description" />
           }
@@ -75,6 +78,26 @@
             }
           }
         </div>
+        @if (deletedDocumentId(); as id) {
+          <div hlmItem variant="outline" role="alert">
+            <div hlmItemContent class="min-w-0 overflow-hidden">
+              <div hlmItemTitle class="text-destructive">The document this link points to was deleted.</div>
+              <p hlmItemDescription class="line-clamp-1 truncate">{{ id }}: the API leaves it out. Remove it, or pick another.</p>
+            </div>
+            <div role="none" hlmItemActions>
+              <button
+                hlmBtn
+                size="icon"
+                variant="outline"
+                [disabled]="default() && !component().translatable"
+                (click)="onDocumentSelect(null)"
+                hlmTooltip="Remove"
+                aria-label="Remove">
+                <ng-icon hlm size="sm" name="lucideTrash" />
+              </button>
+            </div>
+          </div>
+        }
         @if (form().controls['uri']?.errors; as errors) {
           <hlm-field-error>{{ fe.errors(errors) }}</hlm-field-error>
         }
