@@ -173,8 +173,8 @@ describe('content snapshots', () => {
     });
 
     it('stores one list per version, each answering to its built_at, keeping version in the redirect', async () => {
-      const draft = await get(linksUrl('&version=draft&kind=DOCUMENT'));
-      expect(draft.headers.location).toMatch(new RegExp(`^/api/cdn/v1/spaces/${S1}/links\\?cv=\\d+&kind=DOCUMENT&version=draft&token=`));
+      const draft = await get(linksUrl('&version=draft&kind=document'));
+      expect(draft.headers.location).toMatch(new RegExp(`^/api/cdn/v1/spaces/${S1}/links\\?cv=\\d+&kind=document&version=draft&token=`));
       await cvOf(linksUrl());
       const rows = await linkSnapshots();
       expect(rows.map(it => it.version).sort()).toEqual(['draft', 'published']);

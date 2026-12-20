@@ -121,8 +121,8 @@ describe('Firebase import run', () => {
       origin: fake.url,
       sourceSpaceId,
       sourceSpaceName: sourceSpaceId,
-      status: 'RUNNING',
-      stages: FIREBASE_IMPORT_STAGES.map(stage => ({ stage, status: 'PENDING' as const, count: 0 })),
+      status: 'running',
+      stages: FIREBASE_IMPORT_STAGES.map(stage => ({ stage, status: 'pending' as const, count: 0 })),
       startedBy: { name: 'Admin', email: 'admin@example.com' },
     });
     await t.app
@@ -133,18 +133,18 @@ describe('Firebase import run', () => {
 
   it('imports a space stage by stage', async () => {
     const run = await start('fbSpace');
-    expect(run.status).toBe('FINISHED');
+    expect(run.status).toBe('finished');
     const counts = Object.fromEntries(run.stages.map(it => [it.stage, [it.status, it.count]]));
     expect(counts).toEqual({
-      space: ['DONE', 1],
-      locales: ['DONE', 2],
-      environments: ['DONE', 1],
-      webhooks: ['DONE', 1],
-      translations: ['DONE', 2],
-      schemas: ['DONE', 1],
-      assets: ['DONE', 4],
-      contents: ['DONE', 4],
-      contentMigration: ['DONE', 1],
+      space: ['done', 1],
+      locales: ['done', 2],
+      environments: ['done', 1],
+      webhooks: ['done', 1],
+      translations: ['done', 2],
+      schemas: ['done', 1],
+      assets: ['done', 4],
+      contents: ['done', 4],
+      contentMigration: ['done', 1],
     });
 
     const [space] = await readSpaces(t.db, run.spaceId!);
@@ -197,7 +197,7 @@ describe('Firebase import run', () => {
     const post = docs.find(it => it.slug === 'post')!;
     const home = docs.find(it => it.slug === 'home')!;
     // The tree is linked after the last page, by the Firebase paths.
-    expect(blog).toMatchObject({ kind: 'FOLDER', parentId: null });
+    expect(blog).toMatchObject({ kind: 'folder', parentId: null });
     expect(post.parentId).toBe(blog.id);
     expect(home.parentId).toBeNull();
     expect(docs.find(it => it.slug === 'lost')).toMatchObject({ parentId: null });
@@ -205,9 +205,9 @@ describe('Firebase import run', () => {
     // Rewriting its references is not an edit: it keeps the date it had in Firebase.
     expect(post.updatedAt).toEqual(new Date('2025-02-15T00:00:00.000Z'));
     expect(post.data).toMatchObject({
-      hero: { kind: 'ASSET', uri: file.id },
-      next: { kind: 'LINK', type: 'content', uri: home.id },
-      lost: { kind: 'REFERENCE', uri: 'deleted' },
+      hero: { kind: 'asset', uri: file.id },
+      next: { kind: 'link', type: 'content', uri: home.id },
+      lost: { kind: 'reference', uri: 'deleted' },
     });
     expect(post).toMatchObject({ assets: [file.id], links: [home.id], references: ['deleted'] });
 
@@ -228,8 +228,8 @@ describe('Firebase import run', () => {
       origin: paged.url,
       sourceSpaceId: 'fbPaged',
       sourceSpaceName: 'Site',
-      status: 'RUNNING',
-      stages: FIREBASE_IMPORT_STAGES.map(stage => ({ stage, status: 'PENDING' as const, count: 0 })),
+      status: 'running',
+      stages: FIREBASE_IMPORT_STAGES.map(stage => ({ stage, status: 'pending' as const, count: 0 })),
       startedBy: { name: 'Admin', email: 'admin@example.com' },
     });
     await t.app
@@ -237,19 +237,19 @@ describe('Firebase import run', () => {
       .execute(id, new FirebaseClient(paged.url, 'migration-secret', { allowInternal: true }), 'fbPaged');
     await paged.close();
     const [run] = await t.db.select().from(firebaseImports).where(eq(firebaseImports.id, id));
-    expect(run.status).toBe('FINISHED');
+    expect(run.status).toBe('finished');
     const docs = await t.db.select().from(contents).where(eq(contents.spaceId, run.spaceId!));
     const home = docs.find(it => it.slug === 'home')!;
     const post = docs.find(it => it.slug === 'post')!;
-    expect(post.data).toMatchObject({ next: { kind: 'LINK', type: 'content', uri: home.id } });
+    expect(post.data).toMatchObject({ next: { kind: 'link', type: 'content', uri: home.id } });
     expect(post.parentId).toBe(docs.find(it => it.slug === 'blog')!.id);
     expect(run.stages.find(it => it.stage === 'contents')!.count).toBe(4);
   });
 
   it('imports an empty space', async () => {
     const run = await start('empty');
-    expect(run.status).toBe('FINISHED');
-    expect(run.stages.every(it => it.status === 'DONE')).toBe(true);
+    expect(run.status).toBe('finished');
+    expect(run.stages.every(it => it.status === 'done')).toBe(true);
     expect(run.stages.find(it => it.stage === 'contents')!.count).toBe(0);
     const [space] = await readSpaces(t.db, run.spaceId!);
     expect(space).toMatchObject({ locales: [{ id: 'en', name: 'English' }], defaultLocale: { id: 'en', name: 'English' } });
@@ -274,25 +274,25 @@ describe('Firebase import run', () => {
         origin: odd.url,
         sourceSpaceId: 'fbValues',
         sourceSpaceName: 'Values',
-        status: 'RUNNING',
-        stages: FIREBASE_IMPORT_STAGES.map(stage => ({ stage, status: 'PENDING' as const, count: 0 })),
+        status: 'running',
+        stages: FIREBASE_IMPORT_STAGES.map(stage => ({ stage, status: 'pending' as const, count: 0 })),
         startedBy: { name: 'Admin', email: 'admin@example.com' },
       });
       await t.app
         .get(FirebaseImportRunner)
         .execute(id, new FirebaseClient(odd.url, 'migration-secret', { allowInternal: true }), 'fbValues');
       const [run] = await t.db.select().from(firebaseImports).where(eq(firebaseImports.id, id));
-      expect(run.status).toBe('FINISHED');
+      expect(run.status).toBe('finished');
       const sid = run.spaceId!;
       expect((await t.db.select().from(webhooks).where(eq(webhooks.spaceId, sid)))[0].events).toEqual(['content.published']);
       expect((await t.db.select().from(translations).where(eq(translations.spaceId, sid)))[0].locales).toEqual({
         en: '{"0":"None","1":"One"}',
       });
-      expect((await t.db.select().from(schemas).where(eq(schemas.spaceId, sid)))[0].type).toBe('ROOT');
+      expect((await t.db.select().from(schemas).where(eq(schemas.spaceId, sid)))[0].type).toBe('root');
       const warnings = (name: string) => run.stages.find(it => it.stage === name)!.warnings?.join('\n');
       expect(warnings('webhooks')).toMatch(/Odd: unknown event space.renamed, dropped/);
       expect(warnings('translations')).toBeUndefined();
-      expect(warnings('schemas')).toMatch(/odd: unknown type WIDGET, imported as ROOT/);
+      expect(warnings('schemas')).toMatch(/odd: unknown type widget, imported as root/);
     } finally {
       await odd.close();
     }
@@ -334,19 +334,19 @@ describe('Firebase import run', () => {
         origin: odd.url,
         sourceSpaceId: 'fbFields',
         sourceSpaceName: 'Fields',
-        status: 'RUNNING',
-        stages: FIREBASE_IMPORT_STAGES.map(stage => ({ stage, status: 'PENDING' as const, count: 0 })),
+        status: 'running',
+        stages: FIREBASE_IMPORT_STAGES.map(stage => ({ stage, status: 'pending' as const, count: 0 })),
         startedBy: { name: 'Admin', email: 'admin@example.com' },
       });
       await t.app
         .get(FirebaseImportRunner)
         .execute(id, new FirebaseClient(odd.url, 'migration-secret', { allowInternal: true }), 'fbFields');
       const [run] = await t.db.select().from(firebaseImports).where(eq(firebaseImports.id, id));
-      expect(run.status).toBe('FINISHED');
+      expect(run.status).toBe('finished');
       const rows = await t.db.select().from(schemas).where(eq(schemas.spaceId, run.spaceId!)).orderBy(schemas.name);
       expect(rows.map(({ name, previewField, fields, values }) => ({ name, previewField, fields, values }))).toEqual([
         { name: 'colors', previewField: null, fields: null, values: [{ name: 'Red', value: 'red' }] },
-        { name: 'page', previewField: 'title', fields: [{ name: 'title', kind: 'TEXT', translatable: true }], values: null },
+        { name: 'page', previewField: 'title', fields: [{ name: 'title', kind: 'text', translatable: true }], values: null },
       ]);
       const warnings = run.stages.find(it => it.stage === 'schemas')!.warnings;
       expect(warnings).toEqual([
@@ -398,15 +398,15 @@ describe('Firebase import run', () => {
         origin: twice.url,
         sourceSpaceId: 'fbTwice',
         sourceSpaceName: 'Twice',
-        status: 'RUNNING',
-        stages: FIREBASE_IMPORT_STAGES.map(stage => ({ stage, status: 'PENDING' as const, count: 0 })),
+        status: 'running',
+        stages: FIREBASE_IMPORT_STAGES.map(stage => ({ stage, status: 'pending' as const, count: 0 })),
         startedBy: { name: 'Admin', email: 'admin@example.com' },
       });
       await t.app
         .get(FirebaseImportRunner)
         .execute(id, new FirebaseClient(twice.url, 'migration-secret', { allowInternal: true }), 'fbTwice');
       const [run] = await t.db.select().from(firebaseImports).where(eq(firebaseImports.id, id));
-      expect(run.status).toBe('FINISHED');
+      expect(run.status).toBe('finished');
       const rows = await t.db.select().from(contents).where(eq(contents.spaceId, run.spaceId!));
       const first = rows.find(it => it.name === 'First')!;
       const second = rows.find(it => it.name === 'Second')!;
@@ -437,15 +437,15 @@ describe('Firebase import run', () => {
         origin: loop.url,
         sourceSpaceId: 'fbLoop',
         sourceSpaceName: 'Loop',
-        status: 'RUNNING',
-        stages: FIREBASE_IMPORT_STAGES.map(stage => ({ stage, status: 'PENDING' as const, count: 0 })),
+        status: 'running',
+        stages: FIREBASE_IMPORT_STAGES.map(stage => ({ stage, status: 'pending' as const, count: 0 })),
         startedBy: { name: 'Admin', email: 'admin@example.com' },
       });
       await t.app
         .get(FirebaseImportRunner)
         .execute(id, new FirebaseClient(loop.url, 'migration-secret', { allowInternal: true }), 'fbLoop');
       const [run] = await t.db.select().from(firebaseImports).where(eq(firebaseImports.id, id));
-      expect(run.status).toBe('FINISHED');
+      expect(run.status).toBe('finished');
       const rows = await t.db.select().from(contents).where(eq(contents.spaceId, run.spaceId!));
       const x = rows.find(it => it.name === 'X')!;
       const y = rows.find(it => it.name === 'Y')!;
@@ -481,15 +481,15 @@ describe('Firebase import run', () => {
         origin: loop.url,
         sourceSpaceId: 'fbAssetLoop',
         sourceSpaceName: 'Asset loop',
-        status: 'RUNNING',
-        stages: FIREBASE_IMPORT_STAGES.map(stage => ({ stage, status: 'PENDING' as const, count: 0 })),
+        status: 'running',
+        stages: FIREBASE_IMPORT_STAGES.map(stage => ({ stage, status: 'pending' as const, count: 0 })),
         startedBy: { name: 'Admin', email: 'admin@example.com' },
       });
       await t.app
         .get(FirebaseImportRunner)
         .execute(id, new FirebaseClient(loop.url, 'migration-secret', { allowInternal: true }), 'fbAssetLoop');
       const [run] = await t.db.select().from(firebaseImports).where(eq(firebaseImports.id, id));
-      expect(run.status).toBe('FINISHED');
+      expect(run.status).toBe('finished');
       const rows = await t.db.select().from(assets).where(eq(assets.spaceId, run.spaceId!));
       const p = rows.find(it => it.name === 'P')!;
       const q = rows.find(it => it.name === 'Q')!;
@@ -520,7 +520,8 @@ describe('Firebase import run', () => {
             parentSlug: '',
             fullSlug: 'page',
             schema: 'page',
-            data: {
+            // Firestore holds data as a JSON string.
+            data: JSON.stringify({
               title: 'Hello',
               empty: null,
               odd: { foo: 1 },
@@ -532,7 +533,18 @@ describe('Firebase import run', () => {
               field: { _id: 'b4', _schema: 'card', schema: 'dark' },
               // Older links carry no target: the editor's default.
               cta: { kind: 'LINK', type: 'url', uri: 'https://example.com' },
-            },
+              // Upper-case kinds deep down: in a block, a list and a locale variant.
+              card: {
+                _id: 'b5',
+                _schema: 'card',
+                gallery: [
+                  { kind: 'ASSET', uri: 'g1' },
+                  { kind: 'ASSET', uri: 'g2' },
+                ],
+                more_i18n_de: { kind: 'LINK', type: 'url', uri: 'https://example.de' },
+                author: { kind: 'REFERENCE', uri: 'r1' },
+              },
+            }),
           },
         ],
       },
@@ -544,13 +556,13 @@ describe('Firebase import run', () => {
         origin: odd.url,
         sourceSpaceId: 'fbData',
         sourceSpaceName: 'Data',
-        status: 'RUNNING',
-        stages: FIREBASE_IMPORT_STAGES.map(stage => ({ stage, status: 'PENDING' as const, count: 0 })),
+        status: 'running',
+        stages: FIREBASE_IMPORT_STAGES.map(stage => ({ stage, status: 'pending' as const, count: 0 })),
         startedBy: { name: 'Admin', email: 'admin@example.com' },
       });
       await t.app.get(FirebaseImportRunner).execute(id, new FirebaseClient(odd.url, 'migration-secret', { allowInternal: true }), 'fbData');
       const [run] = await t.db.select().from(firebaseImports).where(eq(firebaseImports.id, id));
-      expect(run.status).toBe('FINISHED');
+      expect(run.status).toBe('finished');
       const [row] = await t.db.select().from(contents).where(eq(contents.spaceId, run.spaceId!));
       expect(row.data).toEqual({
         _id: expect.stringMatching(UUID_V7),
@@ -560,7 +572,17 @@ describe('Firebase import run', () => {
         blocks: [{ _id: 'b2', _schema: 'card' }],
         both: { _id: 'b3', _schema: 'card' },
         field: { _id: 'b4', _schema: 'card', schema: 'dark' },
-        cta: { kind: 'LINK', type: 'url', target: '_self', uri: 'https://example.com' },
+        cta: { kind: 'link', type: 'url', target: '_self', uri: 'https://example.com' },
+        card: {
+          _id: 'b5',
+          _schema: 'card',
+          gallery: [
+            { kind: 'asset', uri: 'g1' },
+            { kind: 'asset', uri: 'g2' },
+          ],
+          more_i18n_de: { kind: 'link', type: 'url', target: '_self', uri: 'https://example.de' },
+          author: { kind: 'reference', uri: 'r1' },
+        },
       });
       expect(run.stages.find(it => it.stage === 'contents')!.warnings).toEqual([
         'page: data has no _id or _schema, filled in',
@@ -603,36 +625,36 @@ describe('Firebase import run', () => {
         origin: odd.url,
         sourceSpaceId: 'fbRules',
         sourceSpaceName: 'Rules',
-        status: 'RUNNING',
-        stages: FIREBASE_IMPORT_STAGES.map(stage => ({ stage, status: 'PENDING' as const, count: 0 })),
+        status: 'running',
+        stages: FIREBASE_IMPORT_STAGES.map(stage => ({ stage, status: 'pending' as const, count: 0 })),
         startedBy: { name: 'Admin', email: 'admin@example.com' },
       });
       await t.app
         .get(FirebaseImportRunner)
         .execute(id, new FirebaseClient(odd.url, 'migration-secret', { allowInternal: true }), 'fbRules');
       const [run] = await t.db.select().from(firebaseImports).where(eq(firebaseImports.id, id));
-      expect(run.status).toBe('FINISHED');
+      expect(run.status).toBe('finished');
       const rows = await t.db.select().from(schemas).where(eq(schemas.spaceId, run.spaceId!)).orderBy(schemas.name);
       expect(rows.map(({ name, previewField, fields }) => ({ name, previewField, fields }))).toEqual([
-        { name: 'card', previewField: null, fields: [{ name: 'body', kind: 'RICH_TEXT' }] },
+        { name: 'card', previewField: null, fields: [{ name: 'body', kind: 'richtext' }] },
         { name: 'colors', previewField: null, fields: null },
         {
           name: 'page',
           previewField: null,
           fields: [
-            { name: 'title', kind: 'TEXT' },
-            { name: 'items', kind: 'SCHEMAS', schemas: ['card'] },
-            { name: 'tint', kind: 'OPTIONS', source: 'colors' },
+            { name: 'title', kind: 'text' },
+            { name: 'items', kind: 'schemas', schemas: ['card'] },
+            { name: 'tint', kind: 'options', source: 'colors' },
           ],
         },
       ]);
       expect(run.stages.find(it => it.stage === 'schemas')!.warnings).toEqual([
         "page: field 'title' is defined more than once, the later one dropped",
-        "page: field 'items' allows 'page', which is not a NODE schema, removed",
+        "page: field 'items' allows 'page', which is not a node schema, removed",
         "page: field 'items' allows 'missing', which does not exist, removed",
-        "page: field 'color' takes its options from 'card', which is not an ENUM schema, dropped",
+        "page: field 'color' takes its options from 'card', which is not an enum schema, dropped",
         "page: preview field 'gone' is not a field of the schema, cleared",
-        "card: preview field 'body' is a RICH_TEXT field, which can not be a preview, cleared",
+        "card: preview field 'body' is a richtext field, which can not be a preview, cleared",
       ]);
     } finally {
       await odd.close();
@@ -680,33 +702,33 @@ describe('Firebase import run', () => {
         origin: odd.url,
         sourceSpaceId: 'fbOptions',
         sourceSpaceName: 'Options',
-        status: 'RUNNING',
-        stages: FIREBASE_IMPORT_STAGES.map(stage => ({ stage, status: 'PENDING' as const, count: 0 })),
+        status: 'running',
+        stages: FIREBASE_IMPORT_STAGES.map(stage => ({ stage, status: 'pending' as const, count: 0 })),
         startedBy: { name: 'Admin', email: 'admin@example.com' },
       });
       await t.app
         .get(FirebaseImportRunner)
         .execute(id, new FirebaseClient(odd.url, 'migration-secret', { allowInternal: true }), 'fbOptions');
       const [run] = await t.db.select().from(firebaseImports).where(eq(firebaseImports.id, id));
-      expect(run.status).toBe('FINISHED');
+      expect(run.status).toBe('finished');
       const rows = await t.db.select().from(schemas).where(eq(schemas.spaceId, run.spaceId!)).orderBy(schemas.name);
       expect(rows.map(({ name, type, displayName, fields, values }) => ({ name, type, displayName, fields, values }))).toEqual([
-        { name: 'colors', type: 'ENUM', displayName: null, fields: null, values: [{ name: 'Blue', value: 'blue' }] },
+        { name: 'colors', type: 'enum', displayName: null, fields: null, values: [{ name: 'Blue', value: 'blue' }] },
         {
           name: 'variant',
-          type: 'NODE',
+          type: 'node',
           displayName: 'Variant',
           fields: [
-            { name: 'color', kind: 'OPTION', displayName: 'Color', source: 'variantColor2' },
-            { name: 'sizes', kind: 'OPTIONS', source: 'variantSizes' },
-            { name: 'tint', kind: 'OPTION', source: 'colors' },
+            { name: 'color', kind: 'option', displayName: 'Color', source: 'variantColor2' },
+            { name: 'sizes', kind: 'options', source: 'variantSizes' },
+            { name: 'tint', kind: 'option', source: 'colors' },
           ],
           values: null,
         },
-        { name: 'variantColor', type: 'ENUM', displayName: null, fields: null, values: [{ name: 'Taken', value: 'taken' }] },
+        { name: 'variantColor', type: 'enum', displayName: null, fields: null, values: [{ name: 'Taken', value: 'taken' }] },
         {
           name: 'variantColor2',
-          type: 'ENUM',
+          type: 'enum',
           displayName: 'Variant Color',
           fields: null,
           values: [
@@ -714,13 +736,204 @@ describe('Firebase import run', () => {
             { name: 'Red', value: 'red' },
           ],
         },
-        { name: 'variantSizes', type: 'ENUM', displayName: 'Variant sizes', fields: null, values: [{ name: 'Small', value: 's' }] },
+        { name: 'variantSizes', type: 'enum', displayName: 'Variant sizes', fields: null, values: [{ name: 'Small', value: 's' }] },
       ]);
       const stage = run.stages.find(it => it.stage === 'schemas')!;
       expect(stage.count).toBe(5);
       expect(stage.warnings).toEqual([
-        "variant: field 'color' held its own options, now taken from the ENUM schema 'variantColor2'",
-        "variant: field 'sizes' held its own options, now taken from the ENUM schema 'variantSizes'",
+        "variant: field 'color' held its own options, now taken from the enum schema 'variantColor2'",
+        "variant: field 'sizes' held its own options, now taken from the enum schema 'variantSizes'",
+      ]);
+    } finally {
+      await odd.close();
+    }
+  });
+
+  it('gives asset fields the first of their `fileTypes` as `fileType`, with a warning when they named more', async () => {
+    const odd = await fakeFirebase([
+      {
+        id: 'fbFileTypes',
+        name: 'File types',
+        doc: { locales: [{ id: 'en', name: 'English' }], createdAt: '2025-01-01T00:00:00.000Z' },
+        schemas: [
+          {
+            id: 'gallery',
+            type: 'NODE',
+            fields: [
+              { name: 'cover', kind: 'ASSET', fileTypes: ['IMAGE'] },
+              { name: 'media', kind: 'ASSETS', fileTypes: ['VIDEO', 'AUDIO'] },
+              // A `fileType` stays: it is what the schema editor saved.
+              { name: 'poster', kind: 'ASSET', fileType: 'IMAGE', fileTypes: ['VIDEO'] },
+              { name: 'any', kind: 'ASSET', fileTypes: [] },
+            ],
+          },
+        ],
+      },
+    ]);
+    try {
+      const id = newUuid();
+      await t.db.insert(firebaseImports).values({
+        id,
+        origin: odd.url,
+        sourceSpaceId: 'fbFileTypes',
+        sourceSpaceName: 'File types',
+        status: 'running',
+        stages: FIREBASE_IMPORT_STAGES.map(stage => ({ stage, status: 'pending' as const, count: 0 })),
+        startedBy: { name: 'Admin', email: 'admin@example.com' },
+      });
+      await t.app
+        .get(FirebaseImportRunner)
+        .execute(id, new FirebaseClient(odd.url, 'migration-secret', { allowInternal: true }), 'fbFileTypes');
+      const [run] = await t.db.select().from(firebaseImports).where(eq(firebaseImports.id, id));
+      expect(run.status).toBe('finished');
+      const [row] = await t.db.select().from(schemas).where(eq(schemas.spaceId, run.spaceId!));
+      expect(row.fields).toEqual([
+        { name: 'cover', kind: 'asset', fileType: 'image' },
+        { name: 'media', kind: 'assets', fileType: 'video' },
+        { name: 'poster', kind: 'asset', fileType: 'image' },
+        { name: 'any', kind: 'asset' },
+      ]);
+      expect(run.stages.find(it => it.stage === 'schemas')!.warnings).toEqual([
+        "gallery: field 'media' accepted video, audio, now video only",
+      ]);
+    } finally {
+      await odd.close();
+    }
+  });
+
+  it('keeps schemas whose type names clash or are reserved, with a warning to rename them', async () => {
+    const odd = await fakeFirebase([
+      {
+        id: 'fbTypeNames',
+        name: 'Type names',
+        doc: { locales: [{ id: 'en', name: 'English' }], createdAt: '2025-01-01T00:00:00.000Z' },
+        schemas: [
+          { id: 'button', type: 'NODE' },
+          { id: 'Button', type: 'NODE' },
+          { id: 'content-data', type: 'NODE' },
+          { id: 'Page', type: 'ROOT' },
+        ],
+      },
+    ]);
+    try {
+      const id = newUuid();
+      await t.db.insert(firebaseImports).values({
+        id,
+        origin: odd.url,
+        sourceSpaceId: 'fbTypeNames',
+        sourceSpaceName: 'Type names',
+        status: 'running',
+        stages: FIREBASE_IMPORT_STAGES.map(stage => ({ stage, status: 'pending' as const, count: 0 })),
+        startedBy: { name: 'Admin', email: 'admin@example.com' },
+      });
+      await t.app
+        .get(FirebaseImportRunner)
+        .execute(id, new FirebaseClient(odd.url, 'migration-secret', { allowInternal: true }), 'fbTypeNames');
+      const [run] = await t.db.select().from(firebaseImports).where(eq(firebaseImports.id, id));
+      expect(run.status).toBe('finished');
+      const rows = await t.db.select().from(schemas).where(eq(schemas.spaceId, run.spaceId!));
+      expect(rows.map(it => it.name).sort()).toEqual(['Button', 'Page', 'button', 'content-data']);
+      expect(run.stages.find(it => it.stage === 'schemas')!.warnings).toEqual([
+        "'Button' and 'button' take one type name, Button: rename one in Schemas",
+        "'content-data' takes the reserved type name ContentData: rename it in Schemas",
+      ]);
+    } finally {
+      await odd.close();
+    }
+  });
+
+  it('cuts a long display name and description, and drops labels the app refuses, with a warning for each', async () => {
+    const odd = await fakeFirebase([
+      {
+        id: 'fbSchemaText',
+        name: 'Schema text',
+        doc: { locales: [{ id: 'en', name: 'English' }], createdAt: '2025-01-01T00:00:00.000Z' },
+        schemas: [
+          {
+            id: 'Page',
+            type: 'ROOT',
+            displayName: 'D'.repeat(60),
+            description: 'd'.repeat(300),
+            labels: ['landing', 'two words', 'x', 'blog'],
+          },
+        ],
+      },
+    ]);
+    try {
+      const id = newUuid();
+      await t.db.insert(firebaseImports).values({
+        id,
+        origin: odd.url,
+        sourceSpaceId: 'fbSchemaText',
+        sourceSpaceName: 'Schema text',
+        status: 'running',
+        stages: FIREBASE_IMPORT_STAGES.map(stage => ({ stage, status: 'pending' as const, count: 0 })),
+        startedBy: { name: 'Admin', email: 'admin@example.com' },
+      });
+      await t.app
+        .get(FirebaseImportRunner)
+        .execute(id, new FirebaseClient(odd.url, 'migration-secret', { allowInternal: true }), 'fbSchemaText');
+      const [run] = await t.db.select().from(firebaseImports).where(eq(firebaseImports.id, id));
+      expect(run.status).toBe('finished');
+      const [row] = await t.db.select().from(schemas).where(eq(schemas.spaceId, run.spaceId!));
+      expect(row.displayName).toBe('D'.repeat(50));
+      expect(row.description).toBe('d'.repeat(250));
+      expect(row.labels).toEqual(['landing', 'blog']);
+      expect(run.stages.find(it => it.stage === 'schemas')!.warnings).toEqual([
+        'Page: displayName cut to 50 characters',
+        'Page: description cut to 250 characters',
+        "Page: label 'two words' dropped: labels are 2-50 characters without spaces",
+        "Page: label 'x' dropped: labels are 2-50 characters without spaces",
+      ]);
+    } finally {
+      await odd.close();
+    }
+  });
+
+  it('keeps the enum values the app takes, names trimmed, and drops an invalid or repeated value with a warning', async () => {
+    const odd = await fakeFirebase([
+      {
+        id: 'fbEnumValues',
+        name: 'Enum values',
+        doc: { locales: [{ id: 'en', name: 'English' }], createdAt: '2025-01-01T00:00:00.000Z' },
+        schemas: [
+          {
+            id: 'Size',
+            type: 'ENUM',
+            values: [
+              { name: ' Small ', value: 's' },
+              { name: 'Medium', value: 'two words' },
+              { name: 'Large', value: 'large' },
+              { name: 'Large again', value: 'large' },
+            ],
+          },
+        ],
+      },
+    ]);
+    try {
+      const id = newUuid();
+      await t.db.insert(firebaseImports).values({
+        id,
+        origin: odd.url,
+        sourceSpaceId: 'fbEnumValues',
+        sourceSpaceName: 'Enum values',
+        status: 'running',
+        stages: FIREBASE_IMPORT_STAGES.map(stage => ({ stage, status: 'pending' as const, count: 0 })),
+        startedBy: { name: 'Admin', email: 'admin@example.com' },
+      });
+      await t.app
+        .get(FirebaseImportRunner)
+        .execute(id, new FirebaseClient(odd.url, 'migration-secret', { allowInternal: true }), 'fbEnumValues');
+      const [run] = await t.db.select().from(firebaseImports).where(eq(firebaseImports.id, id));
+      expect(run.status).toBe('finished');
+      const [row] = await t.db.select().from(schemas).where(eq(schemas.spaceId, run.spaceId!));
+      expect(row.values).toEqual([
+        { name: 'Small', value: 's' },
+        { name: 'Large', value: 'large' },
+      ]);
+      expect(run.stages.find(it => it.stage === 'schemas')!.warnings).toEqual([
+        "Size: enum value 'Medium' is not valid, dropped",
+        "Size: enum value 'Large again' repeats the value 'large', dropped",
       ]);
     } finally {
       await odd.close();
@@ -752,15 +965,15 @@ describe('Firebase import run', () => {
         origin: odd.url,
         sourceSpaceId: 'fbLarge',
         sourceSpaceName: 'Large',
-        status: 'RUNNING',
-        stages: FIREBASE_IMPORT_STAGES.map(stage => ({ stage, status: 'PENDING' as const, count: 0 })),
+        status: 'running',
+        stages: FIREBASE_IMPORT_STAGES.map(stage => ({ stage, status: 'pending' as const, count: 0 })),
         startedBy: { name: 'Admin', email: 'admin@example.com' },
       });
       await t.app
         .get(FirebaseImportRunner)
         .execute(id, new FirebaseClient(odd.url, 'migration-secret', { allowInternal: true }), 'fbLarge');
       const [run] = await t.db.select().from(firebaseImports).where(eq(firebaseImports.id, id));
-      expect(run.status).toBe('FINISHED');
+      expect(run.status).toBe('finished');
       expect(run.stages.find(it => it.stage === 'assets')!.warnings).toEqual([
         'recording.mov: Firebase sent 15 of its 108726933 bytes (files over 32 MB are cut by Firebase), the file is incomplete: upload it again',
         'video.mp4: This asset is 108726933 bytes, above the 32505856-byte limit. The asset is kept without its file: in Assets, use Upload file in its menu.',
@@ -803,13 +1016,13 @@ describe('Firebase import run', () => {
         origin: odd.url,
         sourceSpaceId: 'fbOdd',
         sourceSpaceName: 'Odd',
-        status: 'RUNNING',
-        stages: FIREBASE_IMPORT_STAGES.map(stage => ({ stage, status: 'PENDING' as const, count: 0 })),
+        status: 'running',
+        stages: FIREBASE_IMPORT_STAGES.map(stage => ({ stage, status: 'pending' as const, count: 0 })),
         startedBy: { name: 'Admin', email: 'admin@example.com' },
       });
       await t.app.get(FirebaseImportRunner).execute(id, new FirebaseClient(odd.url, 'migration-secret', { allowInternal: true }), 'fbOdd');
       const [run] = await t.db.select().from(firebaseImports).where(eq(firebaseImports.id, id));
-      expect(run.status).toBe('FINISHED');
+      expect(run.status).toBe('finished');
       const stage = run.stages.find(it => it.stage === 'locales')!;
       expect(stage.count).toBe(2);
       expect(stage.warnings?.join('\n')).toMatch(/xx-old: not a known locale, skipped/);
@@ -836,8 +1049,8 @@ describe('Firebase import run', () => {
       origin: failing.url,
       sourceSpaceId: 'fbFail',
       sourceSpaceName: 'Site',
-      status: 'RUNNING',
-      stages: FIREBASE_IMPORT_STAGES.map(stage => ({ stage, status: 'PENDING' as const, count: 0 })),
+      status: 'running',
+      stages: FIREBASE_IMPORT_STAGES.map(stage => ({ stage, status: 'pending' as const, count: 0 })),
       startedBy: { name: 'Admin', email: 'admin@example.com' },
     });
     await t.app
@@ -845,13 +1058,13 @@ describe('Firebase import run', () => {
       .execute(id, new FirebaseClient(failing.url, 'migration-secret', { allowInternal: true }), 'fbFail');
     await failing.close();
     const [run] = await t.db.select().from(firebaseImports).where(eq(firebaseImports.id, id));
-    expect(run.status).toBe('FAILED');
+    expect(run.status).toBe('failed');
     expect(toFirebaseImport(run).error).toMatchObject({ stage: 'assets', message: expect.stringContaining('asset') });
-    expect(run.stages.find(it => it.stage === 'translations')!.status).toBe('DONE');
-    expect(run.stages.find(it => it.stage === 'assets')!.status).toBe('FAILED');
-    expect(run.stages.find(it => it.stage === 'contents')!.status).toBe('PENDING');
+    expect(run.stages.find(it => it.stage === 'translations')!.status).toBe('done');
+    expect(run.stages.find(it => it.stage === 'assets')!.status).toBe('failed');
+    expect(run.stages.find(it => it.stage === 'contents')!.status).toBe('pending');
     const [space] = await readSpaces(t.db, run.spaceId!);
-    expect(space).toMatchObject({ legacyId: 'fbFail', importStatus: 'FAILED' });
+    expect(space).toMatchObject({ legacyId: 'fbFail', importStatus: 'failed' });
   });
 
   it('keeps an asset whose file Firebase answers 500 for without it, with a warning, and goes on', async () => {
@@ -862,8 +1075,8 @@ describe('Firebase import run', () => {
       origin: failing.url,
       sourceSpaceId: 'fbBig',
       sourceSpaceName: 'Site',
-      status: 'RUNNING',
-      stages: FIREBASE_IMPORT_STAGES.map(stage => ({ stage, status: 'PENDING' as const, count: 0 })),
+      status: 'running',
+      stages: FIREBASE_IMPORT_STAGES.map(stage => ({ stage, status: 'pending' as const, count: 0 })),
       startedBy: { name: 'Admin', email: 'admin@example.com' },
     });
     await t.app
@@ -871,7 +1084,7 @@ describe('Firebase import run', () => {
       .execute(id, new FirebaseClient(failing.url, 'migration-secret', { allowInternal: true, retryDelayMs: 0 }), 'fbBig');
     await failing.close();
     const [run] = await t.db.select().from(firebaseImports).where(eq(firebaseImports.id, id));
-    expect(run.status).toBe('FINISHED');
+    expect(run.status).toBe('finished');
     expect(run.stages.find(it => it.stage === 'assets')!.warnings?.join('\n')).toMatch(
       /photo: Firebase could not serve its file \(Asset a1 answered 500 3 times\), the asset is kept without it/,
     );

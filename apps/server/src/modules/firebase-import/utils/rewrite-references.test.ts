@@ -11,16 +11,16 @@ const maps = {
 };
 
 describe('rewriteData', () => {
-  it('rewrites ASSET, content LINK and REFERENCE uris at any depth and in locale variants', () => {
+  it('rewrites asset, content link and reference uris at any depth and in locale variants', () => {
     const data = {
       _id: 'root',
       _schema: 'page',
-      hero: { kind: 'ASSET', uri: 'a1' },
-      gallery: [{ kind: 'ASSET', uri: 'a2' }],
-      cta: { kind: 'LINK', type: 'content', uri: 'c1' },
-      external: { kind: 'LINK', type: 'url', uri: 'https://example.com' },
-      author: { kind: 'REFERENCE', uri: 'c1' },
-      blocks: [{ _id: 'b1', _schema: 'card', image_i18n_de: { kind: 'ASSET', uri: 'a1' }, refs: [{ kind: 'REFERENCE', uri: 'c1' }] }],
+      hero: { kind: 'asset', uri: 'a1' },
+      gallery: [{ kind: 'asset', uri: 'a2' }],
+      cta: { kind: 'link', type: 'content', uri: 'c1' },
+      external: { kind: 'link', type: 'url', uri: 'https://example.com' },
+      author: { kind: 'reference', uri: 'c1' },
+      blocks: [{ _id: 'b1', _schema: 'card', image_i18n_de: { kind: 'asset', uri: 'a1' }, refs: [{ kind: 'reference', uri: 'c1' }] }],
     };
     const { value, changed, missing } = rewriteData(data, maps);
     expect(changed).toBe(true);
@@ -28,22 +28,22 @@ describe('rewriteData', () => {
     expect(value).toEqual({
       _id: 'root',
       _schema: 'page',
-      hero: { kind: 'ASSET', uri: 'A-1' },
-      gallery: [{ kind: 'ASSET', uri: 'A-2' }],
-      cta: { kind: 'LINK', type: 'content', uri: 'C-1' },
-      external: { kind: 'LINK', type: 'url', uri: 'https://example.com' },
-      author: { kind: 'REFERENCE', uri: 'C-1' },
-      blocks: [{ _id: 'b1', _schema: 'card', image_i18n_de: { kind: 'ASSET', uri: 'A-1' }, refs: [{ kind: 'REFERENCE', uri: 'C-1' }] }],
+      hero: { kind: 'asset', uri: 'A-1' },
+      gallery: [{ kind: 'asset', uri: 'A-2' }],
+      cta: { kind: 'link', type: 'content', uri: 'C-1' },
+      external: { kind: 'link', type: 'url', uri: 'https://example.com' },
+      author: { kind: 'reference', uri: 'C-1' },
+      blocks: [{ _id: 'b1', _schema: 'card', image_i18n_de: { kind: 'asset', uri: 'A-1' }, refs: [{ kind: 'reference', uri: 'C-1' }] }],
     });
   });
 
   it('keeps unmatched ids and reports them', () => {
     const { value, changed, missing } = rewriteData(
-      { hero: { kind: 'ASSET', uri: 'gone' }, link: { kind: 'LINK', type: 'content', uri: 'lost' } },
+      { hero: { kind: 'asset', uri: 'gone' }, link: { kind: 'link', type: 'content', uri: 'lost' } },
       maps,
     );
     expect(changed).toBe(false);
-    expect(value).toEqual({ hero: { kind: 'ASSET', uri: 'gone' }, link: { kind: 'LINK', type: 'content', uri: 'lost' } });
+    expect(value).toEqual({ hero: { kind: 'asset', uri: 'gone' }, link: { kind: 'link', type: 'content', uri: 'lost' } });
     expect(missing).toEqual([
       { kind: 'asset', id: 'gone' },
       { kind: 'content', id: 'lost' },

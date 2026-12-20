@@ -199,6 +199,21 @@ describe('planSchemaPush', () => {
     expect(plan.errors).toEqual([]);
   });
 
+  it('refuses a new name taking the type name of another schema, kept or pushed', () => {
+    const existing = new Map<string, Schema>([['HeroBanner', componentDoc()]]);
+    const plan = planSchemaPush(existing, [
+      { id: 'HeroBanner', type: SchemaType.NODE },
+      { id: 'hero-banner', type: SchemaType.NODE },
+      { id: 'blog.post', type: SchemaType.NODE },
+      { id: 'BlogPost', type: SchemaType.NODE },
+    ]);
+    expect(plan.errors).toEqual([
+      "Schema 'hero-banner' takes the type name HeroBanner, as the schema 'HeroBanner' does: use another name",
+      "Schema 'blog.post' takes the type name BlogPost, as the schema 'BlogPost' does: use another name",
+      "Schema 'BlogPost' takes the type name BlogPost, as the schema 'blog.post' does: use another name",
+    ]);
+  });
+
   it('keeps the schemas the push leaves out', () => {
     const existing = new Map<string, Schema>([['Stale', componentDoc()]]);
     const plan = planSchemaPush(existing, [{ id: 'Fresh', type: SchemaType.NODE }]);
@@ -260,7 +275,7 @@ describe('planSchemaPush: a schema keeps its type', () => {
       { id: 'page', type: SchemaType.ROOT, fields: [{ name: 'items', kind: SchemaFieldKind.SCHEMAS, schemas: ['card'] }] },
     ]);
     expect(plan.errors).toHaveLength(1);
-    expect(plan.errors[0]).toContain("can't change to ENUM");
+    expect(plan.errors[0]).toContain("can't change to enum");
     expect(plan.creates.map(s => s.id)).toEqual(['page']);
   });
 
@@ -301,7 +316,7 @@ describe('checkSchemaFields', () => {
       "preview field 'nope' is not a field of the schema",
     ]);
     expect(checkSchemaFields({ previewField: 'body', fields: [{ name: 'body', kind: SchemaFieldKind.RICH_TEXT }] }, types)).toEqual([
-      "preview field 'body' is a RICH_TEXT field, which can not be a preview",
+      "preview field 'body' is a richtext field, which can not be a preview",
     ]);
   });
 
@@ -313,10 +328,10 @@ describe('checkSchemaFields', () => {
       { name: 'tags', kind: SchemaFieldKind.OPTIONS, source: 'gone' },
     ];
     expect(checkSchemaFields({ fields }, types)).toEqual([
-      "field 'items' allows 'page', which is not a NODE schema",
+      "field 'items' allows 'page', which is not a node schema",
       "field 'items' allows 'gone', which does not exist",
-      "field 'hero' allows 'colors', which is not a NODE schema",
-      "field 'color' takes its options from 'card', which is not an ENUM schema",
+      "field 'hero' allows 'colors', which is not a node schema",
+      "field 'color' takes its options from 'card', which is not an enum schema",
       "field 'tags' takes its options from 'gone', which does not exist",
     ]);
   });
@@ -344,7 +359,7 @@ describe('planSchemaPush: fields checked against the schemas after the push', ()
     ]);
     expect(plan.errors).toEqual([
       "Schema 'page': preview field 'nope' is not a field of the schema",
-      "Schema 'page': field 'items' allows 'colors', which is not a NODE schema",
+      "Schema 'page': field 'items' allows 'colors', which is not a node schema",
     ]);
   });
 });

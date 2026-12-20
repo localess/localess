@@ -25,7 +25,7 @@ describe('EventStreamService', () => {
     const streams = new EventStreamService({ stream: () => events } as unknown as EventService, sessionService);
     streams.heartbeatMs = 60_000;
     let ended = false;
-    const subscription = streams.findGlobal(user('DEVELOPER'), 'session').subscribe({ complete: () => (ended = true) });
+    const subscription = streams.findGlobal(user('developer'), 'session').subscribe({ complete: () => (ended = true) });
 
     // A check starts (an event about the user), and reads the session before the role change is committed.
     events.next({ spaceId: null, entity: 'users', id: USER_ID, op: 'updated' });
@@ -33,9 +33,9 @@ describe('EventStreamService', () => {
     events.next({ spaceId: null, entity: 'users', id: USER_ID, op: 'updated' });
     expect(calls).toHaveLength(2);
 
-    calls[1].resolve(user('VIEWER'));
+    calls[1].resolve(user('viewer'));
     // The first check answers last, with the role as it was: too late to count.
-    calls[0].resolve(user('DEVELOPER'));
+    calls[0].resolve(user('developer'));
     await settle();
 
     expect(ended).toBe(true);
@@ -48,11 +48,11 @@ describe('EventStreamService', () => {
     const streams = new EventStreamService({ stream: () => events } as unknown as EventService, sessionService);
     streams.heartbeatMs = 60_000;
     let ended = false;
-    const subscription = streams.findGlobal(user('DEVELOPER'), 'session').subscribe({ complete: () => (ended = true) });
+    const subscription = streams.findGlobal(user('developer'), 'session').subscribe({ complete: () => (ended = true) });
 
     events.next({ spaceId: null, entity: 'users', id: USER_ID, op: 'updated' });
     events.next({ spaceId: null, entity: 'users', id: USER_ID, op: 'updated' });
-    for (const call of calls) call.resolve(user('DEVELOPER'));
+    for (const call of calls) call.resolve(user('developer'));
     await settle();
 
     expect(ended).toBe(false);

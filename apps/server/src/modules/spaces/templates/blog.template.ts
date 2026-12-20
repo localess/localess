@@ -18,7 +18,7 @@ export const BLOG_TEMPLATE: SpaceTemplate = {
       fields: [
         { name: 'fullName', kind: SchemaFieldKind.TEXT, displayName: 'Full Name', required: true },
         { name: 'bio', kind: SchemaFieldKind.TEXTAREA, displayName: 'Bio', translatable: true },
-        { name: 'avatar', kind: SchemaFieldKind.ASSET, displayName: 'Avatar', fileTypes: [AssetFileType.IMAGE] },
+        { name: 'avatar', kind: SchemaFieldKind.ASSET, displayName: 'Avatar', fileType: AssetFileType.IMAGE },
       ],
     },
     {

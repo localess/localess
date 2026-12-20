@@ -98,7 +98,7 @@ export class SpaceTemplateRepository {
       const storedFiles = new Map((prepared?.files ?? []).map(it => [it.key, it]));
       const assetRows = (template.assets ?? []).map(asset => {
         const stored = storedFiles.get(asset.key);
-        if (asset.kind === 'FILE' && !stored) throw new Error(`Template file not stored: ${asset.key}`);
+        if (asset.kind === 'file' && !stored) throw new Error(`Template file not stored: ${asset.key}`);
         return {
           id: id(asset.key),
           spaceId,

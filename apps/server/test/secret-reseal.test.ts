@@ -45,7 +45,7 @@ describe('sealed values at boot, after a key rotation', () => {
 
   beforeAll(async () => {
     t = await createTestApp({ LOCALESS_SECRET_KEY: OLD });
-    const admin = await createUser(t, { email: 'admin@example.com', role: 'ADMIN' });
+    const admin = await createUser(t, { email: 'admin@example.com', role: 'admin' });
     await t.app.get(IntegrationService).save('unsplash', { apiKey: 'ui-key-1234abcd' }, 'verified', admin.id);
     // A signed webhook with two headers: three more sealed values.
     const box = t.app.get<SecretBox>(SECRET_BOX);

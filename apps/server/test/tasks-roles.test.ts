@@ -22,23 +22,23 @@ describe('app API: tasks, each role sees the kinds it may start', () => {
     // The worker is off: the tasks stay as inserted.
     t = await createTestApp({ LOCALESS_TASK_WORKER: 'false' });
     await insertSpace(t.db, { id: S1, name: 'S', locales: [en, { id: 'de', name: 'German' }], defaultLocale: en });
-    admin = api(t, await userWithAccess(t, 'admin@example.com', { role: 'ADMIN' }));
-    developer = api(t, await userWithAccess(t, 'developer@example.com', { role: 'DEVELOPER' }));
-    editor = api(t, await userWithAccess(t, 'editor@example.com', { role: 'EDITOR' }));
-    translator = api(t, await userWithAccess(t, 'translator@example.com', { role: 'TRANSLATOR' }));
-    viewer = api(t, await userWithAccess(t, 'viewer@example.com', { role: 'VIEWER' }));
+    admin = api(t, await userWithAccess(t, 'admin@example.com', { role: 'admin' }));
+    developer = api(t, await userWithAccess(t, 'developer@example.com', { role: 'developer' }));
+    editor = api(t, await userWithAccess(t, 'editor@example.com', { role: 'editor' }));
+    translator = api(t, await userWithAccess(t, 'translator@example.com', { role: 'translator' }));
+    viewer = api(t, await userWithAccess(t, 'viewer@example.com', { role: 'viewer' }));
     await t.db.insert(tasks).values([
-      { id: schemaTask, spaceId: S1, kind: 'SCHEMA_EXPORT', status: 'FINISHED', createdAt: new Date('2026-01-01') },
-      { id: newUuid(), spaceId: S1, kind: 'TRANSLATION_EXPORT', status: 'FINISHED', createdAt: new Date('2026-01-02') },
+      { id: schemaTask, spaceId: S1, kind: 'schema_export', status: 'finished', createdAt: new Date('2026-01-01') },
+      { id: newUuid(), spaceId: S1, kind: 'translation_export', status: 'finished', createdAt: new Date('2026-01-02') },
       {
         id: newUuid(),
         spaceId: S1,
-        kind: 'TRANSLATION_TRANSLATE',
-        status: 'FINISHED',
+        kind: 'translation_translate',
+        status: 'finished',
         params: { type: 'translation-translate', sourceLocale: 'en', targetLocale: 'de', overwrite: false },
         createdAt: new Date('2026-01-03'),
       },
-      { id: newUuid(), spaceId: S1, kind: 'ASSET_REGEN_METADATA', status: 'FINISHED', createdAt: new Date('2026-01-04') },
+      { id: newUuid(), spaceId: S1, kind: 'asset_regen_metadata', status: 'finished', createdAt: new Date('2026-01-04') },
     ]);
   });
 
@@ -48,10 +48,10 @@ describe('app API: tasks, each role sees the kinds it may start', () => {
     ((await user.get(`${base}${query}`)).json().items as { kind: string }[]).map(it => it.kind).sort();
 
   it('each role lists only the kinds it may start', async () => {
-    expect(await kinds(translator)).toEqual(['TRANSLATION_TRANSLATE']);
-    expect(await kinds(editor)).toEqual(['TRANSLATION_EXPORT', 'TRANSLATION_TRANSLATE']);
-    expect(await kinds(developer)).toEqual(['SCHEMA_EXPORT', 'TRANSLATION_EXPORT', 'TRANSLATION_TRANSLATE']);
-    expect(await kinds(admin)).toEqual(['ASSET_REGEN_METADATA', 'SCHEMA_EXPORT', 'TRANSLATION_EXPORT', 'TRANSLATION_TRANSLATE']);
+    expect(await kinds(translator)).toEqual(['translation_translate']);
+    expect(await kinds(editor)).toEqual(['translation_export', 'translation_translate']);
+    expect(await kinds(developer)).toEqual(['schema_export', 'translation_export', 'translation_translate']);
+    expect(await kinds(admin)).toEqual(['asset_regen_metadata', 'schema_export', 'translation_export', 'translation_translate']);
   });
 
   it('counts only those kinds', async () => {
@@ -66,8 +66,8 @@ describe('app API: tasks, each role sees the kinds it may start', () => {
   });
 
   it('a kind filter outside the role answers an empty page', async () => {
-    expect((await editor.get(`${base}?kind=SCHEMA_EXPORT`)).json()).toMatchObject({ items: [], total: 0 });
-    expect(await kinds(editor, '?kind=SCHEMA_EXPORT&kind=TRANSLATION_EXPORT')).toEqual(['TRANSLATION_EXPORT']);
+    expect((await editor.get(`${base}?kind=schema_export`)).json()).toMatchObject({ items: [], total: 0 });
+    expect(await kinds(editor, '?kind=schema_export&kind=translation_export')).toEqual(['translation_export']);
   });
 
   it('a viewer reads no tasks', async () => {
@@ -75,20 +75,20 @@ describe('app API: tasks, each role sees the kinds it may start', () => {
   });
 
   it('records who started a task', async () => {
-    const created = await editor.post(base, { kind: 'TRANSLATION_EXPORT' });
+    const created = await editor.post(base, { kind: 'translation_export' });
     expect(created.statusCode).toBe(201);
     expect(created.json().createdBy).toMatchObject({ email: 'editor@example.com' });
     expect((await editor.get(`${base}/${created.json().id}`)).json().createdBy).toMatchObject({ email: 'editor@example.com' });
   });
 
   it('refuses to delete a task that is queued or running (409), so its space never runs two', async () => {
-    for (const status of ['QUEUED', 'IN_PROGRESS'] as const) {
+    for (const status of ['queued', 'in_progress'] as const) {
       const id = newUuid();
-      await t.db.insert(tasks).values({ id, spaceId: S1, kind: 'TRANSLATION_EXPORT', status });
+      await t.db.insert(tasks).values({ id, spaceId: S1, kind: 'translation_export', status });
       const response = await editor.delete(`${base}/${id}`);
       expect(response.statusCode).toBe(409);
       expect((await editor.get(`${base}/${id}`)).statusCode).toBe(200);
-      await t.db.update(tasks).set({ status: 'FINISHED' }).where(eq(tasks.id, id));
+      await t.db.update(tasks).set({ status: 'finished' }).where(eq(tasks.id, id));
       expect((await editor.delete(`${base}/${id}`)).statusCode).toBe(204);
     }
   });

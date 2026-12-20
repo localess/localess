@@ -14,12 +14,12 @@ export function contentRefs(data: ContentData): { assets: string[]; links: strin
     if (Array.isArray(value)) return value.forEach(visit);
     if (!value || typeof value !== 'object') return;
     const item = value as { kind?: unknown; type?: unknown; uri?: unknown };
-    if (item.kind === 'ASSET' || item.kind === 'REFERENCE' || item.kind === 'LINK') {
+    if (item.kind === 'asset' || item.kind === 'reference' || item.kind === 'link') {
       // A field left empty in the editor holds its kind without a uri (or an empty one): nothing to list.
       if (typeof item.uri !== 'string' || !item.uri) return;
-      if (item.kind === 'ASSET') assets.add(item.uri);
-      else if (item.kind === 'REFERENCE') references.add(item.uri);
-      else if (item.kind === 'LINK' && item.type === 'content') links.add(item.uri);
+      if (item.kind === 'asset') assets.add(item.uri);
+      else if (item.kind === 'reference') references.add(item.uri);
+      else if (item.kind === 'link' && item.type === 'content') links.add(item.uri);
       return;
     }
     Object.values(value).forEach(visit);

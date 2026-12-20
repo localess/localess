@@ -1,9 +1,10 @@
-import { type SchemaField, SchemaFieldKind, SchemaType } from '@localess/shared';
-import { schemaEnumValueSchema, schemaFieldSchema } from '@localess/shared/zod';
+import { isReservedSchemaName, type SchemaField, SchemaFieldKind, SchemaType, schemaTypeName, schemaTypeNameClash } from '@localess/shared';
+import { schemaFieldSchema, zSchemaEnumValue, zSchemaLabel } from '@localess/shared/zod';
 import { Injectable } from '@nestjs/common';
 import type { z } from 'zod';
 
 import { newUuid } from '../../../infra/database/id.js';
+import { legacySchemaKinds } from '../../../shared/utils/legacy-kinds.js';
 import { fieldReferenceProblems, previewFieldProblem } from '../../../shared/utils/schema.utils.js';
 import { SchemaImportRepository } from '../repositories/schema-import.repository.js';
 import type { FirebaseDoc } from '../utils/firebase-client.js';
@@ -103,17 +104,95 @@ function inlineOptionsToEnums(docs: FirebaseDoc[], warn: (warning: string) => vo
         createdAt: doc['createdAt'],
         updatedAt: doc['updatedAt'],
       });
-      warn(`${doc.id}: field '${fieldName}' held its own options, now taken from the ENUM schema '${name}'`);
+      warn(`${doc.id}: field '${fieldName}' held its own options, now taken from the enum schema '${name}'`);
       return { ...rest, source: name };
     });
   }
   return enums;
 }
 
+const isAssetKind = (kind: unknown) => kind === SchemaFieldKind.ASSET || kind === SchemaFieldKind.ASSETS;
+
+/**
+ * Asset fields that name their file type in a `fileTypes` list, which this install does not have, get the first of it
+ * as `fileType` (unless they have a `fileType`), the one file type the picker offers, with a warning when the list
+ * named more. `docs` are changed in place.
+ */
+function fileTypesToFileType(docs: FirebaseDoc[], warn: (warning: string) => void): void {
+  for (const doc of docs) {
+    if (!Array.isArray(doc['fields'])) continue;
+    doc['fields'] = doc['fields'].map((field: unknown) => {
+      if (typeof field !== 'object' || field === null) return field;
+      const { fileTypes, ...rest } = field as Record<string, unknown>;
+      if (!isAssetKind(rest['kind']) || !Array.isArray(fileTypes) || !fileTypes.length || rest['fileType'] !== undefined) return field;
+      const listed: unknown[] = fileTypes;
+      if (listed.length > 1)
+        warn(`${doc.id}: field '${String(rest['name'])}' accepted ${listed.join(', ')}, now ${String(listed[0])} only`);
+      return { ...rest, fileType: listed[0] };
+    });
+  }
+}
+
+/**
+ * Names a schema can keep but should not: one whose type name (`schemaTypeName`) another schema takes (`hero-banner`
+ * and `HeroBanner`), or is reserved (`content-data`). Types and components can not tell them apart; renaming is
+ * left to the space, in Schemas.
+ */
+function warnTypeNames(names: string[], warn: (warning: string) => void): void {
+  const seen: string[] = [];
+  for (const name of [...names].sort()) {
+    const other = schemaTypeNameClash(name, seen);
+    if (other) warn(`'${other}' and '${name}' take one type name, ${schemaTypeName(name)}: rename one in Schemas`);
+    else if (isReservedSchemaName(name)) warn(`'${name}' takes the reserved type name ${schemaTypeName(name)}: rename it in Schemas`);
+    seen.push(name);
+  }
+}
+
+/**
+ * The enum values the app takes (`zSchemaEnumValue`), names trimmed: an invalid one, or one whose `value` an earlier
+ * one has, is dropped with a warning.
+ */
+function enumValues(list: unknown, warn: (warning: string) => void): z.infer<typeof zSchemaEnumValue>[] | null {
+  const trimmed = Array.isArray(list)
+    ? list.map((it: unknown) => {
+        const name = (it as { name?: unknown } | null)?.name;
+        return typeof name === 'string' ? { ...(it as object), name: name.trim() } : it;
+      })
+    : list;
+  const values = validItems(trimmed, zSchemaEnumValue, 'enum value', warn);
+  const seen = new Set<string>();
+  return (
+    values?.filter(it => {
+      if (!seen.has(it.value)) {
+        seen.add(it.value);
+        return true;
+      }
+      warn(`enum value '${it.name}' repeats the value '${it.value}', dropped`);
+      return false;
+    }) ?? null
+  );
+}
+
+/** `value` cut to `max` characters, with a warning when it was longer (the app's limits, `zSchemaDisplayName`). */
+function clipped(value: string | null, name: string, max: number, warn: (warning: string) => void): string | null {
+  if (value === null || value.length <= max) return value;
+  warn(`${name} cut to ${max} characters`);
+  return value.slice(0, max);
+}
+
+/** The labels the app takes (`zSchemaLabel`); each other one is dropped with a warning. */
+function validLabels(labels: string[] | null, warn: (warning: string) => void): string[] | null {
+  if (labels === null) return null;
+  const kept = labels.filter(label => zSchemaLabel.safeParse(label).success);
+  for (const label of labels) if (!kept.includes(label)) warn(`label '${label}' dropped: labels are 2-50 characters without spaces`);
+  return kept;
+}
+
 /**
  * Stage 7: the schemas (names are the references contents use). Fields and enum values are checked as the app checks
  * them; an invalid one is dropped with a warning, and a schema keeps only what its type has. Option fields with their
- * own values get an ENUM schema of their own (`inlineOptionsToEnums`).
+ * own values get an ENUM schema of their own (`inlineOptionsToEnums`), and asset fields their `fileTypes` as
+ * `fileType` (`fileTypesToFileType`).
  */
 @Injectable()
 export class SchemaImportService {
@@ -121,7 +200,9 @@ export class SchemaImportService {
 
   /** Answers the count. */
   async import(stage: ImportStage): Promise<number> {
-    const sourceDocs = await stage.client.list(stage.sourceSpaceId, 'schemas');
+    // Firebase spelled types and field kinds in upper case (`ROOT`, `RICH_TEXT`).
+    const sourceDocs = (await stage.client.list(stage.sourceSpaceId, 'schemas')).map(legacySchemaKinds);
+    fileTypesToFileType(sourceDocs, warning => stage.warn(warning));
     const schemaDocs = [...sourceDocs, ...inlineOptionsToEnums(sourceDocs, warning => stage.warn(warning))];
     if (schemaDocs.length) {
       const rows = schemaDocs.map(doc => {
@@ -133,12 +214,12 @@ export class SchemaImportService {
           spaceId: stage.spaceId,
           name: doc.id,
           type,
-          displayName: str(doc['displayName']),
-          description: str(doc['description']),
-          labels: strings(doc['labels']),
+          displayName: clipped(str(doc['displayName']), 'displayName', 50, warn),
+          description: clipped(str(doc['description']), 'description', 250, warn),
+          labels: validLabels(strings(doc['labels']), warn),
           previewField: component ? str(doc['previewField']) : null,
           fields: component ? validItems(doc['fields'], schemaFieldSchema, 'field', warn) : null,
-          values: component ? null : validItems(doc['values'], schemaEnumValueSchema, 'enum value', warn),
+          values: component ? null : enumValues(doc['values'], warn),
           ...timestamps(doc),
         };
       });
@@ -151,6 +232,10 @@ export class SchemaImportService {
           keepFieldRules(row.previewField ?? undefined, row.fields, types, warning => stage.warn(`${row.name}: ${warning}`)),
         );
       }
+      warnTypeNames(
+        rows.map(it => it.name),
+        warning => stage.warn(warning),
+      );
       await this.schemaImportRepository.insertMany(rows);
     }
     return schemaDocs.length;

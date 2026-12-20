@@ -1,8 +1,8 @@
-import { Schema, SchemaType, TokenType } from '@localess/shared';
+import { Schema, SchemaFieldKind, SchemaType, TokenType } from '@localess/shared';
 import { describe, expect, it } from 'vitest';
 
 import { parseApiToken } from '../../../shared/utils/api-token-format.js';
-import { generateOpenApi } from './open-api.js';
+import { fieldToOpenApiSchemaDefinition, generateOpenApi } from './open-api.js';
 
 /** Minimal ROOT schema so the generator has something to derive ContentData from. */
 const schemas = new Map<string, Schema>([['page', { id: 'page', name: 'Page', type: SchemaType.ROOT, fields: [] } as unknown as Schema]]);
@@ -101,6 +101,22 @@ describe('generateOpenApi', () => {
   it('ContentMetadata does not declare locale — it types Links, which carries none', () => {
     expect(declaredProperties(components['ContentMetadata'])).not.toContain('locale');
     expect((components['ContentMetadata'] as { required?: string[] }).required ?? []).not.toContain('locale');
+  });
+
+  it('describes COLOR, DATE and DATETIME values by the format the editor stores', () => {
+    const [, color] = fieldToOpenApiSchemaDefinition({ name: 'c', kind: SchemaFieldKind.COLOR });
+    const [, date] = fieldToOpenApiSchemaDefinition({ name: 'd', kind: SchemaFieldKind.DATE });
+    const [, dateTime] = fieldToOpenApiSchemaDefinition({ name: 't', kind: SchemaFieldKind.DATETIME });
+    const pattern = (schema: unknown) => new RegExp((schema as { pattern: string }).pattern);
+
+    expect(color).not.toHaveProperty('format');
+    expect(pattern(color).test('#ff00aa')).toBe(true);
+    expect(pattern(color).test('#FF00AA')).toBe(false);
+    expect(date).toMatchObject({ type: 'string', format: 'date' });
+    expect(dateTime).not.toHaveProperty('format');
+    expect(pattern(dateTime).test('2026-05-05T18:00')).toBe(true);
+    expect(pattern(dateTime).test('2026-05-05T18:00:30')).toBe(true);
+    expect(pattern(dateTime).test('2026-05-05T18:00Z')).toBe(false);
   });
 
   it('is a well-formed OpenAPI 3.0 document', () => {

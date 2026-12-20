@@ -12,16 +12,17 @@ import { zLocalessManifest } from '@localess/shared/zod';
 import archiver from 'archiver';
 
 import type { StorageDriver } from '../../../infra/storage/storage.driver.js';
+import { legacySchemaKinds } from '../../../shared/utils/legacy-kinds.js';
 import { MAX_JSON_BYTES } from './task.utils.js';
 import { openZip, type ZipReader } from './zip.js';
 
 /** The JSON Lines entry of each kind. */
-export const LINES_ENTRY = { TRANSLATION: 'translations.jsonl', SCHEMA: 'schemas.jsonl' } as const satisfies Record<
+export const LINES_ENTRY = { translation: 'translations.jsonl', schema: 'schemas.jsonl' } as const satisfies Record<
   LocalessFileKind,
   string
 >;
 /** The one JSON array of each kind in the old (Firebase-era) archive, next to its `metadata.json`. */
-const LEGACY_ENTRY = { TRANSLATION: 'translations.json', SCHEMA: 'schemas.json' } as const satisfies Record<LocalessFileKind, string>;
+const LEGACY_ENTRY = { translation: 'translations.json', schema: 'schemas.json' } as const satisfies Record<LocalessFileKind, string>;
 
 const MAX_MANIFEST_BYTES = 64 * 1024;
 const MAX_LINE_BYTES = 1024 * 1024;
@@ -102,7 +103,7 @@ export async function openLocalessFile(storage: StorageDriver, key: string): Pro
   }
   const metadata = await zip.readJson<TaskExportMetadata>('metadata.json', MAX_MANIFEST_BYTES).catch(() => undefined);
   if (metadata?.kind === 'TRANSLATION' || metadata?.kind === 'SCHEMA') {
-    const kind = metadata.kind;
+    const kind = metadata.kind === 'TRANSLATION' ? 'translation' : 'schema';
     return { kind, legacy: true, lines: () => legacyLines(zip, kind) };
   }
   throw new LocalessFileError('It is not a Localess export file.');
@@ -163,8 +164,9 @@ async function* legacyLines(zip: ZipReader, kind: LocalessFileKind): AsyncIterab
       yield { index, value: item };
       continue;
     }
-    // `type` was the Firebase-era translation type; translations have none now.
+    // `type` was the Firebase-era translation type; translations have none now. Schemas spelled their type and field
+    // kinds in upper case (`ROOT`, `RICH_TEXT`).
     const { id, type, ...rest } = item as Record<string, unknown>;
-    yield { index, value: kind === 'TRANSLATION' ? { key: id, ...rest } : { name: id, type, ...rest } };
+    yield { index, value: kind === 'translation' ? { key: id, ...rest } : legacySchemaKinds({ name: id, type, ...rest }) };
   }
 }

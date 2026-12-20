@@ -21,7 +21,7 @@ function lookup(id: string, map: Map<string, string>, kind: 'asset' | 'content',
 
 /**
  * Rewrites the references in content `data` by shape, at any depth and in every locale variant:
- * `{ kind: 'ASSET', uri }`, `{ kind: 'LINK', type: 'content', uri }`, `{ kind: 'REFERENCE', uri }`.
+ * `{ kind: 'asset', uri }`, `{ kind: 'link', type: 'content', uri }`, `{ kind: 'reference', uri }`.
  * Block ids (`_id`) and schema names (`_schema`) are not references and stay.
  */
 export function rewriteData(data: unknown, maps: ReferenceMaps): RewriteResult<unknown> {
@@ -35,9 +35,9 @@ export function rewriteData(data: unknown, maps: ReferenceMaps): RewriteResult<u
     for (const [key, item] of Object.entries(node)) out[key] = walk(item);
     if (typeof node['uri'] === 'string') {
       const kind =
-        node['kind'] === 'ASSET'
+        node['kind'] === 'asset'
           ? 'asset'
-          : node['kind'] === 'REFERENCE' || (node['kind'] === 'LINK' && node['type'] === 'content')
+          : node['kind'] === 'reference' || (node['kind'] === 'link' && node['type'] === 'content')
             ? 'content'
             : undefined;
       if (kind) {

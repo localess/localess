@@ -41,7 +41,7 @@ export type UserUpdate = Partial<Pick<UserEntity, 'email' | 'emailVerified' | 'd
 /**
  * Users and their passwords (Admin → Users, the own profile). Every change of a user publishes a global `users`
  * event in its transaction; a password change does not (nothing the UI shows changes). At least one active admin
- * (role `ADMIN`, not disabled) always remains: a change that would remove the last one is a `ConflictException`.
+ * (role `admin`, not disabled) always remains: a change that would remove the last one is a `ConflictException`.
  */
 @Injectable()
 export class UserRepository {
@@ -105,7 +105,7 @@ export class UserRepository {
   update(id: string, values: UserUpdate, tx?: Transaction): Promise<void> {
     return emailFree(
       transaction(this.db, tx, async t => {
-        if (values.role !== undefined && values.role !== 'ADMIN') await this.keepAnActiveAdmin(t, id);
+        if (values.role !== undefined && values.role !== 'admin') await this.keepAnActiveAdmin(t, id);
         await t.update(users).set(values).where(eq(users.id, id));
         if (values.email !== undefined) await voidPasswordResetLinks(t, id);
         await this.changed(id, 'updated', t);
@@ -171,7 +171,7 @@ export class UserRepository {
     const admins = await tx
       .select({ id: users.id })
       .from(users)
-      .where(and(eq(users.role, 'ADMIN'), eq(users.disabled, false)))
+      .where(and(eq(users.role, 'admin'), eq(users.disabled, false)))
       .orderBy(asc(users.id))
       .for('update');
     if (admins.length === 1 && admins[0].id === id) throw new ConflictException('At least one active admin must remain');

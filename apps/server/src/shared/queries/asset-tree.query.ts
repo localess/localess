@@ -12,14 +12,14 @@ import { assets } from '../../infra/database/schema.js';
 type Executor = Pick<Database, 'execute'>;
 
 /** The asset and everything under it. */
-export async function assetSubtree(db: Executor, spaceId: string, id: string): Promise<{ id: string; kind: 'FOLDER' | 'FILE' }[]> {
+export async function assetSubtree(db: Executor, spaceId: string, id: string): Promise<{ id: string; kind: 'folder' | 'file' }[]> {
   const { rows } = (await db.execute(sql`
     with recursive down(id, kind) as (
       select id, kind from ${assets} where space_id = ${spaceId} and id = ${id}
       union
       select a.id, a.kind from down d join ${assets} a on a.space_id = ${spaceId} and a.parent_id = d.id
     )
-    select id, kind from down`)) as unknown as { rows: { id: string; kind: 'FOLDER' | 'FILE' }[] };
+    select id, kind from down`)) as unknown as { rows: { id: string; kind: 'folder' | 'file' }[] };
   return rows;
 }
 

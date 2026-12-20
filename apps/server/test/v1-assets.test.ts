@@ -389,7 +389,7 @@ describe('v1 asset routes', () => {
 
     it('skips folders', async () => {
       const folder = newUuid();
-      await t.db.insert(assets).values({ id: folder, spaceId: S1, kind: 'FOLDER', name: 'Folder' });
+      await t.db.insert(assets).values({ id: folder, spaceId: S1, kind: 'folder', name: 'Folder' });
       const { ContentDeliveryService } = await import('../src/modules/contents/services/content-delivery.service.js');
       expect(await t.app.get(ContentDeliveryService).resolveAssets(S1, [folder])).toEqual({});
     });

@@ -20,7 +20,7 @@ describe('app API: the large contents template (contents_large)', () => {
 
   beforeAll(async () => {
     t = await createTestApp({ LOCALESS_TEST_TEMPLATES: 'true' });
-    admin = api(t, await userWithAccess(t, 'admin@example.com', { role: 'ADMIN' }));
+    admin = api(t, await userWithAccess(t, 'admin@example.com', { role: 'admin' }));
   });
 
   afterAll(() => t?.close());
@@ -43,7 +43,7 @@ describe('app API: the large contents template (contents_large)', () => {
       .from(contents)
       .where(eq(contents.spaceId, space.id))
       .groupBy(contents.kind);
-    expect(Object.fromEntries(kinds.map(it => [it.kind, it.n]))).toEqual({ DOCUMENT: 2_000, FOLDER: 67 });
+    expect(Object.fromEntries(kinds.map(it => [it.kind, it.n]))).toEqual({ document: 2_000, folder: 67 });
 
     const [post] = await t.db
       .select()
@@ -54,12 +54,12 @@ describe('app API: the large contents template (contents_large)', () => {
       .from(contents)
       .where(and(eq(contents.spaceId, space.id), eq(contents.name, 'Post 2024-06-02')));
     expect(post.references).toEqual([previous.id]);
-    expect(post.data).toMatchObject({ title: 'Post 2024-06-03', related: { kind: 'REFERENCE', uri: previous.id } });
+    expect(post.data).toMatchObject({ title: 'Post 2024-06-03', related: { kind: 'reference', uri: previous.id } });
 
     const [token] = (await admin.get(`/api/app/spaces/${space.id}/tokens`)).json().items;
     const links = (await cdn(t, `/api/cdn/v1/spaces/${space.id}/links?version=draft&token=${token.token}`)).json();
     expect(Object.keys(links)).toHaveLength(2_067);
-    const published = (await cdn(t, `/api/cdn/v1/spaces/${space.id}/links?kind=DOCUMENT&token=${token.token}`)).json();
+    const published = (await cdn(t, `/api/cdn/v1/spaces/${space.id}/links?kind=document&token=${token.token}`)).json();
     expect(Object.keys(published)).toHaveLength(0);
     expect(await orphansOf(t, space.id)).toEqual([]);
   });
@@ -69,7 +69,7 @@ describe('app API: the large contents template (contents_large)', () => {
     const spacesBefore = (await t.db.select({ n: count() }).from(spaces))[0].n;
     const broken = {
       ...CONTENTS_LARGE_TEMPLATE,
-      contents: [...CONTENTS_LARGE_TEMPLATE.contents!, { key: 'bad', kind: 'FOLDER' as const, name: 'Bad', slug: 'bad', parent: 'nope' }],
+      contents: [...CONTENTS_LARGE_TEMPLATE.contents!, { key: 'bad', kind: 'folder' as const, name: 'Bad', slug: 'bad', parent: 'nope' }],
     };
     await expect(t.app.get(SpaceService).createFromTemplate('Broken', broken)).rejects.toThrow('Unknown template key: nope');
     expect((await t.db.select({ n: count() }).from(contents))[0].n).toBe(before);

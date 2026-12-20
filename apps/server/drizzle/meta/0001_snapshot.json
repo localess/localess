@@ -1,6 +1,6 @@
 {
-  "id": "c1d7a890-657f-4da3-adc3-9b5f49268e28",
-  "prevId": "cc512ea7-7b1a-44e1-8034-ed6fb0e95dd4",
+  "id": "e626d984-d16c-4b77-8689-25a78f890195",
+  "prevId": "45192914-89ab-4e3c-9448-c41e89597403",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -293,11 +293,11 @@
       "checkConstraints": {
         "assets_kind_check": {
           "name": "assets_kind_check",
-          "value": "\"assets\".\"kind\" in ('FOLDER', 'FILE')"
+          "value": "\"assets\".\"kind\" in ('folder', 'file')"
         },
         "assets_original_name_check": {
           "name": "assets_original_name_check",
-          "value": "(\"assets\".\"kind\" = 'FILE') = (\"assets\".\"original_name\" is not null)"
+          "value": "(\"assets\".\"kind\" = 'file') = (\"assets\".\"original_name\" is not null)"
         }
       },
       "isRLSEnabled": false
@@ -653,7 +653,7 @@
       "checkConstraints": {
         "contents_kind_check": {
           "name": "contents_kind_check",
-          "value": "\"contents\".\"kind\" in ('FOLDER', 'DOCUMENT')"
+          "value": "\"contents\".\"kind\" in ('folder', 'document')"
         }
       },
       "isRLSEnabled": false
@@ -745,7 +745,7 @@
           "isUnique": true,
           "with": {},
           "method": "btree",
-          "where": "\"firebase_imports\".\"status\" = 'RUNNING'",
+          "where": "\"firebase_imports\".\"status\" = 'running'",
           "concurrently": false
         },
         "firebase_imports_space_idx": {
@@ -801,7 +801,7 @@
       "checkConstraints": {
         "firebase_imports_status_check": {
           "name": "firebase_imports_status_check",
-          "value": "\"firebase_imports\".\"status\" in ('RUNNING', 'FINISHED', 'FAILED')"
+          "value": "\"firebase_imports\".\"status\" in ('running', 'finished', 'failed')"
         }
       },
       "isRLSEnabled": false
@@ -1107,7 +1107,7 @@
       "checkConstraints": {
         "schemas_type_check": {
           "name": "schemas_type_check",
-          "value": "\"schemas\".\"type\" in ('ROOT', 'NODE', 'ENUM')"
+          "value": "\"schemas\".\"type\" in ('root', 'node', 'enum')"
         }
       },
       "isRLSEnabled": false
@@ -1584,7 +1584,7 @@
       "checkConstraints": {
         "task_logs_level_check": {
           "name": "task_logs_level_check",
-          "value": "\"task_logs\".\"level\" in ('INFO', 'WARN', 'ERROR')"
+          "value": "\"task_logs\".\"level\" in ('info', 'warn', 'error')"
         }
       },
       "isRLSEnabled": false
@@ -1709,7 +1709,7 @@
           "isUnique": false,
           "with": {},
           "method": "btree",
-          "where": "\"tasks\".\"status\" = 'QUEUED'",
+          "where": "\"tasks\".\"status\" = 'queued'",
           "concurrently": false
         },
         "tasks_running_space_idx": {
@@ -1725,7 +1725,7 @@
           "isUnique": true,
           "with": {},
           "method": "btree",
-          "where": "\"tasks\".\"status\" = 'IN_PROGRESS'",
+          "where": "\"tasks\".\"status\" = 'in_progress'",
           "concurrently": false
         }
       },
@@ -1763,11 +1763,11 @@
       "checkConstraints": {
         "tasks_kind_check": {
           "name": "tasks_kind_check",
-          "value": "\"tasks\".\"kind\" in ('ASSET_REGEN_METADATA', 'SCHEMA_EXPORT', 'SCHEMA_IMPORT', 'TRANSLATION_EXPORT', 'TRANSLATION_IMPORT', 'TRANSLATION_TRANSLATE')"
+          "value": "\"tasks\".\"kind\" in ('asset_regen_metadata', 'schema_export', 'schema_import', 'translation_export', 'translation_import', 'translation_translate')"
         },
         "tasks_status_check": {
           "name": "tasks_status_check",
-          "value": "\"tasks\".\"status\" in ('QUEUED', 'IN_PROGRESS', 'ERROR', 'FINISHED')"
+          "value": "\"tasks\".\"status\" in ('queued', 'in_progress', 'error', 'finished')"
         }
       },
       "isRLSEnabled": false
@@ -2247,7 +2247,7 @@
       "checkConstraints": {
         "users_role_check": {
           "name": "users_role_check",
-          "value": "\"users\".\"role\" in ('ADMIN', 'DEVELOPER', 'EDITOR', 'TRANSLATOR', 'VIEWER')"
+          "value": "\"users\".\"role\" in ('admin', 'developer', 'editor', 'translator', 'viewer')"
         }
       },
       "isRLSEnabled": false
@@ -2402,11 +2402,11 @@
         },
         "webhook_logs_status_check": {
           "name": "webhook_logs_status_check",
-          "value": "\"webhook_logs\".\"status\" in ('SUCCESS', 'FAILURE')"
+          "value": "\"webhook_logs\".\"status\" in ('success', 'failure')"
         },
         "webhook_logs_error_type_check": {
           "name": "webhook_logs_error_type_check",
-          "value": "\"webhook_logs\".\"error_type\" in ('TIMEOUT', 'NETWORK', 'HTTP', 'SECRET')"
+          "value": "\"webhook_logs\".\"error_type\" in ('timeout', 'network', 'http', 'secret')"
         }
       },
       "isRLSEnabled": false

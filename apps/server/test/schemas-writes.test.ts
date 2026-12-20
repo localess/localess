@@ -13,7 +13,7 @@ describe('app API: schema writes', () => {
 
   beforeAll(async () => {
     t = await createTestApp();
-    admin = api(t, await userWithAccess(t, 'admin@example.com', { role: 'ADMIN' }));
+    admin = api(t, await userWithAccess(t, 'admin@example.com', { role: 'admin' }));
     spaceId = (await admin.post('/api/app/spaces', { name: 'One' })).json().id;
     base = `/api/app/spaces/${spaceId}/schemas`;
   });
@@ -37,7 +37,7 @@ describe('app API: schema writes', () => {
     let id = '';
     expect(
       await events(async () => {
-        const created = await admin.post(base, { name: 'card', type: 'NODE', displayName: 'Card' });
+        const created = await admin.post(base, { name: 'card', type: 'node', displayName: 'Card' });
         expect(created.statusCode).toBe(201);
         expect(created.json()).toMatchObject({ name: 'card', displayName: 'Card' });
         id = created.json().id;
@@ -57,8 +57,8 @@ describe('app API: schema writes', () => {
   });
 
   it('refuses to rename or delete a schema in use (409, saying where), sending no event', async () => {
-    const used = (await admin.post(base, { name: 'page', type: 'ROOT' })).json().id;
-    await admin.post(`/api/app/spaces/${spaceId}/contents`, { kind: 'DOCUMENT', name: 'Home', slug: 'home', schema: 'page' });
+    const used = (await admin.post(base, { name: 'page', type: 'root' })).json().id;
+    await admin.post(`/api/app/spaces/${spaceId}/contents`, { kind: 'document', name: 'Home', slug: 'home', schema: 'page' });
     const message = "Schema 'page' is in use: used by 1 content: Home (home)";
     expect(
       await events(async () => {
@@ -70,9 +70,9 @@ describe('app API: schema writes', () => {
 
   it('checks again under the row lock: a schema taken since the service checked is neither renamed nor deleted', async () => {
     const repository = t.app.get(SchemaRepository);
-    const id = (await admin.post(base, { name: 'teaser', type: 'ROOT' })).json().id;
+    const id = (await admin.post(base, { name: 'teaser', type: 'root' })).json().id;
     // As if the service checked before this content took the schema.
-    await admin.post(`/api/app/spaces/${spaceId}/contents`, { kind: 'DOCUMENT', name: 'News', slug: 'news', schema: 'teaser' });
+    await admin.post(`/api/app/spaces/${spaceId}/contents`, { kind: 'document', name: 'News', slug: 'news', schema: 'teaser' });
     const message = "Schema 'teaser' is in use: used by 1 content: News (news)";
 
     await expect(repository.rename(spaceId, id, 'renamed')).rejects.toThrow(message);

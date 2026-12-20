@@ -10,7 +10,7 @@ import type { ImportStage } from '../utils/firebase-import.utils.js';
 /** Where Firebase put an item: paths of slugs, in no particular page order, never checked. */
 interface FirebasePlace {
   id: string;
-  kind: 'FOLDER' | 'DOCUMENT';
+  kind: 'folder' | 'document';
   slug: string;
   parentSlug: string;
   fullSlug: string;
@@ -34,6 +34,7 @@ export class ContentImportService {
     let contentCount = 0;
     for await (const page of stage.client.pages(stage.sourceSpaceId, 'contents')) {
       const rows = page.map(doc => {
+        // Firebase spelled the kind in upper case.
         const isDocument = doc['kind'] === 'DOCUMENT';
         const slug = str(doc['slug']) ?? doc.id;
         const parentSlug = typeof doc['parentSlug'] === 'string' ? doc['parentSlug'] : '';
@@ -42,12 +43,12 @@ export class ContentImportService {
         if (parsed.invalid) stage.warn(`${fullSlug}: data is not valid JSON, imported empty`);
         const id = newUuid(timestamps(doc).createdAt);
         contentIds.set(doc.id, id);
-        places.push({ id, kind: isDocument ? 'DOCUMENT' : 'FOLDER', slug, parentSlug, fullSlug });
+        places.push({ id, kind: isDocument ? 'document' : 'folder', slug, parentSlug, fullSlug });
         return {
           id,
           spaceId: stage.spaceId,
           parentId: null,
-          kind: isDocument ? ('DOCUMENT' as const) : ('FOLDER' as const),
+          kind: isDocument ? ('document' as const) : ('folder' as const),
           name: str(doc['name']) ?? slug,
           // Unique at the root until the tree is linked.
           slug: id,
@@ -71,7 +72,7 @@ export class ContentImportService {
   /** Each item's parent (the folder at its Firebase `parentSlug`) and a slug unique among its siblings. */
   private planTree(stage: ImportStage, places: FirebasePlace[]): ContentLink[] {
     const folderByPath = new Map<string, string>();
-    for (const it of places) if (it.kind === 'FOLDER' && !folderByPath.has(it.fullSlug)) folderByPath.set(it.fullSlug, it.id);
+    for (const it of places) if (it.kind === 'folder' && !folderByPath.has(it.fullSlug)) folderByPath.set(it.fullSlug, it.id);
     const taken = new Set<string>();
     const parentOf = new Map<string, string | null>();
     // Whether `parentId`, or a folder above it as linked so far, is `id`: linking would close a loop.

@@ -116,7 +116,7 @@ export class ContentDeliveryService {
     const resolved: Record<string, AssetMetadata> = {};
     for (const id of unique) {
       const asset = byId.get(id);
-      if (!asset || asset.kind !== 'FILE') continue;
+      if (!asset || asset.kind !== 'file') continue;
       resolved[id] = toAssetMetadata(asset);
     }
     return resolved;

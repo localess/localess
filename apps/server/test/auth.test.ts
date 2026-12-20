@@ -9,11 +9,11 @@ describe('authentication', () => {
 
   beforeAll(async () => {
     t = await createTestApp();
-    await createUser(t, { email: 'admin@example.com', password: 'admin-pass', role: 'ADMIN' });
+    await createUser(t, { email: 'admin@example.com', password: 'admin-pass', role: 'admin' });
     await createUser(t, {
       email: 'Editor@Example.com',
       password: 'editor-pass',
-      role: 'VIEWER',
+      role: 'viewer',
     });
   });
 
@@ -34,7 +34,7 @@ describe('authentication', () => {
       payload: { email: 'admin@example.com', password: 'admin-pass' },
     });
     expect(response.statusCode).toBe(200);
-    expect(response.json().user).toMatchObject({ email: 'admin@example.com', role: 'ADMIN', hasPassword: true });
+    expect(response.json().user).toMatchObject({ email: 'admin@example.com', role: 'admin', hasPassword: true });
     expect(response.json().user).not.toHaveProperty('permissions');
     expect(response.json().user).not.toHaveProperty('lock');
 
@@ -46,7 +46,7 @@ describe('authentication', () => {
   it('matches emails case-insensitively', async () => {
     const cookie = await login(t, 'editor@example.com', 'editor-pass');
     const response = await me(cookie);
-    expect(response.json().user).toMatchObject({ email: 'Editor@Example.com', role: 'VIEWER' });
+    expect(response.json().user).toMatchObject({ email: 'Editor@Example.com', role: 'viewer' });
   });
 
   it('answers wrong passwords and unknown emails with the same 401', async () => {
@@ -109,7 +109,7 @@ describe('authentication', () => {
   });
 
   it('blocks disabled users, including their existing sessions', async () => {
-    const user = await createUser(t, { email: 'leaver@example.com', password: 'leaver-pass', role: 'VIEWER' });
+    const user = await createUser(t, { email: 'leaver@example.com', password: 'leaver-pass', role: 'viewer' });
     const cookie = await login(t, 'leaver@example.com', 'leaver-pass');
     await t.db.update(users).set({ disabled: true }).where(eq(users.id, user.id));
     expect((await me(cookie)).statusCode).toBe(401);
@@ -123,10 +123,10 @@ describe('authentication', () => {
   });
 
   it('applies role changes immediately, without signing in again', async () => {
-    const user = await createUser(t, { email: 'promoted@example.com', password: 'promo-pass', role: 'VIEWER' });
+    const user = await createUser(t, { email: 'promoted@example.com', password: 'promo-pass', role: 'viewer' });
     const cookie = await login(t, 'promoted@example.com', 'promo-pass');
     expect((await t.request({ method: 'GET', url: '/api/app/users', headers: { cookie } })).statusCode).toBe(403);
-    await t.db.update(users).set({ role: 'ADMIN' }).where(eq(users.id, user.id));
+    await t.db.update(users).set({ role: 'admin' }).where(eq(users.id, user.id));
     expect((await t.request({ method: 'GET', url: '/api/app/users', headers: { cookie } })).statusCode).toBe(200);
   });
 
@@ -193,7 +193,7 @@ describe('authentication', () => {
     t.request({ method: 'POST', url: '/api/auth/login', headers: XHR, payload: { email, password }, remoteAddress });
 
   it('refuses an email from one client after 10 sign-ins, the right password too; other clients keep their own count', async () => {
-    await createUser(t, { email: 'guessed@example.com', password: 'guessed-pass', role: 'VIEWER' });
+    await createUser(t, { email: 'guessed@example.com', password: 'guessed-pass', role: 'viewer' });
     const attacker = '203.0.113.1';
     for (let n = 1; n <= 9; n++)
       expect((await signIn(n % 2 ? 'GUESSED@example.com' : 'guessed@example.com', 'wrong', attacker)).statusCode).toBe(401);
@@ -213,7 +213,7 @@ describe('authentication', () => {
   });
 
   it('refuses an email after 100 sign-ins from any clients, the right password too, until one succeeds', async () => {
-    await createUser(t, { email: 'spread@example.com', password: 'spread-pass', role: 'VIEWER' });
+    await createUser(t, { email: 'spread@example.com', password: 'spread-pass', role: 'viewer' });
     // Nine from each client: under the per-client limit, 99 in all.
     for (let client = 1; client <= 11; client++) {
       const results = await Promise.all(Array.from({ length: 9 }, () => signIn('spread@example.com', 'wrong', `192.0.2.${client}`)));

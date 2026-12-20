@@ -7,6 +7,8 @@ import {
   SchemaField,
   SchemaFieldKind,
   SchemaType,
+  schemaTypeName,
+  schemaTypeNameClash,
 } from '@localess/shared';
 
 import { isLabelsEqual } from './labels.utils.js';
@@ -157,6 +159,11 @@ export function isSchemaChanged(existing: Schema, imported: SchemaExport): boole
  * @param {SchemaExport[]} incoming pushed schema definitions
  * @return {SchemaPushPlan} classified plan with the errors that block it
  */
+/** Why `name` can not be a new schema's name: it takes the type name of the schema `other`. */
+export function typeNameClashMessage(name: string, other: string): string {
+  return `Schema '${name}' takes the type name ${schemaTypeName(name)}, as the schema '${other}' does: use another name`;
+}
+
 export function planSchemaPush(existing: Map<string, Schema>, incoming: SchemaExport[]): SchemaPushPlan {
   const creates: SchemaExport[] = [];
   const updates: SchemaExport[] = [];
@@ -173,6 +180,12 @@ export function planSchemaPush(existing: Map<string, Schema>, incoming: SchemaEx
       );
     } else if (isSchemaChanged(orig, schema)) updates.push(schema);
     else unchanged.push(schema.id);
+  }
+  // A new name takes a type name no other schema takes, as the App API checks.
+  const names = new Set([...existing.keys(), ...incoming.map(it => it.id)]);
+  for (const schema of creates) {
+    const other = schemaTypeNameClash(schema.id, names);
+    if (other) errors.push(typeNameClashMessage(schema.id, other));
   }
   // Fields are checked against the schemas as the push leaves them.
   const types = new Map([...existing].map(([name, schema]) => [name, schema.type]));

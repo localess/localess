@@ -75,7 +75,7 @@ export class SpaceRepository {
 
   /** Whether the space's import from Firebase is running (it can not be deleted then). */
   async isImporting(spaceId: string): Promise<boolean> {
-    return (await this.db.$count(firebaseImports, and(eq(firebaseImports.spaceId, spaceId), eq(firebaseImports.status, 'RUNNING')))) > 0;
+    return (await this.db.$count(firebaseImports, and(eq(firebaseImports.spaceId, spaceId), eq(firebaseImports.status, 'running')))) > 0;
   }
 
   /** The space with its first locale, the default one, and its auto-generated preview token; answers its id. */
@@ -134,7 +134,7 @@ export class SpaceRepository {
       this.db
         .select({ id: firebaseImports.id })
         .from(firebaseImports)
-        .where(and(eq(firebaseImports.spaceId, spaces.id), inArray(firebaseImports.status, ['RUNNING', 'FAILED']))),
+        .where(and(eq(firebaseImports.spaceId, spaces.id), inArray(firebaseImports.status, ['running', 'failed']))),
     );
   }
 }

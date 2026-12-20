@@ -30,11 +30,11 @@ describe('database relations', () => {
     });
     await t.db.insert(spaceEnvironments).values({ id: newUuid(), spaceId: S1, name: 'Preview', url: 'https://example.com', position: 0 });
     await t.db.insert(contents).values([
-      { id: folder, spaceId: S1, kind: 'FOLDER', name: 'Blog', slug: 'blog' },
-      { id: document, spaceId: S1, kind: 'DOCUMENT', name: 'Post', slug: 'post', parentId: folder, schema: 'page' },
+      { id: folder, spaceId: S1, kind: 'folder', name: 'Blog', slug: 'blog' },
+      { id: document, spaceId: S1, kind: 'document', name: 'Post', slug: 'post', parentId: folder, schema: 'page' },
     ]);
-    await t.db.insert(tasks).values({ id: task, spaceId: S1, kind: 'SCHEMA_EXPORT', status: 'FINISHED' });
-    await t.db.insert(taskLogs).values({ id: newUuid(), taskId: task, level: 'INFO', message: 'done' });
+    await t.db.insert(tasks).values({ id: task, spaceId: S1, kind: 'schema_export', status: 'finished' });
+    await t.db.insert(taskLogs).values({ id: newUuid(), taskId: task, level: 'info', message: 'done' });
   });
 
   afterAll(() => t?.close());

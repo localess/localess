@@ -24,7 +24,7 @@ export class TaskLogRepository {
 
   create(
     task: Pick<TaskEntity, 'spaceId' | 'id' | 'kind'>,
-    level: 'INFO' | 'WARN' | 'ERROR',
+    level: 'info' | 'warn' | 'error',
     message: string,
     trace?: string,
     tx?: Transaction,
@@ -38,7 +38,7 @@ export class TaskLogRepository {
   /** Several lines at once (a refused import's problems), in one insert and one event; in the order given. */
   createMany(
     task: Pick<TaskEntity, 'spaceId' | 'id' | 'kind'>,
-    lines: { level: 'INFO' | 'WARN' | 'ERROR'; message: string; trace?: string }[],
+    lines: { level: 'info' | 'warn' | 'error'; message: string; trace?: string }[],
     tx?: Transaction,
   ): Promise<void> {
     return transaction(this.db, tx, async t => {

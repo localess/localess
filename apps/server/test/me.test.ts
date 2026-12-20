@@ -11,8 +11,8 @@ describe('own profile', () => {
 
   beforeAll(async () => {
     t = await createTestApp();
-    await createUser(t, { email: 'me@example.com', password: 'old-pass', role: 'VIEWER' });
-    await createUser(t, { email: 'taken@example.com', password: 'whatever', role: 'VIEWER' });
+    await createUser(t, { email: 'me@example.com', password: 'old-pass', role: 'viewer' });
+    await createUser(t, { email: 'taken@example.com', password: 'whatever', role: 'viewer' });
   });
 
   afterAll(() => t?.close());
@@ -75,7 +75,7 @@ describe('own profile', () => {
   });
 
   it('ends the other sessions and tells the old address when the email changes', async () => {
-    const user = await createUser(t, { email: 'mover@example.com', password: 'mover-pass', role: 'VIEWER' });
+    const user = await createUser(t, { email: 'mover@example.com', password: 'mover-pass', role: 'viewer' });
     // Sessions made directly: this file's sign-ins stay under the login rate limit.
     const signIn = async () => `${SESSION_COOKIE}=${(await t.app.get(SessionService).create(user.id)).token}`;
     const other = await signIn();
@@ -97,7 +97,7 @@ describe('own profile', () => {
 
   it('refuses email and password changes on an account without a password: only a reset link sets one', async () => {
     // An account added without a password (Admin → Users leaves it empty) until its reset link is used.
-    const user = await createUser(t, { email: 'no-password@example.com', role: 'VIEWER' });
+    const user = await createUser(t, { email: 'no-password@example.com', role: 'viewer' });
     const cookie = `${SESSION_COOKIE}=${(await t.app.get(SessionService).create(user.id)).token}`;
 
     expect((await call(cookie, 'PUT', '/api/app/me/password', { newPassword: 'borrowed-pass' })).statusCode).toBe(400);

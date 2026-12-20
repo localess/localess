@@ -342,7 +342,7 @@ export const assets = pgTable(
     index('assets_parent_idx').on(t.spaceId, t.parentId, t.kind.desc(), t.name),
     index('assets_kind_idx').on(t.spaceId, t.kind, t.name),
     oneOf('assets_kind_check', t.kind, values(AssetKind)),
-    check('assets_original_name_check', sql`(${t.kind} = 'FILE') = (${t.originalName} is not null)`),
+    check('assets_original_name_check', sql`(${t.kind} = 'file') = (${t.originalName} is not null)`),
   ],
 );
 
@@ -472,13 +472,13 @@ export const tasks = pgTable(
     index('tasks_space_idx').on(t.spaceId, t.createdAt.desc()),
     index('tasks_queue_idx')
       .on(t.createdAt)
-      .where(sql`${t.status} = 'QUEUED'`),
+      .where(sql`${t.status} = 'queued'`),
     oneOf('tasks_kind_check', t.kind, values(TaskKind)),
     oneOf('tasks_status_check', t.status, values(TaskStatus)),
     // One running task per space (the worker's claim skips such spaces; this stops two instances racing).
     uniqueIndex('tasks_running_space_idx')
       .on(t.spaceId)
-      .where(sql`${t.status} = 'IN_PROGRESS'`),
+      .where(sql`${t.status} = 'in_progress'`),
   ],
 );
 
@@ -610,7 +610,7 @@ export const firebaseImports = pgTable(
     // At most one running import per install, whichever instance started it.
     uniqueIndex('firebase_imports_running_idx')
       .on(t.status)
-      .where(sql`${t.status} = 'RUNNING'`),
+      .where(sql`${t.status} = 'running'`),
     oneOf('firebase_imports_status_check', t.status, FIREBASE_IMPORT_STATUSES),
     uniqueIndex('firebase_imports_space_idx').on(t.spaceId),
     // One local space per Firebase space: its legacy id resolves to one space.

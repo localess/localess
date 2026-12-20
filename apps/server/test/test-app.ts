@@ -185,12 +185,12 @@ export async function insertSpace(db: TestApp['db'], { locales, defaultLocale, .
 
 /**
  * Makes `spaceId` a space imported from the Firebase space `legacyId`: its `firebase_imports` row, in `status`
- * (`FINISHED` by default). `null` removes the row: the space was created here.
+ * (`finished` by default). `null` removes the row: the space was created here.
  */
 export async function setImport(
   db: TestApp['db'],
   spaceId: string,
-  imported: { legacyId: string; status?: 'RUNNING' | 'FINISHED' | 'FAILED' } | null,
+  imported: { legacyId: string; status?: 'running' | 'finished' | 'failed' } | null,
 ): Promise<void> {
   await db.delete(schema.firebaseImports).where(eq(schema.firebaseImports.spaceId, spaceId));
   if (!imported) return;
@@ -200,7 +200,7 @@ export async function setImport(
     sourceSpaceId: imported.legacyId,
     sourceSpaceName: imported.legacyId,
     spaceId,
-    status: imported.status ?? 'FINISHED',
+    status: imported.status ?? 'finished',
     stages: [],
     startedBy: { name: 'Admin', email: 'admin@example.com' },
   });
@@ -228,7 +228,7 @@ export interface SpaceView {
   defaultLocale: { id: string; name: string };
   environments: { id: string; name: string; url: string }[];
   legacyId: string | null;
-  importStatus: 'IMPORTING' | 'FAILED' | null;
+  importStatus: 'importing' | 'failed' | null;
 }
 
 /** Every space (or the one `spaceId`), read with its relations, in the shape `SpaceView`. */
@@ -250,6 +250,6 @@ export async function readSpaces(db: TestApp['db'], spaceId?: string): Promise<S
     defaultLocale: { id: row.defaultLocale.id, name: row.defaultLocale.name },
     environments: row.environments.map(it => ({ id: it.id, name: it.name, url: it.url })),
     legacyId: row.firebaseImport?.sourceSpaceId ?? null,
-    importStatus: row.firebaseImport?.status === 'RUNNING' ? 'IMPORTING' : row.firebaseImport?.status === 'FAILED' ? 'FAILED' : null,
+    importStatus: row.firebaseImport?.status === 'running' ? 'importing' : row.firebaseImport?.status === 'failed' ? 'failed' : null,
   }));
 }

@@ -60,18 +60,18 @@ describe('a rename or move rewrites the path of published snapshots', () => {
       id: newUuid(),
       spaceId: S1,
       name: 'page',
-      type: 'ROOT',
+      type: 'root',
       fields: [{ name: 'title', kind: SchemaFieldKind.TEXT, translatable: true }],
     });
     await t.db.insert(tokens).values(tokenRow(S1, TokenType.PREVIEW, TOKEN, 't'));
-    editor = api(t, await userWithAccess(t, 'editor@example.com', { role: 'EDITOR' }));
+    editor = api(t, await userWithAccess(t, 'editor@example.com', { role: 'editor' }));
 
-    blog = await create({ kind: 'FOLDER', name: 'Blog', slug: 'blog' });
-    year = await create({ kind: 'FOLDER', parentId: blog.id, name: '2026', slug: '2026' });
-    await create({ kind: 'FOLDER', name: 'Archive', slug: 'archive' });
-    hello = await create({ kind: 'DOCUMENT', parentId: blog.id, name: 'Hello', slug: 'hello', schema: 'page' });
-    deep = await create({ kind: 'DOCUMENT', parentId: year.id, name: 'Deep', slug: 'deep', schema: 'page' });
-    draftOnly = await create({ kind: 'DOCUMENT', parentId: blog.id, name: 'Draft', slug: 'draft', schema: 'page' });
+    blog = await create({ kind: 'folder', name: 'Blog', slug: 'blog' });
+    year = await create({ kind: 'folder', parentId: blog.id, name: '2026', slug: '2026' });
+    await create({ kind: 'folder', name: 'Archive', slug: 'archive' });
+    hello = await create({ kind: 'document', parentId: blog.id, name: 'Hello', slug: 'hello', schema: 'page' });
+    deep = await create({ kind: 'document', parentId: year.id, name: 'Deep', slug: 'deep', schema: 'page' });
+    draftOnly = await create({ kind: 'document', parentId: blog.id, name: 'Draft', slug: 'draft', schema: 'page' });
     await save(hello.id, 'Published');
     await save(deep.id, 'Deep');
     for (const it of [hello, deep]) expect((await editor.post(`${base}/${it.id}/publish`)).statusCode).toBe(204);

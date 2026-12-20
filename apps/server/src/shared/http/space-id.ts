@@ -57,7 +57,7 @@ function sendImportInProgress(reply: FastifyReply, importStatus: SpaceImportStat
 
 /** The 503 message for a space whose import runs or failed (here for the CDN, in the management guard after the token). */
 export const importUnavailableMessage = (importStatus: SpaceImportStatus): string =>
-  importStatus === 'FAILED' ? 'The import of this space failed: delete the space and import it again' : 'This space is being imported';
+  importStatus === 'failed' ? 'The import of this space failed: delete the space and import it again' : 'This space is being imported';
 
 export function registerSpaceIdResolution(fastify: FastifyInstance, resolver: SpaceIdResolver): void {
   fastify.addHook('preHandler', async (request, reply) => {

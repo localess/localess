@@ -47,7 +47,7 @@ export class TranslationTransferService {
   async export(task: TaskEntity, progress: TaskProgressReporter): Promise<TaskOutcome> {
     const space = await this.requireSpace(task.spaceId);
     const count = await this.translationTransferRepository.findAllCount(task.spaceId);
-    await this.taskLogService.log(task, 'INFO', `exporting all ${count} translations`);
+    await this.taskLogService.log(task, 'info', `exporting all ${count} translations`);
     const repository = this.translationTransferRepository;
     async function* lines(): AsyncIterable<object> {
       let done = 0;
@@ -66,12 +66,12 @@ export class TranslationTransferService {
     const size = await writeLocalessFile(
       this.storage,
       taskFileKey(task, name),
-      { kind: 'TRANSLATION', source, count },
-      LINES_ENTRY.TRANSLATION,
+      { kind: 'translation', source, count },
+      LINES_ENTRY.translation,
       lines(),
     );
     await progress.flush();
-    return { status: 'FINISHED', file: { name, size } };
+    return { status: 'finished', file: { name, size } };
   }
 
   /**
@@ -82,7 +82,7 @@ export class TranslationTransferService {
   async import(task: TaskEntity, progress: TaskProgressReporter): Promise<TaskOutcome> {
     const { spaceId } = task;
     await progress.report('Reading file', 0);
-    const opened = await this.importFileService.open(task, 'TRANSLATION');
+    const opened = await this.importFileService.open(task, 'translation');
     if (!('lines' in opened)) return opened;
     const file: LocalessFile = opened;
     const spaceLocales = new Set((await this.requireSpace(spaceId)).spaceLocales.map(it => it.localeId));
@@ -114,7 +114,7 @@ export class TranslationTransferService {
       }
     }
     if (problemCount) return this.importFileService.refused(task, problemCount, problems);
-    await this.taskLogService.log(task, 'INFO', `valid=${total}`);
+    await this.taskLogService.log(task, 'info', `valid=${total}`);
 
     const result: TaskCounts = { created: 0, updated: 0, unchanged: 0, skipped: 0 };
     const skippedLocales = new Set<string>();
@@ -156,7 +156,7 @@ export class TranslationTransferService {
     if (skippedLocales.size) {
       await this.taskLogService.log(
         task,
-        'WARN',
+        'warn',
         `skipped ${result.skipped} values of locales not in the space: ${[...skippedLocales].sort().join(', ')}`,
       );
     }
@@ -218,9 +218,9 @@ export class TranslationTransferService {
 
   /** Its counts as a log line; `translation.changed` after commit, when the import wrote anything. */
   private async imported(task: TaskEntity, changes: number, counts: TaskCounts): Promise<TaskOutcome> {
-    await this.taskLogService.log(task, 'INFO', formatCounts(counts));
+    await this.taskLogService.log(task, 'info', formatCounts(counts));
     if (changes) this.webhookDispatcher.dispatch(task.spaceId, WebhookEvent.TRANSLATION_CHANGED);
-    return { status: 'FINISHED' };
+    return { status: 'finished' };
   }
 
   /** The space with its locales; a 404 when it is gone. */

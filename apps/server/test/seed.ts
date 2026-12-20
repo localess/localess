@@ -56,7 +56,7 @@ export async function seedContent(t: TestApp, spaceId = S1): Promise<void> {
     id: newUuid(),
     spaceId,
     name: 'page',
-    type: 'ROOT',
+    type: 'root',
     fields: [
       { name: 'title', kind: SchemaFieldKind.TEXT, translatable: true },
       { name: 'author', kind: SchemaFieldKind.REFERENCE },
@@ -66,7 +66,7 @@ export async function seedContent(t: TestApp, spaceId = S1): Promise<void> {
   const doc = (name: keyof typeof C, slug: string, parentId: string | null, data: Record<string, unknown>, extra: object = {}) => ({
     id: C[name],
     spaceId,
-    kind: 'DOCUMENT' as const,
+    kind: 'document' as const,
     name,
     slug,
     parentId,
@@ -77,8 +77,8 @@ export async function seedContent(t: TestApp, spaceId = S1): Promise<void> {
     ...extra,
   });
   await t.db.insert(contents).values([
-    { id: C.blog, spaceId, kind: 'FOLDER', name: 'Blog', slug: 'blog', createdAt: at, updatedAt: at },
-    { id: C.archive, spaceId, kind: 'FOLDER', name: 'Archive', slug: 'blog-archive', createdAt: at, updatedAt: at },
+    { id: C.blog, spaceId, kind: 'folder', name: 'Blog', slug: 'blog', createdAt: at, updatedAt: at },
+    { id: C.archive, spaceId, kind: 'folder', name: 'Archive', slug: 'blog-archive', createdAt: at, updatedAt: at },
   ]);
   await t.db.insert(contents).values([
     doc(
@@ -107,7 +107,7 @@ export async function seedContent(t: TestApp, spaceId = S1): Promise<void> {
     data: {
       id: C[name],
       name,
-      kind: 'DOCUMENT',
+      kind: 'document',
       locale,
       slug: name === 'home' ? 'home' : 'post-1',
       fullSlug: name === 'home' ? 'home' : 'blog/post-1',
@@ -169,7 +169,7 @@ export async function seedAsset(t: TestApp, asset: SeededAsset, spaceId = S1): P
   await t.db.insert(assets).values({
     id: asset.id,
     spaceId,
-    kind: 'FILE',
+    kind: 'file',
     name: 'photo',
     originalName,
     extension: asset.extension,

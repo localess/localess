@@ -56,7 +56,7 @@ export const ECOMMERCE_TEMPLATE: SpaceTemplate = {
       fields: [
         { name: 'name', kind: SchemaFieldKind.TEXT, displayName: 'Name', required: true, translatable: true },
         { name: 'description', kind: SchemaFieldKind.RICH_TEXT, displayName: 'Description', translatable: true },
-        { name: 'images', kind: SchemaFieldKind.ASSETS, displayName: 'Images', fileTypes: [AssetFileType.IMAGE] },
+        { name: 'images', kind: SchemaFieldKind.ASSETS, displayName: 'Images', fileType: AssetFileType.IMAGE },
         { name: 'categories', kind: SchemaFieldKind.REFERENCES, displayName: 'Categories', path: '/categories' },
         { name: 'variants', kind: SchemaFieldKind.SCHEMAS, displayName: 'Variants', schemas: ['variant'] },
       ],

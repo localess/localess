@@ -27,10 +27,10 @@ describe('app API: assets', () => {
     t = await createTestApp({ LOCALESS_UPLOAD_MAX_MB: '1' });
     await insertSpace(t.db, { id: S1, name: 'S', locales: [{ id: 'en', name: 'English' }], defaultLocale: { id: 'en', name: 'English' } });
     cookie = await userWithAccess(t, 'editor@example.com', {
-      role: 'EDITOR',
+      role: 'editor',
     });
     editor = api(t, cookie);
-    contentReader = api(t, await userWithAccess(t, 'reader@example.com', { role: 'VIEWER' }));
+    contentReader = api(t, await userWithAccess(t, 'reader@example.com', { role: 'viewer' }));
   });
 
   afterAll(() => t?.close());
@@ -74,7 +74,7 @@ describe('app API: assets', () => {
     it('creates folders at the root and inside folders', async () => {
       photos = (await editor.post(`${base}/folders`, { name: 'Photos' })).json();
       nested = (await editor.post(`${base}/folders`, { parentId: photos.id, name: '2026' })).json();
-      expect(nested).toMatchObject({ kind: 'FOLDER', name: '2026', parentId: photos.id });
+      expect(nested).toMatchObject({ kind: 'folder', name: '2026', parentId: photos.id });
       expect(nested).not.toHaveProperty('parentPath');
       expect((await editor.post(`${base}/folders`, { parentId: 'nope', name: 'X' })).statusCode).toBe(400);
       const missing = await editor.post(`${base}/folders`, { parentId: newUuid(), name: 'X' });
@@ -108,7 +108,7 @@ describe('app API: assets', () => {
     it('gives every uploaded file a name, a type and an extension (empty when the name has none)', async () => {
       const readme = await upload({}, { filename: 'README', type: 'application/octet-stream', bytes: Buffer.from('hello') });
       expect(readme.statusCode).toBe(201);
-      expect(readme.json()).toMatchObject({ kind: 'FILE', name: 'README', extension: '', type: 'application/octet-stream', size: 5 });
+      expect(readme.json()).toMatchObject({ kind: 'file', name: 'README', extension: '', type: 'application/octet-stream', size: 5 });
       await editor.delete(`${base}/${readme.json().id}`);
       await t.app.get(StorageSweeperService).whenIdle();
     });
@@ -139,7 +139,7 @@ describe('app API: assets', () => {
       expect(response.statusCode, response.body).toBe(201);
       photo = response.json();
       expect(photo).toMatchObject({
-        kind: 'FILE',
+        kind: 'file',
         name: 'Sunset.Final',
         extension: '.JPG',
         type: 'image/jpeg',
@@ -406,7 +406,7 @@ describe('app API: assets', () => {
     });
 
     it('requires ASSET_CREATE and a multipart body', async () => {
-      const readerCookie = await userWithAccess(t, 'r2@example.com', { role: 'VIEWER' });
+      const readerCookie = await userWithAccess(t, 'r2@example.com', { role: 'viewer' });
       expect((await upload({}, { filename: 'a.txt', type: 'text/plain', bytes: Buffer.from('x') }, readerCookie)).statusCode).toBe(403);
       expect((await editor.post(`${base}/files`, { file: 'nope' })).statusCode).toBe(400);
     });
@@ -416,19 +416,19 @@ describe('app API: assets', () => {
     it('lists a folder (folders first), filters by file type and searches the space, and counts', async () => {
       const root = (await contentReader.get(base)).json().items;
       expect(root.map((a: { name: string }) => a.name)).toEqual(['Photos', 'Spinner', 'terms']);
-      expect((await contentReader.get(`${base}?fileType=IMAGE`)).json().items.map((a: { name: string }) => a.name)).toEqual([
+      expect((await contentReader.get(`${base}?fileType=image`)).json().items.map((a: { name: string }) => a.name)).toEqual([
         'Photos',
         'Spinner',
       ]);
       expect((await contentReader.get(`${base}?search=sun&deep=true`)).json().items.map((a: { name: string }) => a.name)).toEqual([
         'Sunset.Final',
       ]);
-      expect((await contentReader.get(`${base}/count?kind=FILE`)).json()).toEqual({ count: 3 });
+      expect((await contentReader.get(`${base}/count?kind=file`)).json()).toEqual({ count: 3 });
       expect((await contentReader.post(`${base}/folders`, { name: 'x' })).statusCode).toBe(403);
     });
 
     it('answers the UUID and, for an asset imported from Firebase, its Firestore id', async () => {
-      const [first] = (await contentReader.get(`${base}?kind=FILE`)).json().items;
+      const [first] = (await contentReader.get(`${base}?kind=file`)).json().items;
       expect(first.id).toMatch(UUID_V7);
       await t.db.update(assets).set({ legacyId: 'FirestoreAsset000001' }).where(eq(assets.id, first.id));
       expect((await contentReader.get(`${base}/${first.id}`)).json()).toMatchObject({ id: first.id, legacyId: 'FirestoreAsset000001' });
@@ -500,7 +500,7 @@ describe('app API: assets', () => {
       const doc = (slug: string, data: Record<string, unknown>) => ({
         id: newUuid(),
         spaceId: S1,
-        kind: 'DOCUMENT' as const,
+        kind: 'document' as const,
         name: slug,
         slug,
         schema: 'page',
@@ -508,14 +508,14 @@ describe('app API: assets', () => {
       });
       await t.db.insert(contents).values([
         // At any depth, in any locale variant.
-        doc('hero', { _id: 'r', _schema: 'page', image: { kind: 'ASSET', uri: sunset.id } }),
+        doc('hero', { _id: 'r', _schema: 'page', image: { kind: 'asset', uri: sunset.id } }),
         doc('gallery', {
           _id: 'r',
           _schema: 'page',
-          body: [{ _id: 'b', _schema: 'card', image_i18n_de: { kind: 'ASSET', uri: sunset.id } }],
+          body: [{ _id: 'b', _schema: 'card', image_i18n_de: { kind: 'asset', uri: sunset.id } }],
         }),
         // Not a reference: another asset, and the id outside an ASSET node.
-        doc('other', { _id: 'r', _schema: 'page', image: { kind: 'ASSET', uri: newUuid() }, note: sunset.id }),
+        doc('other', { _id: 'r', _schema: 'page', image: { kind: 'asset', uri: newUuid() }, note: sunset.id }),
       ]);
       const usage = (id: string) => editor.get(`${base}/${id}/usage`);
       expect((await usage(sunset.id)).json()).toEqual({ contents: 2 });
@@ -554,7 +554,7 @@ describe('app API: assets', () => {
       await t.db.insert(assets).values({
         id,
         spaceId: S1,
-        kind: 'FILE',
+        kind: 'file',
         name: 'recording',
         originalName: 'recording.mov',
         extension: '.mov',
@@ -569,12 +569,12 @@ describe('app API: assets', () => {
 
     it('says it misses its file, and its public URLs answer 404 without being cached', async () => {
       const id = await missing();
-      expect((await contentReader.get(`${base}/${id}`)).json()).toMatchObject({ id, kind: 'FILE', missingFile: true });
+      expect((await contentReader.get(`${base}/${id}`)).json()).toMatchObject({ id, kind: 'file', missingFile: true });
       const original = await t.request({ method: 'GET', url: `/api/cdn/v1/spaces/${S1}/assets/${id}/original` });
       expect(original.statusCode).toBe(404);
       expect(original.headers['cache-control']).toBe('no-cache');
       // A file uploaded the usual way has its file.
-      const [uploaded] = (await contentReader.get(`${base}?kind=FILE`)).json().items.filter((it: { id: string }) => it.id !== id);
+      const [uploaded] = (await contentReader.get(`${base}?kind=file`)).json().items.filter((it: { id: string }) => it.id !== id);
       expect(uploaded.missingFile).toBeUndefined();
     });
 
@@ -600,7 +600,7 @@ describe('app API: assets', () => {
       expect(again.json().message).toBe('Only a file asset without its file takes one: upload a new asset to change a file');
       expect((await t.request({ method: 'GET', url: `/api/cdn/v1/spaces/${S1}/assets/${id}/original` })).rawPayload).toEqual(bytes);
       expect(await readdir(join(t.storageDir, `spaces/${S1}/assets/${id}`))).toEqual(['recording.mp4']);
-      const [uploaded] = (await contentReader.get(`${base}?kind=FILE`))
+      const [uploaded] = (await contentReader.get(`${base}?kind=file`))
         .json()
         .items.filter((it: { missingFile?: true }) => !it.missingFile);
       expect((await putFile(uploaded.id, { filename: 'x.txt', type: 'text/plain', bytes })).statusCode).toBe(409);
@@ -618,7 +618,7 @@ describe('app API: assets', () => {
 
     it('requires ASSET_CREATE, a multipart body and an asset of the space', async () => {
       const id = await missing();
-      const readerCookie = await userWithAccess(t, 'r3@example.com', { role: 'VIEWER' });
+      const readerCookie = await userWithAccess(t, 'r3@example.com', { role: 'viewer' });
       expect((await putFile(id, { filename: 'a.txt', type: 'text/plain', bytes }, readerCookie)).statusCode).toBe(403);
       expect((await editor.put(`${base}/${id}/file`, { file: 'nope' })).statusCode).toBe(400);
       expect((await putFile(newUuid(), { filename: 'a.txt', type: 'text/plain', bytes })).statusCode).toBe(404);

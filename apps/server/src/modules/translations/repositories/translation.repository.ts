@@ -307,9 +307,9 @@ export class TranslationRepository {
         : sql`0`;
       const all = localeIds.length;
       const states = query.status.map(status =>
-        status === 'TRANSLATED'
+        status === 'translated'
           ? sql`(${filled}) = ${all} AND ${all} > 0`
-          : status === 'UNTRANSLATED'
+          : status === 'untranslated'
             ? sql`(${filled}) = 0`
             : sql`(${filled}) BETWEEN 1 AND ${all - 1}`,
       );
@@ -317,7 +317,7 @@ export class TranslationRepository {
     }
     if (query.localeStatus?.length && query.locale) {
       const blank = sql`btrim(coalesce(${valueIn(query.locale)}, '')) = ''`;
-      if (query.localeStatus.length === 1) conditions.push(query.localeStatus[0] === 'UNTRANSLATED' ? blank : sql`NOT ${blank}`);
+      if (query.localeStatus.length === 1) conditions.push(query.localeStatus[0] === 'untranslated' ? blank : sql`NOT ${blank}`);
     }
     return and(...conditions);
   }

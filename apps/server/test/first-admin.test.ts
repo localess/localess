@@ -29,7 +29,7 @@ describe('first admin', () => {
     t = await createTestApp({ LOCALESS_ADMIN_EMAIL: 'root@example.com', LOCALESS_ADMIN_PASSWORD: 'root-pass' });
     const rows = await t.db.select().from(users);
     expect(rows).toHaveLength(1);
-    expect(rows[0]).toMatchObject({ email: 'root@example.com', role: 'ADMIN', emailVerified: true, displayName: 'Admin' });
+    expect(rows[0]).toMatchObject({ email: 'root@example.com', role: 'admin', emailVerified: true, displayName: 'Admin' });
     const spaceRows = await readSpaces(t.db);
     expect(spaceRows).toHaveLength(1);
     expect(spaceRows[0]).toMatchObject({
@@ -105,7 +105,7 @@ describe('first admin', () => {
     expect(password).toMatch(/^[\w-]{24}$/);
     // Readable by the server's user only.
     expect((await stat(file)).mode & 0o777).toBe(0o600);
-    expect(await t.db.select({ email: users.email, role: users.role }).from(users)).toEqual([{ email, role: 'ADMIN' }]);
+    expect(await t.db.select({ email: users.email, role: users.role }).from(users)).toEqual([{ email, role: 'admin' }]);
 
     const admin = api(t, await login(t, email, password));
     expect((await admin.put('/api/app/me/password', { currentPassword: password, newPassword: 'my-own-password' })).statusCode).toBe(204);
@@ -171,7 +171,7 @@ describe('a password someone else chose', () => {
     const root = api(t, await login(t, 'root@example.com', 'root-pass'));
     await root.put('/api/app/me/password', { currentPassword: 'root-pass', newPassword: 'root-own-pass' });
 
-    const added = await root.post('/api/app/users', { email: 'new@example.com', password: 'given-pass', role: 'VIEWER' });
+    const added = await root.post('/api/app/users', { email: 'new@example.com', password: 'given-pass', role: 'viewer' });
     expect(added.statusCode).toBe(201);
     expect(added.json()).toMatchObject({ hasPassword: true, passwordChangeRequired: true });
     const newcomer = api(t, await login(t, 'new@example.com', 'given-pass'));
@@ -180,7 +180,7 @@ describe('a password someone else chose', () => {
     const trusted = await root.post('/api/app/users', {
       email: 'trusted@example.com',
       password: 'given-pass',
-      role: 'VIEWER',
+      role: 'viewer',
       passwordChangeRequired: false,
     });
     expect(trusted.json().passwordChangeRequired).toBeUndefined();

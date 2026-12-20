@@ -7,7 +7,7 @@ import type { FirebaseImportEntity } from '../entities/firebase-import.entity.js
  * run taken from its FAILED stage.
  */
 export const toFirebaseImport = (entity: FirebaseImportEntity): FirebaseImport => {
-  const failed = entity.stages.find(it => it.status === 'FAILED');
+  const failed = entity.stages.find(it => it.status === 'failed');
   return {
     id: entity.id,
     origin: entity.origin,
