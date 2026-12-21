@@ -202,6 +202,66 @@ describe('sync-v1 outgoing messages', () => {
     }
   });
 
+  it('selects the innermost block or field clicked, before any handler of the page sees the click', async () => {
+    const { window, fromEditor, posted, flush } = await loadSync({
+      inline: true,
+      body:
+        '<div data-ll-id="a" data-ll-schema="Hero"><a href="/next" data-ll-field="link"><span>Link</span></a>' +
+        '<section data-ll-field="cards"><div data-ll-id="b" data-ll-schema="Card"><p>Card</p></div></section></div>',
+    });
+    fromEditor({ type: 'pong' });
+    await flush();
+    const link = window.document.querySelector('a');
+    const routerLink = mock.fn();
+    link.addEventListener('click', routerLink);
+    const documentHandler = mock.fn();
+    window.document.addEventListener('click', documentHandler, true);
+
+    const linkClick = new window.MouseEvent('click', { bubbles: true, cancelable: true });
+    window.document.querySelector('span').dispatchEvent(linkClick);
+    window.document.querySelector('p').click();
+
+    assert.equal(linkClick.defaultPrevented, true);
+    assert.equal(routerLink.mock.callCount(), 0);
+    assert.equal(documentHandler.mock.callCount(), 0);
+    assert.deepEqual(
+      posted()
+        .filter(it => it.data.type === 'selectSchema')
+        .map(it => it.data),
+      [
+        { owner: 'LOCALESS', type: 'selectSchema', id: 'a', schema: 'Hero', field: 'link' },
+        { owner: 'LOCALESS', type: 'selectSchema', id: 'b', schema: 'Card' },
+      ],
+    );
+  });
+
+  it('selects a block on its first click, before a scan has hooked it', async () => {
+    const { window, fromEditor, posted, flush } = await loadSync({ inline: true, body });
+    fromEditor({ type: 'pong' });
+    await flush();
+
+    window.document.body.insertAdjacentHTML('beforeend', '<div data-ll-id="late" data-ll-schema="Card">Late</div>');
+    window.document.querySelector('[data-ll-id="late"]').click();
+
+    assert.deepEqual(posted().at(-1).data, { owner: 'LOCALESS', type: 'selectSchema', id: 'late', schema: 'Card' });
+  });
+
+  it('leaves clicks outside every block to the page, and every click before the handshake', async () => {
+    const { window, fromEditor, flush } = await loadSync({
+      body: '<nav><a href="/de" data-ll-field="orphan">DE</a></nav><div data-ll-id="a"><a href="/x">X</a></div>',
+    });
+    await flush();
+    const before = new window.MouseEvent('click', { bubbles: true, cancelable: true });
+    window.document.querySelector('[data-ll-id="a"] a').dispatchEvent(before);
+    fromEditor({ type: 'pong' });
+    await flush();
+    const outside = new window.MouseEvent('click', { bubbles: true, cancelable: true });
+    window.document.querySelector('nav a').dispatchEvent(outside);
+
+    assert.equal(before.defaultPrevented, false);
+    assert.equal(outside.defaultPrevented, false);
+  });
+
   it('sends nothing but the ping before the handshake', async () => {
     const { window, posted, flush } = await loadSync({ body });
     await flush();
@@ -581,6 +641,29 @@ describe('sync-v1 block toolbar', () => {
 
     assert.deepEqual(actionsSent(), [{ owner: 'LOCALESS', type: 'blockAction', id: 'b', action: 'moveUp' }]);
     assert.equal(posted().filter(it => it.data.type === 'selectSchema').length, 0);
+  });
+
+  it('sends exactly one blockAction for every action it offers, in every position', async () => {
+    const cases = [
+      ['a', 'moveDown'],
+      ['a', 'duplicate'],
+      ['a', 'remove'],
+      ['b', 'moveUp'],
+      ['b', 'duplicate'],
+      ['b', 'remove'],
+      ['hero', 'remove'],
+    ];
+    for (const [id, action] of cases) {
+      const { enter, click, actionsSent, posted, visibleActions } = await connected();
+      enter(id);
+      assert.ok(visibleActions().includes(action), `${id} offers ${action}`);
+
+      click(action);
+      if (action === 'remove') click(action);
+
+      assert.deepEqual(actionsSent(), [{ owner: 'LOCALESS', type: 'blockAction', id, action }], `${action} on ${id}`);
+      assert.equal(posted().filter(it => it.data.type === 'selectSchema').length, 0, `selections by ${action} on ${id}`);
+    }
   });
 
   it('asks for a second click before deleting', async () => {

@@ -336,6 +336,21 @@ describe('ContentPreviewComponent', () => {
       expect(postMessage).toHaveBeenCalledTimes(1); // only the pong
     });
 
+    it('takes the unload a page that is already gone sends, which has no source, from the preview origin only', () => {
+      const { component, frameWindow } = setupWithPreview();
+      vi.spyOn(frameWindow as Window, 'postMessage').mockImplementation(() => undefined);
+      component.onWindowMessage(messageEvent({ owner: 'LOCALESS', type: 'ping' }, { source: frameWindow }));
+
+      component.onWindowMessage(messageEvent({ owner: 'LOCALESS', type: 'unload' }, { source: null, origin: 'https://evil.example' }));
+      expect(component.iframeStatus()).toBe('connected');
+      component.onWindowMessage(messageEvent({ owner: 'LOCALESS', type: 'selectSchema', id: 'c1' }, { source: null }));
+      component.onWindowMessage(messageEvent({ owner: 'LOCALESS', type: 'ping' }, { source: null }));
+      expect(component.iframeStatus()).toBe('connected');
+
+      component.onWindowMessage(messageEvent({ owner: 'LOCALESS', type: 'unload' }, { source: null }));
+      expect(component.iframeStatus()).toBe('loading');
+    });
+
     it('stays connected when the next page pings before its load event fires', () => {
       const { component, frameWindow } = setupWithPreview();
       vi.spyOn(frameWindow as Window, 'postMessage').mockImplementation(() => undefined);

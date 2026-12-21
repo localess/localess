@@ -147,7 +147,9 @@ the message handling itself.
    fetches content and assets from another Localess deployment. A ping that falls back to `'*'` (no resolvable editor origin) is sent
    bare, without `sdk`/`scriptOrigin`.
 3. The connected page sends `{ type: 'unload' }` on `pagehide` (reload or navigation inside the iframe) → status goes back to `loading`, so
-   the next page must ping again. The status can't be reset on the iframe's load event instead, because of the ordering in step 1.
+   the next page must ping again. The status can't be reset on the iframe's load event instead, because of the ordering in step 1. The
+   browser delivers that message once the page is gone, with `event.source` `null` (Chromium), so `onWindowMessage()` takes an `unload`
+   with a `null` source too, from the preview origin only.
 
 If the status stays `loaded` for 3 seconds (`CONNECTION_HINT_DELAY`), `connectionHintVisible()` shows a dismissible hint above the preview
 listing what to check (sync enabled, SDK `origin`, environment origin) with a link to the Visual Editor docs. The iframe `error` event isn't
@@ -174,7 +176,8 @@ the check is never loaded; `invalidEnvironmentUrl()` shows an "Invalid preview U
   allow-downloads`). The preview site behaves normally but cannot navigate the editor's top-level tab.
 - **Incoming messages:** `onWindowMessage()` accepts a message only when `event.source` is the preview iframe's window and `event.origin` matches
   `previewOrigin()`, the origin of the environment URL as resolved for this document and locale (patterns may put `{locale}` in the host;
-  see [settings.md](settings.md)).
+  see [settings.md](settings.md)). The one exception is `unload`, also taken with a `null` source (step 3 above): it only resets the
+  connection.
 - **Outgoing messages:** `sendEvent()` posts only to that origin.
 - **Redirects:** a preview URL that redirects to a different origin, for example `example.com` → `www.example.com`, will not connect. Configure
   the final origin.
@@ -187,6 +190,12 @@ several documents (a shared header plus the page) applies them only to the match
 it.
 
 **Events app → editor** (`EventToEditorType`): `ping`, `unload`, `blocks`, `selectSchema`, `hoverSchema`, `leaveSchema`, `blockAction`
+
+**Selecting on the page:** once connected, the sync script takes every click with one listener on the window, in the capture phase
+(`onSchemaClick()`), before any handler of the page: it selects the innermost block or field the click lands in (`selectSchema`, with
+`field` for a field) and keeps the click from the page, so a link inside a block, including a router link that listens on the link itself
+(Vue's `RouterLink`, Angular's `routerLink`), does not navigate the preview. Clicks outside every block reach the page as usual. Hovering
+sends `hoverSchema` and `leaveSchema` from listeners on each block and field.
 
 **Block toolbar:** the sync script shows a toolbar on the selected block (the one `enterSchema` marked). It needs no message of its own:
 the script works out the actions from where the block sits in the document it last received in `input`/`change` (`blockActionsOf()`).
