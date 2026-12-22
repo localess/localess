@@ -1,4 +1,4 @@
-import { Schema, SchemaField, SchemaFieldKind, SchemaType } from '@localess/shared';
+import { Schema, SchemaField, SchemaFieldKind, SchemaType, schemaTypeName } from '@localess/shared';
 import { OpenAPIObject, ReferenceObject, SchemaObject } from 'openapi3-ts/oas30';
 /**
  * Generate Open API
@@ -1181,23 +1181,21 @@ export function generateOpenApi(schemasById: Map<string, Schema>): OpenAPIObject
 /** The component a schema is described by, from the schema's name. */
 type ComponentNameOf = (id: string) => string;
 
-const componentName: ComponentNameOf = id => id[0].toUpperCase() + id.slice(1);
-
 /**
- * The component of each schema, none of which replaces a fixed one. A space can hold a schema with a reserved name, made
- * before the name was reserved or imported from Localess 4: in the order of the names, it takes the first free `2`, `3`, …
- * (`LocalessAssets2`), as in the CLI's `type generate`.
+ * The component of each schema, named as the CLI's `type generate` names its type (`schemaTypeName`: `hero-banner` is
+ * `HeroBanner`). Names stored before 5.0.0 or imported from Localess 4 can take the name of another schema or of a fixed
+ * component: in the order of the names, the later one takes the first free `2`, `3`, … (`LocalessAssets2`).
  */
 function componentNames(ids: string[], fixed: string[]): ComponentNameOf {
   const taken = new Set(fixed);
   const names = new Map<string, string>();
   for (const id of [...ids].sort()) {
-    let name = componentName(id);
-    for (let count = 2; taken.has(name); count++) name = `${componentName(id)}${count}`;
+    let name = schemaTypeName(id);
+    for (let count = 2; taken.has(name); count++) name = `${schemaTypeName(id)}${count}`;
     taken.add(name);
     names.set(id, name);
   }
-  return id => names.get(id) ?? componentName(id);
+  return id => names.get(id) ?? schemaTypeName(id);
 }
 
 /**
@@ -1222,7 +1220,7 @@ function oneOfSchemas(schemas: string[], nameOf: ComponentNameOf): Pick<SchemaOb
 export function schemaToOpenApiSchemaDefinition(
   id: string,
   schema: Schema,
-  nameOf: ComponentNameOf = componentName,
+  nameOf: ComponentNameOf = schemaTypeName,
 ): [string, SchemaObject | ReferenceObject] {
   const pascalName = nameOf(id);
   if (schema.type === SchemaType.ENUM) {
@@ -1281,7 +1279,7 @@ export function schemaToOpenApiSchemaDefinition(
  */
 export function fieldToOpenApiSchemaDefinition(
   field: SchemaField,
-  nameOf: ComponentNameOf = componentName,
+  nameOf: ComponentNameOf = schemaTypeName,
 ): [string, SchemaObject | ReferenceObject] {
   if (field.kind === SchemaFieldKind.TEXT || field.kind === SchemaFieldKind.TEXTAREA || field.kind === SchemaFieldKind.MARKDOWN) {
     return [

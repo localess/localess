@@ -89,6 +89,10 @@ rule allows. Names stored before 5.0.0 are kept as they are; only a new name or 
 that has the name of a fixed component (`localessAssets`) is `LocalessAssets2` in the OpenAPI spec; a push or an import
 that has a reserved name is refused until the schema is renamed.
 
+**In the OpenAPI spec**, a schema's component has its type name (`schemaTypeName`: `hero-banner` is `HeroBanner`,
+`blog.post` is `BlogPost`), as `localess type generate` names its type. `_schema` keeps the name as written; the
+discriminators map it to the component.
+
 ## Services Used
 
 | Service | Purpose |

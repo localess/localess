@@ -146,6 +146,36 @@ describe('generateOpenApi', () => {
     expect(clashing['LocalessReferences2']).toMatchObject({ type: 'string' });
   });
 
+  it('names each component as type generate names its type: the PascalCase of the schema name, a clash getting 2', () => {
+    const own = generateOpenApi(
+      new Map([
+        schema('page', SchemaType.ROOT, [
+          { name: 'blocks', kind: SchemaFieldKind.SCHEMAS, schemas: ['hero-banner', 'HeroBanner', 'blog.post'] },
+          { name: 'size', kind: SchemaFieldKind.OPTION, source: 'button_size' },
+        ]),
+        schema('hero-banner', SchemaType.NODE),
+        schema('HeroBanner', SchemaType.NODE),
+        schema('blog.post', SchemaType.NODE),
+        schema('HTMLBlock', SchemaType.NODE),
+        schema('button_size', SchemaType.ENUM),
+      ]),
+    ).components?.schemas as Components;
+    expect(Object.keys(own).filter(name => !name.startsWith('Localess'))).toEqual([
+      'Page',
+      'HeroBanner2',
+      'HeroBanner',
+      'BlogPost',
+      'HTMLBlock',
+      'ButtonSize',
+    ]);
+    expect(own['Page'].properties).toMatchObject({
+      blocks: { items: { oneOf: [ref('HeroBanner2'), ref('HeroBanner'), ref('BlogPost')] } },
+      size: ref('ButtonSize'),
+    });
+    expect(own['HeroBanner2'].properties).toMatchObject({ _schema: { enum: ['hero-banner'] } });
+    expect(own['HeroBanner'].properties).toMatchObject({ _schema: { enum: ['HeroBanner'] } });
+  });
+
   it('maps each _schema value to the component of that schema: in LocalessContentData, a block and a list of blocks', () => {
     const own = generateOpenApi(
       new Map([
