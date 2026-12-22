@@ -16,9 +16,9 @@ describe('user management', () => {
 
   beforeAll(async () => {
     t = await createTestApp();
-    const admin = await createUser(t, { email: 'admin@example.com', password: 'secret1', role: 'ADMIN' });
-    const developer = await createUser(t, { email: 'developer@example.com', password: 'secret1', role: 'DEVELOPER' });
-    const reader = await createUser(t, { email: 'reader@example.com', password: 'secret1', role: 'VIEWER' });
+    const admin = await createUser(t, { email: 'admin@example.com', password: 'secret1', role: 'admin' });
+    const developer = await createUser(t, { email: 'developer@example.com', password: 'secret1', role: 'developer' });
+    const reader = await createUser(t, { email: 'reader@example.com', password: 'secret1', role: 'viewer' });
     ids = { admin: admin.id, developer: developer.id, reader: reader.id };
     adminCookie = await login(t, 'admin@example.com', 'secret1');
     developerCookie = await login(t, 'developer@example.com', 'secret1');
@@ -37,7 +37,7 @@ describe('user management', () => {
         await call(cookie, 'GET', '/api/app/users'),
         await call(cookie, 'GET', `/api/app/users/${id}`),
         await call(cookie, 'POST', '/api/app/users', { email: 'x@example.com', password: 'secret1' }),
-        await call(cookie, 'PATCH', `/api/app/users/${id}`, { role: 'EDITOR' }),
+        await call(cookie, 'PATCH', `/api/app/users/${id}`, { role: 'editor' }),
         await call(cookie, 'PATCH', `/api/app/users/${id}/status`, { disabled: true }),
         await call(cookie, 'POST', `/api/app/users/${id}/password-reset-link`),
         await call(cookie, 'DELETE', `/api/app/users/${id}`),
@@ -62,13 +62,13 @@ describe('user management', () => {
         email: 'new-admin@example.com',
         password: 'secret1',
         displayName: 'New Admin',
-        role: 'ADMIN',
+        role: 'admin',
       });
       expect(response.statusCode).toBe(201);
       expect(response.json()).toMatchObject({
         email: 'new-admin@example.com',
         displayName: 'New Admin',
-        role: 'ADMIN',
+        role: 'admin',
         hasPassword: true,
       });
       // The credential is answered as a flag only: never its hash nor its algorithm.
@@ -85,9 +85,9 @@ describe('user management', () => {
     });
 
     it('adds a user without a password, who sets one with a reset link', async () => {
-      const response = await call(adminCookie, 'POST', '/api/app/users', { email: 'no-password@example.com', role: 'VIEWER' });
+      const response = await call(adminCookie, 'POST', '/api/app/users', { email: 'no-password@example.com', role: 'viewer' });
       expect(response.statusCode).toBe(201);
-      expect(response.json()).toMatchObject({ email: 'no-password@example.com', role: 'VIEWER', hasPassword: false });
+      expect(response.json()).toMatchObject({ email: 'no-password@example.com', role: 'viewer', hasPassword: false });
       expect(response.json()).not.toHaveProperty('passwordChangeRequired');
     });
 
@@ -118,25 +118,25 @@ describe('user management', () => {
         call(adminCookie, 'POST', '/api/app/users', { email: 'a@example.com', password: 'secret1', ...body });
       expect((await invite({ password: '123' })).statusCode).toBe(400);
       expect((await invite({ role: 'CUSTOM' })).statusCode).toBe(400);
-      expect((await invite({ role: 'EDITOR', permissions: ['CONTENT_READ'] })).statusCode).toBe(400);
-      expect((await invite({ role: 'EDITOR', lock: true })).statusCode).toBe(400);
+      expect((await invite({ role: 'editor', permissions: ['CONTENT_READ'] })).statusCode).toBe(400);
+      expect((await invite({ role: 'editor', lock: true })).statusCode).toBe(400);
     });
   });
 
   describe('update access', () => {
     it("changes a user's role, or takes it away", async () => {
-      const response = await call(adminCookie, 'PATCH', `/api/app/users/${ids.reader}`, { role: 'EDITOR' });
+      const response = await call(adminCookie, 'PATCH', `/api/app/users/${ids.reader}`, { role: 'editor' });
       expect(response.statusCode).toBe(200);
-      expect(response.json()).toMatchObject({ role: 'EDITOR' });
+      expect(response.json()).toMatchObject({ role: 'editor' });
       const none = await call(adminCookie, 'PATCH', `/api/app/users/${ids.reader}`, { role: null });
       expect(none.json()).not.toHaveProperty('role');
-      await call(adminCookie, 'PATCH', `/api/app/users/${ids.reader}`, { role: 'VIEWER' });
+      await call(adminCookie, 'PATCH', `/api/app/users/${ids.reader}`, { role: 'viewer' });
     });
 
     it('needs the role, one of the five', async () => {
       expect((await call(adminCookie, 'PATCH', `/api/app/users/${ids.reader}`, {})).statusCode).toBe(400);
       expect((await call(adminCookie, 'PATCH', `/api/app/users/${ids.reader}`, { role: 'CUSTOM' })).statusCode).toBe(400);
-      expect((await call(adminCookie, 'PATCH', `/api/app/users/${ids.reader}`, { role: 'EDITOR', permissions: [] })).statusCode).toBe(400);
+      expect((await call(adminCookie, 'PATCH', `/api/app/users/${ids.reader}`, { role: 'editor', permissions: [] })).statusCode).toBe(400);
     });
 
     it('answers 404 for unknown users', async () => {
@@ -154,7 +154,7 @@ describe('user management', () => {
       const user = await createUser(t, {
         email: 'leaver@example.com',
         password: 'secret1',
-        role: 'VIEWER',
+        role: 'viewer',
       });
       const cookie = await login(t, 'leaver@example.com', 'secret1');
 
@@ -186,7 +186,7 @@ describe('user management', () => {
       const victim = await createUser(t, {
         email: 'victim@example.com',
         password: 'secret1',
-        role: 'VIEWER',
+        role: 'viewer',
       });
       const victimCookie = await login(t, 'victim@example.com', 'secret1');
       const publish = vi.spyOn(t.app.get(EventService), 'publish');
@@ -215,19 +215,19 @@ describe('user management', () => {
       await t.db
         .update(users)
         .set({ role: null })
-        .where(and(eq(users.role, 'ADMIN'), ne(users.id, ids.admin)));
+        .where(and(eq(users.role, 'admin'), ne(users.id, ids.admin)));
     });
 
     it('cannot remove their own role or delete themselves', async () => {
-      const demoted = await call(adminCookie, 'PATCH', `/api/app/users/${ids.admin}`, { role: 'VIEWER' });
+      const demoted = await call(adminCookie, 'PATCH', `/api/app/users/${ids.admin}`, { role: 'viewer' });
       expect(demoted.statusCode).toBe(409);
       expect(demoted.json()).toMatchObject(LAST_ADMIN);
       expect((await call(adminCookie, 'DELETE', `/api/app/users/${ids.admin}`)).statusCode).toBe(409);
-      expect(await role(ids.admin)).toBe('ADMIN');
+      expect(await role(ids.admin)).toBe('admin');
     });
 
     it('counts only enabled admins', async () => {
-      const second = await createUser(t, { email: 'second-admin@example.com', password: 'secret1', role: 'ADMIN' });
+      const second = await createUser(t, { email: 'second-admin@example.com', password: 'secret1', role: 'admin' });
       expect((await call(adminCookie, 'PATCH', `/api/app/users/${second.id}/status`, { disabled: true })).statusCode).toBe(200);
       expect((await call(adminCookie, 'PATCH', `/api/app/users/${ids.admin}`, { role: null })).statusCode).toBe(409);
 
@@ -238,7 +238,7 @@ describe('user management', () => {
     });
 
     it('survives two admins demoting each other at the same time', async () => {
-      const other = await createUser(t, { email: 'other-admin@example.com', password: 'secret1', role: 'ADMIN' });
+      const other = await createUser(t, { email: 'other-admin@example.com', password: 'secret1', role: 'admin' });
       const otherCookie = await login(t, 'other-admin@example.com', 'secret1');
       const answers = await Promise.all([
         call(adminCookie, 'PATCH', `/api/app/users/${other.id}`, { role: null }),
@@ -249,7 +249,7 @@ describe('user management', () => {
       const [won, refused] = answers.map(it => it.statusCode).sort();
       expect(won).toBe(200);
       expect([403, 409]).toContain(refused);
-      expect([await role(ids.admin), await role(other.id)].filter(it => it === 'ADMIN')).toHaveLength(1);
+      expect([await role(ids.admin), await role(other.id)].filter(it => it === 'admin')).toHaveLength(1);
     });
   });
 });

@@ -28,16 +28,16 @@ describe('UserRoleChoiceComponent', () => {
     for (const option of USER_ROLE_OPTIONS) {
       expect(element.querySelector(`#role-${option.id}-description`)?.textContent?.trim()).toBe(option.desc);
     }
-    expect(element.querySelector('#role-NONE-description')?.textContent).toContain('No access yet');
+    expect(element.querySelector('#role-none-description')?.textContent).toContain('No access yet');
   });
 
   it('shows the control value as the chosen card', async () => {
     const { fixture, element } = setup();
-    fixture.componentInstance.control.setValue('EDITOR');
+    fixture.componentInstance.control.setValue('editor');
     fixture.detectChanges();
     await fixture.whenStable();
 
-    expect((element.querySelector('input#role-EDITOR') as HTMLInputElement).checked).toBe(true);
-    expect((element.querySelector('input#role-NONE') as HTMLInputElement).checked).toBe(false);
+    expect((element.querySelector('input#role-editor') as HTMLInputElement).checked).toBe(true);
+    expect((element.querySelector('input#role-none') as HTMLInputElement).checked).toBe(false);
   });
 });

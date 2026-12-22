@@ -48,14 +48,14 @@ describe('ContentService', () => {
       service.findFolders('space-1').subscribe(it => folders.push(it)),
       service.findDocuments('space-1').subscribe(it => documents.push(it)),
     ];
-    http.expectOne(`${BASE}/folders`).flush([{ id: 'f1', kind: 'FOLDER', name: 'Blog', slug: 'blog' }]);
+    http.expectOne(`${BASE}/folders`).flush([{ id: 'f1', kind: 'folder', name: 'Blog', slug: 'blog' }]);
     http.expectOne(`${BASE}/documents`).flush([]);
     events.next({ spaceId: 'space-1', entity: 'contents', id: 'f2', op: 'created' });
     await vi.advanceTimersByTimeAsync(200);
     http.expectOne(`${BASE}/folders`).flush([]);
-    http.expectOne(`${BASE}/documents`).flush([{ id: 'd1', kind: 'DOCUMENT', name: 'Home', slug: 'home', updatedAt: '' }]);
-    expect(folders).toEqual([[{ id: 'f1', kind: 'FOLDER', name: 'Blog', slug: 'blog' }], []]);
-    expect(documents).toEqual([[], [{ id: 'd1', kind: 'DOCUMENT', name: 'Home', slug: 'home', updatedAt: '' }]]);
+    http.expectOne(`${BASE}/documents`).flush([{ id: 'd1', kind: 'document', name: 'Home', slug: 'home', updatedAt: '' }]);
+    expect(folders).toEqual([[{ id: 'f1', kind: 'folder', name: 'Blog', slug: 'blog' }], []]);
+    expect(documents).toEqual([[], [{ id: 'd1', kind: 'document', name: 'Home', slug: 'home', updatedAt: '' }]]);
     subscriptions.forEach(it => it.unsubscribe());
   });
 
@@ -85,7 +85,7 @@ describe('ContentService', () => {
     expect(await any).toEqual([{ id: 'h' }]);
 
     const documents = firstValueFrom(service.search('space-1', 'Ho', 5, ContentKind.DOCUMENT));
-    http.expectOne(`${BASE}?search=Ho&deep=true&size=5&kind=DOCUMENT`).flush(page([]));
+    http.expectOne(`${BASE}?search=Ho&deep=true&size=5&kind=document`).flush(page([]));
     await documents;
   });
 
@@ -100,13 +100,13 @@ describe('ContentService', () => {
     const service = setup();
     const document = firstValueFrom(service.createDocument('space-1', 'f1', { name: 'Home', slug: 'home', schema: 'page' }));
     const request = http.expectOne({ method: 'POST', url: BASE });
-    expect(request.request.body).toEqual({ kind: 'DOCUMENT', parentId: 'f1', name: 'Home', slug: 'home', schema: 'page' });
+    expect(request.request.body).toEqual({ kind: 'document', parentId: 'f1', name: 'Home', slug: 'home', schema: 'page' });
     request.flush({ id: 'd1' });
     expect((await document).id).toBe('d1');
 
     const folder = firstValueFrom(service.createFolder('space-1', undefined, { name: 'Blog', slug: 'blog' }));
     const folderRequest = http.expectOne({ method: 'POST', url: BASE });
-    expect(folderRequest.request.body).toEqual({ kind: 'FOLDER', parentId: undefined, name: 'Blog', slug: 'blog' });
+    expect(folderRequest.request.body).toEqual({ kind: 'folder', parentId: undefined, name: 'Blog', slug: 'blog' });
     folderRequest.flush({ id: 'f1' });
     expect((await folder).id).toBe('f1');
   });

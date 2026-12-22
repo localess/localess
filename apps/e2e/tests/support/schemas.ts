@@ -14,7 +14,7 @@ export interface SchemaFieldDto {
 export interface SchemaDto {
   id: string;
   name: string;
-  type: 'ROOT' | 'NODE' | 'ENUM';
+  type: 'root' | 'node' | 'enum';
   displayName?: string;
   description?: string;
   labels?: string[];
@@ -38,7 +38,7 @@ export async function createEnum(
   name: string,
   values: { name: string; value: string }[],
 ): Promise<{ id: string; name: string }> {
-  const schema = await api.createSchema(spaceId, { name, type: 'ENUM' });
+  const schema = await api.createSchema(spaceId, { name, type: 'enum' });
   await api.send('put', `/api/app/spaces/${spaceId}/schemas/${schema.id}`, { values });
   return schema;
 }

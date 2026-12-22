@@ -21,23 +21,24 @@ describe('AssetSelectComponent', () => {
       ]),
     );
     const loadAssetFiles = vi.fn();
+    const assetFilesLoaded = signal(true);
     const open = vi.fn();
 
     TestBed.overrideComponent(AssetSelectComponent, { set: { template: '<div></div>' } });
     TestBed.configureTestingModule({
       providers: [
         { provide: HlmDialogService, useValue: { open } },
-        { provide: SpaceStore, useValue: { assetFileById, loadAssetFiles } },
+        { provide: SpaceStore, useValue: { assetFileById, loadAssetFiles, assetFilesLoaded } },
       ],
     });
     const fb = TestBed.inject(FormBuilder);
     const form = fb.group({ uri: fb.control(uri), kind: fb.control(kind) });
     const fixture = TestBed.createComponent(AssetSelectComponent);
     fixture.componentRef.setInput('form', form);
-    fixture.componentRef.setInput('component', { fileTypes: undefined, ...field } as unknown as SchemaFieldAsset);
+    fixture.componentRef.setInput('component', field as unknown as SchemaFieldAsset);
     fixture.componentRef.setInput('space', { id: 'space-1' } as Space);
     fixture.detectChanges();
-    return { component: fixture.componentInstance, assetFileById, loadAssetFiles, open, form };
+    return { component: fixture.componentInstance, assetFileById, loadAssetFiles, assetFilesLoaded, open, form };
   }
 
   it('openAssetSelectDialog() filters the dialog by fileType, what the schema editor saves', () => {
@@ -47,15 +48,6 @@ describe('AssetSelectComponent', () => {
     component.openAssetSelectDialog();
 
     expect(open.mock.calls[0][1].context.fileType).toBe(AssetFileType.IMAGE);
-  });
-
-  it('openAssetSelectDialog() falls back to the first of fileTypes (templates, older schemas)', () => {
-    const { component, open } = setup(null, SchemaFieldKind.ASSET, { fileTypes: [AssetFileType.VIDEO] });
-    open.mockReturnValue({ closed$: of(undefined) });
-
-    component.openAssetSelectDialog();
-
-    expect(open.mock.calls[0][1].context.fileType).toBe(AssetFileType.VIDEO);
   });
 
   it('defaults the kind to ASSET when unset', () => {
@@ -97,6 +89,27 @@ describe('AssetSelectComponent', () => {
     component.openAssetSelectDialog();
 
     expect(component.asset()).toBeUndefined();
+  });
+
+  it('marks a deleted file, to remove, once the files are loaded', () => {
+    const { component, assetFilesLoaded } = setup('gone');
+    assetFilesLoaded.set(false);
+    expect(component.missing()).toBe(false);
+    assetFilesLoaded.set(true);
+    expect(component.missing()).toBe(true);
+
+    component.deleteAsset();
+    expect(component.missing()).toBe(false);
+  });
+
+  it('flags a file of a type the field does not take, and keeps it', () => {
+    expect(setup('a1', SchemaFieldKind.ASSET, { fileType: AssetFileType.VIDEO }).component.mismatch()).toBe(
+      'The field takes video files; this one is image/png.',
+    );
+    TestBed.resetTestingModule();
+    expect(setup('a1', SchemaFieldKind.ASSET, { fileType: AssetFileType.IMAGE }).component.mismatch()).toBeUndefined();
+    TestBed.resetTestingModule();
+    expect(setup('a1').component.mismatch()).toBeUndefined();
   });
 
   it('deleteAsset() clears the asset and the form uri', () => {

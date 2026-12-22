@@ -135,7 +135,7 @@ export const UserStore = signalStore(
   }),
   withComputed(state => {
     return {
-      isRoleAdmin: computed(() => state.role() === 'ADMIN'),
+      isRoleAdmin: computed(() => state.role() === 'admin'),
     };
   }),
   withHooks({

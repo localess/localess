@@ -53,13 +53,13 @@ describe('content data', () => {
 
     it('drops nested Link/Reference/Asset objects whose uri is empty', () => {
       const copy = normalizeContent<Record<string, any>>({
-        link: { kind: 'LINK', uri: '' },
-        reference: { kind: 'REFERENCE', uri: undefined },
-        asset: { kind: 'ASSET', uri: 'kept.png' },
+        link: { kind: 'link', uri: '' },
+        reference: { kind: 'reference', uri: undefined },
+        asset: { kind: 'asset', uri: 'kept.png' },
       });
       expect(copy['link']).toBeUndefined();
       expect(copy['reference']).toBeUndefined();
-      expect(copy['asset']).toEqual({ kind: 'ASSET', uri: 'kept.png' });
+      expect(copy['asset']).toEqual({ kind: 'asset', uri: 'kept.png' });
     });
   });
 
@@ -82,7 +82,7 @@ describe('content data', () => {
     });
 
     it('normalizes the copy like normalizeContent', () => {
-      expect(copyBlock({ _id: 'a', _schema: 'card', empty: [], link: { kind: 'LINK', uri: '' } } as ContentData)).toEqual({
+      expect(copyBlock({ _id: 'a', _schema: 'card', empty: [], link: { kind: 'link', uri: '' } } as ContentData)).toEqual({
         _id: expect.any(String),
         _schema: 'card',
       });

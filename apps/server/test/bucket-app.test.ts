@@ -22,7 +22,7 @@ describe('an install with its files in a bucket', () => {
     vi.stubEnv('AWS_REGION', 'eu-central-1');
     t = await createTestApp({ LOCALESS_STORAGE_URL: 's3://files' });
     await insertSpace(t.db, { id: S1, name: 'Bucket', locales: [{ id: 'en', name: 'English' }] });
-    cookie = await userWithAccess(t, 'admin@example.com', { role: 'ADMIN' });
+    cookie = await userWithAccess(t, 'admin@example.com', { role: 'admin' });
   });
   afterAll(async () => {
     await t?.close();

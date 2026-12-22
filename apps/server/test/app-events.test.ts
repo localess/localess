@@ -77,7 +77,7 @@ describe('app API: change events (SSE over LISTEN/NOTIFY)', () => {
     await t.app.listen(0, '127.0.0.1');
     origin = await t.app.getUrl();
     origin = origin.replace('[::1]', '127.0.0.1');
-    cookie = await userWithAccess(t, 'admin@example.com', { role: 'ADMIN' });
+    cookie = await userWithAccess(t, 'admin@example.com', { role: 'admin' });
     await insertSpace(t.db, { id: S1, name: 'S', locales: [{ id: 'en', name: 'English' }], defaultLocale: { id: 'en', name: 'English' } });
   });
 
@@ -101,7 +101,7 @@ describe('app API: change events (SSE over LISTEN/NOTIFY)', () => {
       await events.publish({ spaceId: S2, entity: 'contents', id: 'x', op: 'updated' });
       await events.publish({ spaceId: null, entity: 'spaces', id: S2, op: 'updated' });
       await events.publish({ spaceId: null, entity: 'users', id: 'someone', op: 'updated' });
-      page = (await client.post(`/api/app/spaces/${S1}/schemas`, { name: 'page', type: 'ROOT' })).json().id;
+      page = (await client.post(`/api/app/spaces/${S1}/schemas`, { name: 'page', type: 'root' })).json().id;
       await client.patch(`/api/app/spaces/${S1}`, { name: 'Renamed' });
     });
     expect(received).toEqual([
@@ -114,7 +114,7 @@ describe('app API: change events (SSE over LISTEN/NOTIFY)', () => {
     const events = t.app.get(EventService);
     const received = await readEvents(`${origin}/api/app/events`, cookie, 2, async () => {
       await events.publish({ spaceId: S1, entity: 'contents', id: 'c', op: 'updated' });
-      await events.publish({ spaceId: S1, entity: 'tasks', id: 't', op: 'updated', kind: 'SCHEMA_EXPORT' });
+      await events.publish({ spaceId: S1, entity: 'tasks', id: 't', op: 'updated', kind: 'schema_export' });
       await events.publish({ spaceId: null, entity: 'spaces', id: S2, op: 'created' });
       await events.publish({ spaceId: null, entity: 'users', id: 'someone', op: 'updated' });
     });
@@ -125,7 +125,7 @@ describe('app API: change events (SSE over LISTEN/NOTIFY)', () => {
   });
 
   it('sends a role only the events it may read', async () => {
-    const reader = await userWithAccess(t, 'reader@example.com', { role: 'VIEWER' });
+    const reader = await userWithAccess(t, 'reader@example.com', { role: 'viewer' });
     const events = t.app.get(EventService);
     const received = await readEvents(`${origin}/api/app/spaces/${S1}/events`, reader, 3, async () => {
       await events.publish({ spaceId: S1, entity: 'tokens', id: 'tok', op: 'updated' });
@@ -144,7 +144,7 @@ describe('app API: change events (SSE over LISTEN/NOTIFY)', () => {
   describe('ends a stream when the access it was opened with changes', () => {
     let n = 0;
     /** A user of its own per test with a session (made directly: no sign-in counts toward the login limit). */
-    async function listener(role: 'EDITOR' | 'DEVELOPER' = 'DEVELOPER') {
+    async function listener(role: 'editor' | 'developer' = 'developer') {
       const user = await createUser(t, { email: `listener-${++n}@example.com`, password: 'secret1', role });
       const session = await t.app.get(SessionService).create(user.id);
       return { user, cookie: `${SESSION_COOKIE}=${session.token}` };
@@ -168,7 +168,7 @@ describe('app API: change events (SSE over LISTEN/NOTIFY)', () => {
         await streamEnds(
           `${origin}/api/app/events`,
           demoted.cookie,
-          () => admin().patch(`/api/app/users/${demoted.user.id}`, { role: 'VIEWER' }),
+          () => admin().patch(`/api/app/users/${demoted.user.id}`, { role: 'viewer' }),
           3000,
         ),
       ).toBe(true);
@@ -202,11 +202,11 @@ describe('app API: change events (SSE over LISTEN/NOTIFY)', () => {
       streams.heartbeatMs = 200;
       try {
         const { cookie: own } = await listener();
-        const other = await listener('EDITOR');
+        const other = await listener('editor');
         const ends = streamEnds(
           `${origin}/api/app/events`,
           own,
-          () => admin().patch(`/api/app/users/${other.user.id}`, { role: 'VIEWER' }),
+          () => admin().patch(`/api/app/users/${other.user.id}`, { role: 'viewer' }),
           1500,
         );
         expect(await ends).toBe(false);
@@ -221,8 +221,8 @@ describe('app API: change events (SSE over LISTEN/NOTIFY)', () => {
     let after = '';
     const events = await readEvents(`${origin}/api/app/spaces/${S1}/events`, cookie, 1, async () => {
       // Duplicate name: the insert fails, the transaction (and its NOTIFY) rolls back.
-      expect((await client.post(`/api/app/spaces/${S1}/schemas`, { name: 'page', type: 'ROOT' })).statusCode).toBe(409);
-      after = (await client.post(`/api/app/spaces/${S1}/schemas`, { name: 'after', type: 'NODE' })).json().id;
+      expect((await client.post(`/api/app/spaces/${S1}/schemas`, { name: 'page', type: 'root' })).statusCode).toBe(409);
+      after = (await client.post(`/api/app/spaces/${S1}/schemas`, { name: 'after', type: 'node' })).json().id;
     });
     expect(events).toEqual([{ spaceId: S1, entity: 'schemas', id: after, op: 'created' }]);
   });

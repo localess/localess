@@ -21,7 +21,7 @@ describe('app API: the large assets template (assets_large)', () => {
 
   beforeAll(async () => {
     t = await createTestApp({ LOCALESS_TEST_TEMPLATES: 'true' });
-    admin = api(t, await userWithAccess(t, 'admin@example.com', { role: 'ADMIN' }));
+    admin = api(t, await userWithAccess(t, 'admin@example.com', { role: 'admin' }));
   });
 
   afterAll(() => t?.close());
@@ -51,8 +51,8 @@ describe('app API: the large assets template (assets_large)', () => {
     const bulk = `${base}?parentId=${root[0].id}`;
     type Files = { total: number; items: { name: string; type: string; size: number; metadata?: Record<string, unknown> }[] };
     const files = async (query: string) => (await admin.get(`${bulk}&${query}`)).json<Files>();
-    expect((await files('kind=FILE')).total).toBe(1_000);
-    expect((await files('kind=FILE&fileType=IMAGE')).total).toBe(100);
+    expect((await files('kind=file')).total).toBe(1_000);
+    expect((await files('kind=file&fileType=image')).total).toBe(100);
     expect((await files('search=file-0010')).items[0]?.metadata).toMatchObject({ width: 16, height: 16 });
     expect((await files('search=file-0999')).items[0]).toMatchObject({ type: 'text/plain', size: 999 });
     expect(await storedAssetDirs(t, space.id)).toHaveLength(1_002);
@@ -106,7 +106,7 @@ describe('app API: the large assets template (assets_large)', () => {
       ...ASSETS_LARGE_TEMPLATE,
       contents: [
         ...ASSETS_LARGE_TEMPLATE.contents!,
-        { key: 'bad', kind: 'DOCUMENT' as const, name: 'Bad', slug: 'bad', parent: 'nope', schema: 'gallery' },
+        { key: 'bad', kind: 'document' as const, name: 'Bad', slug: 'bad', parent: 'nope', schema: 'gallery' },
       ],
     };
     await expect(t.app.get(SpaceService).createFromTemplate('Broken', broken)).rejects.toThrow('Unknown template key: nope');

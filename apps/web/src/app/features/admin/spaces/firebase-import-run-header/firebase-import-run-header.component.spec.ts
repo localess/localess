@@ -8,7 +8,7 @@ describe('FirebaseImportRunHeaderComponent', () => {
     fixture.componentRef.setInput('run', {
       sourceSpaceName: 'Site',
       origin: 'https://localess-prod.web.app/',
-      status: 'RUNNING',
+      status: 'running',
       stages: [],
       ...patch,
     } as FirebaseImport);
@@ -21,14 +21,14 @@ describe('FirebaseImportRunHeaderComponent', () => {
     expect(running).toContain('Site');
     expect(running).toContain('from localess-prod.web.app');
     expect(running).toContain('Importing');
-    expect(render({ status: 'FAILED' })).toContain('Failed');
-    expect(render({ status: 'FINISHED' })).toContain('Imported');
+    expect(render({ status: 'failed' })).toContain('Failed');
+    expect(render({ status: 'finished' })).toContain('Imported');
     expect(
       render({
-        status: 'FINISHED',
+        status: 'finished',
         stages: [
-          { stage: 'schemas', status: 'DONE', count: 21, warningCount: 2 },
-          { stage: 'assets', status: 'DONE', count: 3, warningCount: 1 },
+          { stage: 'schemas', status: 'done', count: 21, warningCount: 2 },
+          { stage: 'assets', status: 'done', count: 3, warningCount: 1 },
         ],
       }),
     ).toContain('Imported · 3 warnings');

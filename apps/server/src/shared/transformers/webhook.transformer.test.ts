@@ -24,7 +24,7 @@ const log: WebhookLogEntity = {
   webhookId: 'w1',
   event: 'content.published',
   url: 'https://example.com/hook',
-  status: 'SUCCESS',
+  status: 'success',
   statusCode: 200,
   statusText: 'OK',
   errorType: null,
@@ -64,7 +64,7 @@ describe('webhook transformers', () => {
       id: 'l1',
       event: 'content.published',
       url: 'https://example.com/hook',
-      status: 'SUCCESS',
+      status: 'success',
       statusCode: 200,
       statusText: 'OK',
       requestSize: 10,
@@ -78,16 +78,16 @@ describe('webhook transformers', () => {
   it('answers a failed delivery with its error and only the response fields it had', () => {
     const failed = toWebhookLog({
       ...log,
-      status: 'FAILURE',
+      status: 'failure',
       statusCode: null,
       statusText: null,
-      errorType: 'TIMEOUT',
+      errorType: 'timeout',
       errorMessage: 'The operation was aborted',
     });
-    expect(failed).toMatchObject({ status: 'FAILURE', errorType: 'TIMEOUT', errorMessage: 'The operation was aborted' });
+    expect(failed).toMatchObject({ status: 'failure', errorType: 'timeout', errorMessage: 'The operation was aborted' });
     expect(failed).not.toHaveProperty('statusCode');
     expect(
-      toWebhookLog({ ...log, status: 'FAILURE', statusCode: 500, errorType: 'HTTP', responseBody: 'boom', responseBodyTruncated: false }),
-    ).toMatchObject({ status: 'FAILURE', errorType: 'HTTP', statusCode: 500, responseBody: 'boom', responseBodyTruncated: false });
+      toWebhookLog({ ...log, status: 'failure', statusCode: 500, errorType: 'http', responseBody: 'boom', responseBodyTruncated: false }),
+    ).toMatchObject({ status: 'failure', errorType: 'http', statusCode: 500, responseBody: 'boom', responseBodyTruncated: false });
   });
 });

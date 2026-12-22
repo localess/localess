@@ -51,15 +51,15 @@ describe('zPageable', () => {
 });
 
 describe('zMultiValue', () => {
-  const schema = zMultiValue(['FAILED', 'FINISHED', 'INITIATED']);
+  const schema = zMultiValue(['failed', 'finished', 'INITIATED']);
 
   it('reads one value (a string) or a repeated parameter (an array) as an array', () => {
-    expect(schema.parse('FAILED')).toEqual(['FAILED']);
-    expect(schema.parse(['FAILED', 'FINISHED'])).toEqual(['FAILED', 'FINISHED']);
+    expect(schema.parse('failed')).toEqual(['failed']);
+    expect(schema.parse(['failed', 'finished'])).toEqual(['failed', 'finished']);
   });
 
   it('refuses an unknown value, alone or among others', () => {
-    for (const value of ['DONE', ['FAILED', 'DONE'], [], '']) expect(schema.safeParse(value).success, JSON.stringify(value)).toBe(false);
+    for (const value of ['done', ['failed', 'done'], [], '']) expect(schema.safeParse(value).success, JSON.stringify(value)).toBe(false);
   });
 });
 

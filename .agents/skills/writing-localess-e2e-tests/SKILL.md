@@ -31,7 +31,7 @@ test('edits an environment', async ({ page, api, space }) => {
   // Pre-check: UI and API agree on the starting state.
   await environments.goto(space.id);
   await expect(environments.item('Staging')).toBeVisible();
-  expect((await api.findSpace(space.id))?.environments).toMatchObject([{ name: 'Staging' }]);
+  expect(await api.findSpaceEnvironments(space.id)).toMatchObject([{ name: 'Staging' }]);
 
   // Action: in the UI, through the page object (it waits for the toast).
   await environments.edit('Staging', { name: 'Production', url: 'https://www.example.com/' });
@@ -41,7 +41,7 @@ test('edits an environment', async ({ page, api, space }) => {
   await expect(environments.item('Staging')).toHaveCount(0);
   await page.reload();
   await expect(environments.item('Production')).toBeVisible();
-  expect((await api.findSpace(space.id))?.environments).toMatchObject([{ name: 'Production' }]);
+  expect(await api.findSpaceEnvironments(space.id)).toMatchObject([{ name: 'Production' }]);
 });
 ```
 
@@ -54,7 +54,7 @@ test('edits an environment', async ({ page, api, space }) => {
 | Page objects | Selectors live in `tests/pages/<area>.page.ts`. The area has one → extend it; it has none and a second spec needs the same selectors → create it; one small spec alone may keep inline locators. |
 | Refusals | For "is refused" (validation, permissions, cancel), the post-check also proves **nothing changed**: the API state equals the pre-check. Exact messages come from the template or `apps/web/src/app/core/error-handler/form-error-handler.service.ts` (form errors). |
 | Locators | By role and label. An icon-only control without a name → add `aria-label` to the app (and say so). No CSS or text-regex hacks. Third-party markup the app can't label (Stoplight Elements, the TipTap toolbar): scope to its container, then `getByText(…, { exact: true })`. |
-| Waiting | `expect(...)` / `expect.poll`, never `waitForTimeout`. A repeated toast can be the previous one: confirm with the row or the API. |
+| Waiting | `expect(...)` / `expect.poll`, never `waitForTimeout`. `expectToast` waits for a new toast; one found another way (`taskToast`) can be the previous one: confirm with the row or the API. |
 | Live lists | Row menus close when a list re-renders: use `rowMenu` / `expectRowMenu`. After a select, `choose()` waits for the list to close. |
 | Dialogs | `dialog(page, title)`; confirmations `confirmDialog`; a native `confirm()` via `page.once('dialog')`. |
 | Bugs | A failing test may be a bug: confirm it (*Confirm every suspicion* below), then fix it with a unit test (the e2e test stays as the regression test) or ask to pin today's behaviour as an open finding. Never weaken an assertion to make it pass. |

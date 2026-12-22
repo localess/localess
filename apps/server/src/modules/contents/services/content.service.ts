@@ -48,7 +48,7 @@ export class ContentService {
     return toPage(rows, total, query, toContent);
   }
 
-  async count(spaceId: string, kind?: 'FOLDER' | 'DOCUMENT'): Promise<number> {
+  async count(spaceId: string, kind?: 'folder' | 'document'): Promise<number> {
     await this.requireSpace(spaceId);
     return this.contentRepository.count(spaceId, kind);
   }
@@ -84,10 +84,10 @@ export class ContentService {
   /** A copy next to the original with a random suffix, never published; its asset, link and reference ids worked out again. */
   async clone(spaceId: string, contentId: string): Promise<Content> {
     const source = await this.requireContent(spaceId, contentId);
-    if (source.kind !== 'DOCUMENT') throw new BadRequestException(contentErrors.cloneNotDocument);
+    if (source.kind !== 'document') throw new BadRequestException(contentErrors.cloneNotDocument);
     const suffix = randomSuffix();
     return this.create(spaceId, {
-      kind: 'DOCUMENT',
+      kind: 'document',
       parentId: source.parentId,
       name: `${source.name} ${suffix}`,
       slug: `${source.slug}-${suffix}`,
@@ -104,14 +104,14 @@ export class ContentService {
     // As before: a document edit that keeps its path is a `content.changed`; a move is not.
     const moved =
       (input.parentId !== undefined && input.parentId !== current.parentId) || (input.slug !== undefined && input.slug !== current.slug);
-    if (!moved && content.kind === 'DOCUMENT') this.changed(spaceId, content);
+    if (!moved && content.kind === 'document') this.changed(spaceId, content);
     return toContent(content);
   }
 
   /** Saves the editor's data, with the ids it points to worked out here (`contentRefs`), not taken from the client. */
   async updateData(spaceId: string, contentId: string, data: ContentData): Promise<Content> {
     const current = await this.requireContent(spaceId, contentId);
-    if (current.kind !== 'DOCUMENT') throw new BadRequestException(contentErrors.notDocument);
+    if (current.kind !== 'document') throw new BadRequestException(contentErrors.notDocument);
     await this.contentRepository.updateData(spaceId, contentId, { data, ...contentRefs(data) });
     const content = await this.findContent(spaceId, contentId);
     this.changed(spaceId, content);

@@ -21,8 +21,8 @@ describe('app API: webhooks, one page at a time', () => {
 
   beforeAll(async () => {
     t = await createTestApp();
-    const admin = api(t, await userWithAccess(t, 'admin@example.com', { role: 'ADMIN' }));
-    manager = api(t, await userWithAccess(t, 'manager@example.com', { role: 'DEVELOPER' }));
+    const admin = api(t, await userWithAccess(t, 'admin@example.com', { role: 'admin' }));
+    manager = api(t, await userWithAccess(t, 'manager@example.com', { role: 'developer' }));
     base = `/api/app/spaces/${(await admin.post('/api/app/spaces', { name: 'Webhooks' })).json().id}/webhooks`;
     for (const webhook of ADDED) ids.push((await manager.post(base, webhook)).json().id);
     expect((await manager.patch(`${base}/${ids[2]}/status`, { enabled: false })).statusCode).toBe(200);

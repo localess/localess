@@ -93,11 +93,11 @@ describe('management API', () => {
       expect((await get(`${base}/schemas`)).json()).toEqual([
         {
           id: 'page',
-          type: 'ROOT',
+          type: 'root',
           fields: [
-            { name: 'title', kind: 'TEXT', translatable: true },
-            { name: 'author', kind: 'REFERENCE' },
-            { name: 'cta', kind: 'LINK' },
+            { name: 'title', kind: 'text', translatable: true },
+            { name: 'author', kind: 'reference' },
+            { name: 'cta', kind: 'link' },
           ],
         },
       ]);
@@ -299,8 +299,8 @@ describe('management API', () => {
 
   describe('schema push', () => {
     const push = (payload: unknown) => post(`${base}/schemas`, payload);
-    const card = { id: 'card', type: 'NODE', fields: [{ name: 'heading', kind: 'TEXT' }] };
-    const color = { id: 'color', type: 'ENUM', values: [{ name: 'Red', value: 'red' }] };
+    const card = { id: 'card', type: 'node', fields: [{ name: 'heading', kind: 'text' }] };
+    const color = { id: 'color', type: 'enum', values: [{ name: 'Red', value: 'red' }] };
     let publish: MockInstance<EventService['publish']>;
     const events = () => publish.mock.calls.map(([event]) => event);
     const names = async () =>
@@ -314,7 +314,7 @@ describe('management API', () => {
     });
 
     it('creates new schemas, updates changed ones, keeps the rest, in one event', async () => {
-      const page = { id: 'page', type: 'ROOT', displayName: 'Page', fields: [{ name: 'title', kind: 'TEXT', translatable: true }] };
+      const page = { id: 'page', type: 'root', displayName: 'Page', fields: [{ name: 'title', kind: 'text', translatable: true }] };
       const response = await push({ schemas: [page, card, color] });
       expect(response.statusCode).toBe(200);
       expect(response.json()).toEqual({
@@ -325,9 +325,9 @@ describe('management API', () => {
       const rows = await t.db.select().from(schemas).where(eq(schemas.spaceId, S1));
       expect(rows.find(it => it.name === 'page')).toMatchObject({
         displayName: 'Page',
-        fields: [{ name: 'title', kind: 'TEXT', translatable: true }],
+        fields: [{ name: 'title', kind: 'text', translatable: true }],
       });
-      expect(rows.find(it => it.name === 'color')).toMatchObject({ type: 'ENUM', values: [{ name: 'Red', value: 'red' }], fields: null });
+      expect(rows.find(it => it.name === 'color')).toMatchObject({ type: 'enum', values: [{ name: 'Red', value: 'red' }], fields: null });
       expect(events()).toEqual([{ spaceId: S1, entity: 'schemas', op: 'updated' }]);
     });
 
@@ -348,7 +348,7 @@ describe('management API', () => {
     });
 
     it('refuses the old type and dryRun keys, writing nothing', async () => {
-      const fresh = { id: 'fresh', type: 'NODE' };
+      const fresh = { id: 'fresh', type: 'node' };
       for (const body of [
         { type: 'upsert', schemas: [fresh] },
         { dryRun: true, schemas: [fresh] },
@@ -362,30 +362,41 @@ describe('management API', () => {
     });
 
     it('refuses fields that break a rule across fields, naming the schema', async () => {
-      const page = { id: 'page', type: 'ROOT', fields: [{ name: 'hero', kind: 'SCHEMA', schemas: ['gone'] }] };
+      const page = { id: 'page', type: 'root', fields: [{ name: 'hero', kind: 'schema', schemas: ['gone'] }] };
       const response = await push({ schemas: [page] });
       expect(response.statusCode).toBe(400);
       expect(response.json().details).toEqual({ errors: ["Schema 'page': field 'hero' allows 'gone', which does not exist"] });
       expect(events()).toEqual([]);
     });
 
+    it('refuses a range no value can satisfy, saying which, writing nothing', async () => {
+      const tags = { id: 'tags', type: 'node', fields: [{ name: 'picked', kind: 'options', source: 'color', minValues: 3, maxValues: 1 }] };
+      const response = await push({ schemas: [tags] });
+      expect(response.statusCode).toBe(400);
+      expect(JSON.stringify(response.json().details)).toContain(
+        'Field minValues (3) is greater than maxValues (1): no value can satisfy both',
+      );
+      expect(await names()).toEqual(['card', 'color', 'page']);
+      expect(events()).toEqual([]);
+    });
+
     it('refuses a type change, writing nothing', async () => {
       const page = {
         id: 'page',
-        type: 'ROOT',
+        type: 'root',
         fields: [
-          { name: 'title', kind: 'TEXT', translatable: true },
-          { name: 'note', kind: 'TEXT' },
+          { name: 'title', kind: 'text', translatable: true },
+          { name: 'note', kind: 'text' },
         ],
       };
-      const response = await push({ schemas: [page, { ...card, type: 'ROOT' }] });
+      const response = await push({ schemas: [page, { ...card, type: 'root' }] });
       expect(response.statusCode).toBe(400);
       expect(response.json().details).toEqual({
-        errors: ["Schema 'card': its type is NODE and can't change to ROOT. Use a new name, or delete the schema in the app first."],
+        errors: ["Schema 'card': its type is node and can't change to root. Use a new name, or delete the schema in the app first."],
       });
       const rows = await t.db.select().from(schemas).where(eq(schemas.spaceId, S1));
-      expect(rows.find(it => it.name === 'card')?.type).toBe('NODE');
-      expect(rows.find(it => it.name === 'page')?.fields).toEqual([{ name: 'title', kind: 'TEXT', translatable: true }]);
+      expect(rows.find(it => it.name === 'card')?.type).toBe('node');
+      expect(rows.find(it => it.name === 'page')?.fields).toEqual([{ name: 'title', kind: 'text', translatable: true }]);
       expect(events()).toEqual([]);
     });
 
@@ -410,7 +421,7 @@ describe('management API', () => {
         return plan && { ...plan, errors: [] };
       });
       try {
-        const teaser = { id: 'teaser', type: 'NODE', fields: [{ name: 'tile', kind: 'SCHEMA', schemas: ['gone'] }] };
+        const teaser = { id: 'teaser', type: 'node', fields: [{ name: 'tile', kind: 'schema', schemas: ['gone'] }] };
         const response = await push({ schemas: [teaser] });
         expect(response.statusCode).toBe(400);
         expect(response.json()).toEqual({
@@ -426,7 +437,7 @@ describe('management API', () => {
     });
 
     it('validates the body', async () => {
-      const response = await push({ schemas: [{ id: 'x', type: 'ROOT', fields: [{ name: 'n', kind: 'SCHEMA' }] }] });
+      const response = await push({ schemas: [{ id: 'x', type: 'root', fields: [{ name: 'n', kind: 'schema' }] }] });
       expect(response.statusCode).toBe(400);
     });
   });

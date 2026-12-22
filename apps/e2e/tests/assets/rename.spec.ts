@@ -77,7 +77,7 @@ test.describe('Assets → rename', () => {
     await page.reload();
     await expect(assets.row('Photos')).toBeVisible();
     await expect(assets.row('Images')).toHaveCount(0);
-    expect(await assetNamed(api, space.id, 'Photos')).toMatchObject({ id: folder.id, kind: 'FOLDER' });
+    expect(await assetNamed(api, space.id, 'Photos')).toMatchObject({ id: folder.id, kind: 'folder' });
     expect((await assetsIn(api, space.id, folder.id)).map(listedName)).toEqual(['inside.png']);
     await assets.openFolder('Photos');
     await expect(assets.row('inside.png')).toBeVisible();

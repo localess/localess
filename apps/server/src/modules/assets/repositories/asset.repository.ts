@@ -74,7 +74,7 @@ export class AssetRepository {
     return this.db.$count(assets, this.where(spaceId, query));
   }
 
-  count(spaceId: string, kind?: 'FOLDER' | 'FILE'): Promise<number> {
+  count(spaceId: string, kind?: 'folder' | 'file'): Promise<number> {
     return this.db.$count(assets, kind ? and(eq(assets.spaceId, spaceId), eq(assets.kind, kind)) : eq(assets.spaceId, spaceId));
   }
 
@@ -95,7 +95,7 @@ export class AssetRepository {
   findFolders(spaceId: string): Promise<Pick<AssetEntity, 'id' | 'parentId' | 'name'>[]> {
     return this.db.query.assets.findMany({
       columns: { id: true, parentId: true, name: true },
-      where: and(eq(assets.spaceId, spaceId), eq(assets.kind, 'FOLDER')),
+      where: and(eq(assets.spaceId, spaceId), eq(assets.kind, 'folder')),
       orderBy: asc(assets.name),
     });
   }
@@ -104,7 +104,7 @@ export class AssetRepository {
   findFiles(spaceId: string): Promise<Pick<AssetEntity, 'id' | 'parentId' | 'name' | 'extension' | 'type' | 'size' | 'metadata'>[]> {
     return this.db.query.assets.findMany({
       columns: { id: true, parentId: true, name: true, extension: true, type: true, size: true, metadata: true },
-      where: and(eq(assets.spaceId, spaceId), eq(assets.kind, 'FILE')),
+      where: and(eq(assets.spaceId, spaceId), eq(assets.kind, 'file')),
       orderBy: [asc(sql`lower(${assets.name})`), asc(assets.id)],
     });
   }
@@ -113,7 +113,7 @@ export class AssetRepository {
   async isFolder(spaceId: string, parentId: string | null): Promise<boolean> {
     if (!parentId) return true;
     const row = await this.find(this.db, spaceId, parentId);
-    return row?.kind === 'FOLDER';
+    return row?.kind === 'folder';
   }
 
   /** The new folder's id. The parent is locked (shared): a delete or move of it waits for the insert. */
@@ -121,7 +121,7 @@ export class AssetRepository {
     const id = newUuid();
     await this.write(spaceId, tx, async t => {
       if (parentId && !(await this.lockFolder(t, spaceId, parentId))) throw new BadRequestException(assetErrors.noFolder);
-      await t.insert(assets).values({ id, spaceId, kind: 'FOLDER', name, parentId });
+      await t.insert(assets).values({ id, spaceId, kind: 'folder', name, parentId });
       return { result: undefined, changed: [{ id, op: 'created' }] };
     });
     return id;
@@ -144,7 +144,7 @@ export class AssetRepository {
   async createFile(spaceId: string, values: NewAssetFile, tx?: Transaction): Promise<string> {
     await this.write(spaceId, tx, async t => {
       if (values.parentId && !(await this.lockFolder(t, spaceId, values.parentId))) throw new BadRequestException(assetErrors.noFolder);
-      await t.insert(assets).values({ ...values, spaceId, kind: 'FILE' });
+      await t.insert(assets).values({ ...values, spaceId, kind: 'file' });
       await releaseUploadGuards(t, spaceId, [values.id]);
       return { result: undefined, changed: [{ id: values.id, op: 'created' }] };
     });
@@ -164,7 +164,7 @@ export class AssetRepository {
     return this.write(spaceId, tx, async t => {
       const current = await this.find(t, spaceId, id);
       if (!current) return { result: 'gone' as const, changed: [] };
-      if (current.kind !== 'FILE' || current.md5) return { result: 'hasFile' as const, changed: [] };
+      if (current.kind !== 'file' || current.md5) return { result: 'hasFile' as const, changed: [] };
       await t.update(assets).set(values).where(this.byId(spaceId, id));
       return { result: 'set' as const, changed: [{ id, op: 'updated' as const }] };
     }).then(it => it ?? 'gone');
@@ -178,11 +178,11 @@ export class AssetRepository {
     return this.write(spaceId, tx, async t => {
       const current = await this.find(t, spaceId, id);
       if (!current) return undefined;
-      if (current.kind !== 'FILE' && values.alt !== undefined) throw new BadRequestException(assetErrors.altOnFolder);
+      if (current.kind !== 'file' && values.alt !== undefined) throw new BadRequestException(assetErrors.altOnFolder);
       const { parentId } = values;
       if (parentId !== undefined) {
         if (parentId && !(await this.lockFolder(t, spaceId, parentId))) throw new BadRequestException(assetErrors.noFolder);
-        if (current.kind === 'FOLDER' && (await isAssetUnderOrSelf(t, spaceId, id, parentId))) {
+        if (current.kind === 'folder' && (await isAssetUnderOrSelf(t, spaceId, id, parentId))) {
           throw new BadRequestException(assetErrors.intoItself);
         }
       }
@@ -190,7 +190,7 @@ export class AssetRepository {
         .update(assets)
         .set({
           name: values.name ?? current.name,
-          ...(current.kind === 'FILE' && values.alt !== undefined ? { alt: values.alt || null } : {}),
+          ...(current.kind === 'file' && values.alt !== undefined ? { alt: values.alt || null } : {}),
           ...(parentId !== undefined ? { parentId } : {}),
         })
         .where(this.byId(spaceId, id));
@@ -213,7 +213,7 @@ export class AssetRepository {
       await scheduleAssetFilesDeletion(
         t,
         spaceId,
-        rows.filter(it => it.kind === 'FILE').map(it => it.id),
+        rows.filter(it => it.kind === 'file').map(it => it.id),
       );
       return { result: rows, changed: rows.map(it => ({ id: it.id, op: 'deleted' as const })) };
     });
@@ -243,12 +243,12 @@ export class AssetRepository {
   async findFileIdsWithin(spaceId: string, id: string): Promise<string[] | undefined> {
     const current = await this.find(this.db, spaceId, id);
     if (!current) return undefined;
-    if (current.kind === 'FILE') return [current.id];
-    return (await assetSubtree(this.db, spaceId, id)).filter(it => it.kind === 'FILE').map(it => it.id);
+    if (current.kind === 'file') return [current.id];
+    return (await assetSubtree(this.db, spaceId, id)).filter(it => it.kind === 'file').map(it => it.id);
   }
 
   /**
-   * How many contents use one of `assetIds`: their draft data holds `{ kind: 'ASSET', uri: <id> }` at any depth, in
+   * How many contents use one of `assetIds`: their draft data holds `{ kind: 'asset', uri: <id> }` at any depth, in
    * any locale variant. Read from the data itself, the source of truth (not the `assets` array the editor sends).
    */
   async countContentsUsing(spaceId: string, assetIds: string[]): Promise<number> {
@@ -261,7 +261,7 @@ export class AssetRepository {
       contents,
       and(
         eq(contents.spaceId, spaceId),
-        sql`exists (select 1 from jsonb_path_query(${contents.data}, 'lax $.** ? (@.kind == "ASSET").uri') as ref(uri) where ref.uri #>> '{}' in (${ids}))`,
+        sql`exists (select 1 from jsonb_path_query(${contents.data}, 'lax $.** ? (@.kind == "asset").uri') as ref(uri) where ref.uri #>> '{}' in (${ids}))`,
       ),
     );
   }
@@ -270,7 +270,7 @@ export class AssetRepository {
   private async lockFolder(t: Transaction, spaceId: string, id: string): Promise<boolean> {
     if (!isUuid(id)) return false;
     const [row] = await t.select({ kind: assets.kind }).from(assets).where(this.byId(spaceId, id)).for('share');
-    return row?.kind === 'FOLDER';
+    return row?.kind === 'folder';
   }
 
   private async find(executor: Database | Transaction, spaceId: string, id: string): Promise<AssetEntity | undefined> {
@@ -299,7 +299,7 @@ export class AssetRepository {
     }
     if (query.kind) conditions.push(eq(assets.kind, query.kind));
     const mime = query.fileType && ASSET_FILE_TYPE_MIME[query.fileType];
-    if (mime) conditions.push(or(eq(assets.kind, 'FOLDER'), like(assets.type, `${escapeLike(mime)}%`)) as SQL);
+    if (mime) conditions.push(or(eq(assets.kind, 'folder'), like(assets.type, `${escapeLike(mime)}%`)) as SQL);
     if (query.search) conditions.push(ilike(assets.name, containsPattern(query.search)));
     return and(...conditions);
   }

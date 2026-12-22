@@ -107,6 +107,6 @@ both facts; silently emitting on no-ops would cause redundant refetches.
 
 ## Reference consumer
 
-`apps/web/src/app/features/spaces/tasks/tasks.component.html:149` — `<ll-paginator [sticky]="true" [length]="dataSource.filteredData().length" />`
+`apps/web/src/app/features/spaces/schemas/schemas.component.html:126` — `<ll-paginator [sticky]="true" [length]="dataSource.filteredData().length" />`
 bound to a `TableDataSource`. `apps/web/src/app/features/spaces/contents/shared/assets-select-dialog/` shows
 the in-dialog variant.

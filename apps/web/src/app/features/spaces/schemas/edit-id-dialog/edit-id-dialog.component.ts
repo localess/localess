@@ -33,7 +33,11 @@ export class EditIdDialogComponent implements OnInit {
   private readonly context = injectBrnDialogContext<EditIdDialogContext>();
 
   form: FormGroup = this.fb.group({
-    name: this.fb.control('', [...SchemaValidator.ID, CommonValidator.reservedName(this.context.reservedNames)]),
+    name: this.fb.control('', [
+      ...SchemaValidator.ID,
+      CommonValidator.reservedName(this.context.reservedNames),
+      SchemaValidator.typeNameFree(this.context.reservedNames, this.context.name),
+    ]),
   });
 
   /** Where the schema is in use, which forbids a rename; `undefined` when unused or when the usage could not be read. */

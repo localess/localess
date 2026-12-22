@@ -10,14 +10,14 @@ test.use({ storageState: { cookies: [], origins: [] } });
 // goes through it in auth.setup.ts; these tests use users of their own.
 test.describe('First sign-in with a password someone else chose', () => {
   test('asks for a new password before the app opens, and the app opens with it', async ({ page, api, createUser, probe }) => {
-    const user = await createUser({ role: 'ADMIN', passwordChangeRequired: true });
+    const user = await createUser({ role: 'admin', passwordChangeRequired: true });
     const newPassword = 'my-own-password';
     const login = new LoginPage(page);
     const form = new PasswordChangePage(page);
 
     // Pre-check: the user signs in, but may do nothing yet, not even as an admin.
-    expect(await api.findUserByEmail(user.email)).toMatchObject({ role: 'ADMIN', passwordChangeRequired: true });
-    expect(await probe.accessOf(user.email, user.password)).toEqual({ signIn: true, role: 'ADMIN', users: 403, spaces: 403 });
+    expect(await api.findUserByEmail(user.email)).toMatchObject({ role: 'admin', passwordChangeRequired: true });
+    expect(await probe.accessOf(user.email, user.password)).toEqual({ signIn: true, role: 'admin', users: 403, spaces: 403 });
 
     // Action: sign in, find the app out of reach, choose a new password.
     await login.goto();
@@ -33,7 +33,7 @@ test.describe('First sign-in with a password someone else chose', () => {
     await login.expectSignedIn();
     expect((await api.findUserByEmail(user.email))?.passwordChangeRequired).toBeUndefined();
     expect(await probe.canSignIn(user.email, user.password)).toBe(false);
-    expect(await probe.accessOf(user.email, newPassword)).toEqual({ signIn: true, role: 'ADMIN', users: 200, spaces: 200 });
+    expect(await probe.accessOf(user.email, newPassword)).toEqual({ signIn: true, role: 'admin', users: 200, spaces: 200 });
   });
 
   test('refuses a wrong current password and the same password again, and signs out', async ({ page, api, createUser, probe }) => {

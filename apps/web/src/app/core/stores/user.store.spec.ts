@@ -13,7 +13,7 @@ const user: User = {
   emailVerified: true,
   displayName: 'Ada Lovelace',
   disabled: false,
-  role: 'EDITOR',
+  role: 'editor',
   hasPassword: true,
   createdAt: '2026-01-01T00:00:00.000Z',
   updatedAt: '2026-01-01T00:00:00.000Z',
@@ -38,7 +38,7 @@ describe('UserStore', () => {
     expect(store.loaded()).toBe(true);
     expect(store.isAuthenticated()).toBe(true);
     expect(store.initials()).toBe('AL');
-    expect(store.role()).toBe('EDITOR');
+    expect(store.role()).toBe('editor');
     expect(store.isRoleAdmin()).toBe(false);
     expect(store.hasPassword()).toBe(true);
     expect(JSON.parse(localStorage.getItem('LL-USER-STATE')!)).toEqual({ isAuthenticated: true });
@@ -78,7 +78,7 @@ describe('UserStore', () => {
       expect(store.loaded()).toBe(true);
       expect(store.isAuthenticated()).toBe(true);
       expect(store.unreachable()).toBe(false);
-      expect(store.role()).toBe('EDITOR');
+      expect(store.role()).toBe('editor');
     });
 
     it('does not send the next attempt before its delay', async () => {

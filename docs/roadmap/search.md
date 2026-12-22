@@ -1,6 +1,6 @@
 # Search for contents and assets (TODO)
 
-> Status: to do (2026-10-18), from the PR #74 review. Related: [Contents](../features/spaces/contents.md) ·
+> Status: partly built: `?search=` on the Contents and Assets pages and both pickers (see "What exists on the server"); the rest to do (2026-10-18), from the PR #74 review. Related: [Contents](../features/spaces/contents.md) ·
 > [Assets](../features/spaces/assets.md) · [Contents (large) template](contents-large-template.md) ("Seen while
 > designing") · [Shared components: filter toolbar](../components/README.md)
 
@@ -9,13 +9,15 @@ and sort it in the browser; finding a document or a file means knowing its folde
 Webhooks, Tokens, Locales, Tasks, Admin) filter what they already loaded, in the browser, with `ll-filter-toolbar`;
 Translations has its own filter. None of that scales to thousands of documents or files in many folders.
 
+Superseded: these lists are paged, sorted and searched on the server now ([Pagination](../server/pagination.md)); see the next section for what Contents and Assets have.
+
 ## What exists on the server
 
 `?name=` (a name prefix) is gone. The App API lists (`GET /api/app/spaces/:spaceId/contents`, `…/assets`) are paged on
 the server and take `?search=`: a case-insensitive contains, wildcards literal, on the name and the slug for contents,
 on the name for assets; within the folder, or with `?deep=true` everything under it (see
 [Pagination](../server/pagination.md)). The Contents table and the References picker show it with a scope (This folder
-/ Including subfolders); the Assets page and the assets picker next. What stays open below is ranking, accents, more
+/ Including subfolders), and so do the Assets page and the assets picker (`apps/e2e/tests/assets/search.spec.ts`). What stays open below is ranking, accents, more
 fields and the index.
 
 ## Decided

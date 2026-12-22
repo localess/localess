@@ -35,13 +35,13 @@ export const zContentExportArraySchema = z.array(contentSchema);
 // Document data as stored (the `contents.data` column): every value is one of the shapes the editor writes.
 
 const zLink = z.object({
-  kind: z.literal('LINK'),
+  kind: z.literal('link'),
   type: z.enum(['url', 'content']),
   target: z.enum(['_blank', '_self']),
   uri: z.string().min(1),
 });
-const zReference = z.object({ kind: z.literal('REFERENCE'), uri: z.string().min(1) });
-const zAsset = z.object({ kind: z.literal('ASSET'), uri: z.string().min(1) });
+const zReference = z.object({ kind: z.literal('reference'), uri: z.string().min(1) });
+const zAsset = z.object({ kind: z.literal('asset'), uri: z.string().min(1) });
 /**
  * A TipTap node: a `type` at every level, other keys (`text`, `marks`, `attrs`) as TipTap writes them. Never a `kind`,
  * so a broken link (which also has a `type`) is not taken for rich text.
@@ -97,26 +97,26 @@ export const zContentPageable = zPageable(CONTENT_SORT_FIELDS, 'name').extend({
     .enum(['true', 'false'])
     .optional()
     .transform(it => it === 'true'),
-  kind: z.enum(['FOLDER', 'DOCUMENT']).optional(),
+  kind: z.enum(['folder', 'document']).optional(),
   // The name or the slug.
   search: zSearch,
 });
 export type ContentPageable = z.infer<typeof zContentPageable>;
 
 /** `GET …/contents/count?kind=`: every content, or one kind. */
-export const zContentCountQuery = z.object({ kind: z.enum(['FOLDER', 'DOCUMENT']).optional() });
+export const zContentCountQuery = z.object({ kind: z.enum(['folder', 'document']).optional() });
 export type ContentCountQuery = z.infer<typeof zContentCountQuery>;
 
 /** `POST …/contents`: a document or a folder. */
 export const zContentCreate = z.discriminatedUnion('kind', [
-  z.strictObject({ kind: z.literal('DOCUMENT'), parentId: zParentId, name: zContentName, slug: zSlug, schema: z.string().min(1).max(128) }),
-  z.strictObject({ kind: z.literal('FOLDER'), parentId: zParentId, name: zContentName, slug: zSlug }),
+  z.strictObject({ kind: z.literal('document'), parentId: zParentId, name: zContentName, slug: zSlug, schema: z.string().min(1).max(128) }),
+  z.strictObject({ kind: z.literal('folder'), parentId: zParentId, name: zContentName, slug: zSlug }),
 ]);
 export type ContentCreate = z.infer<typeof zContentCreate>;
 /** What the Add Document dialog asks for (the kind and the folder come from where it was opened). */
-export type ContentDocumentCreate = Omit<Extract<ContentCreate, { kind: 'DOCUMENT' }>, 'kind' | 'parentId'>;
+export type ContentDocumentCreate = Omit<Extract<ContentCreate, { kind: 'document' }>, 'kind' | 'parentId'>;
 /** What the Add Folder dialog asks for. */
-export type ContentFolderCreate = Omit<Extract<ContentCreate, { kind: 'FOLDER' }>, 'kind' | 'parentId'>;
+export type ContentFolderCreate = Omit<Extract<ContentCreate, { kind: 'folder' }>, 'kind' | 'parentId'>;
 
 /** `PATCH …/contents/:contentId`: rename and/or move. */
 export const zContentUpdate = z.strictObject({ name: zContentName.optional(), slug: zSlug.optional(), parentId: zParentId });

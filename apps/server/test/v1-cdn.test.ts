@@ -190,10 +190,10 @@ describe('v1 CDN API', () => {
       expect(stale.headers['cache-control']).toBe('public, max-age=30, s-maxage=30');
 
       const noCache = await get(
-        `/api/cdn/v1/spaces/${S1}/links?token=${TOKEN_NO_CACHE}&parentSlug=blog&excludeChildren=true&kind=DOCUMENT`,
+        `/api/cdn/v1/spaces/${S1}/links?token=${TOKEN_NO_CACHE}&parentSlug=blog&excludeChildren=true&kind=document`,
       );
       expect(noCache.headers.location).toMatch(
-        new RegExp(`^/api/cdn/v1/spaces/${S1}/links\\?cv=\\d+&parentSlug=blog&excludeChildren=true&kind=DOCUMENT&token=${TOKEN_NO_CACHE}$`),
+        new RegExp(`^/api/cdn/v1/spaces/${S1}/links\\?cv=\\d+&parentSlug=blog&excludeChildren=true&kind=document&token=${TOKEN_NO_CACHE}$`),
       );
       expect(noCache.headers['cache-control']).toBe('no-cache');
     });
@@ -334,11 +334,11 @@ describe('v1 CDN API', () => {
       expect(body.links).toEqual({
         [C.post1]: expect.objectContaining({
           id: C.post1,
-          kind: 'DOCUMENT',
+          kind: 'document',
           fullSlug: 'blog/post-1',
           publishedAt: '2026-01-01T00:00:00.000Z',
         }),
-        [C.blog]: expect.objectContaining({ id: C.blog, kind: 'FOLDER', fullSlug: 'blog' }),
+        [C.blog]: expect.objectContaining({ id: C.blog, kind: 'folder', fullSlug: 'blog' }),
       });
       expect(body.references[C.post1]).toMatchObject({ id: C.post1, locale: 'en', data: { title: 'Post 1' } });
       expect(body.references[C.post1]).not.toHaveProperty('assets');
@@ -387,7 +387,7 @@ describe('v1 CDN API', () => {
     it('resolves every link target of a draft, unpublished ones included', async () => {
       const body = (await draft(C.home, '&resolveLink=true')).json();
       expect(Object.keys(body.links).map(contentName).sort()).toEqual(['blog', 'post1', 'post2']);
-      expect(body.links[C.post2]).toMatchObject({ id: C.post2, kind: 'DOCUMENT', fullSlug: 'blog/post-2' });
+      expect(body.links[C.post2]).toMatchObject({ id: C.post2, kind: 'document', fullSlug: 'blog/post-2' });
       expect(body.links[C.post2]).not.toHaveProperty('publishedAt');
     });
 
@@ -441,7 +441,7 @@ describe('v1 CDN API', () => {
       expect(Object.keys(body).map(contentName).sort()).toEqual(['archive', 'blog', 'home', 'post1']);
       expect(body[C.blog]).toEqual({
         id: C.blog,
-        kind: 'FOLDER',
+        kind: 'folder',
         name: 'Blog',
         slug: 'blog',
         fullSlug: 'blog',
@@ -466,19 +466,19 @@ describe('v1 CDN API', () => {
           .sort(),
       ).toEqual(['archive', 'blog', 'home']);
       expect(
-        Object.keys((await links('&excludeChildren=true&kind=FOLDER')).json())
+        Object.keys((await links('&excludeChildren=true&kind=folder')).json())
           .map(contentName)
           .sort(),
       ).toEqual(['archive', 'blog']);
     });
 
-    it.each([['document'], ['PAGE'], ['']])('answers kind=%s with a cached 400 instead of the unfiltered list', async kind => {
+    it.each([['DOCUMENT'], ['PAGE'], ['']])('answers kind=%s with a cached 400 instead of the unfiltered list', async kind => {
       const response = await get(`/api/cdn/v1/spaces/${S1}/links?token=${TOKEN_PUBLIC}&kind=${kind}`);
       expect(response.statusCode).toBe(400);
       expect(response.json()).toEqual({
         message: "Invalid 'kind'.",
         status: 'INVALID_ARGUMENT',
-        details: 'kind must be one of: DOCUMENT, FOLDER',
+        details: 'kind must be one of: document, folder',
       });
       expect(response.headers['cache-control']).toBe('public, max-age=3600, s-maxage=3600');
     });

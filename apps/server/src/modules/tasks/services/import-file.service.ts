@@ -9,7 +9,7 @@ import { taskFileKey, type TaskOutcome, type TaskProblem } from '../utils/task.u
 import { TaskLogService } from './task-log.service.js';
 
 /** The kind of export each file kind is, as a refused import names it. */
-const EXPORT_NAME: Record<LocalessFileKind, string> = { TRANSLATION: 'Translations', SCHEMA: 'Schemas' };
+const EXPORT_NAME: Record<LocalessFileKind, string> = { translation: 'Translations', schema: 'Schemas' };
 /** Problem lines a refused import writes; the summary gives the total. */
 const MAX_PROBLEM_LINES = 100;
 
@@ -26,7 +26,7 @@ export class ImportFileService {
    * kind. A zip is read in many small pieces, so from a file on this machine (`withLocalFile`), kept until `use` ends.
    */
   async read(task: TaskEntity, kind: LocalessFileKind, use: (file: LocalessFile) => Promise<TaskOutcome>): Promise<TaskOutcome> {
-    await this.taskLogService.log(task, 'INFO', 'reading file');
+    await this.taskLogService.log(task, 'info', 'reading file');
     return withLocalFile(this.storage, taskFileKey(task, task.file?.name ?? ''), async path => {
       let file: LocalessFile;
       try {
@@ -42,8 +42,8 @@ export class ImportFileService {
 
   /** A task that failed for `message`: an ERROR line in its logs (the task itself only says ERROR). */
   async fail(task: TaskEntity, message: string): Promise<TaskOutcome> {
-    await this.taskLogService.log(task, 'ERROR', message);
-    return { status: 'ERROR' };
+    await this.taskLogService.log(task, 'error', message);
+    return { status: 'error' };
   }
 
   /**
@@ -57,9 +57,9 @@ export class ImportFileService {
         ? `The file has ${count.toLocaleString('en-US')} problems; the first ${listed.length} are listed.`
         : `The file has ${count} problem${count === 1 ? '' : 's'}.`;
     await this.taskLogService.logMany(task, [
-      { level: 'ERROR', message: summary },
-      ...listed.map(problem => ({ level: 'WARN' as const, message: `${problem.path}: ${problem.message}` })),
+      { level: 'error', message: summary },
+      ...listed.map(problem => ({ level: 'warn' as const, message: `${problem.path}: ${problem.message}` })),
     ]);
-    return { status: 'ERROR' };
+    return { status: 'error' };
   }
 }

@@ -20,7 +20,7 @@ describe('app API: assets paging', () => {
 
   beforeAll(async () => {
     t = await createTestApp();
-    cookie = await userWithAccess(t, 'admin@example.com', { role: 'ADMIN' });
+    cookie = await userWithAccess(t, 'admin@example.com', { role: 'admin' });
     admin = api(t, cookie);
     base = `/api/app/spaces/${(await admin.post('/api/app/spaces', { name: 'One' })).json().id}/assets`;
     const folder = async (name: string, parentId?: string) => {
@@ -104,20 +104,20 @@ describe('app API: assets paging', () => {
       'Sunset',
       'clip',
     ]);
-    expect(await names('deep=true&kind=FILE&sort=size&direction=desc')).toEqual(['clip', 'Sunset', 'readme', 'terms', 'logo', '50% off']);
-    expect(await names('deep=true&kind=FILE&sort=type')).toEqual(['terms', 'Sunset', '50% off', 'logo', 'readme', 'clip']);
+    expect(await names('deep=true&kind=file&sort=size&direction=desc')).toEqual(['clip', 'Sunset', 'readme', 'terms', 'logo', '50% off']);
+    expect(await names('deep=true&kind=file&sort=type')).toEqual(['terms', 'Sunset', '50% off', 'logo', 'readme', 'clip']);
     expect(await names('sort=createdAt')).toEqual(['Images', 'Docs', 'readme', 'clip', '50% off']);
     await admin.patch(`${base}/${ids['readme']}`, { alt: 'Read me' });
-    expect((await names('kind=FILE&sort=updatedAt&direction=desc'))[0]).toBe('readme');
+    expect((await names('kind=file&sort=updatedAt&direction=desc'))[0]).toBe('readme');
   });
 
   it('filters by kind and by file type, folders kept to browse', async () => {
-    expect(await names('kind=FOLDER&deep=true')).toEqual(['Docs', 'Images', 'Photos']);
-    expect((await list('kind=FILE&deep=true')).total).toBe(6);
-    expect(await names('fileType=IMAGE')).toEqual(['Docs', 'Images', '50% off']);
-    expect(await names('fileType=IMAGE&kind=FILE&deep=true')).toEqual(['50% off', 'logo', 'Sunset']);
-    expect(await names('fileType=VIDEO&kind=FILE&deep=true')).toEqual(['clip']);
-    expect(await names('fileType=ANY')).toEqual(await names());
+    expect(await names('kind=folder&deep=true')).toEqual(['Docs', 'Images', 'Photos']);
+    expect((await list('kind=file&deep=true')).total).toBe(6);
+    expect(await names('fileType=image')).toEqual(['Docs', 'Images', '50% off']);
+    expect(await names('fileType=image&kind=file&deep=true')).toEqual(['50% off', 'logo', 'Sunset']);
+    expect(await names('fileType=video&kind=file&deep=true')).toEqual(['clip']);
+    expect(await names('fileType=any')).toEqual(await names());
   });
 
   it('searches the name, anywhere, case-insensitive, wildcards literal', async () => {
@@ -136,11 +136,11 @@ describe('app API: assets paging', () => {
       'direction=up',
       'size=101',
       'page=-1',
-      'kind=DOCUMENT',
+      'kind=document',
       'parentId=not-a-uuid',
       'parentId=',
       'deep=yes',
-      'fileType=image',
+      'fileType=IMAGE',
     ]) {
       expect((await admin.get(`${base}?${query}`)).statusCode, query).toBe(400);
     }

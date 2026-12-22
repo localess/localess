@@ -80,7 +80,7 @@ export class SpaceCreateDialogComponent {
    * names the card's elements (Empty's value can not).
    */
   readonly templates = computed(() => [
-    { id: NO_TEMPLATE, key: 'EMPTY', ...NO_TEMPLATE_VIEW },
+    { id: NO_TEMPLATE, key: 'empty', ...NO_TEMPLATE_VIEW },
     ...this.offered().map(id => ({ id, key: id, ...SPACE_TEMPLATE_VIEWS[id] })),
   ]);
 

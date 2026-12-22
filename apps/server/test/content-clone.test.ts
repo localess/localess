@@ -36,7 +36,7 @@ describe('cloning a document', () => {
         id: newUuid(),
         spaceId: S1,
         name: 'page',
-        type: 'ROOT',
+        type: 'root',
         fields: [
           { name: 'image', kind: SchemaFieldKind.ASSET },
           { name: 'link', kind: SchemaFieldKind.LINK, translatable: true },
@@ -44,17 +44,17 @@ describe('cloning a document', () => {
           { name: 'body', kind: SchemaFieldKind.SCHEMAS, schemas: ['card'] },
         ],
       },
-      { id: newUuid(), spaceId: S1, name: 'card', type: 'NODE', fields: [{ name: 'photo', kind: SchemaFieldKind.ASSET }] },
+      { id: newUuid(), spaceId: S1, name: 'card', type: 'node', fields: [{ name: 'photo', kind: SchemaFieldKind.ASSET }] },
     ]);
     await t.db.insert(tokens).values(tokenRow(S1, TokenType.PREVIEW, TOKEN, 't'));
     for (const id of [IMAGE, PHOTO]) await seedAsset(t, { id, extension: '.png', type: 'image/png' });
-    editor = api(t, await userWithAccess(t, 'editor@example.com', { role: 'EDITOR' }));
+    editor = api(t, await userWithAccess(t, 'editor@example.com', { role: 'editor' }));
   });
 
   afterAll(() => t?.close());
 
   const create = async (slug: string) => {
-    const response = await editor.post(base, { kind: 'DOCUMENT', name: slug, slug, schema: 'page' });
+    const response = await editor.post(base, { kind: 'document', name: slug, slug, schema: 'page' });
     expect(response.statusCode, response.body).toBe(201);
     return response.json<{ id: string }>().id;
   };
@@ -78,11 +78,11 @@ describe('cloning a document', () => {
     const data = {
       _id: 'r',
       _schema: 'page',
-      image: { kind: 'ASSET', uri: IMAGE },
-      link: { kind: 'LINK', type: 'url', target: '_blank', uri: 'https://example.com' },
-      link_i18n_de: { kind: 'LINK', type: 'content', target: '_self', uri: about },
-      related: { kind: 'REFERENCE', uri: author },
-      body: [{ _id: 'b', _schema: 'card', photo: { kind: 'ASSET', uri: PHOTO } }],
+      image: { kind: 'asset', uri: IMAGE },
+      link: { kind: 'link', type: 'url', target: '_blank', uri: 'https://example.com' },
+      link_i18n_de: { kind: 'link', type: 'content', target: '_self', uri: about },
+      related: { kind: 'reference', uri: author },
+      body: [{ _id: 'b', _schema: 'card', photo: { kind: 'asset', uri: PHOTO } }],
     };
     expect((await editor.put(`${base}/${home}/data`, { data })).statusCode).toBe(200);
 

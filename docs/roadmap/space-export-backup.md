@@ -5,8 +5,8 @@
 > [Import from Firebase](firebase-space-import.md) · [Updates & Backups](../deployment/updates.md#backups)
 
 Two features that look alike and are kept apart on purpose: a **space export** moves a whole space somewhere else, a
-**backup** gets a space back to how it was. Neither exists today; the per-module imports and exports (Translations,
-Schemas, Contents, Assets) are designed separately.
+**backup** gets a space back to how it was. Neither exists today; the per-module imports and exports (Translations and
+Schemas only, see Decided) are built separately.
 
 ## Decided
 

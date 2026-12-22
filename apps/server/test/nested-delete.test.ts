@@ -48,13 +48,13 @@ describe('nested delete: nothing is left behind', () => {
 
   beforeAll(async () => {
     t = await createTestApp();
-    cookie = await userWithAccess(t, 'admin@example.com', { role: 'ADMIN' });
+    cookie = await userWithAccess(t, 'admin@example.com', { role: 'admin' });
     admin = api(t, cookie);
     spaceId = (await admin.post('/api/app/spaces', { name: 'Nested' })).json().id;
     token = (await admin.get(`/api/app/spaces/${spaceId}/tokens`)).json().items[0].token;
     await t.db
       .insert(schemas)
-      .values({ id: newUuid(), spaceId, name: 'page', type: 'ROOT', fields: [{ name: 'title', kind: SchemaFieldKind.TEXT }] });
+      .values({ id: newUuid(), spaceId, name: 'page', type: 'root', fields: [{ name: 'title', kind: SchemaFieldKind.TEXT }] });
   });
 
   afterAll(() => t?.close());
@@ -65,7 +65,7 @@ describe('nested delete: nothing is left behind', () => {
     const gone = newUuid();
     await t.db.execute(sql`set session_replication_role = replica`); // let the planted rows skip their foreign keys
     try {
-      await t.db.insert(contents).values({ id: newUuid(), spaceId: other, kind: 'FOLDER', name: 'Lost', slug: 'lost', parentId: gone });
+      await t.db.insert(contents).values({ id: newUuid(), spaceId: other, kind: 'folder', name: 'Lost', slug: 'lost', parentId: gone });
       await t.db.insert(contentSnapshots).values({
         spaceId: other,
         contentId: gone,
@@ -74,7 +74,7 @@ describe('nested delete: nothing is left behind', () => {
         data: {} as never,
         builtAt: new Date(),
       });
-      await t.db.insert(assets).values({ id: newUuid(), spaceId: other, kind: 'FOLDER', name: 'Lost', parentId: gone } as never);
+      await t.db.insert(assets).values({ id: newUuid(), spaceId: other, kind: 'folder', name: 'Lost', parentId: gone } as never);
     } finally {
       await t.db.execute(sql`set session_replication_role = origin`);
     }
@@ -100,9 +100,9 @@ describe('nested delete: nothing is left behind', () => {
   it('contents: a folder three levels deep goes with its documents, snapshots and /links entries', async () => {
     const base = `/api/app/spaces/${spaceId}/contents`;
     const folder = async (name: string, parentId?: string) =>
-      (await admin.post(base, { kind: 'FOLDER', name, slug: name.toLowerCase(), parentId })).json().id as string;
+      (await admin.post(base, { kind: 'folder', name, slug: name.toLowerCase(), parentId })).json().id as string;
     const document = async (name: string, parentId?: string) =>
-      (await admin.post(base, { kind: 'DOCUMENT', name, slug: name.toLowerCase(), schema: 'page', parentId })).json().id as string;
+      (await admin.post(base, { kind: 'document', name, slug: name.toLowerCase(), schema: 'page', parentId })).json().id as string;
 
     // blog/2026/june/{post} with a document at every level; a sibling tree that must stay.
     const blog = await folder('Blog');

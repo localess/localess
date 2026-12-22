@@ -18,10 +18,10 @@ describe('app API: content writes', () => {
 
   beforeAll(async () => {
     t = await createTestApp();
-    admin = api(t, await userWithAccess(t, 'admin@example.com', { role: 'ADMIN' }));
+    admin = api(t, await userWithAccess(t, 'admin@example.com', { role: 'admin' }));
     spaceId = (await admin.post('/api/app/spaces', { name: 'One' })).json().id;
     base = `/api/app/spaces/${spaceId}/contents`;
-    await admin.post(`/api/app/spaces/${spaceId}/schemas`, { name: 'page', type: 'ROOT' });
+    await admin.post(`/api/app/spaces/${spaceId}/schemas`, { name: 'page', type: 'root' });
   });
 
   afterAll(() => t?.close());
@@ -48,9 +48,9 @@ describe('app API: content writes', () => {
     let folder = '';
     let doc = '';
     const created = await sent(async () => {
-      folder = (await admin.post(base, { kind: 'FOLDER', name: 'Blog', slug: 'blog' })).json().id;
-      const response = await admin.post(base, { kind: 'DOCUMENT', parentId: folder, name: 'Hello', slug: 'hello', schema: 'page' });
-      expect(response.json()).toMatchObject({ kind: 'DOCUMENT', name: 'Hello', parentId: folder, fullSlug: 'blog/hello', schema: 'page' });
+      folder = (await admin.post(base, { kind: 'folder', name: 'Blog', slug: 'blog' })).json().id;
+      const response = await admin.post(base, { kind: 'document', parentId: folder, name: 'Hello', slug: 'hello', schema: 'page' });
+      expect(response.json()).toMatchObject({ kind: 'document', name: 'Hello', parentId: folder, fullSlug: 'blog/hello', schema: 'page' });
       doc = response.json().id;
     });
     expect(created).toEqual({ events: [`created ${folder}`, `created ${doc}`], webhooks: [] });
@@ -80,14 +80,14 @@ describe('app API: content writes', () => {
   });
 
   it('refuses a write that breaks a rule of the tree (the same messages), sending nothing', async () => {
-    const folder = (await admin.post(base, { kind: 'FOLDER', name: 'News', slug: 'news' })).json().id;
-    const inside = (await admin.post(base, { kind: 'FOLDER', parentId: folder, name: 'Old', slug: 'old' })).json().id;
-    const doc = (await admin.post(base, { kind: 'DOCUMENT', name: 'Start', slug: 'start', schema: 'page' })).json().id;
+    const folder = (await admin.post(base, { kind: 'folder', name: 'News', slug: 'news' })).json().id;
+    const inside = (await admin.post(base, { kind: 'folder', parentId: folder, name: 'Old', slug: 'old' })).json().id;
+    const doc = (await admin.post(base, { kind: 'document', name: 'Start', slug: 'start', schema: 'page' })).json().id;
     const refused = await sent(async () => {
       for (const [call, status, message] of [
-        [() => admin.post(base, { kind: 'DOCUMENT', name: 'X', slug: 'x', schema: 'nope' }), 400, "No ROOT schema 'nope' in the space"],
-        [() => admin.post(base, { kind: 'FOLDER', parentId: doc, name: 'X', slug: 'x' }), 400, 'No such folder'],
-        [() => admin.post(base, { kind: 'FOLDER', name: 'X', slug: 'news' }), 409, "'news' is already used"],
+        [() => admin.post(base, { kind: 'document', name: 'X', slug: 'x', schema: 'nope' }), 400, "No root schema 'nope' in the space"],
+        [() => admin.post(base, { kind: 'folder', parentId: doc, name: 'X', slug: 'x' }), 400, 'No such folder'],
+        [() => admin.post(base, { kind: 'folder', name: 'X', slug: 'news' }), 409, "'news' is already used"],
         [() => admin.patch(`${base}/${folder}`, { parentId: inside }), 400, 'A folder cannot be moved into itself'],
         [() => admin.patch(`${base}/${doc}`, { slug: 'news' }), 409, "'news' is already used"],
         [() => admin.put(`${base}/${folder}/data`, { data: { _id: folder, _schema: 'page' } }), 400, 'Only documents have data'],
@@ -101,14 +101,14 @@ describe('app API: content writes', () => {
 
   it('checks the rules again under the contents lock: what changed since the service read it is refused', async () => {
     const repository = t.app.get(ContentRepository);
-    const folder = (await admin.post(base, { kind: 'FOLDER', name: 'Shop', slug: 'shop' })).json().id;
+    const folder = (await admin.post(base, { kind: 'folder', name: 'Shop', slug: 'shop' })).json().id;
     // As if the service read before another write took the slug, deleted the folder or the schema.
-    await admin.post(base, { kind: 'FOLDER', name: 'Taken', slug: 'taken' });
-    await expect(repository.create(spaceId, { kind: 'FOLDER', name: 'T', slug: 'taken' })).rejects.toThrow("'taken' is already used");
+    await admin.post(base, { kind: 'folder', name: 'Taken', slug: 'taken' });
+    await expect(repository.create(spaceId, { kind: 'folder', name: 'T', slug: 'taken' })).rejects.toThrow("'taken' is already used");
     await admin.delete(`${base}/${folder}`);
-    await expect(repository.create(spaceId, { kind: 'FOLDER', parentId: folder, name: 'X', slug: 'x' })).rejects.toThrow('No such folder');
-    await expect(repository.create(spaceId, { kind: 'DOCUMENT', name: 'X', slug: 'x', schema: 'gone' })).rejects.toThrow(
-      "No ROOT schema 'gone' in the space",
+    await expect(repository.create(spaceId, { kind: 'folder', parentId: folder, name: 'X', slug: 'x' })).rejects.toThrow('No such folder');
+    await expect(repository.create(spaceId, { kind: 'document', name: 'X', slug: 'x', schema: 'gone' })).rejects.toThrow(
+      "No root schema 'gone' in the space",
     );
     // A content gone meanwhile: nothing written, nothing deleted.
     await expect(repository.update(spaceId, folder, { name: 'Y' })).resolves.toBeUndefined();

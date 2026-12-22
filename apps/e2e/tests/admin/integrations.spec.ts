@@ -37,7 +37,7 @@ test.describe('Admin → Settings → Integrations', () => {
     signInAs,
   }) => {
     const settings = new AdminSettingsPage(page);
-    const editorPage = await signInAs(await createUser({ role: 'EDITOR' }));
+    const editorPage = await signInAs(await createUser({ role: 'editor' }));
     const assets = new AssetsPage(editorPage);
 
     // Pre-check: not connected, and the editor's Upload menu has no Unsplash.
@@ -77,7 +77,7 @@ test.describe('Admin → Settings → Integrations', () => {
   }) => {
     await api.send('put', `${INTEGRATIONS}/unsplash`, { values: { apiKey: GOOD_KEY } });
     const settings = new AdminSettingsPage(page);
-    const editorPage = await signInAs(await createUser({ role: 'EDITOR' }));
+    const editorPage = await signInAs(await createUser({ role: 'editor' }));
     const assets = new AssetsPage(editorPage);
 
     // Pre-check

@@ -74,10 +74,10 @@
         <th llHeaderCell *llHeaderCellDef>Status</th>
         <td llCell *llCellDef="let element">
           @switch (element.kind) {
-            @case ('DOCUMENT') {
+            @case ('document') {
               <ll-document-status [updatedAt]="element.updatedAt" [publishedAt]="element.publishedAt" />
             }
-            @case ('FOLDER') {
+            @case ('folder') {
               <ng-icon hlm name="lucideFolder" />
             }
           }
@@ -97,7 +97,7 @@
       <ng-container llColumnDef="schema" llColumnDefClass="hidden @md/table:table-cell">
         <th llHeaderCell *llHeaderCellDef llTableSortHeader="schema">Schema</th>
         <td llCell *llCellDef="let element">
-          @if (element.kind === 'DOCUMENT') {
+          @if (element.kind === 'document') {
             @if (schemasMapByName().get(element.schema); as schema) {
               {{ schema.displayName || schema.name }}
             } @else {
@@ -145,7 +145,7 @@
                     <ng-icon hlm size="sm" name="lucideUpload" />
                     Publish
                   </button>
-                  @if (element.kind === 'FOLDER' || element.publishedAt) {
+                  @if (element.kind === 'folder' || element.publishedAt) {
                     <button hlmDropdownMenuItem (click)="openUnpublishDialog(element)">
                       <ng-icon hlm size="sm" name="lucideWebhookOff" />
                       Unpublish
@@ -174,7 +174,7 @@
                     Edit
                   </button>
                 }
-                @if (('CONTENT_WRITERS' | hasRole | async) && element.kind === 'DOCUMENT') {
+                @if (('CONTENT_WRITERS' | hasRole | async) && element.kind === 'document') {
                   <button hlmDropdownMenuItem (click)="openCloneDialog(element)">
                     <ng-icon hlm size="sm" name="lucideBookCopy" />
                     Clone

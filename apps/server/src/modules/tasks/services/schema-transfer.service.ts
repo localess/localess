@@ -39,7 +39,7 @@ export class SchemaTransferService {
     const space = await this.spaceLookupRepository.findOne(task.spaceId);
     if (!space) throw new NotFoundException('Space not found');
     const rows = await this.schemaTransferRepository.findAllByName(task.spaceId);
-    await this.taskLogService.log(task, 'INFO', `exporting all ${rows.length} schemas`);
+    await this.taskLogService.log(task, 'info', `exporting all ${rows.length} schemas`);
     await progress.report('Writing', 0, rows.length);
     async function* lines(): AsyncIterable<object> {
       for (const row of rows) {
@@ -52,13 +52,13 @@ export class SchemaTransferService {
     const size = await writeLocalessFile(
       this.storage,
       taskFileKey(task, name),
-      { kind: 'SCHEMA', source, count: rows.length },
-      LINES_ENTRY.SCHEMA,
+      { kind: 'schema', source, count: rows.length },
+      LINES_ENTRY.schema,
       lines(),
     );
     await progress.report('Writing', rows.length, rows.length);
     await progress.flush();
-    return { status: 'FINISHED', file: { name, size } };
+    return { status: 'finished', file: { name, size } };
   }
 
   /**
@@ -67,7 +67,7 @@ export class SchemaTransferService {
    */
   async import(task: TaskEntity, progress: TaskProgressReporter): Promise<TaskOutcome> {
     await progress.report('Reading file', 0);
-    return this.importFileService.read(task, 'SCHEMA', file => this.importLines(task, file, progress));
+    return this.importFileService.read(task, 'schema', file => this.importLines(task, file, progress));
   }
 
   private async importLines(task: TaskEntity, file: LocalessFile, progress: TaskProgressReporter): Promise<TaskOutcome> {
@@ -106,9 +106,9 @@ export class SchemaTransferService {
     await progress.flush();
     await this.taskLogService.log(
       task,
-      'INFO',
+      'info',
       formatCounts({ created: plan.creates.length, updated: plan.updates.length, unchanged: plan.unchanged.length, skipped: 0 }),
     );
-    return { status: 'FINISHED' };
+    return { status: 'finished' };
   }
 }

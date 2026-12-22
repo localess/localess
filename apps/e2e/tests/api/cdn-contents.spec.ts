@@ -8,8 +8,8 @@ test.describe('CDN API → contents', () => {
   test('serves a published document by id and by full slug @smoke', async ({ api, space, request }) => {
     const schema = await api.createSchema(space.id, {
       name: uniqueId('page'),
-      type: 'ROOT',
-      fields: [{ name: 'title', kind: 'TEXT', translatable: true }],
+      type: 'root',
+      fields: [{ name: 'title', kind: 'text', translatable: true }],
     });
     const folder = await api.createFolder(space.id, { name: 'Blog', slug: 'blog' });
     const doc = await api.createDocument(space.id, { name: 'Hello', slug: 'hello', schema: schema.name, parentId: folder.id });
@@ -23,7 +23,7 @@ test.describe('CDN API → contents', () => {
     const byId = await request.get(`/api/cdn/v1/spaces/${space.id}/contents/${doc.id}?token=${token}`);
     expect(byId.status()).toBe(200);
     const body = await byId.json();
-    expect(body).toMatchObject({ id: doc.id, slug: 'hello', fullSlug: 'blog/hello', kind: 'DOCUMENT' });
+    expect(body).toMatchObject({ id: doc.id, slug: 'hello', fullSlug: 'blog/hello', kind: 'document' });
     expect(body.data).toMatchObject({ title: 'Hello World', _schema: schema.name });
 
     const bySlug = await request.get(`/api/cdn/v1/spaces/${space.id}/contents/slugs/blog/hello?token=${token}`);
@@ -36,8 +36,8 @@ test.describe('CDN API → contents', () => {
   test('the draft of a document is only for preview tokens', async ({ api, space, request }) => {
     const schema = await api.createSchema(space.id, {
       name: uniqueId('page'),
-      type: 'ROOT',
-      fields: [{ name: 'title', kind: 'TEXT' }],
+      type: 'root',
+      fields: [{ name: 'title', kind: 'text' }],
     });
     const doc = await api.createDocument(space.id, { name: 'Draft', slug: 'draft', schema: schema.name });
     await api.saveDocumentData(space.id, doc, { title: 'v1' });

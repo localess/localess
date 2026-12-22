@@ -158,7 +158,8 @@
     if (!idElement) return;
     const target = field ? (idElement.querySelector<HTMLElement>(`[data-ll-field="${field}"]`) ?? idElement) : idElement;
     target.classList.add('ll-hover-highlight');
-    target.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    // Only as far as needed: centering an element that is in view already made the preview jump with every hover.
+    target.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
     currentHoverHighlightElement = target;
   }
 
@@ -185,6 +186,7 @@
   }
 
   function selectSchema(id: string | undefined) {
+    if (id !== selectedSchemaId) orderBeforeAction = undefined;
     selectedSchemaId = id;
     applySelectedHighlight();
     if (id) {
@@ -267,8 +269,16 @@
   /** The block and actions the buttons were built for, so a re-scan doesn't rebuild them. */
   let toolbarKey: string | undefined;
   let confirmRemoveTimer: ReturnType<typeof setTimeout> | undefined;
-  /** Set after a move or duplicate, so the next scan scrolls the re-rendered block into view. */
-  let followSelection = false;
+  /**
+   * The order of the page's blocks when a move or duplicate was clicked, until a scan finds another one and
+   * scrolls to the selected block. Any change of the page starts a scan, so the first scan after the click may
+   * still see the block in its old place.
+   */
+  let orderBeforeAction: string | undefined;
+
+  function blockOrder(): string {
+    return [...document.querySelectorAll('[data-ll-id]')].map(element => element.getAttribute('data-ll-id')).join(',');
+  }
 
   /**
    * The toolbar lives in a Shadow DOM, so the site's CSS can't restyle it and ours can't leak out.
@@ -328,7 +338,7 @@
       return;
     }
     clearTimeout(confirmRemoveTimer);
-    followSelection = action !== 'remove';
+    orderBeforeAction = action === 'remove' ? undefined : blockOrder();
     sendEditorData({ type: 'blockAction', id: selectedSchemaId, action });
   }
 
@@ -499,8 +509,8 @@
     });
 
     applySelectedHighlight();
-    if (followSelection && toolbarTarget) {
-      followSelection = false;
+    if (orderBeforeAction !== undefined && toolbarTarget && blockOrder() !== orderBeforeAction) {
+      orderBeforeAction = undefined;
       toolbarTarget.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
     }
     reportBlocks();

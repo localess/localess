@@ -3,7 +3,8 @@
 > Related: [`ll-table`](components/table.md)
 
 > **Status: complete.** No `MatDialog` usage remains — every dialog opens through `HlmDialogService`. The only Angular Material residue is
-> in `apps/web/src/app/app.config.ts` (`provideNativeDateAdapter()` and `MAT_PAGINATOR_DEFAULT_OPTIONS`, the latter with no consumer).
+> in `apps/web/src/app/app.config.ts` (`provideNativeDateAdapter()` and `MAT_PAGINATOR_DEFAULT_OPTIONS`, the latter with no consumer) and in `apps/web/src/styles.scss`
+> (the Material theme, `mat.theme`, and the `styles/_mat-*.scss` partials).
 
 > This document is now a reference for the Spartan/Helm patterns (`packages/ui/`) the migration settled on, and the traps found along the way.
 > Read it before touching any dialog, form, or notification code. The Material → Spartan mappings are kept to explain why the code looks
@@ -615,7 +616,7 @@ permission checkboxes until users got one role (2026-10-20); its options now liv
 `apps/web/src/app/shared/models/user-role.model.ts`:
 
 ```typescript
-export interface UserRoleOption { id: UserRole; label: string; desc: string; }
+export interface UserRoleOption { id: UserRole; label: string; icon: string; desc: string; }
 export const USER_ROLE_OPTIONS: readonly UserRoleOption[] = [ ... ];
 ```
 
@@ -871,7 +872,7 @@ item's `kind` discriminant:
 
 ```html
 <hlm-combobox-item [value]="item">
-  <ng-icon hlm size="sm" [name]="item.kind === 'FOLDER' ? 'lucideFolder' : 'lucideFileText'" />
+  <ng-icon hlm size="sm" [name]="item.kind === 'folder' ? 'lucideFolder' : 'lucideFileText'" />
   {{ item.name }}
 </hlm-combobox-item>
 ```

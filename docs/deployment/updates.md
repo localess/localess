@@ -176,4 +176,4 @@ If the upgrade contained no migrations (nothing new in `apps/server/drizzle/`), 
 version is enough.
 
 Changes made between the upgrade and the rollback are lost with the restore — keep the window short,
-or export the affected spaces first (Tasks → Export) and re-import after.
+or export the affected translations and schemas first (Translations / Schemas → Export) and re-import after.

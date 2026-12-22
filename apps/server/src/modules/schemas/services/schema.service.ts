@@ -1,10 +1,24 @@
-import { isSchemaInUse, type Schema, type SchemaExport, type SchemaField, SchemaType, type SchemaUsage } from '@localess/shared';
+import {
+  isSchemaInUse,
+  type Schema,
+  type SchemaExport,
+  type SchemaField,
+  SchemaType,
+  schemaTypeNameClash,
+  type SchemaUsage,
+} from '@localess/shared';
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 
 import type { SchemaEntity } from '../../../shared/entities/schema.entity.js';
 import { SpaceLookupRepository } from '../../../shared/repositories/space-lookup.repository.js';
 import { schemasByName, toSchema } from '../../../shared/transformers/schema.transformer.js';
-import { checkSchemaFields, docSchemaToExport, planSchemaPush, type SchemaPushPlan } from '../../../shared/utils/schema.utils.js';
+import {
+  checkSchemaFields,
+  docSchemaToExport,
+  planSchemaPush,
+  type SchemaPushPlan,
+  typeNameClashMessage,
+} from '../../../shared/utils/schema.utils.js';
 import { type NewSchema, type SchemaColumns, SchemaRepository } from '../repositories/schema.repository.js';
 import { inUseMessage, lostMessage } from '../utils/schema-conflicts.js';
 
@@ -52,8 +66,10 @@ export class SchemaService {
     return this.schemaRepository.findUsage(spaceId, (await this.requireSchema(spaceId, schemaId)).name);
   }
 
+  /** Refused (409) when the name is taken, or takes the type name of another schema (`schemaTypeName`). */
   async create(spaceId: string, input: NewSchema): Promise<Schema> {
     await this.requireSpace(spaceId);
+    await this.requireFreeTypeName(spaceId, input.name);
     return this.findSchema(spaceId, await this.schemaRepository.create(spaceId, input));
   }
 
@@ -81,10 +97,12 @@ export class SchemaService {
 
   /**
    * Changes the name; the id stays. Refused (409, saying where) while the schema is in use: the fields of other schemas
-   * and the contents refer to it by name, and are not rewritten. The repository checks again under the row's lock.
+   * and the contents refer to it by name, and are not rewritten. The repository checks again under the row's lock. A name
+   * taken, or one that takes another schema's type name (`schemaTypeName`), is refused (409).
    */
   async rename(spaceId: string, schemaId: string, name: string): Promise<Schema> {
-    await this.requireUnused(spaceId, schemaId);
+    const schema = await this.requireUnused(spaceId, schemaId);
+    await this.requireFreeTypeName(spaceId, name, schema.name);
     await this.schemaRepository.rename(spaceId, schemaId, name);
     return this.findSchema(spaceId, schemaId);
   }
@@ -132,6 +150,16 @@ export class SchemaService {
     const usage = await this.schemaRepository.findUsage(spaceId, schema.name);
     if (isSchemaInUse(usage)) throw new ConflictException(inUseMessage(schema.name, usage));
     return schema;
+  }
+
+  /**
+   * 409 when `name` takes the type name of another schema of the space (`schemaTypeName`: `hero-banner` and
+   * `HeroBanner` both take `HeroBanner`); `own` is the renamed schema's current name, which may share it.
+   */
+  private async requireFreeTypeName(spaceId: string, name: string, own?: string): Promise<void> {
+    const names = (await this.schemaRepository.findAll(spaceId)).map(it => it.name).filter(it => it !== own);
+    const other = schemaTypeNameClash(name, names);
+    if (other) throw new ConflictException(typeNameClashMessage(name, other));
   }
 
   /** The schema as written (404 when it went meanwhile). */

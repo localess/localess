@@ -26,11 +26,11 @@ describe('password reset', () => {
 
   beforeAll(async () => {
     t = await createTestApp({ LOCALESS_SMTP_URL: 'smtp://127.0.0.1:2525', LOCALESS_PUBLIC_URL: 'https://cms.example.com' });
-    admin = await createUser(t, { email: 'admin@example.com', password: 'admin-pass', role: 'ADMIN' });
-    target = await createUser(t, { email: 'forgetful@example.com', password: 'old-pass', role: 'VIEWER' });
-    await createUser(t, { email: 'manager@example.com', password: 'manager-pass', role: 'DEVELOPER' });
-    await createUser(t, { email: 'elsewhere@example.com', password: 'elsewhere-pass', role: 'VIEWER' });
-    await createUser(t, { email: 'flooded@example.com', password: 'flooded-pass', role: 'VIEWER' });
+    admin = await createUser(t, { email: 'admin@example.com', password: 'admin-pass', role: 'admin' });
+    target = await createUser(t, { email: 'forgetful@example.com', password: 'old-pass', role: 'viewer' });
+    await createUser(t, { email: 'manager@example.com', password: 'manager-pass', role: 'developer' });
+    await createUser(t, { email: 'elsewhere@example.com', password: 'elsewhere-pass', role: 'viewer' });
+    await createUser(t, { email: 'flooded@example.com', password: 'flooded-pass', role: 'viewer' });
     send = vi.spyOn(t.app.get(MailService), 'send').mockResolvedValue();
   });
 
@@ -65,7 +65,7 @@ describe('password reset', () => {
     onTestFinished(() => {
       vi.unstubAllEnvs();
     });
-    const user = await createUser(t, { email: 'locked@example.com', password: 'locked-pass', role: 'VIEWER' });
+    const user = await createUser(t, { email: 'locked@example.com', password: 'locked-pass', role: 'viewer' });
     const signIn = (password: string, remoteAddress: string) =>
       t.request({
         method: 'POST',
@@ -191,7 +191,7 @@ describe('password reset', () => {
     let n = 0;
     /** A user of its own per test, a link for them, and a session (made directly: no sign-in counts toward the limits). */
     async function withLink(password = 'own-pass') {
-      const user = await createUser(t, { email: `voided-${++n}@example.com`, password, role: 'VIEWER' });
+      const user = await createUser(t, { email: `voided-${++n}@example.com`, password, role: 'viewer' });
       const link = async () => tokenFrom((await t.app.get(PasswordResetService).createLink(user, 'https://cms.example.com')).url);
       const cookie = `${SESSION_COOKIE}=${(await t.app.get(SessionService).create(user.id)).token}`;
       return { user, token: await link(), link, cookie };
@@ -273,7 +273,7 @@ describe('password reset without SMTP', () => {
 
   beforeAll(async () => {
     t = await createTestApp();
-    await createUser(t, { email: 'someone@example.com', password: 'secret1', role: 'VIEWER' });
+    await createUser(t, { email: 'someone@example.com', password: 'secret1', role: 'viewer' });
   });
 
   afterAll(() => t?.close());

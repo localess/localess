@@ -120,7 +120,14 @@ describe('FormErrorHandlerService', () => {
   it('pattern recognizes ENUM_VALUE', () => {
     const service = setup();
     const message = service.errors({ pattern: { requiredPattern: `^${CommonPattern.ENUM_VALUE}$` } });
-    expect(message).toMatch(/^Should contain only a-z, A-Z, 0-9 and underscore/);
+    expect(message).toBe(
+      'Should contain only a-z, A-Z, 0-9, hyphen (-) and underscore (_). Should start with a letter and end with a letter or a digit.',
+    );
+  });
+
+  it('says which enum value is used twice', () => {
+    const service = setup();
+    expect(service.errors({ duplicateEnumValue: { value: 'large' } })).toBe("The value 'large' is used twice.");
   });
 
   it('pattern recognizes SCHEMA_FIELD_NAME_TRANSLATION', () => {

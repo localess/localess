@@ -37,7 +37,7 @@ export async function runChecks(config: AppConfig, db: Database, storage: Storag
       : `embedded Postgres in ${config.database.embedded.dataDir}, migrations applied`,
   );
 
-  const [{ admins }] = await db.select({ admins: count() }).from(users).where(eq(users.role, 'ADMIN'));
+  const [{ admins }] = await db.select({ admins: count() }).from(users).where(eq(users.role, 'admin'));
   add(
     'admin user',
     admins > 0 ? 'ok' : 'fail',

@@ -116,7 +116,7 @@ export const test = base.extend<Fixtures>({
     await use(async (options = {}) => {
       const email = `${uniqueId('user-')}@e2e.localess.test`;
       const password = `pw-${unique()}`;
-      const user = await api.createUser({ email, password, role: 'VIEWER', ...options });
+      const user = await api.createUser({ email, password, role: 'viewer', ...options });
       created.push(user.id);
       return { id: user.id, email, password };
     });

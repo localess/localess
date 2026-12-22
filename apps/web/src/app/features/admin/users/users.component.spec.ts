@@ -20,7 +20,7 @@ interface CurrentUser {
   role: string | undefined;
 }
 
-const ADMIN: CurrentUser = { id: 'adm', role: 'ADMIN' };
+const ADMIN: CurrentUser = { id: 'adm', role: 'admin' };
 
 function userStoreOf(user: CurrentUser) {
   return { provide: UserStore, useValue: { id: signal(user.id), role: signal(user.role) } };
@@ -177,18 +177,18 @@ describe('UsersComponent', () => {
 
   it('openEditDialog() updates the user and notifies success when confirmed', () => {
     const { component, open, update, success } = setup();
-    open.mockReturnValue({ closed$: of({ role: 'ADMIN' }) });
+    open.mockReturnValue({ closed$: of({ role: 'admin' }) });
 
     component.openEditDialog(user({ id: 'u1' }));
 
-    expect(update).toHaveBeenCalledWith('u1', { role: 'ADMIN' });
+    expect(update).toHaveBeenCalledWith('u1', { role: 'admin' });
     expect(success).toHaveBeenCalledWith('User has been updated.');
   });
 
   it('openEditDialog() notifies an error on failure', () => {
     const { component, open, update, error } = setup();
     update.mockReturnValue(throwError(() => new Error('boom')));
-    open.mockReturnValue({ closed$: of({ role: 'ADMIN' }) });
+    open.mockReturnValue({ closed$: of({ role: 'admin' }) });
 
     component.openEditDialog(user({ id: 'u1' }));
 
@@ -332,7 +332,7 @@ describe('UsersComponent', () => {
   it('shows a role by its label, no role as None', () => {
     const { component } = setup();
 
-    expect(component['roleLabel']('EDITOR')).toBe('Editor');
+    expect(component['roleLabel']('editor')).toBe('Editor');
     expect(component['roleLabel'](undefined)).toBe('None');
   });
 });

@@ -21,10 +21,10 @@ describe('app API: schemas', () => {
     editor = api(
       t,
       await userWithAccess(t, 'editor@example.com', {
-        role: 'DEVELOPER',
+        role: 'developer',
       }),
     );
-    contentReader = api(t, await userWithAccess(t, 'reader@example.com', { role: 'VIEWER' }));
+    contentReader = api(t, await userWithAccess(t, 'reader@example.com', { role: 'viewer' }));
     // Every role reads schemas: only a user without one may not.
     other = api(t, await userWithAccess(t, 'other@example.com', { role: null }));
   });
@@ -34,50 +34,50 @@ describe('app API: schemas', () => {
   const ids: Record<string, string> = {};
 
   it('creates schemas with a UUIDv7 id and a unique name, refusing duplicates and bad names', async () => {
-    const response = await editor.post(base, { name: 'page', type: 'ROOT', displayName: 'Page' });
+    const response = await editor.post(base, { name: 'page', type: 'root', displayName: 'Page' });
     expect(response.statusCode).toBe(201);
-    expect(response.json()).toMatchObject({ id: expect.stringMatching(UUID_V7), name: 'page', type: 'ROOT', displayName: 'Page' });
+    expect(response.json()).toMatchObject({ id: expect.stringMatching(UUID_V7), name: 'page', type: 'root', displayName: 'Page' });
     expect(response.json()).not.toHaveProperty('spaceId');
     ids['page'] = response.json().id;
-    expect((await editor.post(base, { name: 'page', type: 'NODE' })).statusCode).toBe(409);
-    expect((await editor.post(base, { name: 'bad name!', type: 'NODE' })).statusCode).toBe(400);
-    expect((await editor.post('/api/app/spaces/missing/schemas', { name: 'xx', type: 'NODE' })).statusCode).toBe(404);
+    expect((await editor.post(base, { name: 'page', type: 'node' })).statusCode).toBe(409);
+    expect((await editor.post(base, { name: 'bad name!', type: 'node' })).statusCode).toBe(400);
+    expect((await editor.post('/api/app/spaces/missing/schemas', { name: 'xx', type: 'node' })).statusCode).toBe(404);
   });
 
   it('takes the names an export imports again: the push and import rule, on create and rename', async () => {
     for (const name of ['Content', 'content', 'Translations', '1', '1card', 'a', 'card-', 'x'.repeat(51), 'my card']) {
-      const created = await editor.post(base, { name, type: 'NODE' });
+      const created = await editor.post(base, { name, type: 'node' });
       expect(created.statusCode, name).toBe(400);
       expect((await editor.put(`${base}/${ids['page']}/name`, { name })).statusCode, name).toBe(400);
     }
-    expect((await editor.post(base, { name: 'Content', type: 'NODE' })).json().message).toEqual(['name: Reserved schema name']);
+    expect((await editor.post(base, { name: 'Content', type: 'node' })).json().message).toEqual(['name: Reserved schema name']);
     for (const name of ['hero-banner', 'hero_banner', 'blog.post', 'x'.repeat(50)]) {
-      const created = await editor.post(base, { name, type: 'NODE' });
+      const created = await editor.post(base, { name, type: 'node' });
       expect(created.statusCode, name).toBe(201);
       expect((await editor.delete(`${base}/${created.json().id}`)).statusCode).toBe(204);
     }
   });
 
   it('can be read by any role, ordered by name and filtered by type', async () => {
-    ids['colors'] = (await editor.post(base, { name: 'colors', type: 'ENUM' })).json().id;
+    ids['colors'] = (await editor.post(base, { name: 'colors', type: 'enum' })).json().id;
     expect((await contentReader.get(base)).json().map((s: { name: string }) => s.name)).toEqual(['colors', 'page']);
-    expect((await contentReader.get(`${base}?type=ENUM`)).json().map((s: { id: string }) => s.id)).toEqual([ids['colors']]);
+    expect((await contentReader.get(`${base}?type=enum`)).json().map((s: { id: string }) => s.id)).toEqual([ids['colors']]);
     expect((await contentReader.get(`${base}/${ids['page']}`)).json().name).toBe('page');
     // Routes take the UUID only, not the name.
     expect((await contentReader.get(`${base}/page`)).statusCode).toBe(404);
     expect((await other.get(base)).statusCode).toBe(403);
-    expect((await contentReader.post(base, { name: 'x', type: 'NODE' })).statusCode).toBe(403);
+    expect((await contentReader.post(base, { name: 'x', type: 'node' })).statusCode).toBe(403);
   });
 
   it('replaces the editable fields, clearing absent ones', async () => {
     const url = `${base}/${ids['page']}`;
-    await editor.put(url, { displayName: 'Page', description: 'A page', fields: [{ name: 'title', kind: 'TEXT' }] });
-    const response = await editor.put(url, { fields: [{ name: 'title', kind: 'TEXT', translatable: true }] });
+    await editor.put(url, { displayName: 'Page', description: 'A page', fields: [{ name: 'title', kind: 'text' }] });
+    const response = await editor.put(url, { fields: [{ name: 'title', kind: 'text', translatable: true }] });
     expect(response.json()).toEqual({
       id: ids['page'],
       name: 'page',
-      type: 'ROOT',
-      fields: [{ name: 'title', kind: 'TEXT', translatable: true }],
+      type: 'root',
+      fields: [{ name: 'title', kind: 'text', translatable: true }],
       createdAt: expect.any(String),
       updatedAt: expect.any(String),
     });
@@ -87,10 +87,10 @@ describe('app API: schemas', () => {
     const url = `${base}/${ids['page']}`;
     for (const fields of [
       [{ name: 'title', kind: 'WIDGET' }],
-      [{ name: 'Bad Name', kind: 'TEXT' }],
-      [{ name: '_schema', kind: 'TEXT' }],
-      [{ name: 'color', kind: 'OPTION' }],
-      [{ name: 'title', kind: 'TEXT', maxLength: 'long' }],
+      [{ name: 'Bad Name', kind: 'text' }],
+      [{ name: '_schema', kind: 'text' }],
+      [{ name: 'color', kind: 'option' }],
+      [{ name: 'title', kind: 'text', maxLength: 'long' }],
     ]) {
       expect((await editor.put(url, { fields })).statusCode, JSON.stringify(fields)).toBe(400);
     }
@@ -98,13 +98,13 @@ describe('app API: schemas', () => {
 
     const response = await editor.put(url, {
       fields: [
-        { name: 'title', kind: 'TEXT', translatable: true, extra: 1 },
-        { name: 'next', kind: 'REFERENCE', translatable: true },
+        { name: 'title', kind: 'text', translatable: true, extra: 1 },
+        { name: 'next', kind: 'reference', translatable: true },
       ],
     });
     expect(response.json().fields).toEqual([
-      { name: 'title', kind: 'TEXT', translatable: true },
-      { name: 'next', kind: 'REFERENCE' },
+      { name: 'title', kind: 'text', translatable: true },
+      { name: 'next', kind: 'reference' },
     ]);
   });
 
@@ -114,49 +114,67 @@ describe('app API: schemas', () => {
     const refused = await editor.put(url, {
       previewField: 'body',
       fields: [
-        { name: 'title', kind: 'TEXT' },
-        { name: 'title', kind: 'TEXTAREA' },
-        { name: 'body', kind: 'RICH_TEXT' },
-        { name: 'items', kind: 'SCHEMAS', schemas: ['page', 'gone'] },
-        { name: 'color', kind: 'OPTION', source: 'page' },
+        { name: 'title', kind: 'text' },
+        { name: 'title', kind: 'textarea' },
+        { name: 'body', kind: 'richtext' },
+        { name: 'items', kind: 'schemas', schemas: ['page', 'gone'] },
+        { name: 'color', kind: 'option', source: 'page' },
       ],
     });
     expect(refused.statusCode).toBe(400);
     expect(refused.json().message).toBe(
-      "Schema 'page' is not valid: field 'title' is defined more than once; preview field 'body' is a RICH_TEXT field, which can not be a preview; " +
-        "field 'items' allows 'page', which is not a NODE schema; field 'items' allows 'gone', which does not exist; " +
-        "field 'color' takes its options from 'page', which is not an ENUM schema",
+      "Schema 'page' is not valid: field 'title' is defined more than once; preview field 'body' is a richtext field, which can not be a preview; " +
+        "field 'items' allows 'page', which is not a node schema; field 'items' allows 'gone', which does not exist; " +
+        "field 'color' takes its options from 'page', which is not an enum schema",
     );
     expect((await editor.get(url)).json().fields).toEqual(before);
     const ok = await editor.put(url, {
       previewField: 'title',
       fields: [
-        { name: 'title', kind: 'TEXT' },
-        { name: 'color', kind: 'OPTION', source: 'colors' },
+        { name: 'title', kind: 'text' },
+        { name: 'color', kind: 'option', source: 'colors' },
       ],
     });
     expect(ok.statusCode).toBe(200);
-    await editor.put(url, { fields: [{ name: 'title', kind: 'TEXT', translatable: true }] });
+    await editor.put(url, { fields: [{ name: 'title', kind: 'text', translatable: true }] });
   });
 
   it('stores only what a schema type has: fields and a preview field for ROOT/NODE, values for ENUM', async () => {
     const page = await editor.put(`${base}/${ids['page']}`, {
       previewField: 'title',
-      fields: [{ name: 'title', kind: 'TEXT' }],
+      fields: [{ name: 'title', kind: 'text' }],
       values: [{ name: 'Red', value: 'red' }],
     });
-    expect(page.json()).toMatchObject({ previewField: 'title', fields: [{ name: 'title', kind: 'TEXT' }] });
+    expect(page.json()).toMatchObject({ previewField: 'title', fields: [{ name: 'title', kind: 'text' }] });
     expect(page.json()).not.toHaveProperty('values');
 
     const colors = await editor.put(`${base}/${ids['colors']}`, {
       previewField: 'title',
-      fields: [{ name: 'title', kind: 'TEXT' }],
+      fields: [{ name: 'title', kind: 'text' }],
       values: [{ name: 'Red', value: 'red' }],
     });
-    expect(colors.json()).toMatchObject({ type: 'ENUM', values: [{ name: 'Red', value: 'red' }] });
+    expect(colors.json()).toMatchObject({ type: 'enum', values: [{ name: 'Red', value: 'red' }] });
     expect(colors.json()).not.toHaveProperty('fields');
     expect(colors.json()).not.toHaveProperty('previewField');
-    await editor.put(`${base}/${ids['page']}`, { fields: [{ name: 'title', kind: 'TEXT', translatable: true }] });
+    await editor.put(`${base}/${ids['page']}`, { fields: [{ name: 'title', kind: 'text', translatable: true }] });
+  });
+
+  it('refuses a name taking the type name of another schema (hero-banner and HeroBanner), on create and rename', async () => {
+    const hero = await editor.post(base, { name: 'HeroBanner', type: 'node' });
+    expect(hero.statusCode).toBe(201);
+    for (const name of ['hero-banner', 'heroBanner', 'hero_banner']) {
+      const created = await editor.post(base, { name, type: 'node' });
+      expect(created.statusCode, name).toBe(409);
+      expect(created.json().message, name).toBe(
+        `Schema '${name}' takes the type name HeroBanner, as the schema 'HeroBanner' does: use another name`,
+      );
+    }
+    const other = await editor.post(base, { name: 'Promo', type: 'node' });
+    expect((await editor.put(`${base}/${other.json().id}/name`, { name: 'hero.banner' })).statusCode).toBe(409);
+    // Its own type name: a rename that only changes the spelling.
+    const respelled = await editor.put(`${base}/${hero.json().id}/name`, { name: 'hero-banner' });
+    expect(respelled.statusCode).toBe(200);
+    for (const it of [hero, other]) expect((await editor.delete(`${base}/${it.json().id}`)).statusCode).toBe(204);
   });
 
   it('renames: a new name under the same id, refusing a taken name', async () => {
@@ -168,7 +186,7 @@ describe('app API: schemas', () => {
   });
 
   it('creates a schema to delete later', async () => {
-    const created = (await editor.post(base, { name: 'hero', type: 'NODE' })).json();
+    const created = (await editor.post(base, { name: 'hero', type: 'node' })).json();
     expect(created.id).toMatch(UUID_V7);
     ids['hero'] = created.id;
   });
@@ -181,7 +199,7 @@ describe('app API: schemas', () => {
       spaceId: S1,
       id: newUuid(),
       parentId: docsFolder,
-      kind: 'DOCUMENT' as const,
+      kind: 'document' as const,
       name,
       slug: name,
       schema: 'blocks',
@@ -189,19 +207,19 @@ describe('app API: schemas', () => {
     });
 
     beforeAll(async () => {
-      card = (await editor.post(base, { name: 'card', type: 'NODE' })).json().id;
-      blocks = (await editor.post(base, { name: 'blocks', type: 'ROOT' })).json().id;
+      card = (await editor.post(base, { name: 'card', type: 'node' })).json().id;
+      blocks = (await editor.post(base, { name: 'blocks', type: 'root' })).json().id;
       await editor.put(`${base}/${blocks}`, {
         fields: [
-          { name: 'items', kind: 'SCHEMAS', schemas: ['card'] },
-          { name: 'color', kind: 'OPTION', source: 'colors' },
-          { name: 'tint', kind: 'OPTIONS', source: 'colors' },
+          { name: 'items', kind: 'schemas', schemas: ['card'] },
+          { name: 'color', kind: 'option', source: 'colors' },
+          { name: 'tint', kind: 'options', source: 'colors' },
         ],
       });
       // A NODE allowing itself as a block: nested cards.
-      await editor.put(`${base}/${card}`, { fields: [{ name: 'children', kind: 'SCHEMAS', schemas: ['card'] }] });
+      await editor.put(`${base}/${card}`, { fields: [{ name: 'children', kind: 'schemas', schemas: ['card'] }] });
       // Blocks inside content data are not looked at: only `contents.schema`.
-      await t.db.insert(contents).values({ spaceId: S1, id: docsFolder, kind: 'FOLDER', name: 'Docs', slug: 'docs' });
+      await t.db.insert(contents).values({ spaceId: S1, id: docsFolder, kind: 'folder', name: 'Docs', slug: 'docs' });
       await t.db
         .insert(contents)
         .values([
@@ -253,7 +271,7 @@ describe('app API: schemas', () => {
       // Its own field allowing it follows the new name.
       expect((await editor.put(`${base}/${card}/name`, { name: 'tile' })).json()).toMatchObject({
         name: 'tile',
-        fields: [{ name: 'children', kind: 'SCHEMAS', schemas: ['tile'] }],
+        fields: [{ name: 'children', kind: 'schemas', schemas: ['tile'] }],
       });
       expect((await editor.delete(`${base}/${card}`)).statusCode).toBe(204);
     });
@@ -261,12 +279,12 @@ describe('app API: schemas', () => {
 
   it('writes no field that refers to a schema gone since the service checked it', async () => {
     const repository = t.app.get(SchemaRepository);
-    const gone = await repository.create(S1, { name: 'gone', type: 'NODE' });
+    const gone = await repository.create(S1, { name: 'gone', type: 'node' });
     const stale = { fields: [{ name: 'hero', kind: SchemaFieldKind.SCHEMA, schemas: ['gone'] }] as SchemaField[] };
     await repository.delete(S1, gone);
     // As if the service checked while `gone` still existed: the same check again under the lock, a 409.
     await expect(repository.update(S1, ids['page'], stale)).rejects.toThrow("Schema 'gone' was renamed or deleted meanwhile");
-    expect((await editor.get(`${base}/${ids['page']}`)).json().fields).toEqual([{ name: 'title', kind: 'TEXT', translatable: true }]);
+    expect((await editor.get(`${base}/${ids['page']}`)).json().fields).toEqual([{ name: 'title', kind: 'text', translatable: true }]);
   });
 
   it('deletes', async () => {

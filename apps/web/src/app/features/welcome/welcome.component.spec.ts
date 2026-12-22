@@ -7,7 +7,7 @@ import { UserStore } from '@core/stores/user.store';
 
 import { WelcomeComponent } from './welcome.component';
 
-async function setup(hasNoSpaces: boolean, role: UserRole | undefined = 'ADMIN') {
+async function setup(hasNoSpaces: boolean, role: UserRole | undefined = 'admin') {
   await TestBed.configureTestingModule({
     imports: [WelcomeComponent],
     providers: [
@@ -51,7 +51,7 @@ describe('WelcomeComponent', () => {
   it('explains itself to a user who has no spaces and may not create one', async () => {
     // Only an admin creates spaces, so the button would fail. Hiding it without saying anything
     // would leave this user on a blank page with no reason given.
-    const { fixture } = await setup(true, 'DEVELOPER');
+    const { fixture } = await setup(true, 'developer');
 
     expect(el(fixture, 'create-first-space')).toBeNull();
     expect(el(fixture, 'no-space-access')).not.toBeNull();

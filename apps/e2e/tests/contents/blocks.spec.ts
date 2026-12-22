@@ -14,13 +14,13 @@ test.describe('Contents → form: nested blocks', () => {
     const card = uniqueId('Card');
     await api.createSchema(space.id, {
       name: card,
-      type: 'NODE',
+      type: 'node',
       displayName: 'Card',
-      fields: [{ name: 'heading', kind: 'TEXT', displayName: 'Heading' }],
+      fields: [{ name: 'heading', kind: 'text', displayName: 'Heading' }],
     });
     const schema = await pageSchema(api, space, [
-      { name: 'title', kind: 'TEXT', displayName: 'Title' },
-      { name: 'hero', kind: 'SCHEMA', displayName: 'Hero', schemas: [card] },
+      { name: 'title', kind: 'text', displayName: 'Title' },
+      { name: 'hero', kind: 'schema', displayName: 'Hero', schemas: [card] },
     ]);
     const doc = await api.createDocument(space.id, { name: 'Home', slug: 'home', schema: schema.name });
     const contents = new ContentsPage(page);
@@ -72,17 +72,17 @@ test.describe('Contents → form: nested blocks', () => {
     const quote = uniqueId('Quote');
     await api.createSchema(space.id, {
       name: card,
-      type: 'NODE',
+      type: 'node',
       displayName: 'Card',
-      fields: [{ name: 'heading', kind: 'TEXT', displayName: 'Heading' }],
+      fields: [{ name: 'heading', kind: 'text', displayName: 'Heading' }],
     });
     await api.createSchema(space.id, {
       name: quote,
-      type: 'NODE',
+      type: 'node',
       displayName: 'Quote',
-      fields: [{ name: 'text', kind: 'TEXT', displayName: 'Text' }],
+      fields: [{ name: 'text', kind: 'text', displayName: 'Text' }],
     });
-    const schema = await pageSchema(api, space, [{ name: 'body', kind: 'SCHEMAS', displayName: 'Body', schemas: [card, quote] }]);
+    const schema = await pageSchema(api, space, [{ name: 'body', kind: 'schemas', displayName: 'Body', schemas: [card, quote] }]);
     const doc = await api.createDocument(space.id, { name: 'Landing', slug: 'landing', schema: schema.name });
     const contents = new ContentsPage(page);
     const body = contents.blockField('Body');

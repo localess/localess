@@ -7,7 +7,7 @@ import { anonymousRequest, expect, test } from '../support/fixtures';
 // App API stores, what the next export returns).
 interface SchemaExportDto {
   id: string;
-  type: 'ROOT' | 'NODE' | 'ENUM';
+  type: 'root' | 'node' | 'enum';
   displayName?: string;
   fields?: { name: string; kind: string; displayName?: string; schemas?: string[] }[];
   [key: string]: unknown;
@@ -37,23 +37,23 @@ function push(client: APIRequestContext, spaceId: string, data: { schemas: Schem
   return client.post(`/api/management/v1/spaces/${spaceId}/schemas`, { data });
 }
 
-const page = (fields: SchemaExportDto['fields'] = [{ name: 'title', kind: 'TEXT', displayName: 'Title' }]): SchemaExportDto => ({
+const page = (fields: SchemaExportDto['fields'] = [{ name: 'title', kind: 'text', displayName: 'Title' }]): SchemaExportDto => ({
   id: 'page',
-  type: 'ROOT',
+  type: 'root',
   displayName: 'Page',
   fields,
 });
 
 test.describe('Management API → schemas', () => {
   test('exports the schemas by name, without row ids or timestamps', async ({ api, space, playwright, baseURL }) => {
-    await api.createSchema(space.id, { name: 'page', type: 'ROOT', displayName: 'Page', fields: [{ name: 'title', kind: 'TEXT' }] });
-    await api.createSchema(space.id, { name: 'colors', type: 'ENUM' });
+    await api.createSchema(space.id, { name: 'page', type: 'root', displayName: 'Page', fields: [{ name: 'title', kind: 'text' }] });
+    await api.createSchema(space.id, { name: 'colors', type: 'enum' });
     const client = await managementClient(api, space.id, playwright, baseURL);
     try {
       const schemas = await exported(client, space.id);
       expect(schemas.map(it => it.id).sort()).toEqual(['colors', 'page']);
       const pageExport = schemas.find(it => it.id === 'page')!;
-      expect(pageExport).toMatchObject({ type: 'ROOT', displayName: 'Page', fields: [{ name: 'title', kind: 'TEXT' }] });
+      expect(pageExport).toMatchObject({ type: 'root', displayName: 'Page', fields: [{ name: 'title', kind: 'text' }] });
       for (const key of ['name', 'createdAt', 'updatedAt']) expect(pageExport).not.toHaveProperty(key);
       expect(pageExport.id).not.toMatch(/^[0-9a-f-]{36}$/);
     } finally {
@@ -62,19 +62,19 @@ test.describe('Management API → schemas', () => {
   });
 
   test('a push creates and updates; a repeat push reports them unchanged', async ({ api, space, playwright, baseURL }) => {
-    await api.createSchema(space.id, { name: 'page', type: 'ROOT', displayName: 'Page', fields: [{ name: 'title', kind: 'TEXT' }] });
-    await api.createSchema(space.id, { name: 'footer', type: 'NODE', displayName: 'Footer' });
+    await api.createSchema(space.id, { name: 'page', type: 'root', displayName: 'Page', fields: [{ name: 'title', kind: 'text' }] });
+    await api.createSchema(space.id, { name: 'footer', type: 'node', displayName: 'Footer' });
     const client = await managementClient(api, space.id, playwright, baseURL);
     try {
       const before = await exported(client, space.id);
       const footer = before.find(it => it.id === 'footer')!;
       const schemas = [
         page([
-          { name: 'title', kind: 'TEXT' },
-          { name: 'summary', kind: 'TEXTAREA' },
+          { name: 'title', kind: 'text' },
+          { name: 'summary', kind: 'textarea' },
         ]),
         footer,
-        { id: 'card', type: 'NODE', displayName: 'Card' } as SchemaExportDto,
+        { id: 'card', type: 'node', displayName: 'Card' } as SchemaExportDto,
       ];
 
       // Action 1: the push. Post-check: the answer, the App API and the next export.
@@ -88,7 +88,7 @@ test.describe('Management API → schemas', () => {
       const after = await stored(api, space.id);
       expect([...after.keys()].sort()).toEqual(['card', 'footer', 'page']);
       expect(after.get('page')?.fields?.map(it => it.name)).toEqual(['title', 'summary']);
-      expect((await exported(client, space.id)).find(it => it.id === 'card')).toMatchObject({ type: 'NODE', displayName: 'Card' });
+      expect((await exported(client, space.id)).find(it => it.id === 'card')).toMatchObject({ type: 'node', displayName: 'Card' });
 
       // Action 2: the same push again. Post-check: nothing changes.
       expect(await (await push(client, space.id, { schemas })).json()).toMatchObject({
@@ -100,8 +100,8 @@ test.describe('Management API → schemas', () => {
   });
 
   test('a push keeps the schemas it leaves out', async ({ api, space, playwright, baseURL }) => {
-    await api.createSchema(space.id, { name: 'page', type: 'ROOT', displayName: 'Page', fields: [{ name: 'title', kind: 'TEXT' }] });
-    await api.createSchema(space.id, { name: 'legacy', type: 'NODE' });
+    await api.createSchema(space.id, { name: 'page', type: 'root', displayName: 'Page', fields: [{ name: 'title', kind: 'text' }] });
+    await api.createSchema(space.id, { name: 'legacy', type: 'node' });
     const client = await managementClient(api, space.id, playwright, baseURL);
     try {
       // Action: push only page. Post-check: legacy is still there.
@@ -125,10 +125,10 @@ test.describe('Management API → schemas', () => {
       const old = await client.post(`/api/management/v1/spaces/${space.id}/schemas`, { data: { type: 'upsert', schemas: [page()] } });
       expect(old.status()).toBe(400);
       expect((await old.json()).message).toBe('Bad request body');
-      const noBlocks = await push(client, space.id, { schemas: [page([{ name: 'body', kind: 'SCHEMAS', schemas: [] }])] });
+      const noBlocks = await push(client, space.id, { schemas: [page([{ name: 'body', kind: 'schemas', schemas: [] }])] });
       expect(noBlocks.status()).toBe(400);
       const missing = await push(client, space.id, {
-        schemas: [page([{ name: 'body', kind: 'SCHEMAS', schemas: ['gone'] }])],
+        schemas: [page([{ name: 'body', kind: 'schemas', schemas: ['gone'] }])],
       });
       expect(missing.status()).toBe(400);
       expect(await missing.text()).toContain('gone');
@@ -139,13 +139,13 @@ test.describe('Management API → schemas', () => {
   });
 
   test("the OpenAPI document describes the space's schemas", async ({ api, space, playwright, baseURL }) => {
-    await api.createSchema(space.id, { name: 'card', type: 'NODE', fields: [{ name: 'heading', kind: 'TEXT' }] });
+    await api.createSchema(space.id, { name: 'card', type: 'node', fields: [{ name: 'heading', kind: 'text' }] });
     await api.createSchema(space.id, {
       name: 'landing',
-      type: 'ROOT',
+      type: 'root',
       fields: [
-        { name: 'title', kind: 'TEXT', required: true },
-        { name: 'body', kind: 'SCHEMAS', schemas: ['card'] },
+        { name: 'title', kind: 'text', required: true },
+        { name: 'body', kind: 'schemas', schemas: ['card'] },
       ],
     });
     const client = await managementClient(api, space.id, playwright, baseURL);

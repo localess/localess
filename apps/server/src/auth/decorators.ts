@@ -22,8 +22,8 @@ export interface CdnTokenRule {
 export const Public = () => SetMetadata(IS_PUBLIC, true);
 
 /**
- * The signed-in user's role must be `roles`, or one of the list: `@RequireRole('ADMIN')`, `@RequireRole(CONTENT_WRITERS)`
- * (the lists of `@localess/shared` `roles.ts`, which the web's guards read too). `ADMIN` passes only where it is named.
+ * The signed-in user's role must be `roles`, or one of the list: `@RequireRole('admin')`, `@RequireRole(CONTENT_WRITERS)`
+ * (the lists of `@localess/shared` `roles.ts`, which the web's guards read too). `admin` passes only where it is named.
  * On a method it replaces the controller's. Every session route declares this or `@SignedIn()`: one with neither is refused.
  */
 export const RequireRole = (roles: UserRole | readonly UserRole[]) =>

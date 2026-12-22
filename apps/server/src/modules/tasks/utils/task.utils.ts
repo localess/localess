@@ -4,7 +4,7 @@ import { sanitizeFileName, toFileName } from '../../../shared/utils/file-name.js
 
 /** What a job reports back; written onto the task row by the worker. */
 export interface TaskOutcome {
-  status: 'FINISHED' | 'ERROR';
+  status: 'finished' | 'error';
   /** An export's file. Everything else a job has to say goes to its logs. */
   file?: TaskFile;
 }

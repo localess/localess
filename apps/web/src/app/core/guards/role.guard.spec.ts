@@ -24,13 +24,13 @@ describe('roleGuard', () => {
   }
 
   it('lets a role of the list through, or the one role named', async () => {
-    expect(await firstValueFrom(run({ role: 'EDITOR' }, CONTENT_WRITERS).result)).toBe(true);
+    expect(await firstValueFrom(run({ role: 'editor' }, CONTENT_WRITERS).result)).toBe(true);
     TestBed.resetTestingModule();
-    expect(await firstValueFrom(run({ role: 'ADMIN' }, 'ADMIN').result)).toBe(true);
+    expect(await firstValueFrom(run({ role: 'admin' }, 'admin').result)).toBe(true);
   });
 
   it('redirects a role outside the list, or a user without a role', async () => {
-    const denied = run({ role: 'TRANSLATOR' }, CONTENT_WRITERS);
+    const denied = run({ role: 'translator' }, CONTENT_WRITERS);
     expect(await firstValueFrom(denied.result)).toBe(denied.redirect);
     TestBed.resetTestingModule();
     const noRole = run({}, ADMINS);
@@ -38,7 +38,7 @@ describe('roleGuard', () => {
   });
 
   it('waits for the session check before deciding', async () => {
-    const { result, loaded } = run({ role: 'ADMIN', loaded: false }, ADMINS);
+    const { result, loaded } = run({ role: 'admin', loaded: false }, ADMINS);
     let decided: boolean | UrlTree | undefined;
     const subscription = result.subscribe(it => (decided = it));
     TestBed.tick();

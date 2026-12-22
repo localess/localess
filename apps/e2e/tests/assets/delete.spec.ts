@@ -104,11 +104,11 @@ test.describe('Assets → delete', () => {
     const file = await api.uploadAsset(space.id, pngFile('used.png'));
     const schema = await api.createSchema(space.id, {
       name: uniqueId('page'),
-      type: 'ROOT',
-      fields: [{ name: 'image', kind: 'ASSET' }],
+      type: 'root',
+      fields: [{ name: 'image', kind: 'asset' }],
     });
     const doc = await api.createDocument(space.id, { name: 'Home', slug: 'home', schema: schema.name });
-    await api.saveDocumentData(space.id, doc, { image: { kind: 'ASSET', uri: file.id } }, [file.id]);
+    await api.saveDocumentData(space.id, doc, { image: { kind: 'asset', uri: file.id } }, [file.id]);
     const assets = new AssetsPage(page);
 
     // Pre-check
@@ -125,7 +125,7 @@ test.describe('Assets → delete', () => {
     await page.reload();
     await expect(assets.emptyFolder).toBeVisible();
     expect(await assetNamed(api, space.id, 'used.png')).toBeUndefined();
-    const contents = await api.everyPageOf<{ id: string }>(`/api/app/spaces/${space.id}/contents?kind=DOCUMENT&deep=true`);
+    const contents = await api.everyPageOf<{ id: string }>(`/api/app/spaces/${space.id}/contents?kind=document&deep=true`);
     expect(contents.map(it => it.id)).toEqual([doc.id]);
   });
 

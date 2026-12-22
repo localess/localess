@@ -7,7 +7,7 @@ its file holds the SDK-side detail)
 ## Problem
 
 Visual Editor live edits send only the document's field data: `input` / `change` are
-`{ type, documentId, data }` (`edit-document.component.ts:639, 645, 658`; type in
+`{ type, documentId, data }` (`edit-document.component.ts:643, 649, 664`; type in
 `edit-document.model.ts:36`), built by `extractContent()`. The `links`, `references` and `assets` maps
 the app fetched at page load never change during editing, so a link, reference or image picked in the
 editor doesn't resolve in the preview: links go to `/not-found`, references render empty, images lose
@@ -27,13 +27,13 @@ appear in `data`:
 ```
 
 1. **`links` and `assets` first.**
-   - `links`: `ContentMetadata` for every document id a LINK in `data` points to, from the documents
-     list the editor already holds (`documents()` in `edit-document-schema.component.ts:142`).
-   - `assets`: `AssetMetadata` (as served by the API — `content.service.ts:332-390`) for every asset id
+   - `links`: `ContentMetadata` for every document id a `link` in `data` points to, from the documents
+     list the editor already holds (`documents()` in `edit-document-schema.component.ts:157`).
+   - `assets`: `AssetMetadata` (as served by the API — `ContentDeliveryService.resolveAssets`, `toAssetMetadata`) for every asset id
      in `data`, from a per-document cache filled by the asset pickers, which already load each asset.
 2. **`references` next.** For every referenced document id in `data`: the document the reference
    pickers already load, with `extractContent` applied for the selected locale (client-side,
-   `features/spaces/contents/shared/content.utils.ts`), shaped like the API's resolved reference (`stripStorageIds`). One level
+   `@localess/shared`, `packages/shared/src/content.ts`), shaped like the API's resolved reference (`stripStorageIds`). One level
    deep, as the API does.
 
 Keep payloads bounded: only ids present in the current `data`, recomputed per event, with the caches

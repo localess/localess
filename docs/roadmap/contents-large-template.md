@@ -17,6 +17,8 @@ tests them:
 - publishing a folder publishes everything under it in one transaction under the space's contents lock;
 - the CDN `/links` index is one snapshot of every folder and document, filtered in memory.
 
+Superseded: the Contents page and the references picker are paged, sorted and searched on the server (`GET …/contents`, [Pagination](../server/pagination.md), [Search](search.md)), and the space loads light lists without data (`GET …/contents/documents`; `findAllDocuments` is gone); what "Non-goals" and "Seen while designing" say about it is as designed.
+
 ## Goals
 
 1. A test template `contents_large` ("Contents (large)"), same rule as the other test templates; nothing published.
@@ -42,7 +44,7 @@ tests them:
 
 - **Locale:** English only (my call: the scale is in the number of documents; locales multiply publish cost without
   testing anything new here).
-- **Schema** `article` (ROOT): `title` TEXT, `body` TEXTAREA, `related` REFERENCE, `link` LINK.
+- **Schema** `article` (root): `title` (`text`), `body` (`textarea`), `related` (`reference`), `link` (`link`).
 - **Tree** (slugs; names in brackets):
   - `archive` [Archive]: 1,000 documents `doc-0001` … `doc-1000` [Doc 0001 …], flat — for paging and sorting.
   - `blog` [Blog] → `2022` … `2026` [2022 …] → `01` … `12` [01 …] → 16 documents each, `post-01` … `post-16`
@@ -65,7 +67,7 @@ tests them:
   documents (its 12 month folders are listed before and after: the published index always lists every folder), a post
   is delivered; unpublish it → none of the 192 published, the drafts stay. Time recorded.
 - **`/links` at size**: the draft index has 2,067 entries; `parentSlug=blog` with `excludeChildren=true` gives the 5
-  years; `kind=DOCUMENT` gives 2,000.
+  years; `kind=document` gives 2,000.
 - **References picker**: in `Page 01`, pick `Doc 0999` from `Archive` (page 50) → saved, delivered.
 - **Link field at 2,000 documents**: in `Page 01`, the document list opens and finds `Doc 1000` by typing; picking it
   saves a content link. The time to open the list is recorded (it renders every document).

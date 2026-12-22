@@ -38,7 +38,7 @@ describe('app API: space templates', () => {
 
     beforeAll(async () => {
       t = await createTestApp({ LOCALESS_TEST_TEMPLATES: 'true' });
-      admin = api(t, await userWithAccess(t, 'admin@example.com', { role: 'ADMIN' }));
+      admin = api(t, await userWithAccess(t, 'admin@example.com', { role: 'admin' }));
     });
 
     afterAll(() => t?.close());
@@ -84,11 +84,11 @@ describe('app API: space templates', () => {
 
     beforeAll(async () => {
       t = await createTestApp();
-      admin = api(t, await userWithAccess(t, 'admin@example.com', { role: 'ADMIN' }));
+      admin = api(t, await userWithAccess(t, 'admin@example.com', { role: 'admin' }));
       // Creating a space, from a template or not, is an admin's: two admins, and a developer who may not.
-      manager = api(t, await userWithAccess(t, 'manager@example.com', { role: 'ADMIN' }));
-      designer = api(t, await userWithAccess(t, 'designer@example.com', { role: 'ADMIN' }));
-      reader = api(t, await userWithAccess(t, 'reader@example.com', { role: 'DEVELOPER' }));
+      manager = api(t, await userWithAccess(t, 'manager@example.com', { role: 'admin' }));
+      designer = api(t, await userWithAccess(t, 'designer@example.com', { role: 'admin' }));
+      reader = api(t, await userWithAccess(t, 'reader@example.com', { role: 'developer' }));
     });
 
     afterAll(() => t?.close());
@@ -157,8 +157,8 @@ describe('app API: space templates', () => {
       const before = await counts(t);
       const broken = {
         ...BLOG_TEMPLATE,
-        assets: [{ key: 'shared', kind: 'FOLDER' as const, name: 'Shared' }],
-        contents: [{ key: 'shared', kind: 'FOLDER' as const, name: 'Shared', slug: 'shared' }],
+        assets: [{ key: 'shared', kind: 'folder' as const, name: 'Shared' }],
+        contents: [{ key: 'shared', kind: 'folder' as const, name: 'Shared', slug: 'shared' }],
       };
       await expect(t.app.get(SpaceTemplateRepository).createSpace('Broken', broken)).rejects.toThrow('Duplicate template key: shared');
       expect(await counts(t)).toEqual(before);

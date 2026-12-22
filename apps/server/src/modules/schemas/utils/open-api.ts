@@ -92,7 +92,7 @@ export function generateOpenApi(schemasById: Map<string, Schema>): OpenAPIObject
         kind: {
           type: 'string',
           description: 'Define the type of Asset',
-          enum: ['ASSET'],
+          enum: ['asset'],
         },
         uri: {
           type: 'string',
@@ -102,7 +102,7 @@ export function generateOpenApi(schemasById: Map<string, Schema>): OpenAPIObject
         },
       },
       example: {
-        kind: 'ASSET',
+        kind: 'asset',
         uri: 'WLWc4vOACzG1QjK9AEo9',
       },
     },
@@ -114,7 +114,7 @@ export function generateOpenApi(schemasById: Map<string, Schema>): OpenAPIObject
         kind: {
           type: 'string',
           description: 'Define the type of Link',
-          enum: ['LINK'],
+          enum: ['link'],
         },
         type: {
           type: 'string',
@@ -134,7 +134,7 @@ export function generateOpenApi(schemasById: Map<string, Schema>): OpenAPIObject
         },
       },
       example: {
-        kind: 'LINK',
+        kind: 'link',
         type: 'content',
         target: '_self',
         uri: 'WLWc4vOACzG1QjK9AEo9',
@@ -148,7 +148,7 @@ export function generateOpenApi(schemasById: Map<string, Schema>): OpenAPIObject
         kind: {
           type: 'string',
           description: 'Define the type of REFERENCE',
-          enum: ['REFERENCE'],
+          enum: ['reference'],
         },
         uri: {
           type: 'string',
@@ -158,7 +158,7 @@ export function generateOpenApi(schemasById: Map<string, Schema>): OpenAPIObject
         },
       },
       example: {
-        kind: 'REFERENCE',
+        kind: 'reference',
         uri: 'WLWc4vOACzG1QjK9AEo9',
       },
     },
@@ -244,7 +244,7 @@ export function generateOpenApi(schemasById: Map<string, Schema>): OpenAPIObject
       ],
       example: {
         id: 'WLWc4vOACzG1QjK9AEo9',
-        kind: 'DOCUMENT',
+        kind: 'document',
         name: 'Privacy Policy',
         locale: 'en',
         slug: 'privacy-policy',
@@ -273,8 +273,8 @@ export function generateOpenApi(schemasById: Map<string, Schema>): OpenAPIObject
         kind: {
           type: 'string',
           description: 'Define the type of Content, whether it is a FOLDER or DOCUMENT.',
-          enum: ['FOLDER', 'DOCUMENT'],
-          example: 'DOCUMENT',
+          enum: ['folder', 'document'],
+          example: 'document',
         },
         name: {
           type: 'string',
@@ -317,7 +317,7 @@ export function generateOpenApi(schemasById: Map<string, Schema>): OpenAPIObject
       },
       example: {
         id: 'WLWc4vOACzG1QjK9AEo9',
-        kind: 'DOCUMENT',
+        kind: 'document',
         name: 'Privacy Policy',
         slug: 'privacy-policy',
         parentSlug: 'legal',
@@ -336,7 +336,7 @@ export function generateOpenApi(schemasById: Map<string, Schema>): OpenAPIObject
       example: {
         '4pLYWyN47c076mSfpWIy': {
           id: '4pLYWyN47c076mSfpWIy',
-          kind: 'DOCUMENT',
+          kind: 'document',
           name: 'Options',
           slug: 'options',
           fullSlug: 'docs/schemas/options',
@@ -347,7 +347,7 @@ export function generateOpenApi(schemasById: Map<string, Schema>): OpenAPIObject
         },
         '5L2ELYsmaM6C0fOBzKp0': {
           id: '5L2ELYsmaM6C0fOBzKp0',
-          kind: 'DOCUMENT',
+          kind: 'document',
           name: 'Translations',
           slug: 'translations',
           fullSlug: 'docs/api/translations',
@@ -358,7 +358,7 @@ export function generateOpenApi(schemasById: Map<string, Schema>): OpenAPIObject
         },
         '7fUavXjDpFuHGdWgTFXy': {
           id: '7fUavXjDpFuHGdWgTFXy',
-          kind: 'DOCUMENT',
+          kind: 'document',
           name: 'Overview',
           slug: 'overview',
           fullSlug: 'docs/content/overview',
@@ -398,7 +398,7 @@ export function generateOpenApi(schemasById: Map<string, Schema>): OpenAPIObject
       example: {
         '4pLYWyN47c076mSfpWIy': {
           id: '4pLYWyN47c076mSfpWIy',
-          kind: 'DOCUMENT',
+          kind: 'document',
           name: 'Options',
           slug: 'options',
           fullSlug: 'docs/schemas/options',
@@ -410,7 +410,7 @@ export function generateOpenApi(schemasById: Map<string, Schema>): OpenAPIObject
         },
         '5L2ELYsmaM6C0fOBzKp0': {
           id: '5L2ELYsmaM6C0fOBzKp0',
-          kind: 'DOCUMENT',
+          kind: 'document',
           name: 'Translations',
           slug: 'translations',
           fullSlug: 'docs/api/translations',
@@ -422,7 +422,7 @@ export function generateOpenApi(schemasById: Map<string, Schema>): OpenAPIObject
         },
         '7fUavXjDpFuHGdWgTFXy': {
           id: '7fUavXjDpFuHGdWgTFXy',
-          kind: 'DOCUMENT',
+          kind: 'document',
           name: 'Overview',
           slug: 'overview',
           fullSlug: 'docs/content/overview',
@@ -588,8 +588,8 @@ export function generateOpenApi(schemasById: Map<string, Schema>): OpenAPIObject
               required: false,
               schema: {
                 type: 'string',
-                enum: ['FOLDER', 'DOCUMENT'],
-                example: 'DOCUMENT',
+                enum: ['folder', 'document'],
+                example: 'document',
               },
             },
             {
@@ -1217,7 +1217,7 @@ export function fieldToOpenApiSchemaDefinition(field: SchemaField): [string, Sch
       field.name,
       {
         type: 'string',
-        format: 'color',
+        pattern: '^#[0-9a-f]{6}$',
         description: field.description,
       },
     ];
@@ -1237,7 +1237,8 @@ export function fieldToOpenApiSchemaDefinition(field: SchemaField): [string, Sch
       field.name,
       {
         type: 'string',
-        format: 'date-time',
+        // Wall-clock time without a time zone: no RFC 3339 `date-time`, which needs seconds and an offset.
+        pattern: '^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}(:\\d{2})?$',
         description: field.description,
       },
     ];

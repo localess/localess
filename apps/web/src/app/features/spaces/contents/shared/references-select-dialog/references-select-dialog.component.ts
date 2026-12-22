@@ -68,8 +68,12 @@ export class ReferencesSelectDialogComponent {
 
   /** Every schema by name, from `SpaceStore` (live): a document's schema column. */
   readonly schemasMapByName = computed(() => new Map<string, Schema>(this.spaceStore.schemas().map(it => [it.name, it])));
-  /** The folder shown; `null`: the root. */
-  readonly folderId = signal<string | null>(null);
+  /** The field's `path`, without slashes around; `undefined` without one. */
+  readonly path = this.context.path?.trim().replace(/^\/+|\/+$/g, '') || undefined;
+  /** The folder `path` names: the top of what the picker offers. `undefined` without a path, or when no folder has it. */
+  readonly pathFolder = computed(() => (this.path ? this.spaceStore.contentFolders().find(it => it.fullSlug === this.path) : undefined));
+  /** The folder shown; `null`: the root. Starts at the path's folder. */
+  readonly folderId = signal<string | null>(this.pathFolder()?.id ?? null);
   /** The same paged query as the Contents table: folder, search, scope, sort, page. */
   readonly contentList = new FolderList(this.folderId);
   readonly filters = FOLDER_LIST_FILTERS;
@@ -84,17 +88,27 @@ export class ReferencesSelectDialogComponent {
   selection = new SelectionModel<ContentDocument>(this.context.multiple, [], undefined, (o1, o2) => o1.id === o2.id);
   /** Every folder of the space, from `SpaceStore` (live): the breadcrumbs are built from it. */
   private readonly folderMap = computed(() => new Map(this.spaceStore.contentFolders().map(it => [it.id, it])));
-  /** The folders from the root down to the one shown. */
-  readonly trail = computed(() => breadcrumbs(this.folderMap(), this.folderId()));
+  /** The folders from the top (the root, or the path's folder) down to the one shown, the top itself left out. */
+  readonly trail = computed(() => {
+    const trail = breadcrumbs(this.folderMap(), this.folderId());
+    const top = this.pathFolder();
+    return top ? trail.slice(trail.findIndex(it => it.id === top.id) + 1) : trail;
+  });
 
   private destroyRef = inject(DestroyRef);
   /** A breadcrumb: a folder, or `null` for the root. */
   navigateToFolder(folderId: string | null) {
-    this.folderId.set(folderId);
+    this.folderId.set(folderId ?? this.pathFolder()?.id ?? null);
+  }
+
+  /** Whether the field already holds the document: it can't be added again. */
+  isPicked(element: Content): boolean {
+    return !!this.context.picked?.includes(element.id);
   }
 
   onRowSelect(element: Content): void {
     if (element.kind === ContentKind.DOCUMENT) {
+      if (this.isPicked(element)) return;
       this.selection.toggle(element);
       return;
     } else if (element.kind === ContentKind.FOLDER) {

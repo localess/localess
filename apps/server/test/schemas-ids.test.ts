@@ -13,10 +13,10 @@ describe('app API: schemas check their space and ids', () => {
 
   beforeAll(async () => {
     t = await createTestApp();
-    admin = api(t, await userWithAccess(t, 'admin@example.com', { role: 'ADMIN' }));
+    admin = api(t, await userWithAccess(t, 'admin@example.com', { role: 'admin' }));
     base = `/api/app/spaces/${(await admin.post('/api/app/spaces', { name: 'One' })).json().id}/schemas`;
     otherBase = `/api/app/spaces/${(await admin.post('/api/app/spaces', { name: 'Two' })).json().id}/schemas`;
-    schemaId = (await admin.post(base, { name: 'card', type: 'NODE', displayName: 'Card' })).json().id;
+    schemaId = (await admin.post(base, { name: 'card', type: 'node', displayName: 'Card' })).json().id;
   });
 
   afterAll(() => t?.close());
@@ -24,10 +24,10 @@ describe('app API: schemas check their space and ids', () => {
   /** Every route of a space's schemas, for `spaceBase` and `id`. */
   const routes = (spaceBase: string, id: string) => [
     () => admin.get(spaceBase),
-    () => admin.get(`${spaceBase}?type=NODE`),
+    () => admin.get(`${spaceBase}?type=node`),
     () => admin.get(`${spaceBase}/${id}`),
     () => admin.get(`${spaceBase}/${id}/usage`),
-    () => admin.post(spaceBase, { name: 'other', type: 'NODE' }),
+    () => admin.post(spaceBase, { name: 'other', type: 'node' }),
     () => admin.put(`${spaceBase}/${id}`, { description: 'x' }),
     () => admin.put(`${spaceBase}/${id}/name`, { name: 'renamed' }),
     () => admin.delete(`${spaceBase}/${id}`),
@@ -75,10 +75,10 @@ describe('app API: schemas check their space and ids', () => {
 
   it('refuses an unknown field on every body, naming it, and changes nothing', async () => {
     for (const [call, field] of [
-      [() => admin.post(base, { name: 'typo', type: 'NODE', label: ['a'] }), 'label'],
+      [() => admin.post(base, { name: 'typo', type: 'node', label: ['a'] }), 'label'],
       [() => admin.put(`${base}/${schemaId}`, { previewFeild: 'title' }), 'previewFeild'],
       [() => admin.put(`${base}/${schemaId}`, { description: 'x', id: schemaId }), 'id'],
-      [() => admin.put(`${base}/${schemaId}/name`, { name: 'renamed', type: 'ROOT' }), 'type'],
+      [() => admin.put(`${base}/${schemaId}/name`, { name: 'renamed', type: 'root' }), 'type'],
     ] as const) {
       const response = await call();
       expect(response.statusCode, field).toBe(400);

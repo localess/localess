@@ -31,11 +31,11 @@ describe('UserAddDialogComponent', () => {
 
   it('sends no password and no passwordChangeRequired when the password is empty', () => {
     const { component, close } = setup();
-    component.form.patchValue({ email: 'no-password@example.com', role: 'VIEWER' });
+    component.form.patchValue({ email: 'no-password@example.com', role: 'viewer' });
 
     component.save();
 
-    expect(close).toHaveBeenCalledWith({ email: 'no-password@example.com', displayName: '', role: 'VIEWER' });
+    expect(close).toHaveBeenCalledWith({ email: 'no-password@example.com', displayName: '', role: 'viewer' });
   });
 
   it('is valid once email and password meet their requirements', () => {
@@ -64,12 +64,12 @@ describe('UserAddDialogComponent', () => {
 
   it('closes with the form value, the role included, when saved', () => {
     const { component, close } = setup();
-    component.form.patchValue({ email: 'new@example.com', password: 'secret123', role: 'EDITOR' });
+    component.form.patchValue({ email: 'new@example.com', password: 'secret123', role: 'editor' });
 
     component.save();
 
     expect(close).toHaveBeenCalledWith(
-      expect.objectContaining({ email: 'new@example.com', password: 'secret123', passwordChangeRequired: true, role: 'EDITOR' }),
+      expect.objectContaining({ email: 'new@example.com', password: 'secret123', passwordChangeRequired: true, role: 'editor' }),
     );
   });
 

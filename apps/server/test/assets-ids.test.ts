@@ -16,7 +16,7 @@ describe('app API: assets check their space and ids', () => {
 
   beforeAll(async () => {
     t = await createTestApp();
-    cookie = await userWithAccess(t, 'admin@example.com', { role: 'ADMIN' });
+    cookie = await userWithAccess(t, 'admin@example.com', { role: 'admin' });
     admin = api(t, cookie);
     base = `/api/app/spaces/${(await admin.post('/api/app/spaces', { name: 'One' })).json().id}/assets`;
     otherBase = `/api/app/spaces/${(await admin.post('/api/app/spaces', { name: 'Two' })).json().id}/assets`;
@@ -90,7 +90,7 @@ describe('app API: assets check their space and ids', () => {
 
   it('refuses an unknown field on every body, in the upload fields and a count of an unknown kind, and changes nothing', async () => {
     for (const [call, field] of [
-      [() => admin.post(`${base}/folders`, { name: 'Videos', kind: 'FOLDER' }), 'kind'],
+      [() => admin.post(`${base}/folders`, { name: 'Videos', kind: 'folder' }), 'kind'],
       [() => admin.patch(`${base}/${folderId}`, { name: 'Pictures', slug: 'pictures' }), 'slug'],
       [() => upload(base, { parentId: folderId, folder: 'Images' }), 'folder'],
       [() => admin.get(`${base}/count?kind=DOCUMENT`), 'kind'],

@@ -30,17 +30,17 @@ describe('TaskService', () => {
 
   it('findAll() reads one page of the space tasks with the query given', async () => {
     const service = setup();
-    const params = new HttpParams().set('page', 1).set('size', 20).append('status', 'ERROR').append('status', 'FINISHED');
+    const params = new HttpParams().set('page', 1).set('size', 20).append('status', 'error').append('status', 'finished');
     const result = firstValueFrom(service.findAll('space-1', params));
     const page = { items: [{ id: 't1' }], page: 1, size: 20, total: 21 };
-    http.expectOne(`${BASE}?page=1&size=20&status=ERROR&status=FINISHED`).flush(page);
+    http.expectOne(`${BASE}?page=1&size=20&status=error&status=finished`).flush(page);
     expect(await result).toEqual(page);
   });
 
   it('findActive() reads the queued and running tasks of the kinds given', async () => {
     const service = setup();
     const result = firstValueFrom(service.findActive('space-1', [TaskKind.TRANSLATION_IMPORT, TaskKind.TRANSLATION_TRANSLATE]));
-    http.expectOne(`${BASE}/active?kind=TRANSLATION_IMPORT&kind=TRANSLATION_TRANSLATE`).flush([{ id: 't1' }]);
+    http.expectOne(`${BASE}/active?kind=translation_import&kind=translation_translate`).flush([{ id: 't1' }]);
     expect(await result).toEqual([{ id: 't1' }]);
   });
 
@@ -61,12 +61,12 @@ describe('TaskService', () => {
 
   it('creators post the kind, and translate locale its params', async () => {
     const service = setup();
-    await expectExport(service.createSchemaExport('space-1'), { kind: 'SCHEMA_EXPORT' });
-    await expectExport(service.createTranslationExport('space-1'), { kind: 'TRANSLATION_EXPORT' });
-    await expectExport(service.createAssetRegenerateMetadata('space-1'), { kind: 'ASSET_REGEN_METADATA' });
+    await expectExport(service.createSchemaExport('space-1'), { kind: 'schema_export' });
+    await expectExport(service.createTranslationExport('space-1'), { kind: 'translation_export' });
+    await expectExport(service.createAssetRegenerateMetadata('space-1'), { kind: 'asset_regen_metadata' });
     const params = { sourceLocale: 'en', targetLocale: 'de', overwrite: false };
     await expectExport(service.createTranslationTranslate('space-1', params), {
-      kind: 'TRANSLATION_TRANSLATE',
+      kind: 'translation_translate',
       params: { type: 'translation-translate', ...params },
     });
   });
@@ -87,13 +87,13 @@ describe('TaskService', () => {
   it('import creators post multipart with the fields before the file', async () => {
     const service = setup();
     const file = new File(['{}'], 'data.json', { type: 'application/json' });
-    await expectImport(service.createSchemaImport('space-1', file), [['kind', 'SCHEMA_IMPORT']]);
+    await expectImport(service.createSchemaImport('space-1', file), [['kind', 'schema_import']]);
     await expectImport(service.createTranslationImport('space-1', file), [
-      ['kind', 'TRANSLATION_IMPORT'],
+      ['kind', 'translation_import'],
       ['type', 'translation-full'],
     ]);
     await expectImport(service.createTranslationImport('space-1', file, 'de'), [
-      ['kind', 'TRANSLATION_IMPORT'],
+      ['kind', 'translation_import'],
       ['type', 'translation-json-flat'],
       ['locale', 'de'],
     ]);

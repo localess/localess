@@ -73,7 +73,7 @@ describe('CONTENTS_FIELDS_TEMPLATE', () => {
     for (const field of fieldsOf('fieldsi18n')) {
       expect(isFieldTranslatable(field), field.name).toBe(!NEVER_TRANSLATABLE.includes(field.name));
     }
-    expect(fieldsOf('fieldsplain').find(it => it.name === 'asset')).toMatchObject({ fileType: 'IMAGE' });
+    expect(fieldsOf('fieldsplain').find(it => it.name === 'asset')).toMatchObject({ fileType: 'image' });
     expect(fieldsOf('fieldsplain').find(it => it.name === 'blocks')).toMatchObject({ schemas: ['cardplain'] });
     expect(fieldsOf('fieldsi18n').find(it => it.name === 'blocks')).toMatchObject({ schemas: ['card'] });
     expect(isFieldTranslatable(fieldsOf('cardplain')[0])).toBe(false);
@@ -81,26 +81,26 @@ describe('CONTENTS_FIELDS_TEMPLATE', () => {
   });
 
   it('nests five levels: nestedpage → level1 … level5', () => {
-    expect(fieldsOf('nestedpage').find(it => it.name === 'child')).toMatchObject({ kind: 'SCHEMA', schemas: ['level1'] });
+    expect(fieldsOf('nestedpage').find(it => it.name === 'child')).toMatchObject({ kind: 'schema', schemas: ['level1'] });
     for (let n = 1; n <= 4; n++) {
-      expect(fieldsOf(`level${n}`).find(it => it.name === 'child')).toMatchObject({ kind: 'SCHEMA', schemas: [`level${n + 1}`] });
+      expect(fieldsOf(`level${n}`).find(it => it.name === 'child')).toMatchObject({ kind: 'schema', schemas: [`level${n + 1}`] });
     }
     expect(fieldsOf('level5').map(it => it.name)).toEqual(['title']);
   });
 
   it('writes documents the content validator accepts, with the values of the rule', () => {
-    for (const content of template.contents!.filter(it => it.kind === 'DOCUMENT')) {
+    for (const content of template.contents!.filter(it => it.kind === 'document')) {
       expect(zContentData.safeParse(document(content.key)).success, content.key).toBe(true);
     }
     const plain = document('plain');
-    expect(plain).toMatchObject({ text: 'Plain text', number: 7, option: 'green', reference: { kind: 'REFERENCE', uri: 'id-alpha' } });
+    expect(plain).toMatchObject({ text: 'Plain text', number: 7, option: 'green', reference: { kind: 'reference', uri: 'id-alpha' } });
     expect(Object.keys(plain).filter(it => it.includes('_i18n_'))).toEqual([]);
     const translated = document('translated');
     expect(translated).toMatchObject({
       text: 'Text (en)',
       text_i18n_de: 'Text (de)',
       number_i18n_fr: 30,
-      link_i18n_de: { kind: 'LINK', type: 'content', target: '_self', uri: 'id-beta' },
+      link_i18n_de: { kind: 'link', type: 'content', target: '_self', uri: 'id-beta' },
     });
     expect(translated).not.toHaveProperty('reference_i18n_de');
     const nested = document('nested') as unknown as Record<string, never>;

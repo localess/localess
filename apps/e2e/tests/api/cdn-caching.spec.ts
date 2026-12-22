@@ -67,7 +67,7 @@ test.describe('CDN API → caching', () => {
   });
 
   test('contents by id and by slug: a publish moves the version', async ({ api, space, request }) => {
-    const schema = await api.createSchema(space.id, { name: uniqueId('page'), type: 'ROOT', fields: [{ name: 'title', kind: 'TEXT' }] });
+    const schema = await api.createSchema(space.id, { name: uniqueId('page'), type: 'root', fields: [{ name: 'title', kind: 'text' }] });
     const doc = await api.createDocument(space.id, { name: 'Home', slug: 'home', schema: schema.name });
     await api.saveDocumentData(space.id, doc, { title: 'v1' });
     await api.publishContent(space.id, doc.id);
@@ -96,7 +96,7 @@ test.describe('CDN API → caching', () => {
   });
 
   test('drafts: an edit moves the draft version only; drafts are cached like published versions', async ({ api, space, request }) => {
-    const schema = await api.createSchema(space.id, { name: uniqueId('page'), type: 'ROOT', fields: [{ name: 'title', kind: 'TEXT' }] });
+    const schema = await api.createSchema(space.id, { name: uniqueId('page'), type: 'root', fields: [{ name: 'title', kind: 'text' }] });
     const doc = await api.createDocument(space.id, { name: 'Home', slug: 'home', schema: schema.name });
     await api.saveDocumentData(space.id, doc, { title: 'v1' });
     await api.publishContent(space.id, doc.id);
@@ -131,7 +131,7 @@ test.describe('CDN API → caching', () => {
   });
 
   test('not found: an unpublished document for 10 minutes, translations never published not at all', async ({ api, space, request }) => {
-    const schema = await api.createSchema(space.id, { name: uniqueId('page'), type: 'ROOT' });
+    const schema = await api.createSchema(space.id, { name: uniqueId('page'), type: 'root' });
     const doc = await api.createDocument(space.id, { name: 'Draft', slug: 'draft', schema: schema.name });
     const { token } = await api.createToken(space.id, { name: 'Public', type: 'public' });
 

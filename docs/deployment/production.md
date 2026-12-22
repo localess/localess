@@ -71,7 +71,7 @@ One instance is the default and is enough for most installs. The design allows m
 - **Secret key:** set `LOCALESS_SECRET_KEY`, the same on every instance. Unset, each one generates its own in its data
   directory and can't read what another has encrypted.
 - **Tasks:** set `LOCALESS_TASK_WORKER=false` on replicas that should only serve requests. Keep at
-  least one instance with the worker on. Exports load a whole space into memory, so give worker
+  least one instance with the worker on. Imports hold their file's entries in memory, so give worker
   instances the memory headroom.
 - **Sessions** are stored in Postgres, so no sticky sessions are needed — except that each SSE
   connection naturally stays on the instance that opened it.

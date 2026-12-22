@@ -25,7 +25,7 @@ describe('FirebaseImportService', () => {
     const started = firstValueFrom(service.start('https://cms.example.com', 't', 's1'));
     const start = http.expectOne({ method: 'POST', url: BASE });
     expect(start.request.body).toEqual({ origin: 'https://cms.example.com', token: 't', spaceId: 's1' });
-    start.flush({ id: 'r1', status: 'RUNNING' });
+    start.flush({ id: 'r1', status: 'running' });
     expect(await started).toMatchObject({ id: 'r1' });
   });
 
@@ -33,8 +33,8 @@ describe('FirebaseImportService', () => {
     const service = setup();
     const cancelled = firstValueFrom(service.cancel('r1'));
     const request = http.expectOne({ method: 'POST', url: `${BASE}/r1/cancel` });
-    request.flush({ id: 'r1', status: 'FAILED' });
-    expect(await cancelled).toMatchObject({ id: 'r1', status: 'FAILED' });
+    request.flush({ id: 'r1', status: 'failed' });
+    expect(await cancelled).toMatchObject({ id: 'r1', status: 'failed' });
   });
 
   it('polls every 2 s until the run is no longer RUNNING', async () => {
@@ -42,10 +42,10 @@ describe('FirebaseImportService', () => {
     const service = setup();
     const values = firstValueFrom(service.poll('r1').pipe(toArray()));
     await vi.advanceTimersByTimeAsync(0);
-    http.expectOne(`${BASE}/r1`).flush({ id: 'r1', status: 'RUNNING' });
+    http.expectOne(`${BASE}/r1`).flush({ id: 'r1', status: 'running' });
     await vi.advanceTimersByTimeAsync(2000);
-    http.expectOne(`${BASE}/r1`).flush({ id: 'r1', status: 'FINISHED' });
-    expect((await values).map(it => it.status)).toEqual(['RUNNING', 'FINISHED']);
+    http.expectOne(`${BASE}/r1`).flush({ id: 'r1', status: 'finished' });
+    expect((await values).map(it => it.status)).toEqual(['running', 'finished']);
     vi.useRealTimers();
   });
 });

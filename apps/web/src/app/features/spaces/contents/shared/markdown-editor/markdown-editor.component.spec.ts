@@ -134,6 +134,15 @@ describe('MarkdownEditorComponent', () => {
       expect(control.value).toBe('**start**');
     });
 
+    it('writes an empty string when the document is emptied in wysiwyg mode, so the field holds no value', () => {
+      const { component, control, toggleMode } = setup({ _id: 'c1', _schema: 's1' }, de, 'plain');
+      toggleMode();
+
+      component.editor()?.commands.clearContent(true);
+
+      expect(control.value).toBe('');
+    });
+
     // Opening a document must not rewrite it. Entering wysiwyg mode reparses the markdown, and the
     // serializer is entitled to normalize it - so that pass has to stay out of the form control.
     it('does not touch the form value when only switching modes', () => {

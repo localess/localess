@@ -21,7 +21,7 @@ export const FIELDS = {
     boolean: true,
     option: 'green',
     options: ['red', 'blue'],
-    link: { kind: 'LINK', type: 'url', target: '_blank', uri: 'https://example.com/plain' },
+    link: { kind: 'link', type: 'url', target: '_blank', uri: 'https://example.com/plain' },
   },
 } as const;
 

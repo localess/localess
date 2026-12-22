@@ -41,5 +41,5 @@ export type UserSortField = (typeof USER_SORT_FIELDS)[number];
  * A user's one role (what each may do: `roles.ts`, docs/frontend-permissions.md). No role (`null`): signed up or invited,
  * no access yet.
  */
-export const USER_ROLES = ['ADMIN', 'DEVELOPER', 'EDITOR', 'TRANSLATOR', 'VIEWER'] as const;
+export const USER_ROLES = ['admin', 'developer', 'editor', 'translator', 'viewer'] as const;
 export type UserRole = (typeof USER_ROLES)[number];

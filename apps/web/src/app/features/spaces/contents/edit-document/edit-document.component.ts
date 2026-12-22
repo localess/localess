@@ -106,7 +106,9 @@ import {
 } from '../shared/block-actions';
 import { collectTranslatableFields } from '../shared/content.utils';
 import { ContentHelperService } from '../shared/content-helper.service';
+import { DeletedSchemaBlockComponent } from '../shared/deleted-schema-block/deleted-schema-block.component';
 import { DocumentStatusComponent } from '../shared/document-status/document-status.component';
+import { findStaleValues, StaleTargets } from '../shared/stale-content';
 import { SchemaPathItem } from './edit-document.model';
 
 @Component({
@@ -123,6 +125,7 @@ import { SchemaPathItem } from './edit-document.model';
     CommonModule,
     ContentPreviewComponent,
     EditDocumentSchemaComponent,
+    DeletedSchemaBlockComponent,
     HlmResizableImports,
     SplitterValueDirective,
     HlmBreadcrumbImports,
@@ -185,6 +188,8 @@ export class EditDocumentComponent implements OnInit, DirtyFormGuardComponent {
   schemas = computed(() => this.spaceStore.schemas());
   // Computed out of inputs
   rootSchema = computed(() => this.schemas().find(it => it.name === this.document().schema));
+  /** Whether the editor can show the document: its schema arrived, or the schemas did without it (it was deleted). */
+  formReady = computed(() => !!this.rootSchema() || this.spaceStore.schemasLoaded());
   documentUpdatedAt = linkedSignal(() => this.document().updatedAt);
   documentPublishedAt = linkedSignal(() => this.document().publishedAt);
   //Store
@@ -222,8 +227,7 @@ export class EditDocumentComponent implements OnInit, DirtyFormGuardComponent {
   hoverSchemaField = signal<string | undefined>(undefined);
   clickSchemaField = signal<string | undefined>(undefined);
   schemaPath = linkedSignal<SchemaPathItem[]>(() => {
-    const rootSchema = this.rootSchema();
-    if (rootSchema) {
+    if (this.formReady()) {
       return [
         {
           contentId: this.documentData._id,
@@ -239,6 +243,17 @@ export class EditDocumentComponent implements OnInit, DirtyFormGuardComponent {
     return ObjectUtils.isEqual(uiPath, this.hoverSchemaPath());
   });
   schemaMapByName = computed(() => new Map<string, Schema>(this.schemas().map(it => [it.name, it])));
+  /** Whether a referenced document or file still exists, once their lists arrived: until then, none counts as deleted. */
+  private readonly targetLookups = computed<Pick<StaleTargets, 'documentExists' | 'assetExists'>>(() => {
+    const contentById = this.spaceStore.contentsLoaded() ? this.spaceStore.contentById() : undefined;
+    const assetFileById = this.spaceStore.assetFilesLoaded() ? this.spaceStore.assetFileById() : undefined;
+    return {
+      documentExists: contentById && (id => contentById.get(id)?.kind === ContentKind.DOCUMENT),
+      assetExists: assetFileById && (id => assetFileById.has(id)),
+    };
+  });
+  /** What the document's values point to, to find the ones pointing to something deleted (`findStaleValues`). */
+  staleTargets = computed<StaleTargets>(() => ({ ...this.targetLookups(), schemas: this.schemaMapByName() }));
 
   documentData: ContentData = { _id: '', _schema: '' };
   /** Bumped to rebuild the schema form after a bulk translation mutates the document in place. */
@@ -259,6 +274,15 @@ export class EditDocumentComponent implements OnInit, DirtyFormGuardComponent {
   isResizing = signal(false);
 
   constructor() {
+    // Save checks that every asset still exists: the files are read once the space has a field that holds them.
+    effect(() => {
+      const holdsAssets = this.schemas().some(
+        it =>
+          (it.type === SchemaType.ROOT || it.type === SchemaType.NODE) &&
+          it.fields?.some(field => field.kind === SchemaFieldKind.ASSET || field.kind === SchemaFieldKind.ASSETS),
+      );
+      if (holdsAssets) untracked(() => this.spaceStore.loadAssetFiles());
+    });
     // The blocks are found through the schemas, which may load after the document and the preview (and are live):
     // without this the tree kept only the root, so hovering or clicking a block on the page did nothing in the form,
     // and a page that connected first never got its content.
@@ -311,6 +335,19 @@ export class EditDocumentComponent implements OnInit, DirtyFormGuardComponent {
     return !ObjectUtils.isEqual(normalizedOriginal, normalizedCurrent);
   }
 
+  /**
+   * After a save, tells the user how many stored values point to something deleted (`findStaleValues`), and answers
+   * whether there were any: the save keeps them, the API leaves them out, and the editor flags each with a Remove button.
+   */
+  private warnAboutStaleValues(): boolean {
+    const stale = findStaleValues(this.documentData, this.staleTargets()).length;
+    if (!stale) return false;
+    this.notificationService.warning(
+      `Saved in draft. ${stale} ${stale === 1 ? 'value points' : 'values point'} to deleted content (a document, file, schema or option): the API leaves ${stale === 1 ? 'it' : 'them'} out. ${stale === 1 ? 'It is' : 'They are'} flagged in red, with a Remove button.`,
+    );
+    return true;
+  }
+
   publish(): void {
     this.isPublishLoading.set(true);
     this.contentService.publish(this.spaceId(), this.contentId()).subscribe({
@@ -346,16 +383,19 @@ export class EditDocumentComponent implements OnInit, DirtyFormGuardComponent {
   save(): void {
     this.isSaveLoading.set(true);
 
+    const targets = this.targetLookups();
     this.contentErrors = [];
-    this.contentErrors.push(...this.contentHelperService.validateContent(this.documentData, this.schemas(), CONTENT_DEFAULT_LOCALE.id));
+    this.contentErrors.push(
+      ...this.contentHelperService.validateContent(this.documentData, this.schemas(), CONTENT_DEFAULT_LOCALE.id, targets),
+    );
     for (const locale of this.spaceStore.locales()) {
-      this.contentErrors.push(...this.contentHelperService.validateContent(this.documentData, this.schemas(), locale.id));
+      this.contentErrors.push(...this.contentHelperService.validateContent(this.documentData, this.schemas(), locale.id, targets));
     }
 
     if (this.contentErrors.length === 0) {
       this.contentService.updateData(this.spaceId(), this.contentId(), this.documentData).subscribe({
         next: () => {
-          this.notificationService.success('Content has been saved in draft.');
+          if (!this.warnAboutStaleValues()) this.notificationService.success('Content has been saved in draft.');
           this.previewComponent()?.sendEvent({ type: 'save', documentId: this.contentId() });
           this.documentUpdatedAt.set(new Date().toISOString());
           this.savedDocumentData.set(normalizeContent(this.documentData));
@@ -635,6 +675,29 @@ export class EditDocumentComponent implements OnInit, DirtyFormGuardComponent {
       if (event.action === 'duplicate') duplicateBlock(location);
     }
     // The block stays selected; the `change` this sends also updates the page's toolbar.
+    this.onStructureChange();
+  }
+
+  /** Whether the space's schemas arrived and none is called `name`: a block of it can be read, not edited. */
+  isSchemaDeleted(name: string): boolean {
+    return this.spaceStore.schemasLoaded() && !this.schemaMapByName().has(name);
+  }
+
+  /** Removes the block the form shows from the block that holds it, and takes the form up to that one. */
+  removeSelectedBlock(): void {
+    const path = this.schemaPath();
+    const selected = path.at(-1);
+    const parentItem = path.at(-2);
+    if (!selected || !parentItem) return;
+    this.navigateToSchemaBackwards(parentItem);
+    const parent = this.selectedDocumentData;
+    const value = parent[selected.fieldName] as ContentData | ContentData[] | undefined;
+    if (Array.isArray(value)) {
+      const index = value.findIndex(it => it._id === selected.contentId);
+      if (index >= 0) removeBlock({ parent, field: selected.fieldName, index });
+    } else if (value?._id === selected.contentId) {
+      removeBlock({ parent, field: selected.fieldName });
+    }
     this.onStructureChange();
   }
 

@@ -33,7 +33,7 @@ const TIMEOUT_MS = 30_000;
  * `webhook-timestamp`, `webhook-signature`), SSRF-checked, logged to
  * `webhook_logs`. Deliveries run after the request that caused them has answered; shutdown waits for
  * the ones in flight. The secret and header values are opened just before the request; when this server can't open
- * them (the secret key changed), nothing is sent and the log says why (`SECRET`).
+ * them (the secret key changed), nothing is sent and the log says why (`secret`).
  */
 @Injectable()
 export class WebhookDispatcher implements OnApplicationShutdown {

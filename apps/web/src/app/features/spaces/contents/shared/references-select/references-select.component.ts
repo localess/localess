@@ -55,6 +55,8 @@ export class ReferencesSelectComponent implements OnInit {
   private readonly spaceStore = inject(SpaceStore);
 
   // Input
+  /** Marks the label required (the editor's default locale only). */
+  required = input(false);
   form = input.required<FormArray>();
   component = input.required<SchemaFieldReferences>();
   space = input.required<Space>();
@@ -70,6 +72,10 @@ export class ReferencesSelectComponent implements OnInit {
     this.ids()
       .map(id => this.spaceStore.contentById().get(id))
       .filter((it): it is ContentDocumentWithPath => it?.kind === ContentKind.DOCUMENT),
+  );
+  /** The ids picked whose document was deleted (or that are not a document's), once the documents arrived: shown, to remove. */
+  readonly missingIds = computed(() =>
+    this.spaceStore.contentsLoaded() ? this.ids().filter(id => this.spaceStore.contentById().get(id)?.kind !== ContentKind.DOCUMENT) : [],
   );
   // Settings
   settingsStore = inject(LocalSettingsStore);
@@ -88,6 +94,8 @@ export class ReferencesSelectComponent implements OnInit {
         context: {
           spaceId: this.space().id,
           multiple: true,
+          path: this.component().path,
+          picked: this.ids(),
         },
         contentClass: DIALOG_WIDTH_XL,
       })
@@ -95,7 +103,8 @@ export class ReferencesSelectComponent implements OnInit {
       .subscribe({
         next: selectedDocuments => {
           if (selectedDocuments) {
-            this.ids.update(current => [...current, ...selectedDocuments.map(it => it.id)]);
+            // Each document once: one already in the list is not added again, and a duplicate stored earlier goes.
+            this.ids.update(current => [...new Set([...current, ...selectedDocuments.map(it => it.id)])]);
             this.form().clear();
             this.ids().forEach(id => this.form().push(this.documentToForm(id)));
             this.referencesChange.emit(this.ids());

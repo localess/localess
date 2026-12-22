@@ -25,7 +25,7 @@ in another edition.
 
 ## Bringing it back
 
-The last commit with the feature is `28bb877` (on `dev`, before the removal). What it had:
+The last commit with the feature is `3cff115` (on `dev`, the parent of the removal, `e8fd7f0`). What it had:
 
 - `apps/server/src/auth/services/oauth.service.ts` and `controllers/oauth.controller.ts`: OIDC authorization code with
   PKCE, state and nonce (`openid-client`), the flow kept in a signed cookie; accounts matched by provider subject, then

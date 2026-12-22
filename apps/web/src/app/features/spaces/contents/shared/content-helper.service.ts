@@ -6,6 +6,7 @@ import {
   ContentData,
   ContentReference,
   isFieldTranslatable,
+  isListedBlock,
   Schema,
   SchemaComponent,
   SchemaField,
@@ -16,6 +17,8 @@ import { ContentError } from '@shared/models/content.model';
 import { CommonValidator } from '@shared/validators/common.validator';
 
 import { extractSchemaContent } from './content.utils';
+import { ContentValidator } from './content.validator';
+import { liveValue, StaleTargets } from './stale-content';
 
 @Injectable({ providedIn: 'root' })
 export class ContentHelperService {
@@ -26,12 +29,20 @@ export class ContentHelperService {
    * @param {ContentData} data - document
    * @param {Schema[]} schemas
    * @param {string} locale
+   * @param targets - what says whether referenced documents and files still exist: a value that points to a deleted
+   * one is no value for `required`, and neither is a block of a deleted or unlisted schema, or a removed option value.
    */
-  validateContent(data: ContentData, schemas: Schema[], locale: string): ContentError[] {
+  validateContent(
+    data: ContentData,
+    schemas: Schema[],
+    locale: string,
+    targets: Pick<StaleTargets, 'documentExists' | 'assetExists'> = {},
+  ): ContentError[] {
     //console.group('validateContent');
     const isDefaultLocale = CONTENT_DEFAULT_LOCALE.id === locale;
     const errors: ContentError[] = [];
     const schemasByName = new Map<string, Schema>(schemas.map(it => [it.name, it]));
+    const staleTargets: StaleTargets = { ...targets, schemas: schemasByName };
     const contentIteration = [data];
     // Iterative traversing content and validating fields.
     let selectedContent = contentIteration.pop();
@@ -41,6 +52,12 @@ export class ContentHelperService {
         const schemaFieldsMap = new Map<string, SchemaField>(schema.fields?.map(it => [it.name, it]));
         const form = this.generateSchemaForm(schema, isDefaultLocale);
         const schemaContent = extractSchemaContent(selectedContent, schema, locale, true);
+        for (const field of schema.fields ?? []) {
+          if (!(field.name in schemaContent)) continue;
+          const live = liveValue(field, schemaContent[field.name], staleTargets);
+          if (live === undefined) delete schemaContent[field.name];
+          else schemaContent[field.name] = live;
+        }
         form.patchValue(schemaContent);
 
         // handle array like Asset/Reference Array
@@ -139,20 +156,30 @@ export class ContentHelperService {
             }
           }
         }
-        schema.fields
-          ?.filter(it => it.kind === SchemaFieldKind.SCHEMA)
-          .forEach(field => {
-            const sch: ContentData | undefined = (selectedContent && selectedContent[field.name]) as ContentData | undefined;
-            if (sch) {
-              contentIteration.push(sch);
+        // SCHEMAS has no control in the form (its blocks are edited one by one), so `required` is checked here.
+        if (isDefaultLocale) {
+          for (const field of schema.fields ?? []) {
+            if (field.kind !== SchemaFieldKind.SCHEMAS || !field.required) continue;
+            const blocks = liveValue(field, selectedContent[field.name], staleTargets);
+            if (!Array.isArray(blocks) || blocks.length === 0) {
+              errors.push({
+                contentId: selectedContent._id,
+                locale: locale,
+                schema: schema.displayName || schema.name,
+                fieldName: field.name,
+                fieldDisplayName: field.displayName,
+                errors: { required: true },
+              });
             }
-          });
-        schema.fields
-          ?.filter(it => it.kind === SchemaFieldKind.SCHEMAS)
-          .forEach(field => {
-            const sch: ContentData[] | undefined = selectedContent![field.name] as ContentData[] | undefined;
-            sch?.forEach(it => contentIteration.push(it));
-          });
+          }
+        }
+        // Only the blocks a field still lists are validated: one of a deleted or unlisted schema can't be edited.
+        for (const field of schema.fields ?? []) {
+          if (field.kind !== SchemaFieldKind.SCHEMA && field.kind !== SchemaFieldKind.SCHEMAS) continue;
+          const value = selectedContent[field.name];
+          const blocks: unknown[] = Array.isArray(value) ? value : [value];
+          for (const it of blocks) if (isListedBlock(field, it, schemasByName)) contentIteration.push(it);
+        }
       }
       selectedContent = contentIteration.pop();
     }
@@ -177,9 +204,16 @@ export class ContentHelperService {
       // !translatable + !isDefaultLocale => disabled = true
       const disabled = !(isFieldTranslatable(field) || isDefaultLocale);
       switch (field.kind) {
+        case SchemaFieldKind.RICH_TEXT: {
+          // The value is a TipTap document: emptiness and length are its text's (ContentValidator).
+          const richText = validators.filter(it => it !== Validators.required);
+          if (isDefaultLocale && field.required) richText.push(ContentValidator.richTextRequired);
+          richText.push(ContentValidator.richTextLength(field.minLength, field.maxLength));
+          form.setControl(field.name, this.fb.control<unknown>({ value: undefined, disabled: disabled }, richText));
+          break;
+        }
         case SchemaFieldKind.TEXT:
         case SchemaFieldKind.TEXTAREA:
-        case SchemaFieldKind.RICH_TEXT:
         case SchemaFieldKind.MARKDOWN: {
           if (field.minLength) {
             validators.push(Validators.minLength(field.minLength));
@@ -233,15 +267,13 @@ export class ContentHelperService {
           break;
         }
         case SchemaFieldKind.BOOLEAN: {
+          // In the default locale a switch nobody touched shows off, so it is `false`, also after reset().
+          // In another locale `undefined` means the field still uses the default locale's value.
           form.setControl(
             field.name,
-            this.fb.control<boolean | undefined>(
-              {
-                value: undefined,
-                disabled: disabled,
-              },
-              validators,
-            ),
+            isDefaultLocale
+              ? this.fb.control<boolean>(false, { nonNullable: true, validators })
+              : this.fb.control<boolean | undefined>({ value: undefined, disabled: disabled }, validators),
           );
           break;
         }
@@ -313,7 +345,7 @@ export class ContentHelperService {
                 value: undefined,
                 disabled: false, //disabled
               },
-              validators,
+              [...validators, ContentValidator.safeUrl],
             ),
           });
           form.setControl(field.name, link);

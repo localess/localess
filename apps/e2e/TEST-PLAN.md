@@ -12,7 +12,7 @@ worth it). **Smoke:** tests tagged `@smoke` (`pnpm e2e:smoke`, ~30 s) cover the 
 | Layer | Use it for | How |
 |---|---|---|
 | **UI** (`ui` project, Chromium) | What a user does: forms, dialogs, lists, navigation, permissions in the shell | Page objects in `tests/pages`; locate by role and label; set up data through the App API (`api` fixture), check the result through the UI *and* the API/CDN |
-| **API** (`api` project, no browser) | Contracts other systems depend on: CDN API, Management API, auth and CSRF rules, permissions | `request` / `anonymousRequest()`; tokens created through the App API |
+| **API** (`api` project, no browser) | Contracts other systems depend on: CDN API, Management API, auth and CSRF rules, permissions | `request` / `newClient()` (`anonymousRequest()`); tokens created through the App API |
 | **Every UI test** | The app does not break silently | The `page` fixture fails a test on any uncaught error or anything reported to Angular's `ErrorHandler` (the "An error occurred." toast); all traffic except the server under test is blocked (offline install) |
 | Unit (`pnpm test`, `pnpm server:test`) | Logic, edge cases, error branches | ➖ not this suite; when an e2e test finds a bug, the fix gets a unit test too |
 
@@ -116,7 +116,7 @@ the CDN where a setting changes what it serves).
 | Create: cancelling creates nothing; a name under 3 characters is refused | UI + API | ✅ `admin/spaces` |
 | Rename a space (same id); cancelling keeps the name | UI + API | ✅ `admin/spaces` |
 | Delete a space with its content; cancelling keeps it | UI + API | ✅ `admin/spaces` |
-| Create a space from each template (Empty, E-Commerce, Blog, Marketing Site): its schemas, complete; Space Management alone is enough to choose one | UI + API | ✅ `admin/space-templates` |
+| Create a space from each template (Empty, E-Commerce, Blog, Marketing Site): its schemas, complete; creating a space is an admin's: a developer is sent back (the templates route answers 403) | UI + API | ✅ `admin/space-templates` |
 | Users and Spaces page, sort and search on the server: 25 rows → 20 + 5, sort by Email descending from page 1, a case-insensitive search, an invited user found by the search at once (live) | UI + API | ✅ `admin/paging` |
 | More than 100 spaces: a link to the 101st opens it (the store loads every page); past 10 the switcher has a search box (part of a name, "No spaces found") | UI + API | ✅ `admin/paging` |
 | Admin → Settings → Integrations: connect Unsplash — a wrong key is refused with what to fix (nothing saved), the right one shows Connected with its hint only (UI, reload, API), and an editor's open Upload menu offers "From Unsplash" without a reload | UI + API + a second session (fake Unsplash in `scripts/start-server.mjs`) | ✅ `admin/integrations` @smoke (skipped against a running server, `E2E_BASE_URL`: no fake Unsplash there) |
@@ -269,8 +269,9 @@ receives). Specs in `tests/contents/`.
 | **Visual Editor**: the environment URL per document and locale | UI + a local site | ✅ `contents/visual-editor` |
 | A synced page follows typing live; a click on it focuses the field | UI + a local site with `sync-v1.js` | ✅ `contents/visual-editor` @smoke |
 | Visual Editor: block toolbar on the page (move, duplicate, delete with a second click), hover highlight both ways | UI + a local site rendering the blocks | ✅ `contents/visual-editor` |
-| Asset / Assets file type: set in the schema editor, the picker offers only those files; a schema carrying `fileTypes` (templates) keeps its filter when edited | UI (schema editor → content editor picker), API | ✅ `contents/fields-relations` |
-| Reference / References Path filter | UI | ⬜ (no effect today: roadmap to-do [reference-path-filter.md](../../docs/roadmap/reference-path-filter.md)) |
+| Asset / Assets file type: set in the schema editor, the picker offers only those files | UI (schema editor → content editor picker), API | ✅ `contents/fields-relations` |
+| Reference / References Path filter | UI | ⬜ to write (unit tests cover the dialog: [reference-path-filter.md](../../docs/roadmap/reference-path-filter.md)) |
+| Stale values: a reference, link or asset to something deleted, a block of an unlisted or deleted schema, a removed option value — flagged with Remove, kept on Save with a warning, a required one blocks Save; a deleted schema's block opens read-only | UI + API + CDN | ✅ `contents/stale-values` |
 
 **At scale** (`contents/template-large`): the test template "Contents (large)", 2,000 documents and 67 folders —
 `Archive` (1,000), `Blog/<year>/<month>` (16 posts each), 40 pages at the root; English only, nothing published
@@ -369,7 +370,7 @@ text file N is N bytes), `Nested/Deep`, `Empty`, a `Gallery` document (`support/
 | Webhooks: a webhook's logs a page at a time (25 deliveries), the Status filter and the id search on the server | UI + receiver | ✅ `developers/webhooks` |
 | Webhooks: content events carry id and full slug | API + receiver | ✅ `contents/delivery` |
 | **Tasks page**: a finished export listed (kind, status by name, file), downloaded again from its row (the same file), its page with the logs; deleted (also after a reload, 404 in the API) | UI + download + API | ✅ `tasks/tasks` |
-| Tasks page: each role lists the kinds it may start (admin all four, developer three, editor two, translator Translate Locale); a viewer has no Tasks link and the route sends them away | UI (four sessions) | ✅ `tasks/tasks` |
+| Tasks page: each role lists the exports it may start (admin and developer both, editor Translation Export); a translator and a viewer have no Tasks link, and the route sends a viewer away | UI (five sessions) | ✅ `tasks/tasks` |
 | **Active tasks** in the action bar: another user's running Translate Locale (10,000 keys, `translations_large`) shows on a viewer's Translations page without a reload, with its input and the "may overwrite" warning; View task only for who may open it; gone when it ends | UI (two sessions) + API | ✅ `tasks/tasks` |
 | Active tasks: a second task of the same space waits ("+1 queued"); the running one shows its step and progress ("Writing 0 / 9,980"); the popover lists both, running first, each with its warning; the second starts only after the first finished | UI + API (`translations_large`) | ✅ `tasks/tasks` |
 | Tasks page: search (part of a file name in any letter case, an id), Kind (one, then two), Reset, Status, Status and Kind together (no match) | UI + API | ✅ `tasks/tasks` |
@@ -383,6 +384,7 @@ text file N is N bytes), `Nested/Deep`, `Empty`, a `Gallery` document (`support/
 | Missing, wrong, management or foreign token refused | API | ✅ `api/cdn-translations` |
 | Contents by id and full slug; unpublished 404 | API | ✅ `api/cdn-contents` @smoke |
 | Contents draft only for preview tokens | API | ✅ `api/cdn-contents` |
+| Assets: an uploaded file's original bytes, as a download, and a transformed image; an unknown asset 404 | API | ✅ `api/cdn-assets` @smoke |
 | `cv` redirect and cache headers (per-token TTL) | API (`maxRedirects: 0`) | ✅ `space/tokens` |
 | A publish moves `cv` (translations, contents by id and slug); an edit alone doesn't; the old `cv` is redirected, never served; the versioned 200 is cached a week, without ETag | API (`maxRedirects: 0`) | ✅ `api/cdn-caching` @smoke |
 | Drafts: an edit moves the draft `cv` only; drafts are cached like published versions; a TTL-0 token's redirects are `no-cache`, drafts too | API | ✅ `api/cdn-caching` |
@@ -452,14 +454,17 @@ regression test.
 | Choice cards (token type, space template): axe found the radios unlabelled (the label wraps the radio with its title and description) | Each radio is named by its title (`aria-labelledby`) and described by its description (unit test on the real template) |
 | The remove button of a chip (webhook events, allowed schemas) had no name | "Remove <value>" (`llChipRemoveLabel`, an app directive on `hlm-combobox-chip`) |
 | The Visual Editor's resize handle (a focusable separator) had no value (`aria-valuenow`, required for a window splitter) | The size of the panel before it, in % (`llSplitterValue`, an app directive: `packages/ui` stays as Spartan ships it) |
-| Asset / Assets file type was ignored by the picker when set in the schema editor (it saves `fileType`, the picker read only `fileTypes`), and editing a template's schema dropped its filter | One rule, `assetFieldFileType` (`fileType`, else the first of `fileTypes`), in both pickers and the schema editor (unit tests) |
+| Asset / Assets file type was ignored by the picker when set in the schema editor (it saves `fileType`, the picker read only `fileTypes`), and editing a template's schema dropped its filter | `fileType` is the only file type of a field: `fileTypes` is gone from the model, the templates use `fileType`, and the Firebase import turns `fileTypes` into `fileType` (unit tests, `firebase-import`) |
 | Schema editors: a live refetch that started before Save and answered after it put the old schema back into the (just saved, so pristine) form; a label removed then removed every label (found as a flake of `schemas/settings` under load) | An answer older than the version just saved, or than the form's, is ignored (unit tests, Root/Node and Enum editors) |
 | A rate-limited sign-in (429) said "User or password is wrong", also to someone typing the right password | "Too many sign-in attempts. Try again in a minute." (unit test; `limits/limits`) |
 | Icon-only buttons had no accessible name (screen readers, tests) | `aria-label` from the tooltip text; labels for the translation locale selects and the space name |
-| Tasks page: the status column was an icon with a tooltip only (no name for assistive technology), the tooltip the raw value (`FINISHED`) | The status in words as the icon's accessible name and tooltip (`statusLabel`) |
+| Tasks page: the status column was an icon with a tooltip only (no name for assistive technology), the tooltip the raw value (`finished`) | The status in words as the icon's accessible name and tooltip (`statusLabel`) |
 | Translations Export and Import dialogs: the Type and Locale labels pointed at the select's wrapper, not its button, so the selects had no name | The labels point at the trigger (`buttonId`), as in the other dialogs |
 | After a failed request some buttons kept spinning (the loading flag was reset only on `complete`, which an error never reaches): the schema editors' Save, Translations' Publish and value save, the detail panel's Translate | Reset on error too, as the document editor already did; unit tests per button, and `translations/edit` makes a Publish fail once (answered with a 400) and publishes again |
 | Translate Locale reported no step while it saved: "Translating 9,980 / 9,980" for the whole save (about 7 s for 10,000 values in e2e) | A `Writing` step around the save, as in the imports (server test `app-translations`); `tasks/tasks` waits for it |
+| The Content Security Policy (report-only) allowed one script hash, but the build's inline critical-CSS loader (`data-beasties-media`) has another: enforced, the policy would have blocked it | The hashes of the built `index.html`'s inline scripts are read at startup and the policy is enforced (`apps/server/src/infra/static/static-site.ts`); the error guard fails a test on a violation |
+| Enum values were sorted by name in the content editor, whatever their order in the enum (which the enum editor lets you change by drag), and the sort mutated the shared schema objects | The enum's own order, unchanged (`schemas/references`) |
+| Reference / References: the field's Path ("Path to be filtered by") was stored but never used: the picker offered every document | The picker opens in the path's folder and offers only its documents ([reference-path-filter.md](../../docs/roadmap/reference-path-filter.md)); e2e still to write |
 
 The suite also caught bugs that were being fixed at the same time on `refactor/monorepo-structure`; their tests now
 guard those fixes: new tokens locked to Public and "Add Webhook" titled "Edit Webhook" (`b7dfc4ec`), inviting a Custom
@@ -471,16 +476,11 @@ including for a user without a role (`b2e0382d`), and "NaN characters left" in t
 | Finding | Where |
 |---|---|
 | Lists that update live re-render their rows and close an open row menu | Page objects retry opening (`rowMenu`, `expectRowMenu`) |
-| Machine translation of a single value (and "Translate other locales" on add) needs TRANSLATION_UPDATE **and** CONTENT_UPDATE (kept from the Firebase callable, pinned by a server test), while "Translate Locale" needs only TRANSLATION_UPDATE; a translator without CONTENT_UPDATE sees the Translate button and gets "Could not be translated." | Product decision; not asserted |
 | Tree view: a key that is also the prefix of other keys (`home` next to `home.title`) is a group node and can't be selected, so that translation can't be opened in the tree | Product decision; not asserted |
 | Key uniqueness: the UI refuses a key in any letter case, the server only the exact key (via the API `Home.Title` and `home.title` can both exist) | Not asserted |
-| A field's Default Value is stored on the schema but nothing in the content editor uses it | `contents/fields-basic` pins today's behaviour |
 | Content rules (required, lengths, limits) are checked in the browser only: the API stores content that breaks them | `contents/validation` pins today's behaviour |
-| The Errors list on Save doesn't jump to the field; Rich Text min/max length has no effect (the value is JSON); a Schemas field's blocks aren't validated | Not asserted |
-| Enum values are sorted by name in the content editor, whatever their order in the enum (which the enum editor lets you change by drag); the sort also mutates the shared schema objects | Product decision; `schemas/references` asserts today's order |
-| Color contrast: keyboard hints (`kbd`: the theme's muted text on muted, 4.34:1), the inactive Danger Zone tab (destructive at 60 %, 3.06:1), a choice card's description on the selected card (token type, space template, user role: 4.27:1) and destructive buttons (a confirmation's OK) are under WCAG AA's 4.5:1 | Theme decision; `a11y/pages` skips only these two |
-| The Content Security Policy (report-only) allows one script hash, but the build's inline critical-CSS loader (`data-beasties-media`) has another: enforced, the policy would block it | `apps/server/src/infra/static/static-site.ts`; not asserted |
-| Admin → Users: an admin's own row offers Delete, and the server allows it (only disabling oneself is refused): the last admin can delete their account and leave the install without one | `apps/server/src/modules/users/services/users.service.ts` `delete`; `admin/users` asserts only that Disable is not offered |
+| The Errors list on Save doesn't jump to the field | Not asserted (a Schemas field's blocks are validated: `content-helper.service.spec.ts`) |
+| Color contrast: keyboard hints (`kbd`: the theme's muted text on muted, 4.34:1), the inactive Danger Zone tab (destructive at 60 %, 3.06:1), a choice card's description on the selected card (token type, space template, user role: 4.27:1) and destructive buttons (a confirmation's OK) are under WCAG AA's 4.5:1 | Theme decision; `a11y/pages` skips only their contrast |
+| Admin → Users: an admin's own row offers Delete, and the server allows it (only disabling oneself is refused): the last admin can delete their account and leave the install without one | `apps/server/src/modules/users/services/user.service.ts` `remove`; `admin/users` asserts only that Disable is not offered |
 | Deleting a locale keeps its stored values (translations, content): the CDN no longer serves them, but adding the locale again brings the old values back | Product decision; `space/locales` pins today's behaviour |
-| Reference / References: the field's Path ("Path to be filtered by") is stored but never used: the picker offers every document | Roadmap to-do [reference-path-filter.md](../../docs/roadmap/reference-path-filter.md) |
 | Asset names: a short file name blocks Edit; duplicates allowed on upload and move but refused (more broadly) in the dialogs; Edit Folder stops at 100 characters | Roadmap to-do [asset-names.md](../../docs/roadmap/asset-names.md); "roadmap check" tests pin today's behaviour |

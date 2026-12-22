@@ -4,10 +4,12 @@
 · **Recorded:** 2026-10-09
 **Superseded for the data migration** by [firebase-space-import.md](firebase-space-import.md): spaces are imported
 one at a time from the admin UI, every reference inside a space is rewritten during the import, and `legacy_id`
-stays only on spaces (unique, one import per Firebase space) and assets, so the space's old asset URLs keep working.
+stays only on assets (a space's Firestore id is its import run's `firebase_imports.source_space_id`, one import per Firebase space), so the space's old asset URLs keep working.
 The `import:firebase` CLI (`apps/server/src/cli/firebase-import/`, now `apps/server/src/modules/firebase-import/`),
 `legacy_id` on users, webhooks and contents, the old-id fallbacks and the "deferred reference migration" planned
 below were removed. Webhook logs are not imported (webhooks are, disabled); Q5's answer below no longer holds.
+Also superseded since: tokens are not imported and have typed, prefixed values ([Auth Tokens](../auth-tokens.md)); `user_identities`,
+`content_published` / `translation_published` (now snapshots) and `parent_path` (now `parent_id`) are gone ([Database structure](database-structure.md)).
 
 Sections from "Goal" to "Open questions" record the original plan and the rollout; where they differ from the
 space import design, that design is what was built.
@@ -98,7 +100,7 @@ be the secret: it has only 74 random bits and leaks its creation time. `validate
   change events). **Every reference keeps the name**, unique per space, because it is the human-readable key
   content, the SDK (localess-js) and Code as Source work with:
   - `contents.schema` and `_schema` inside content data (draft and published) — the content model is unchanged;
-  - `schemas` arrays of `SCHEMA` / `SCHEMAS` fields and `source` of `OPTION` / `OPTIONS` fields;
+  - `schemas` arrays of `schema` / `schemas` fields and `source` of `option` / `options` fields;
   - exports, imports, space templates, the DEV_TOOLS `schemas` endpoint and MANAGE schema push, where a schema
     is identified by its name carried as `id` (`SchemaExport`), and the OpenAPI component names.
 
@@ -134,6 +136,9 @@ The migration builds an id map first (pass 1), then rewrites every reference wit
 The rewrite walks the JSON by **shape**, not by schema definition, so it still works for data that no
 longer matches its schema. A reference id that isn't in the id map (dangling in Firebase already) is kept
 as-is and reported as a warning — the migration never invents or drops data.
+
+Firebase spelled kinds, types and asset file types in upper case (`ROOT`, `RICH_TEXT`, `DOCUMENT`, `LINK`, `FILE`, `IMAGE`); the import writes them in
+lower case (`root`, `richtext`, `document`, `link`, `file`, `image`).
 
 ## Legacy id compatibility
 
@@ -260,7 +265,7 @@ migration or fallback lookup is needed.
 3. **Services and APIs**: token lookup by `token`; translation/schema rename as value updates; publish and
    draft output map `_schema` to name; DEV_TOOLS / MANAGE / OpenAPI by name; frontend models updated.
 4. **Reference rewriter** (`apps/server/src/modules/contents/id-rewrite.ts`): pure function `(json, idMap) → json`,
-   shape-based, with unit tests per field kind including nested `SCHEMA(S)` nodes and locale variants.
+   shape-based, with unit tests per field kind including nested `schema(s)` nodes and locale variants.
 5. **Space Export/Import tasks** use the rewriter (foreign ids → new UUIDs).
 6. **Legacy id resolution** in the public API (`spaceId`, assets with 301, contents) + flag; e2e tests with a
    seeded `legacy_ids`.

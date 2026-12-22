@@ -4,8 +4,8 @@ import type { Timestamp } from './timestamp.js';
 export type Asset = AssetFile | AssetFolder;
 
 export enum AssetKind {
-  FOLDER = 'FOLDER',
-  FILE = 'FILE',
+  FOLDER = 'folder',
+  FILE = 'file',
 }
 
 /** What the asset list sorts by (folders always first): the name by default. */

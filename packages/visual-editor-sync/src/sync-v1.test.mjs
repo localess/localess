@@ -420,6 +420,30 @@ describe('sync-v1 enterSchema selection', () => {
   });
 });
 
+describe('sync-v1 hoverSchema highlight', () => {
+  it('highlights the hovered block or field, scrolling to it only as far as needed', async () => {
+    const body = '<main data-ll-id="a" data-ll-schema="Page"><p data-ll-field="title"></p></main>';
+    const { window, fromEditor, flush, scrollIntoView } = await loadSync({ body });
+    fromEditor({ type: 'pong' });
+    await flush();
+
+    fromEditor({ type: 'hoverSchema', id: 'a', schema: 'Page' });
+    fromEditor({ type: 'hoverSchema', id: 'a', schema: 'Page', field: 'title' });
+
+    assert.deepEqual(
+      [...window.document.querySelectorAll('.ll-hover-highlight')].map(it => it.tagName),
+      ['P'],
+    );
+    assert.deepEqual(
+      scrollIntoView.mock.calls.map(it => [it.this.tagName, it.arguments[0].block]),
+      [
+        ['MAIN', 'nearest'],
+        ['P', 'nearest'],
+      ],
+    );
+  });
+});
+
 describe('sync-v1 debug mode', () => {
   it('is quiet by default: no snackbars, no logs, one info line on connect', async () => {
     const { sync, fromEditor, log, info, snackbars } = await loadSync();
@@ -559,7 +583,7 @@ describe('sync-v1 block toolbar', () => {
   const page = (ids = ['a', 'b']) => ({
     _id: 'root',
     schema: 'Page',
-    hero: { _id: 'hero', schema: 'Hero', image: { kind: 'ASSET', uri: 'x.png' } },
+    hero: { _id: 'hero', schema: 'Hero', image: { kind: 'asset', uri: 'x.png' } },
     body: ids.map(id => ({ _id: id, schema: 'Card' })),
   });
 
@@ -631,6 +655,56 @@ describe('sync-v1 block toolbar', () => {
 
     assert.deepEqual(visibleActions(), ['moveUp', 'duplicate', 'remove']);
     assert.equal(scrollIntoView.mock.callCount(), scrolls);
+  });
+
+  /** Counts the scrolls to `id` from now on, and re-renders the page's blocks as a framework does. */
+  function following({ window, scrollIntoView, flush }) {
+    const before = scrollIntoView.mock.callCount();
+    const block = id => window.document.querySelector(`[data-ll-id="${id}"]`);
+    return {
+      scrolled: () => scrollIntoView.mock.calls.slice(before).map(it => [it.this.getAttribute('data-ll-id'), it.arguments[0].block]),
+      moveToEnd: async id => {
+        block('root').append(block(id));
+        await flush();
+        await flush();
+      },
+      changePage: async () => {
+        window.document.body.append(window.document.createElement('aside'));
+        await flush();
+        await flush();
+      },
+    };
+  }
+
+  it('scrolls to a moved block once it moved, whatever else changes on the page before', async () => {
+    const loaded = await connected();
+    loaded.enter('a');
+    await loaded.flush();
+    const { scrolled, moveToEnd, changePage } = following(loaded);
+
+    loaded.click('moveDown');
+    await changePage();
+    assert.deepEqual(scrolled(), []);
+    loaded.change(page(['b', 'a']));
+    await changePage();
+    assert.deepEqual(scrolled(), []);
+    await moveToEnd('a');
+    assert.deepEqual(scrolled(), [['a', 'nearest']]);
+    await moveToEnd('b');
+    assert.deepEqual(scrolled(), [['a', 'nearest']]);
+  });
+
+  it('does not scroll for a move once another block is selected', async () => {
+    const loaded = await connected();
+    loaded.enter('a');
+    loaded.click('moveDown');
+    loaded.enter('b');
+    await loaded.flush();
+    const { scrolled, moveToEnd } = following(loaded);
+
+    await moveToEnd('a');
+
+    assert.deepEqual(scrolled(), []);
   });
 
   it('sends the clicked action for the selected block, without selecting anything', async () => {

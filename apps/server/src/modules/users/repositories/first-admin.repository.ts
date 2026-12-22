@@ -65,7 +65,7 @@ export class FirstAdminRepository {
           email: admin.email,
           emailVerified: true,
           displayName: admin.displayName,
-          role: 'ADMIN',
+          role: 'admin',
         })
         .returning({ id: users.id });
       await t.insert(userCredentials).values({

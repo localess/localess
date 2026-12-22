@@ -25,9 +25,9 @@ describe('app API: space environments, one page at a time', () => {
   beforeAll(async () => {
     t = await createTestApp();
     // Creating a space is an admin's; its settings are a developer's.
-    const admin = api(t, await userWithAccess(t, 'admin@example.com', { role: 'ADMIN' }));
-    manager = api(t, await userWithAccess(t, 'manager@example.com', { role: 'DEVELOPER' }));
-    reader = api(t, await userWithAccess(t, 'reader@example.com', { role: 'VIEWER' }));
+    const admin = api(t, await userWithAccess(t, 'admin@example.com', { role: 'admin' }));
+    manager = api(t, await userWithAccess(t, 'manager@example.com', { role: 'developer' }));
+    reader = api(t, await userWithAccess(t, 'reader@example.com', { role: 'viewer' }));
     noRole = api(t, await userWithAccess(t, 'new@example.com', { role: null }));
     const spaceId = (await admin.post('/api/app/spaces', { name: 'Environments' })).json().id;
     base = `/api/app/spaces/${spaceId}/environments`;

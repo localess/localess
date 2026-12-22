@@ -9,7 +9,7 @@ import { zTranslationValue } from './translation.zod.js';
 export const zLocalessManifest = z.object({
   format: z.literal(LOCALESS_FILE_FORMAT),
   version: z.literal(LOCALESS_FILE_VERSION),
-  kind: z.enum(['TRANSLATION', 'SCHEMA']),
+  kind: z.enum(['translation', 'schema']),
   exportedAt: z.string(),
   source: z.object({ spaceId: z.string(), spaceName: z.string(), locales: z.array(z.string()) }),
   count: z.number().int().min(0),
