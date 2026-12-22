@@ -75,6 +75,25 @@ test.describe('Schemas → create', () => {
     expect(await schemaNamed(api, space.id, name)).toMatchObject({ displayName: 'Original' });
   });
 
+  test('refuses an ID that takes the type name of another schema, in any case', async ({ page, api, space }) => {
+    await api.createSchema(space.id, { name: 'hero-card', type: 'node' });
+    const schemas = new SchemasPage(page);
+    await schemas.goto(space.id);
+
+    // Action → post-check, for each clashing ID.
+    const form = await schemas.openCreate({ displayName: 'Copy', type: 'Node' });
+    const id = form.getByLabel('ID', { exact: true });
+    for (const [clashing, message] of [
+      ['HeroCard', "Takes the name HeroCard in types and components, as the schema 'hero-card' does."],
+      ['herocard', "Takes the name Herocard in types and components, which differs only in case from HeroCard of the schema 'hero-card'."],
+    ]) {
+      await id.fill(clashing);
+      await expectRefused(form, id, message);
+    }
+    await cancel(form);
+    expect(await schemasOf(api, space.id)).toHaveLength(1);
+  });
+
   test('refuses invalid and reserved IDs; cancelling creates nothing', async ({ page, api, space }) => {
     const schemas = new SchemasPage(page);
     await schemas.goto(space.id);

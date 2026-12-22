@@ -200,14 +200,19 @@ describe('planSchemaPush', () => {
   });
 
   it('refuses a new name taking the type name of another schema, kept or pushed', () => {
-    const existing = new Map<string, Schema>([['HeroBanner', componentDoc()]]);
+    const existing = new Map<string, Schema>([
+      ['HeroBanner', componentDoc()],
+      ['HTMLBlock', componentDoc()],
+    ]);
     const plan = planSchemaPush(existing, [
       { id: 'HeroBanner', type: SchemaType.NODE },
+      { id: 'htmlBlock', type: SchemaType.NODE },
       { id: 'hero-banner', type: SchemaType.NODE },
       { id: 'blog.post', type: SchemaType.NODE },
       { id: 'BlogPost', type: SchemaType.NODE },
     ]);
     expect(plan.errors).toEqual([
+      "Schema 'htmlBlock' takes the type name HtmlBlock, which differs only in case from HTMLBlock of the schema 'HTMLBlock': use another name",
       "Schema 'hero-banner' takes the type name HeroBanner, as the schema 'HeroBanner' does: use another name",
       "Schema 'blog.post' takes the type name BlogPost, as the schema 'BlogPost' does: use another name",
       "Schema 'BlogPost' takes the type name BlogPost, as the schema 'blog.post' does: use another name",

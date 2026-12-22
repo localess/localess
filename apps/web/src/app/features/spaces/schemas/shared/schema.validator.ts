@@ -28,7 +28,8 @@ export class SchemaValidator {
 
   /**
    * A schema's name takes a type name (`schemaTypeName`) none of `names` takes, as the server checks: `hero-banner` and
-   * `HeroBanner` both take `HeroBanner`. `own` is the renamed schema's current name, which may share it.
+   * `HeroBanner` both take `HeroBanner`, and `herobanner` differs only in case. `own` is the renamed schema's current
+   * name, which may share it.
    */
   public static typeNameFree(names: string[], own?: string): ValidatorFn {
     return (control: AbstractControl): ValidationErrors | null => {
@@ -37,7 +38,7 @@ export class SchemaValidator {
         control.value,
         names.filter(it => it !== own),
       );
-      return other ? { typeNameTaken: { typeName: schemaTypeName(control.value), other } } : null;
+      return other ? { typeNameTaken: { typeName: schemaTypeName(control.value), other, otherTypeName: schemaTypeName(other) } } : null;
     };
   }
 

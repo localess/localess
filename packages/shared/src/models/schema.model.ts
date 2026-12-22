@@ -11,8 +11,8 @@ export type Schema = SchemaComponent | SchemaEnum;
 /**
  * A schema's name (the App API, the push, the `.localess.zip` import and the web dialog check the same rule): a letter
  * first, then letters, digits, `-`, `_` and `.`, a letter or digit last; 2 to {@link SCHEMA_NAME_MAX_LENGTH} characters;
- * and taking a type name ({@link schemaTypeName}) that no other schema of the space takes and that does not start with
- * {@link RESERVED_SCHEMA_PREFIX}.
+ * and taking a type name ({@link schemaTypeName}) that no other schema of the space takes, in any case, and that does
+ * not start with {@link RESERVED_SCHEMA_PREFIX}.
  */
 export const SCHEMA_NAME_PATTERN = /^[a-zA-Z][a-zA-Z0-9_.-]*[a-zA-Z0-9]$/;
 export const SCHEMA_NAME_MAX_LENGTH = 50;
@@ -31,10 +31,13 @@ export const RESERVED_SCHEMA_PREFIX = 'Localess';
 export const schemaTypeName = (name: string): string =>
   name.replace(/[-_.]+([a-zA-Z0-9])/g, (_, c: string) => c.toUpperCase()).replace(/^[a-z]/, c => c.toUpperCase());
 
-/** Of `names`, the first other than `name` that takes the same type name ({@link schemaTypeName}), if any. */
+/**
+ * Of `names`, the first other than `name` that takes the same type name ({@link schemaTypeName}), in any case: macOS and
+ * Windows take `HeroCard.tsx` and `Herocard.tsx` for one file.
+ */
 export const schemaTypeNameClash = (name: string, names: Iterable<string>): string | undefined => {
-  const typeName = schemaTypeName(name);
-  for (const it of names) if (it !== name && schemaTypeName(it) === typeName) return it;
+  const typeName = schemaTypeName(name).toLowerCase();
+  for (const it of names) if (it !== name && schemaTypeName(it).toLowerCase() === typeName) return it;
   return undefined;
 };
 

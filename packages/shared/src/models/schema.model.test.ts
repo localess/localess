@@ -52,7 +52,12 @@ describe('schemaTypeName', () => {
     expect(schemaTypeNameClash('hero-banner', ['Page', 'HeroBanner'])).toBe('HeroBanner');
     expect(schemaTypeNameClash('button', ['Button'])).toBe('Button');
     expect(schemaTypeNameClash('HeroBanner', ['HeroBanner', 'Page'])).toBeUndefined();
-    expect(schemaTypeNameClash('HtmlBlock', ['HTMLBlock'])).toBeUndefined();
+  });
+
+  it('finds one that differs only in case, which a file system may take for the same file', () => {
+    expect(schemaTypeNameClash('HtmlBlock', ['Page', 'HTMLBlock'])).toBe('HTMLBlock');
+    expect(schemaTypeNameClash('herocard', ['hero-card'])).toBe('hero-card');
+    expect(schemaTypeNameClash('herocard', ['herocard', 'hero-cards'])).toBeUndefined();
   });
 
   it('reserves the names whose type name starts with Localess, and no other', () => {

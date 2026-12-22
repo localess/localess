@@ -89,6 +89,12 @@ rule allows. Names stored before 5.0.0 are kept as they are; only a new name or 
 that has the name of a fixed component (`localessAssets`) is `LocalessAssets2` in the OpenAPI spec; a push or an import
 that has a reserved name is refused until the schema is renamed.
 
+**One type name per schema.** A schema's type name is its name in PascalCase (`schemaTypeName`), which the CLI and the SDKs
+name its type and component by. No two schemas of a space take one type name (`hero-banner` and `HeroBanner`), nor two that
+differ only in case (`HeroCard` and `Herocard`: macOS and Windows take their component files for one). The dialogs say so
+while typing (`SchemaValidator.typeNameFree`); the server checks it in the write, one write at a time per space
+(`lockSchemaNames`), so of two people who add clashing names at the same moment one is refused.
+
 **In the OpenAPI spec**, a schema's component has its type name (`schemaTypeName`: `hero-banner` is `HeroBanner`,
 `blog.post` is `BlogPost`), as `localess type generate` names its type. `_schema` keeps the name as written; the
 discriminators map it to the component.

@@ -34,7 +34,9 @@ describe('SchemaValidator', () => {
   describe('typeNameFree', () => {
     it('refuses a name that takes the type name of another schema', () => {
       const control = new FormControl('hero-banner', SchemaValidator.typeNameFree(['HeroBanner', 'Page']));
-      expect(control.getError('typeNameTaken')).toEqual({ typeName: 'HeroBanner', other: 'HeroBanner' });
+      expect(control.getError('typeNameTaken')).toEqual({ typeName: 'HeroBanner', other: 'HeroBanner', otherTypeName: 'HeroBanner' });
+      const otherCase = new FormControl('herobanner', SchemaValidator.typeNameFree(['hero-banner']));
+      expect(otherCase.getError('typeNameTaken')).toEqual({ typeName: 'Herobanner', other: 'hero-banner', otherTypeName: 'HeroBanner' });
     });
 
     it('takes a type name no other schema takes, and the renamed schema its own', () => {

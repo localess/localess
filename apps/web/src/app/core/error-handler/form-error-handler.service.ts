@@ -84,7 +84,10 @@ export class FormErrorHandlerService {
         return `${errors['fieldRange'].message}.`;
       }
       if (errors['typeNameTaken']) {
-        return `Takes the name ${errors['typeNameTaken'].typeName} in types and components, as the schema '${errors['typeNameTaken'].other}' does.`;
+        const { typeName, other, otherTypeName } = errors['typeNameTaken'];
+        return typeName === otherTypeName
+          ? `Takes the name ${typeName} in types and components, as the schema '${other}' does.`
+          : `Takes the name ${typeName} in types and components, which differs only in case from ${otherTypeName} of the schema '${other}'.`;
       }
       if (errors['reservedPrefix']) {
         return `Names starting with ${errors['reservedPrefix'].prefix} are reserved.`;

@@ -135,15 +135,18 @@ function fileTypesToFileType(docs: FirebaseDoc[], warn: (warning: string) => voi
 
 /**
  * Names a schema can keep but should not: one whose type name (`schemaTypeName`) another schema takes (`hero-banner`
- * and `HeroBanner`), or is reserved (`localess-hero`). Types and components can not tell them apart; renaming is
- * left to the space, in Schemas.
+ * and `HeroBanner`; `herobanner` differs only in case), or is reserved (`localess-hero`). Types and components can not
+ * tell them apart; renaming is left to the space, in Schemas.
  */
 function warnTypeNames(names: string[], warn: (warning: string) => void): void {
   const seen: string[] = [];
   for (const name of [...names].sort()) {
     const other = schemaTypeNameClash(name, seen);
-    if (other) warn(`'${other}' and '${name}' take one type name, ${schemaTypeName(name)}: rename one in Schemas`);
-    else if (isReservedSchemaName(name)) warn(`'${name}' takes the reserved type name ${schemaTypeName(name)}: rename it in Schemas`);
+    if (other) {
+      const [first, second] = [schemaTypeName(other), schemaTypeName(name)];
+      const clash = first === second ? `one type name, ${first}` : `type names that differ only in case, ${first} and ${second}`;
+      warn(`'${other}' and '${name}' take ${clash}: rename one in Schemas`);
+    } else if (isReservedSchemaName(name)) warn(`'${name}' takes the reserved type name ${schemaTypeName(name)}: rename it in Schemas`);
     seen.push(name);
   }
 }

@@ -7,6 +7,7 @@ import { schemas, tokens, translations } from '../src/infra/database/schema.js';
 import { EventService } from '../src/infra/events/event.service.js';
 import { SchemaRepository } from '../src/modules/schemas/repositories/schema.repository.js';
 import { SchemaService } from '../src/modules/schemas/services/schema.service.js';
+import { SchemaTransferRepository } from '../src/modules/tasks/repositories/schema-transfer.repository.js';
 import { WebhookDispatcher } from '../src/shared/services/webhook-dispatcher.service.js';
 import { newApiToken } from '../src/shared/utils/api-token-format.js';
 import type { SchemaPushPlan } from '../src/shared/utils/schema.utils.js';
@@ -431,7 +432,24 @@ describe('management API', () => {
         unchanged: [],
         errors: [],
       } satisfies SchemaPushPlan;
-      expect(await t.app.get(SchemaRepository).applyPushPlan(S1, plan)).toEqual(['gone']);
+      expect(await t.app.get(SchemaRepository).applyPushPlan(S1, plan)).toEqual(["Schema 'gone' was renamed or deleted meanwhile"]);
+      expect(await names()).toEqual(['card', 'color', 'page']);
+      expect(events()).toEqual([]);
+    });
+
+    it('writes nothing when a new name was taken since the plan', async () => {
+      const plan = {
+        creates: ['Card', 'color', 'fresh'].map(id => ({ id, type: SchemaType.NODE })),
+        updates: [],
+        unchanged: [],
+        errors: [],
+      } as SchemaPushPlan;
+      const errors = [
+        "Schema 'Card' takes the type name Card, as the schema 'card' does: use another name",
+        "Schema 'color' was created meanwhile",
+      ];
+      expect(await t.app.get(SchemaRepository).applyPushPlan(S1, plan)).toEqual(errors);
+      expect(await t.app.get(SchemaTransferRepository).applyImport(S1, plan)).toEqual(errors);
       expect(await names()).toEqual(['card', 'color', 'page']);
       expect(events()).toEqual([]);
     });

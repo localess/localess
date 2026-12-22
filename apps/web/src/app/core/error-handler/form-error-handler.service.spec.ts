@@ -59,6 +59,17 @@ describe('FormErrorHandlerService', () => {
     expect(service.errors({ requireObject: true })).toBe('Choose value from the drop-down.');
   });
 
+  it('typeNameTaken says which schema, and when only the case differs', () => {
+    const errors = (typeName: string, other: string, otherTypeName: string) =>
+      setup().errors({ typeNameTaken: { typeName, other, otherTypeName } });
+    expect(errors('HeroCard', 'hero-card', 'HeroCard')).toBe(
+      "Takes the name HeroCard in types and components, as the schema 'hero-card' does.",
+    );
+    expect(errors('Herocard', 'hero-card', 'HeroCard')).toBe(
+      "Takes the name Herocard in types and components, which differs only in case from HeroCard of the schema 'hero-card'.",
+    );
+  });
+
   it('reservedPrefix', () => {
     expect(setup().errors({ reservedPrefix: { prefix: 'Localess' } })).toBe('Names starting with Localess are reserved.');
   });

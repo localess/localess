@@ -153,17 +153,29 @@ export function isSchemaChanged(existing: Schema, imported: SchemaExport): boole
   return false;
 }
 
+/** Why `name` can not be a new schema's name: it takes the type name of the schema `other`, or one that differs only in case. */
+export function typeNameClashMessage(name: string, other: string): string {
+  const [typeName, otherTypeName] = [schemaTypeName(name), schemaTypeName(other)];
+  return typeName === otherTypeName
+    ? `Schema '${name}' takes the type name ${typeName}, as the schema '${other}' does: use another name`
+    : `Schema '${name}' takes the type name ${typeName}, which differs only in case from ${otherTypeName} of the schema '${other}': use another name`;
+}
+
+/** Why the new schemas of `plan` can not be written next to `names`, the space's names now: some came since the plan. */
+export function newNameErrors(plan: SchemaPushPlan, names: string[]): string[] {
+  return plan.creates.flatMap(({ id }) => {
+    if (names.includes(id)) return [`Schema '${id}' was created meanwhile`];
+    const other = schemaTypeNameClash(id, names);
+    return other ? [typeNameClashMessage(id, other)] : [];
+  });
+}
+
 /**
  * The changes a schema push would apply: creates and updates only (schemas left out of the push are kept).
  * @param {Map<string, Schema>} existing current schemas keyed by name
  * @param {SchemaExport[]} incoming pushed schema definitions
  * @return {SchemaPushPlan} classified plan with the errors that block it
  */
-/** Why `name` can not be a new schema's name: it takes the type name of the schema `other`. */
-export function typeNameClashMessage(name: string, other: string): string {
-  return `Schema '${name}' takes the type name ${schemaTypeName(name)}, as the schema '${other}' does: use another name`;
-}
-
 export function planSchemaPush(existing: Map<string, Schema>, incoming: SchemaExport[]): SchemaPushPlan {
   const creates: SchemaExport[] = [];
   const updates: SchemaExport[] = [];

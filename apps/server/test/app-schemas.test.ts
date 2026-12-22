@@ -171,12 +171,32 @@ describe('app API: schemas', () => {
         `Schema '${name}' takes the type name HeroBanner, as the schema 'HeroBanner' does: use another name`,
       );
     }
+    const otherCase = await editor.post(base, { name: 'herobanner', type: 'node' });
+    expect(otherCase.statusCode).toBe(409);
+    expect(otherCase.json().message).toBe(
+      "Schema 'herobanner' takes the type name Herobanner, which differs only in case from HeroBanner of the schema 'HeroBanner': use another name",
+    );
     const other = await editor.post(base, { name: 'Promo', type: 'node' });
     expect((await editor.put(`${base}/${other.json().id}/name`, { name: 'hero.banner' })).statusCode).toBe(409);
     // Its own type name: a rename that only changes the spelling.
     const respelled = await editor.put(`${base}/${hero.json().id}/name`, { name: 'hero-banner' });
     expect(respelled.statusCode).toBe(200);
     for (const it of [hero, other]) expect((await editor.delete(`${base}/${it.json().id}`)).statusCode).toBe(204);
+  });
+
+  it('takes one of two names with one type name, created or renamed at the same moment', async () => {
+    const created = await Promise.all(
+      ['race-card', 'RaceCard', 'race_card', 'racecard'].map(name => editor.post(base, { name, type: 'node' })),
+    );
+    expect(created.map(it => it.statusCode).sort()).toEqual([201, 409, 409, 409]);
+    const [one, two] = await Promise.all(['one', 'two'].map(name => editor.post(base, { name: `race-${name}`, type: 'node' })));
+    const renamed = await Promise.all([
+      editor.put(`${base}/${one.json().id}/name`, { name: 'race-tile' }),
+      editor.put(`${base}/${two.json().id}/name`, { name: 'RaceTile' }),
+    ]);
+    expect(renamed.map(it => it.statusCode).sort()).toEqual([200, 409]);
+    const winner = created.find(it => it.statusCode === 201)!;
+    for (const it of [winner, one, two]) expect((await editor.delete(`${base}/${it.json().id}`)).statusCode).toBe(204);
   });
 
   it('renames: a new name under the same id, refusing a taken name', async () => {

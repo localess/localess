@@ -1,4 +1,4 @@
-import { isSchemaInUse, type SchemaField, SchemaFieldKind, type SchemaType, type SchemaUsage } from '@localess/shared';
+import { isSchemaInUse, type SchemaField, SchemaFieldKind, type SchemaType, schemaTypeNameClash, type SchemaUsage } from '@localess/shared';
 import { ConflictException, Inject, Injectable } from '@nestjs/common';
 import { and, asc, eq, ne, sql } from 'drizzle-orm';
 
@@ -9,8 +9,8 @@ import { isUniqueViolation, type Transaction, transaction } from '../../../infra
 import { EventService } from '../../../infra/events/event.service.js';
 import type { SchemaEntity, SchemaInsertEntity } from '../../../shared/entities/schema.entity.js';
 import { folderPaths, withPaths } from '../../../shared/queries/content-tree.query.js';
-import { applySchemaPushPlan, lockSchemaReferences } from '../../../shared/queries/schema.query.js';
-import { fieldRefersTo, type SchemaPushPlan } from '../../../shared/utils/schema.utils.js';
+import { applySchemaPushPlan, lockSchemaNames, lockSchemaReferences } from '../../../shared/queries/schema.query.js';
+import { fieldRefersTo, newNameErrors, type SchemaPushPlan, typeNameClashMessage } from '../../../shared/utils/schema.utils.js';
 import { inUseMessage, lostMessage } from '../utils/schema-conflicts.js';
 
 export type SchemaColumns = Pick<
@@ -30,12 +30,19 @@ function renameSelfReferences(fields: SchemaField[], from: string, to: string): 
   );
 }
 
+/** 409 when `name` takes the type name of one of `names`, in any case (`hero-banner` and `HeroBanner`). */
+function requireFreeTypeName(name: string, names: string[]): void {
+  const other = schemaTypeNameClash(name, names);
+  if (other) throw new ConflictException(typeNameClashMessage(name, other));
+}
+
 /**
  * The `schemas` rows of a space. Every app write runs in one transaction with a `schemas` change event per row it
  * changed (content snapshots stay: a draft is rebuilt when its document changes); the service has checked the space and
  * the schema. What a write must not break is checked again under the row's lock (409, the service's message): a
- * schema in use is neither renamed nor deleted, the schemas an update refers to must still be there. A name already
- * taken in the space is a `ConflictException`.
+ * schema in use is neither renamed nor deleted, the schemas an update refers to must still be there. New names are
+ * checked one write at a time (`lockSchemaNames`): one already taken in the space, or taking the type name of another
+ * schema (`schemaTypeNameClash`), is a `ConflictException`.
  */
 @Injectable()
 export class SchemaRepository {
@@ -96,10 +103,11 @@ export class SchemaRepository {
     };
   }
 
-  /** Answers the new schema's id. */
+  /** Answers the new schema's id; 409 when the name, or its type name, is taken. */
   async create(spaceId: string, values: NewSchema, tx?: Transaction): Promise<string> {
     const id = newUuid();
     await this.write(spaceId, tx, async t => {
+      requireFreeTypeName(values.name, await lockSchemaNames(t, spaceId));
       await t.insert(schemas).values({ id, spaceId, ...values });
       return [{ id, op: 'created' }];
     });
@@ -123,13 +131,19 @@ export class SchemaRepository {
 
   /**
    * Changes the name; 409 (nothing written) while anything uses the current one. The row is locked first, so no
-   * content can take the old name between the check and the write. Its own fields that allow it (a NODE nesting itself)
-   * follow the new name.
+   * content can take the old name between the check and the write; 409 too when another schema takes the new name, or
+   * its type name (its own may be spelled differently). Its own fields that allow it (a NODE nesting itself) follow the
+   * new name.
    */
   rename(spaceId: string, id: string, name: string, tx?: Transaction): Promise<void> {
     return this.write(spaceId, tx, async t => {
+      const names = await lockSchemaNames(t, spaceId);
       const current = await this.lockUnused(t, spaceId, id);
       if (!current) return [];
+      requireFreeTypeName(
+        name,
+        names.filter(it => it !== current.name),
+      );
       await t
         .update(schemas)
         .set({ name, fields: current.fields && renameSelfReferences(current.fields, current.name, name) })
@@ -149,14 +163,17 @@ export class SchemaRepository {
 
   /**
    * Writes a push plan (CLI schema push) in one transaction, then publishes one `schemas` change event without an id
-   * when it created or updated any (every open schema view refetches). Answers, writing nothing, the schemas its
-   * fields refer to that are gone since it was planned (the others stay locked until the commit).
+   * when it created or updated any (every open schema view refetches). Answers, writing nothing, why it no longer
+   * holds: since it was planned a new name was taken, or a schema its fields refer to went (the others stay locked
+   * until the commit).
    */
   applyPushPlan(spaceId: string, plan: SchemaPushPlan, tx?: Transaction): Promise<string[]> {
     return transaction(this.db, tx, async t => {
+      const taken = plan.creates.length ? newNameErrors(plan, await lockSchemaNames(t, spaceId)) : [];
+      if (taken.length) return taken;
       const written = [...plan.creates, ...plan.updates].map(it => ({ name: it.id, fields: 'fields' in it ? it.fields : undefined }));
       const lost = await lockSchemaReferences(t, spaceId, written);
-      if (lost.length) return lost;
+      if (lost.length) return [lostMessage(lost)];
       await applySchemaPushPlan(t, spaceId, plan);
       if (written.length) await this.eventService.publish({ spaceId, entity: 'schemas', op: 'updated' }, t);
       return [];
