@@ -6,7 +6,7 @@
 
 ## Purpose
 
-Browse, upload, organise, and manage binary assets (images, videos, documents, fonts) stored by the server under `$LOCALESS_STORAGE_DIR` (`spaces/{spaceId}/assets/{assetId}/{original_name}`: the upload's file name made safe, never sent by the API, kept on a rename), with their metadata in the `assets` table. Supports folder hierarchy, drag-and-drop upload, clipboard paste upload, image resizing preview, and Unsplash integration.
+Browse, upload, organise, and manage binary assets (images, videos, documents, fonts) stored by the server in its [storage](../../deployment/configuration.md#storage), a folder or a bucket (`spaces/{spaceId}/assets/{assetId}/{original_name}`: the upload's file name made safe, never sent by the API, kept on a rename), with their metadata in the `assets` table. Supports folder hierarchy, drag-and-drop upload, clipboard paste upload, image resizing preview, and Unsplash integration.
 
 ## Route
 

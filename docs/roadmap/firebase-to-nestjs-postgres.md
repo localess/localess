@@ -462,10 +462,10 @@ phases 3–5 land together.
 
 ## Open decisions
 
-As built: 1 local FS, an S3-compatible driver still open ([Production](../deployment/production.md)); 2 no, Firebase was removed (Phase 7); 3 kept, DeepL and Google are both integrations ([Settings](../features/admin/settings.md)); 4 SMTP optional (`LOCALESS_SMTP_URL`), admins copy a reset link without it; 5 single container by default, several instances supported.
+As built: 1 local FS by default, or a bucket ([Storage drivers](storage-drivers.md)); 2 no, Firebase was removed (Phase 7); 3 kept, DeepL and Google are both integrations ([Settings](../features/admin/settings.md)); 4 SMTP optional (`LOCALESS_SMTP_URL`), admins copy a reset link without it; 5 single container by default, several instances supported.
 
-1. **Storage default** — local FS (proposed) vs. S3-first. FS limits you to one instance unless the
-   volume is shared.
+1. **Storage default** — decided: the local filesystem; AWS S3, Google Cloud Storage or Cloudflare R2 when chosen
+   ([storage-drivers.md](storage-drivers.md)).
 2. **Keep Firebase as an optional deploy target?** Proposed: no. Supporting both doubles every data path.
 3. **Google Cloud Translation** — keep as an optional provider (needs GCP credentials) or DeepL-only.
 4. **Email** — SMTP required for password reset, or admin reset links only.

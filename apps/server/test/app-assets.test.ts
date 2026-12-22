@@ -355,6 +355,18 @@ describe('app API: assets', () => {
         expect((await get(`${newUuid()}/download`)).statusCode).toBe(404);
       });
 
+      it('answers an original whose stored file is gone with a 404 no browser keeps', async () => {
+        const id = (await upload({}, { filename: 'gone.txt', type: 'text/plain', bytes: Buffer.from('gone') })).json().id;
+        await rm(join(t.storageDir, `spaces/${S1}/assets/${id}/gone.txt`));
+        for (const path of ['original', 'download']) {
+          const response = await get(`${id}/${path}`);
+          expect(response.statusCode, path).toBe(404);
+          expect(response.headers, path).not.toHaveProperty('etag');
+          expect(response.headers['cache-control'] ?? '', path).not.toContain('immutable');
+        }
+        await removeAsset(id);
+      });
+
       it('is for signed-in users only', async () => {
         for (const path of ['preview', 'original', 'download']) {
           expect((await t.request({ method: 'GET', url: `${base}/${photo.id}/${path}` })).statusCode).toBe(401);

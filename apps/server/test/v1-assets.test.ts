@@ -155,6 +155,55 @@ describe('v1 asset routes', () => {
       expect(second.statusCode).toBe(304);
     });
 
+    it('answers a 304 from the row alone, and opens the file once to serve it', async () => {
+      const { url } = await given({ bytes: await jpegFixture(), type: 'image/jpeg', extension: '.jpg' });
+      const storage = t.app.get<StorageDriver>(STORAGE_DRIVER);
+      const calls = [vi.spyOn(storage, 'stat'), vi.spyOn(storage, 'read'), vi.spyOn(storage, 'open')];
+      const counts = () => calls.map(it => it.mock.calls.length);
+      const stored = await get(`${url}/original`);
+      expect(counts()).toEqual([0, 0, 1]);
+      const rendition = await get(`${url}?w=40`);
+      expect(counts()).toEqual([0, 1, 1]);
+      for (const [path, response] of [['/original', stored] as const, ['?w=40', rendition] as const]) {
+        expect((await get(`${url}${path}`, { 'if-none-match': response.headers['etag'] as string })).statusCode).toBe(304);
+      }
+      expect(counts()).toEqual([0, 1, 1]);
+    });
+
+    it('answers HEAD with the headers of the file, without opening it', async () => {
+      const { url } = await given({ bytes: Buffer.from('0123456789'), type: 'video/mp4', extension: '.mp4' });
+      const open = vi.spyOn(t.app.get<StorageDriver>(STORAGE_DRIVER), 'open');
+      const response = await t.request({ method: 'HEAD', url: `${url}/original` });
+      expect(response.statusCode).toBe(200);
+      expect(response.headers).toMatchObject({ 'content-length': '10', 'accept-ranges': 'bytes', 'content-type': 'video/mp4' });
+      expect(response.body).toBe('');
+      expect(open).not.toHaveBeenCalled();
+    });
+
+    it('reads the size from storage for a row without one', async () => {
+      const { url, id } = await given({ bytes: Buffer.from('0123456789'), type: 'video/mp4', extension: '.mp4' });
+      await t.db.update(assets).set({ size: null }).where(eq(assets.id, id));
+      const response = await get(`${url}/original`, { range: 'bytes=-2' });
+      expect(response.headers['content-range']).toBe('bytes 8-9/10');
+      expect(response.body).toBe('89');
+    });
+
+    it.each([
+      ['/original', 'image/jpeg'],
+      ['/download', 'image/jpeg'],
+      ['?w=40', 'image/jpeg'],
+      ['?w=40', 'image/gif'],
+      ['', 'image/svg+xml'],
+      ['?w=40&thumbnail', 'video/mp4'],
+    ])('a row whose file is gone is an uncached 404, with none of the file headers (%s of %s)', async (path, type) => {
+      const { url } = await given({ bytes: Buffer.from('x'), type, extension: '.bin', storageMissing: true });
+      const response = await get(`${url}${path}`);
+      expect(response.statusCode).toBe(404);
+      expect(response.headers['cache-control']).toBe('no-cache');
+      expect(response.headers).not.toHaveProperty('etag');
+      expect(response.headers).not.toHaveProperty('content-disposition');
+    });
+
     it('caches a genuinely missing asset hard', async () => {
       const response = await get(`/api/cdn/v1/spaces/${S1}/assets/doesnotexist/original`);
       expect(response.statusCode).toBe(404);

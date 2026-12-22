@@ -50,12 +50,90 @@ same time. `db:migrate` runs them without starting the server.
 
 | Variable | Default | Purpose |
 |----------|---------|---------|
-| `LOCALESS_STORAGE_DIR` | `$LOCALESS_DATA_DIR/storage` | Asset originals, their platform thumbnails and previews, task archives |
+| `LOCALESS_STORAGE_URL` | – | The bucket for files (asset originals, their platform thumbnails and previews, task archives), in one of the forms below. Unset: a folder on the server |
+| `LOCALESS_STORAGE_DIR` | `$LOCALESS_DATA_DIR/storage` | That folder; ignored with a bucket |
+| `LOCALESS_R2_ACCESS_KEY_ID` / `LOCALESS_R2_SECRET_ACCESS_KEY` | – | The S3 credentials of an R2 API token. Required with a Cloudflare R2 bucket |
 | `LOCALESS_UPLOAD_MAX_MB` | `1024` | Largest asset or import upload; larger uploads get `413` |
 | `LOCALESS_FFMPEG_PATH` | `ffmpeg` on the `PATH` | ffmpeg binary for video thumbnails |
 
-Only a filesystem storage driver exists today. For more than one instance the directory must be
-shared — see [Production → Several instances](production.md#several-instances).
+| Service | `LOCALESS_STORAGE_URL` |
+|---------|------------------------|
+| [AWS S3](#aws-s3) | `s3://<bucket>?region=<region>` |
+| [Google Cloud Storage](#google-cloud-storage) | `gs://<bucket>` |
+| [Cloudflare R2](#cloudflare-r2) | `https://<account id>.r2.cloudflarestorage.com/<bucket>` |
+
+Files are always served by Localess, so **keep the bucket private**: nothing links to it. Use one bucket per install;
+a folder inside a bucket is not supported. Never put credentials in the URL.
+
+The server doesn't start with a URL in another form, or with a setting it doesn't know whose name begins with
+`LOCALESS_STORAGE` (a typo would store the files on the server). With a bucket it can't reach it starts, and logs an error:
+translations and published content don't need the files. [`localess check`](check.md) writes, reads, lists and deletes a
+test file, and says which of them fails.
+
+### AWS S3
+
+```bash
+LOCALESS_STORAGE_URL=s3://my-localess-files?region=eu-central-1
+```
+
+Without `region`, the AWS SDK's own is used (`AWS_REGION`, the profile).
+
+Credentials come from where the AWS SDK looks: the role of the ECS task, EKS pod or EC2 instance (nothing to set), or
+`AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY`. They need these permissions:
+
+```json
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    { "Effect": "Allow", "Action": "s3:ListBucket", "Resource": "arn:aws:s3:::my-localess-files" },
+    {
+      "Effect": "Allow",
+      "Action": ["s3:GetObject", "s3:PutObject", "s3:DeleteObject", "s3:AbortMultipartUpload"],
+      "Resource": "arn:aws:s3:::my-localess-files/*"
+    }
+  ]
+}
+```
+
+Without `s3:ListBucket`, S3 answers `403` instead of `404` for a missing file, and Localess a `500`. Add a lifecycle
+rule to the bucket that deletes **incomplete multipart uploads** after a day or more: a server stopped in the middle of
+a large upload leaves parts behind, which are billed and not listed.
+
+### Google Cloud Storage
+
+```bash
+LOCALESS_STORAGE_URL=gs://my-localess-files
+```
+
+Credentials are Google's Application Default Credentials: the service account of the Cloud Run service, GKE pod or
+Compute Engine VM (nothing to set), or a key file named by `GOOGLE_APPLICATION_CREDENTIALS`, which Google Cloud
+Translation uses too. Give that account the role **Storage Object User** (`roles/storage.objectUser`) on the bucket.
+
+### Cloudflare R2
+
+```bash
+LOCALESS_STORAGE_URL=https://<account id>.r2.cloudflarestorage.com/my-localess-files
+LOCALESS_R2_ACCESS_KEY_ID=…
+LOCALESS_R2_SECRET_ACCESS_KEY=…
+```
+
+A bucket created in a jurisdiction has it in its address: `https://<account id>.eu.r2.cloudflarestorage.com/…`.
+
+Create the credentials in the Cloudflare dashboard, R2 → Manage R2 API tokens, with the permission **Object Read &
+Write** on this bucket only. R2 drops incomplete uploads by itself after 7 days.
+
+Other S3-compatible services are not supported.
+
+### Moving to another storage
+
+The files have the same names everywhere (`spaces/{spaceId}/…`), so moving is a copy. Stop Localess, so that nothing is
+uploaded meanwhile, copy, change the variables, start it and run `localess check`:
+
+```bash
+aws s3 sync /data/storage s3://my-localess-files                                                      # to AWS S3
+gcloud storage rsync --recursive /data/storage gs://my-localess-files                                 # to Google Cloud Storage
+aws s3 sync /data/storage s3://my-localess-files --endpoint-url https://<account id>.r2.cloudflarestorage.com   # to R2
+```
 
 ## First administrator
 

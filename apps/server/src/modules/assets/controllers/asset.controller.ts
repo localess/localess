@@ -136,7 +136,7 @@ export class AssetController {
     if (preview.kind === 'generated') {
       this.sendPlatformImage(request, reply, preview.output, preview.md5, 'preview');
     } else {
-      this.sendStored(request, reply, preview.stored, false);
+      await this.sendStored(request, reply, preview.stored, false);
     }
   }
 
@@ -151,7 +151,7 @@ export class AssetController {
   ): Promise<void> {
     const stored = await this.assetDeliveryService.findStored(spaceId, assetId);
     if (stored.kind === 'missing') throw new NotFoundException('Asset not found');
-    this.sendStored(request, reply, stored, false);
+    await this.sendStored(request, reply, stored, false);
   }
 
   /** The stored file as an attachment named `name` + `extension`: Download in the platform. */
@@ -165,7 +165,7 @@ export class AssetController {
   ): Promise<void> {
     const stored = await this.assetDeliveryService.findStored(spaceId, assetId);
     if (stored.kind === 'missing') throw new NotFoundException('Asset not found');
-    this.sendStored(request, reply, stored, true);
+    await this.sendStored(request, reply, stored, true);
   }
 
   /** How many contents use it (a folder: any file under it), for the warning before a delete. */
@@ -274,17 +274,20 @@ export class AssetController {
 
   /**
    * The stored bytes, typed and disposed as on the CDN API (only what can't script is inline). An attachment is
-   * revalidated on every use: it carries the asset's name, which can change.
+   * revalidated on every use: it carries the asset's name, which can change. A missing file is a 404.
    */
-  private sendStored(request: FastifyRequest, reply: FastifyReply, stored: StoredAsset, attachment: boolean): void {
+  private async sendStored(request: FastifyRequest, reply: FastifyReply, stored: StoredAsset, attachment: boolean): Promise<void> {
     const policy = assetResponsePolicy(stored.type, attachment);
     void reply.header('cache-control', attachment ? 'private, no-cache' : PRIVATE_IMMUTABLE);
     if (stored.md5 && this.notModified(request, reply, buildAssetETag(stored.md5, '', false))) return;
-    void reply
-      .header('content-disposition', buildContentDisposition(stored.filename, policy.attachment))
-      .headers(policy.headers)
-      .type(policy.contentType);
-    sendStoredObject(request, reply, stored.size, range => this.assetDeliveryService.createReadStream(stored.key, range));
+    const headers = {
+      'content-disposition': buildContentDisposition(stored.filename, policy.attachment),
+      'content-type': policy.contentType,
+      ...policy.headers,
+    };
+    if (await sendStoredObject(request, reply, this.assetDeliveryService, { key: stored.key, size: stored.size, headers })) return;
+    void reply.removeHeader('etag').removeHeader('cache-control');
+    throw new NotFoundException('Asset not found');
   }
 
   /** Sets the `etag`, and answers `304` when the request already has it. */

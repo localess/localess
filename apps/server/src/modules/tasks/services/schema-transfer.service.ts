@@ -8,7 +8,7 @@ import { SpaceLookupRepository } from '../../../shared/repositories/space-lookup
 import { schemasByName, toSchema } from '../../../shared/transformers/schema.transformer.js';
 import { docSchemaToExport, planSchemaPush } from '../../../shared/utils/schema.utils.js';
 import { SchemaTransferRepository } from '../repositories/schema-transfer.repository.js';
-import { LINES_ENTRY, writeLocalessFile } from '../utils/localess-file.js';
+import { LINES_ENTRY, type LocalessFile, writeLocalessFile } from '../utils/localess-file.js';
 import { exportFileName, formatCounts, taskFileKey, type TaskOutcome, type TaskProblem } from '../utils/task.utils.js';
 import type { TaskProgressReporter } from '../utils/task-progress.js';
 import { ImportFileService } from './import-file.service.js';
@@ -67,13 +67,15 @@ export class SchemaTransferService {
    */
   async import(task: TaskEntity, progress: TaskProgressReporter): Promise<TaskOutcome> {
     await progress.report('Reading file', 0);
-    const opened = await this.importFileService.open(task, 'schema');
-    if (!('lines' in opened)) return opened;
+    return this.importFileService.read(task, 'schema', file => this.importLines(task, file, progress));
+  }
+
+  private async importLines(task: TaskEntity, file: LocalessFile, progress: TaskProgressReporter): Promise<TaskOutcome> {
     const incoming: SchemaExport[] = [];
     const problems: TaskProblem[] = [];
     let problemCount = 0;
     const seen = new Set<string>();
-    for await (const { index, value } of opened.lines()) {
+    for await (const { index, value } of file.lines()) {
       const line = zSchemaLine.safeParse(value);
       if (!line.success) {
         for (const issue of line.error.issues) {

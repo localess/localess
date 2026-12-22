@@ -1,13 +1,14 @@
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import pg from 'pg';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { runCli } from '../src/cli/commands.js';
 import { createSecretBox, keyIdOf, sealedKeyId } from '../src/infra/secrets/secret-box.js';
 import { createTestDatabase, MIGRATION_COUNT, TestDatabase } from './database.js';
+import { fakeS3, s3Error } from './fake-s3.js';
 
 describe('CLI', () => {
   let database: TestDatabase;
@@ -113,11 +114,42 @@ describe('check', () => {
       expect(await run(['check'])).toBe(0);
       const text = output.join('\n');
       expect(text).toMatch(/✓ admin user: 1 admin/);
-      expect(text).toMatch(/✓ storage: writable/);
+      expect(text).toContain(`✓ storage: writable (the folder ${storageDir})`);
+      expect(await readdir(storageDir)).toEqual([]);
       expect(text).toMatch(/! password reset email: no SMTP/);
     } finally {
       await database.drop();
       await rm(storageDir, { recursive: true, force: true });
+    }
+  });
+});
+
+describe('check: a bucket', () => {
+  it('names the bucket and says which right is missing', async () => {
+    const database = await createTestDatabase();
+    const bucket = await fakeS3('files');
+    vi.stubEnv('AWS_ENDPOINT_URL_S3', bucket.url);
+    vi.stubEnv('AWS_ACCESS_KEY_ID', 'key');
+    vi.stubEnv('AWS_SECRET_ACCESS_KEY', 'secret');
+    const check = async () => {
+      const output: string[] = [];
+      await runCli(['check'], {
+        env: { DATABASE_URL: database.url, LOCALESS_STORAGE_URL: 's3://files?region=eu-central-1' },
+        out: line => output.push(line),
+        promptPassword: async () => '',
+      });
+      return output.find(it => it.includes('storage:'));
+    };
+    try {
+      expect(await check()).toContain('✓ storage: writable (AWS S3 bucket files)');
+      expect(bucket.objects.size).toBe(0);
+      const denied = s3Error(403, 'AccessDenied', 'Access Denied');
+      bucket.fail = request => (request.url?.includes('list-type') ? { status: 403, body: String(denied.body) } : undefined);
+      expect(await check()).toContain('✗ storage: not usable (AWS S3 bucket files): listing and deleting failed: Access Denied');
+    } finally {
+      vi.unstubAllEnvs();
+      await bucket.close();
+      await database.drop();
     }
   });
 });

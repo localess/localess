@@ -72,7 +72,8 @@ is read with its own query); infrastructure modules (database, storage, events) 
 | `DATABASE_URL` | – | External Postgres. Unset → embedded Postgres |
 | `LOCALESS_DATA_DIR` | `.data` in the repo root | Root of local state: embedded Postgres (`pgdata`) and default file storage (`storage`) |
 | `LOCALESS_EMBEDDED_PG_PORT` | `5433` | Port of the embedded Postgres (127.0.0.1 only) |
-| `LOCALESS_STORAGE_DIR` | `$LOCALESS_DATA_DIR/storage` | Uploaded files, their platform thumbnails and previews |
+| `LOCALESS_STORAGE_URL` | – | Bucket for uploaded files, their platform thumbnails and previews: `s3://…`, `gs://…` or an R2 URL ([Configuration](../../docs/deployment/configuration.md#storage)). Unset → a folder |
+| `LOCALESS_STORAGE_DIR` | `$LOCALESS_DATA_DIR/storage` | That folder |
 | `LOCALESS_FFMPEG_PATH` | `ffmpeg` on PATH | ffmpeg binary for video thumbnails |
 | `LOCALESS_UPLOAD_MAX_MB` | `1024` | Largest asset / import upload |
 | `DEEPL_API_KEY` | – | Machine translation via DeepL; locks DeepL in Admin → Settings → Integrations |

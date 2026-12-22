@@ -21,6 +21,12 @@ export const WHATS_NEW: WhatsNewRelease[] = [
           'One Docker image serves the app and its APIs, with a built-in Postgres or your own. Admins can bring spaces over from a Firebase install in Admin → Spaces → Import from Firebase.',
       },
       {
+        label: 'new',
+        title: 'Files on your server or in the cloud',
+        description:
+          'Assets are stored on the server by default. They can also go to a bucket on AWS S3, Google Cloud Storage or Cloudflare R2, so the server needs no disk of its own for them.',
+      },
+      {
         label: 'improved',
         title: 'Three types of API token',
         description:

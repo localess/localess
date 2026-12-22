@@ -118,7 +118,7 @@ content_link_snapshots  PK (space_id, version)                      data json, b
 translation_snapshots   PK (space_id, version, locale)              data json, built_at (the translation cv)
 ```
 
-Only binary files are in storage (`$LOCALESS_STORAGE_DIR/spaces/{spaceId}/assets/...` and task files). The Firebase-era `contents/{id}/{locale}.json`, `draft/` and `cache.json` files are gone; an import from Firebase brings drafts only; the space is published again after the import.
+Only binary files are in storage (`spaces/{spaceId}/assets/...` and task files, in a folder or a bucket). The Firebase-era `contents/{id}/{locale}.json`, `draft/` and `cache.json` files are gone; an import from Firebase brings drafts only; the space is published again after the import.
 
 ---
 

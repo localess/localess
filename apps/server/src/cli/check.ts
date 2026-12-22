@@ -6,6 +6,7 @@ import { count, eq } from 'drizzle-orm';
 
 import type { AppConfig } from '../infra/config/config.js';
 import type { Database } from '../infra/database/database.module.js';
+import { newUuid } from '../infra/database/id.js';
 import { integrationSettings, users } from '../infra/database/schema.js';
 import { createSecretBox, sealedKeyId, type SecretBox, secretFile } from '../infra/secrets/secret-box.js';
 import type { StorageDriver } from '../infra/storage/storage.driver.js';
@@ -44,12 +45,10 @@ export async function runChecks(config: AppConfig, db: Database, storage: Storag
   );
 
   try {
-    const key = `.localess-check-${process.pid}`;
-    await storage.put(key, Buffer.from('ok'));
-    await storage.delete(key);
-    add('storage', 'ok', `writable (${config.storageDir})`);
+    await checkStorage(storage);
+    add('storage', 'ok', `writable (${storage.name})`);
   } catch (error) {
-    add('storage', 'fail', `not writable (${config.storageDir}): ${errorMessage(error)}`);
+    add('storage', 'fail', `not usable (${storage.name}): ${errorMessage(error)}`);
   }
 
   try {
@@ -74,6 +73,25 @@ export async function runChecks(config: AppConfig, db: Database, storage: Storag
     add('public url', 'warn', 'LOCALESS_PUBLIC_URL unset — links use the request origin (set it behind a proxy; required with SMTP)');
   }
   return results;
+}
+
+/** Everything the server does with storage, on an object of its own: each needs its own permission on a bucket. */
+async function checkStorage(storage: StorageDriver): Promise<void> {
+  const folder = `.localess-check-${newUuid()}/`;
+  const key = `${folder}file`;
+  const step = async <T>(what: string, run: () => Promise<T>): Promise<T> => {
+    try {
+      return await run();
+    } catch (error) {
+      throw new Error(`${what} failed: ${errorMessage(error)}`, { cause: error });
+    }
+  };
+  await step('writing', () => storage.put(key, Buffer.from('ok')));
+  const back = await step('reading', () => storage.read(key));
+  if (back?.toString() !== 'ok') throw new Error('what was written could not be read back');
+  await step('listing and deleting', () => storage.deletePrefix(folder));
+  // Without the right to list a bucket, S3 refuses to say that an object is missing: a 404 would become an error.
+  if (await step('asking for a missing file', () => storage.read(key))) throw new Error('the deleted file is still there');
 }
 
 /**
