@@ -5,13 +5,15 @@ import type { FastifyReply, FastifyRequest } from 'fastify';
 import { ManagementToken } from '../../../auth/token-auth.decorators.js';
 import { MANAGEMENT_SPACE_ROUTE } from '../../../infra/http/v1/api-paths.js';
 import { Params } from '../../../infra/http/v1/v1-request.js';
-import { sendV1Error } from '../../../infra/http/v1/v1-response.js';
+import { bodyIssues, sendV1Error } from '../../../infra/http/v1/v1-response.js';
 import { TranslationDeliveryService } from '../services/translation-delivery.service.js';
 
 const NO_STORE = 'no-store';
 
 /** A request schema of `@localess/shared/zod`, as far as `parse` uses it (a controller imports no zod). */
-type BodySchema<T> = { safeParse(body: unknown): { success: true; data: T } | { success: false; error: unknown } };
+type BodySchema<T> = {
+  safeParse(body: unknown): { success: true; data: T } | { success: false; error: Parameters<typeof bodyIssues>[0] };
+};
 
 /**
  * Translations on the Management API (`Authorization: Bearer` with a management token): what is stored (one locale's
@@ -88,7 +90,7 @@ export class TranslationManagementController {
   private parse<T>(reply: FastifyReply, schema: BodySchema<T>, body: unknown): T | undefined {
     const parsed = schema.safeParse(body);
     if (parsed.success) return parsed.data;
-    sendV1Error(reply, 400, 'invalid-argument', 'Bad request body', { details: parsed.error, cacheControl: NO_STORE });
+    sendV1Error(reply, 400, 'invalid-argument', 'Bad request body', { details: bodyIssues(parsed.error), cacheControl: NO_STORE });
     return undefined;
   }
 

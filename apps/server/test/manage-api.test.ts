@@ -151,7 +151,8 @@ describe('management API', () => {
     it('validates the body and the locale, writing nothing', async () => {
       const empty = await create({ 'brand.empty': '' });
       expect(empty.statusCode).toBe(400);
-      expect(empty.json()).toMatchObject({ message: 'Bad request body', status: 'INVALID_ARGUMENT', details: expect.anything() });
+      expect(empty.json()).toMatchObject({ message: 'Bad request body', status: 'INVALID_ARGUMENT' });
+      expect(empty.json().details.issues).toEqual([{ path: ['values', 'brand.empty'], message: expect.any(String) }]);
       expect((await update({ greeting: '' })).statusCode).toBe(400);
       const locale = await post(`${base}/translations/fr/create`, { values: {} });
       expect(locale.statusCode).toBe(400);
@@ -373,10 +374,33 @@ describe('management API', () => {
       const tags = { id: 'tags', type: 'node', fields: [{ name: 'picked', kind: 'options', source: 'color', minValues: 3, maxValues: 1 }] };
       const response = await push({ schemas: [tags] });
       expect(response.statusCode).toBe(400);
-      expect(JSON.stringify(response.json().details)).toContain(
-        'Field minValues (3) is greater than maxValues (1): no value can satisfy both',
-      );
+      expect(response.json().details).toEqual({
+        issues: [
+          {
+            path: ['schemas', 0, 'fields', 0, 'minValues'],
+            message: 'Field minValues (3) is greater than maxValues (1): no value can satisfy both',
+          },
+        ],
+      });
       expect(await names()).toEqual(['card', 'color', 'page']);
+      expect(events()).toEqual([]);
+    });
+
+    it('says which value is wrong, for a schema of a known type and a field of a known kind too', async () => {
+      const field = (it: object) => ({ schemas: [{ id: 'page', type: 'root', fields: [it] }] });
+      for (const [body, path, message] of [
+        [{ schemas: [{ id: 'page', type: 'ROOT' }] }, 'schemas.0.type', 'Schema type must be one of: root, node, enum'],
+        [field({ name: 'title', kind: 'TEXT' }), 'schemas.0.fields.0.kind', 'Field kind must be one of: text, '],
+        [field({ name: 'title', kind: 'text', maxLength: 'x' }), 'schemas.0.fields.0.maxLength', 'expected number'],
+        [field({ name: 'size', kind: 'option' }), 'schemas.0.fields.0.source', 'expected string'],
+        [{ schemas: [{ id: 'localess-hero', type: 'node' }] }, 'schemas.0.id', 'Schema names starting with Localess are reserved'],
+      ] as const) {
+        const response = await push(body);
+        expect(response.statusCode).toBe(400);
+        const { issues } = response.json().details as { issues: { path: (string | number)[]; message: string }[] };
+        expect(issues.map(it => it.path.join('.'))).toEqual([path]);
+        expect(issues[0].message).toContain(message);
+      }
       expect(events()).toEqual([]);
     });
 

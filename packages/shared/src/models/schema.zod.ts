@@ -209,34 +209,42 @@ export const schemaFieldAssetsSchema = schemaFieldTranslatableBaseSchema.extend(
   fileType: assetFileTypeSchema.optional(),
 });
 
-export const schemaFieldSchema = z.union([
-  schemaFieldTextSchema,
-  schemaFieldTextareaSchema,
-  schemaFieldRichTextSchema,
-  schemaFieldMarkdownSchema,
-  schemaFieldNumberSchema,
-  schemaFieldColorSchema,
-  schemaFieldDateSchema,
-  schemaFieldDateTimeSchema,
-  schemaFieldBooleanSchema,
-  schemaFieldSchemaSchema,
-  schemaFieldSchemasSchema,
-  schemaFieldOptionSchema,
-  schemaFieldOptionsSchema,
-  schemaFieldLinkSchema,
-  schemaFieldReferenceSchema,
-  schemaFieldReferencesSchema,
-  schemaFieldAssetSchema,
-  schemaFieldAssetsSchema,
-]);
+/** Told apart by `kind`, so that a refused field answers the rule of its kind it breaks, not that no kind fits. */
+export const schemaFieldSchema = z.discriminatedUnion(
+  'kind',
+  [
+    schemaFieldTextSchema,
+    schemaFieldTextareaSchema,
+    schemaFieldRichTextSchema,
+    schemaFieldMarkdownSchema,
+    schemaFieldNumberSchema,
+    schemaFieldColorSchema,
+    schemaFieldDateSchema,
+    schemaFieldDateTimeSchema,
+    schemaFieldBooleanSchema,
+    schemaFieldSchemaSchema,
+    schemaFieldSchemasSchema,
+    schemaFieldOptionSchema,
+    schemaFieldOptionsSchema,
+    schemaFieldLinkSchema,
+    schemaFieldReferenceSchema,
+    schemaFieldReferencesSchema,
+    schemaFieldAssetSchema,
+    schemaFieldAssetsSchema,
+  ],
+  { error: `Field kind must be one of: ${Object.values(SchemaFieldKind).join(', ')}` },
+);
 
 export const schemaComponentSchema = schemaBaseSchema.extend({
-  type: z.union([z.literal(SchemaType.ROOT), z.literal(SchemaType.NODE)]),
+  type: z.literal([SchemaType.ROOT, SchemaType.NODE]),
   previewField: z.string().optional(),
   fields: z.array(schemaFieldSchema).optional(),
 });
 
-export const schemaSchema = z.union([schemaComponentSchema, schemaEnumSchema]);
+/** Told apart by `type`, as {@link schemaFieldSchema} by `kind`. */
+export const schemaSchema = z.discriminatedUnion('type', [schemaComponentSchema, schemaEnumSchema], {
+  error: `Schema type must be one of: ${Object.values(SchemaType).join(', ')}`,
+});
 
 export const zSchemaExportArraySchema = z.array(schemaSchema);
 

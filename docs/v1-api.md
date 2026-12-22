@@ -142,7 +142,7 @@ there is no server-side dry run.
 
 **Validation, before any write** (`400 invalid-argument`, nothing written, nothing fired):
 
-- the body (`Bad request body`, zod issues in `details`): every value a non-empty string of at most 10,000 characters
+- the body (`Bad request body`, the problems in `details.issues`: `{ path, message }` each): every value a non-empty string of at most 10,000 characters
   (an empty value would be stored, then left out of the stored-values read, so the CLI would fill it again on every
   run; clearing a value is not an action), `keys` a non-empty list of non-empty strings;
 - `create` / `update`: `:locale` one of the space's locales (`Locale not supported by this space`);
@@ -183,7 +183,8 @@ against `GET …/schemas` and sends nothing with `--dry-run`.
 }
 ```
 
-Any other key is refused with `400 invalid-argument "Bad request body"`, the pre-5.0.0 `type` (`upsert` / `sync`) and
+A body that breaks a rule is refused with `400 invalid-argument "Bad request body"` and `details: { issues: { path,
+message }[] }`, one per problem (`path`: `['schemas', 0, 'fields', 2, 'source']`). So is any other key, the pre-5.0.0 `type` (`upsert` / `sync`) and
 `dryRun` included, so an older CLI's dry run never writes. Unlike the import Task, push also rejects (400
 `invalid-argument`) a `schema`/`schemas` field whose `schemas` list is missing or empty — the editor could add no block
 to it. Imports still accept such fields, since existing spaces and their exports may hold them. Returns `404 not-found`

@@ -6,7 +6,7 @@ import type { FastifyReply, FastifyRequest } from 'fastify';
 import { ManagementToken } from '../../../auth/token-auth.decorators.js';
 import { MANAGEMENT_SPACE_ROUTE } from '../../../infra/http/v1/api-paths.js';
 import { Params } from '../../../infra/http/v1/v1-request.js';
-import { sendV1Error } from '../../../infra/http/v1/v1-response.js';
+import { bodyIssues, sendV1Error } from '../../../infra/http/v1/v1-response.js';
 import { OpenApiService } from '../services/open-api.service.js';
 import { SchemaService } from '../services/schema.service.js';
 
@@ -53,7 +53,7 @@ export class SchemaManagementController {
     const { spaceId } = request.params as Params;
     const body = zSchemaPush.safeParse(request.body);
     if (!body.success) {
-      sendV1Error(reply, 400, 'invalid-argument', 'Bad request body', { details: body.error });
+      sendV1Error(reply, 400, 'invalid-argument', 'Bad request body', { details: bodyIssues(body.error) });
       return;
     }
     const plan = await this.schemaService.planPush(spaceId, body.data.schemas);
