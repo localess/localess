@@ -1,6 +1,7 @@
 # F28 — Live edits carry resolved links, references and assets
 
-**Status:** Platform done (2026-12-22); the SDK (`localess-js`, same F-number — its file holds the SDK-side detail) is next.
+**Status:** Platform and SDK done (2026-12-22); the SDK side ships in `@localess/*` 5.0.0 (`localess-js`, same F-number — its
+file holds the SDK-side detail).
 **Recorded:** 2026-10-04, from the platform ↔ SDK sync audit.
 
 ## Problem
