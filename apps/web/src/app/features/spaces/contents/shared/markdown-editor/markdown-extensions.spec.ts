@@ -1,16 +1,28 @@
+import { Editor } from '@tiptap/core';
 import { MarkdownManager } from '@tiptap/markdown';
 
-import { createMarkdownExtensions, hasUnsupportedMarkdown } from './markdown-extensions';
+import { createMarkdownExtensions, hasUnsupportedMarkdown, toMarkdown } from './markdown-extensions';
 
 function roundTrip(markdown: string): string {
   const manager = new MarkdownManager({ extensions: createMarkdownExtensions() });
-  return manager.serialize(manager.parse(markdown));
+  return toMarkdown(manager, manager.parse(markdown));
+}
+
+/** The document as the browser holds it, which is stricter than a bare `MarkdownManager`: it has a schema. */
+function openEditor(markdown: string): Editor {
+  const editor = new Editor({ element: document.createElement('div'), extensions: createMarkdownExtensions() });
+  editor.commands.setContent(markdown, { contentType: 'markdown', emitUpdate: false });
+  return editor;
+}
+
+function editorMarkdown(editor: Editor): string {
+  return toMarkdown(editor.markdown!, editor.getJSON());
 }
 
 describe('markdown extensions', () => {
   /**
    * The regression net for "register wide, expose narrow". A MARKDOWN field stores author-written
-   * markdown, and WYSIWYG mode rewrites the whole document through `getMarkdown()` on every edit -
+   * markdown, and WYSIWYG mode rewrites the whole document through `toMarkdown()` on every edit -
    * so any construct without a registered extension is destroyed, not merely unstyled. Dropping
    * `Image` turns `![alt](src)` into the bare word `alt`; dropping the table nodes turns a table
    * into an empty string. Each case below fails loudly if its extension goes missing.
@@ -57,6 +69,78 @@ describe('markdown extensions', () => {
       const markdown = '```html\n<div class="cb">callout</div>\n```';
 
       expect(roundTrip(markdown)).toContain('<div class="cb">callout</div>');
+    });
+  });
+
+  /**
+   * Markdown puts an image inside a paragraph, next to text and inside links. TipTap's own setup
+   * makes it a block and puts marks on text only, which dropped the link around an image and gave
+   * the editor documents its schema does not allow.
+   */
+  describe('images', () => {
+    const cases: Record<string, string> = {
+      alone: '![a](/a.png)',
+      'between text': 'one ![a](/a.png "T") two',
+      'side by side': '![a](/a.png) ![b](/b.png)',
+      'between paragraphs': 'one\n\n![a](/a.png)\n\ntwo',
+      'after a line break': 'one  \n![a](/a.png)',
+      'in a heading': '# ![logo](/a.png) Title',
+      'in a list item': '- ![a](/a.png)\n- two',
+      'in a quote': '> ![a](/a.png)',
+      linked: '[![a](/a.png)](https://example.com)',
+      'linked, with text around the link': 'one [![a](/a.png)](/x) two',
+      'linked together with text': '[go ![a](/a.png "T") now](/x "Title")',
+      'last in a link': '[go ![a](/a.png)](/x)',
+      'first in a link': '[![a](/a.png) go](/x)',
+      'two links': '[![a](/a.png)](/x) [![b](/b.png)](/y)',
+      'linked in a list item': '- [![a](/a.png)](/x)',
+    };
+
+    for (const [name, markdown] of Object.entries(cases)) {
+      it(`keeps an image: ${name}`, () => {
+        const editor = openEditor(markdown);
+
+        expect(() => editor.state.doc.check()).not.toThrow();
+        expect(editorMarkdown(editor)).toBe(markdown);
+        editor.destroy();
+      });
+    }
+
+    it('keeps an image: linked in a table cell', () => {
+      const editor = openEditor('| a |\n| --- |\n| [![a](/a.png)](/x) |');
+
+      expect(() => editor.state.doc.check()).not.toThrow();
+      expect(editorMarkdown(editor)).toContain('| [![a](/a.png)](/x) |');
+      editor.destroy();
+    });
+
+    it('links and unlinks a selected image, as the toolbar does', () => {
+      const editor = openEditor('one ![a](/a.png) two');
+
+      editor.chain().setNodeSelection(5).setLink({ href: '/x' }).run();
+      expect(editorMarkdown(editor)).toBe('one [![a](/a.png)](/x) two');
+
+      editor.chain().setNodeSelection(5).unsetLink().run();
+      expect(editorMarkdown(editor)).toBe('one ![a](/a.png) two');
+      editor.destroy();
+    });
+
+    it('writes one mark over text and an image, without stray delimiters', () => {
+      const editor = openEditor('one ![a](/a.png)');
+
+      editor.chain().selectAll().toggleBold().run();
+
+      expect(editorMarkdown(editor)).toBe('**one ![a](/a.png)**');
+      editor.destroy();
+    });
+
+    it('leaves an image out of a code span, which would show its source', () => {
+      const editor = openEditor('one ![a](/a.png) two');
+
+      editor.chain().selectAll().toggleCode().run();
+
+      expect(editorMarkdown(editor)).toBe('`one` ![a](/a.png) `two`');
+      editor.destroy();
     });
   });
 

@@ -409,7 +409,7 @@ That means a node added to `markdown-extensions.ts` needs a rule here too. Curre
 - **`source`** — a plain `<textarea>` bound with `[formControl]`. Preserves the raw markdown byte-for-byte.
 - **`wysiwyg`** — TipTap with the shared formatting toolbar, for authors who would rather not write markdown by hand. ngx-tiptap's own value
   accessor only emits `json`/`html`, so the control is bound by hand: `setContent(value, { contentType: 'markdown', emitUpdate: false })` on
-  entry, and `form.setValue(editor.getMarkdown())` from the `update` handler. `emitUpdate: false` is load-bearing — merely _viewing_ a
+  entry, and `form.setValue(toMarkdown(…))` from the `update` handler. `emitUpdate: false` is load-bearing — merely _viewing_ a
   document must not rewrite the stored markdown.
 
 ### The mode is a remembered user preference
@@ -438,11 +438,16 @@ editor only exists after effects flush, so a `toggleMode()` needs a `detectChang
 
 ### Why the extension set is wider than the toolbar
 
-See `markdown-editor/markdown-extensions.ts`. WYSIWYG mode rewrites the entire document through `getMarkdown()` on every edit, and TipTap
+See `markdown-editor/markdown-extensions.ts`. WYSIWYG mode rewrites the entire document through `toMarkdown()` on every edit, and TipTap
 can only represent constructs it has an extension registered for — so anything unregistered is **destroyed, not merely unstyled** (a table
 becomes an empty string, an image collapses to its alt text). Hence _register wide, expose narrow_: `Image` and the table nodes are
 registered with no toolbar button, purely so existing content survives editing. `markdown-extensions.spec.ts` asserts the round trip for
 every supported construct and fails if an extension is dropped.
+
+**Images** are inline, as in markdown, where a paragraph, heading or table cell holds them next to text and a link goes around them
+(`[![logo](/logo.png)](/home)`). TipTap's defaults make an image a block and put marks on text only, so the link around an image was lost
+on the first edit. `LinkWithImages` and `ParagraphWithImage` fix the reading side; `toMarkdown()` fixes the writing side, where TipTap's own
+`getMarkdown()` leaves a stray `[` or `**` after an image that has a mark. Always serialize through `toMarkdown()`.
 
 **Underline** is the one mark that needed special handling to make a shared toolbar possible. TipTap serializes it as `++text++`, a
 Pandoc-style extension that CommonMark and GFM renderers print literally — a consumer would see the plus signs. `HtmlUnderline` overrides

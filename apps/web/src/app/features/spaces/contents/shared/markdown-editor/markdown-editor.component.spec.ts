@@ -134,6 +134,16 @@ describe('MarkdownEditorComponent', () => {
       expect(control.value).toBe('**start**');
     });
 
+    it('keeps the link around an image when another part of the document is edited', () => {
+      const { component, control, toggleMode } = setup({ _id: 'c1', _schema: 's1' }, de, '[![logo](/logo.png)](/home)\n\ntext');
+      toggleMode();
+      const editor = component.editor()!;
+
+      editor.commands.insertContentAt(editor.state.doc.content.size - 1, ' more');
+
+      expect(control.value).toBe('[![logo](/logo.png)](/home)\n\ntext more');
+    });
+
     it('writes an empty string when the document is emptied in wysiwyg mode, so the field holds no value', () => {
       const { component, control, toggleMode } = setup({ _id: 'c1', _schema: 's1' }, de, 'plain');
       toggleMode();

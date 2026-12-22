@@ -20,7 +20,7 @@ import { TiptapEditorDirective } from 'ngx-tiptap';
 
 import { EditorToolbarComponent } from '../editor-toolbar/editor-toolbar.component';
 import { TranslateMenuComponent } from '../translate-menu/translate-menu.component';
-import { createMarkdownExtensions, hasUnsupportedMarkdown } from './markdown-extensions';
+import { createMarkdownExtensions, hasUnsupportedMarkdown, toMarkdown } from './markdown-extensions';
 
 @Component({
   selector: 'll-markdown-editor',
@@ -196,7 +196,7 @@ export class MarkdownEditorComponent implements OnDestroy {
     // The form control is the single source of truth and always holds markdown, in both modes.
     // ngx-tiptap's own value accessor only emits `json` or `html`, so the control is bound by hand
     // here instead of with `[formControl]`.
-    editor.on('update', ({ editor }) => this.form().setValue(editor.getMarkdown()));
+    editor.on('update', ({ editor }) => this.form().setValue(toMarkdown(editor.markdown!, editor.getJSON())));
     this.editor.set(editor);
     return editor;
   }
