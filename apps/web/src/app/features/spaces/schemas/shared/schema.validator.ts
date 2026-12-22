@@ -1,6 +1,7 @@
 import { AbstractControl, ValidationErrors, ValidatorFn, Validators } from '@angular/forms';
 import {
   isReservedSchemaName,
+  RESERVED_SCHEMA_PREFIX,
   SCHEMA_NAME_MAX_LENGTH,
   SCHEMA_NAME_PATTERN,
   schemaFieldRangeProblems,
@@ -18,7 +19,9 @@ export class SchemaValidator {
     CommonValidator.noSpace,
     Validators.pattern(SCHEMA_NAME_PATTERN),
     (control: AbstractControl): ValidationErrors | null =>
-      typeof control.value === 'string' && control.value && isReservedSchemaName(control.value) ? { reservedName: true } : null,
+      typeof control.value === 'string' && control.value && isReservedSchemaName(control.value)
+        ? { reservedPrefix: { prefix: RESERVED_SCHEMA_PREFIX } }
+        : null,
     Validators.minLength(2),
     Validators.maxLength(SCHEMA_NAME_MAX_LENGTH),
   ];

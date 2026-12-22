@@ -3,6 +3,7 @@ import { z } from 'zod';
 import {
   AssetFileType,
   isReservedSchemaName,
+  RESERVED_SCHEMA_PREFIX,
   SCHEMA_NAME_MAX_LENGTH,
   SCHEMA_NAME_PATTERN,
   SchemaFieldKind,
@@ -22,7 +23,9 @@ export const zSchemaName = z
   .min(2)
   .max(SCHEMA_NAME_MAX_LENGTH)
   .regex(SCHEMA_NAME_PATTERN, 'Schema names start with a letter, then letters, digits, -, _ and ., and end with a letter or digit')
-  .refine(name => !isReservedSchemaName(name), { message: 'Reserved schema name' });
+  .refine(name => !isReservedSchemaName(name), {
+    message: `Schema names starting with ${RESERVED_SCHEMA_PREFIX} are reserved`,
+  });
 
 export const schemaTypeSchema = z.enum(SchemaType);
 

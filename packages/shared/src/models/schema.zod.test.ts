@@ -32,9 +32,9 @@ describe('zSchemaExportArraySchema', () => {
     expect(zSchemaExportArraySchema.safeParse([{ id: '1Bad', type: 'node' }]).success).toBe(false);
     expect(zSchemaExportArraySchema.safeParse([{ id: 'x', type: 'node' }]).success).toBe(false); // min 2
   });
-  it('rejects reserved schema ids (case-insensitive)', () => {
-    expect(zSchemaExportArraySchema.safeParse([{ id: 'contentdata', type: 'node' }]).success).toBe(false);
-    expect(zSchemaExportArraySchema.safeParse([{ id: 'content-data', type: 'node' }]).success).toBe(false);
+  it('rejects reserved schema ids', () => {
+    expect(zSchemaExportArraySchema.safeParse([{ id: 'LocalessContentData', type: 'node' }]).success).toBe(false);
+    expect(zSchemaExportArraySchema.safeParse([{ id: 'localess-content-data', type: 'node' }]).success).toBe(false);
   });
   it('rejects reserved and malformed field names', () => {
     const reserved = [{ id: 'A1', type: 'node', fields: [{ name: '_id', kind: 'text' }] }];
@@ -225,7 +225,21 @@ describe('enum values: one rule for the App API and the push', () => {
 
 describe('zSchemaName: one rule for the App API, the push and the import', () => {
   const ACCEPTED = ['card', 'Card', 'hero-banner', 'hero_banner', 'blog.post', 'h1', 'x'.repeat(50)];
-  const REFUSED = ['Content', 'content', 'TRANSLATIONS', 'a', '1', '1card', 'a-', 'a_', '-a', 'my card', 'card!', 'x'.repeat(51), ''];
+  const REFUSED = [
+    'Localess',
+    'localess-content',
+    'LocalessHero',
+    'a',
+    '1',
+    '1card',
+    'a-',
+    'a_',
+    '-a',
+    'my card',
+    'card!',
+    'x'.repeat(51),
+    '',
+  ];
 
   it('accepts and refuses the same names wherever a name comes from', () => {
     const ways = {
@@ -243,7 +257,7 @@ describe('zSchemaName: one rule for the App API, the push and the import', () =>
   });
 
   it('says why', () => {
-    expect(zSchemaName.safeParse('Content').error?.issues[0].message).toBe('Reserved schema name');
+    expect(zSchemaName.safeParse('LocalessHero').error?.issues[0].message).toBe('Schema names starting with Localess are reserved');
     expect(zSchemaName.safeParse('1card').error?.issues[0].message).toMatch(/^Schema names start with a letter/);
   });
 });

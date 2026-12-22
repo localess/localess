@@ -7,7 +7,7 @@ import { OpenAPIObject, ReferenceObject, SchemaObject } from 'openapi3-ts/oas30'
  */
 export function generateOpenApi(schemasById: Map<string, Schema>): OpenAPIObject {
   const schemasDefinition: Record<string, SchemaObject | ReferenceObject> = {
-    Translations: {
+    LocalessTranslations: {
       description: 'Key-Value Object. Where Key is Translation ID and Value is Translated Content',
       type: 'object',
       additionalProperties: {
@@ -22,7 +22,7 @@ export function generateOpenApi(schemasById: Map<string, Schema>): OpenAPIObject
         'login.form.cancel': 'Cancel',
       },
     },
-    AssetMetadata: {
+    LocalessAssetMetadata: {
       type: 'object',
       description: 'Resolved Asset metadata returned when resolveAsset=true.',
       required: ['id', 'name', 'extension', 'type', 'size'],
@@ -84,7 +84,7 @@ export function generateOpenApi(schemasById: Map<string, Schema>): OpenAPIObject
         size: 284718,
       },
     },
-    ContentAsset: {
+    LocalessContentAsset: {
       type: 'object',
       description: 'Content Asset define reference to a Asset.',
       required: ['kind', 'uri'],
@@ -106,7 +106,7 @@ export function generateOpenApi(schemasById: Map<string, Schema>): OpenAPIObject
         uri: 'WLWc4vOACzG1QjK9AEo9',
       },
     },
-    ContentLink: {
+    LocalessContentLink: {
       type: 'object',
       description: 'Content Link define reference to a Link.',
       required: ['kind', 'type', 'target', 'uri'],
@@ -140,7 +140,7 @@ export function generateOpenApi(schemasById: Map<string, Schema>): OpenAPIObject
         uri: 'WLWc4vOACzG1QjK9AEo9',
       },
     },
-    ContentReference: {
+    LocalessContentReference: {
       type: 'object',
       description: 'Content Reference define reference to a Content.',
       required: ['kind', 'uri'],
@@ -162,7 +162,7 @@ export function generateOpenApi(schemasById: Map<string, Schema>): OpenAPIObject
         uri: 'WLWc4vOACzG1QjK9AEo9',
       },
     },
-    ContentRichText: {
+    LocalessContentRichText: {
       type: 'object',
       description:
         'A rich text value as the editor stores it (TipTap JSON): a `doc` node whose `content` holds the block nodes, ' +
@@ -181,7 +181,7 @@ export function generateOpenApi(schemasById: Map<string, Schema>): OpenAPIObject
           type: 'array',
           description: 'The child nodes.',
           items: {
-            $ref: '#/components/schemas/ContentRichText',
+            $ref: '#/components/schemas/LocalessContentRichText',
           },
         },
         text: {
@@ -192,7 +192,7 @@ export function generateOpenApi(schemasById: Map<string, Schema>): OpenAPIObject
           type: 'array',
           description: 'The formatting of a `text`, `image` or `hardBreak` node, the outermost first.',
           items: {
-            $ref: '#/components/schemas/ContentRichTextMark',
+            $ref: '#/components/schemas/LocalessContentRichTextMark',
           },
         },
         attrs: {
@@ -205,7 +205,7 @@ export function generateOpenApi(schemasById: Map<string, Schema>): OpenAPIObject
             language: { type: 'string', nullable: true, description: 'Of a `codeBlock`.' },
             asset: {
               description: 'The asset an `image` shows, when it was picked from the asset library. Such an image has no `src`.',
-              allOf: [{ $ref: '#/components/schemas/ContentAsset' }],
+              allOf: [{ $ref: '#/components/schemas/LocalessContentAsset' }],
             },
             src: { type: 'string', nullable: true, description: 'The address of an `image` that is not an asset of the space.' },
             alt: { type: 'string', nullable: true, description: 'The alternative text of an `image`.' },
@@ -240,7 +240,7 @@ export function generateOpenApi(schemasById: Map<string, Schema>): OpenAPIObject
         ],
       },
     },
-    ContentRichTextMark: {
+    LocalessContentRichTextMark: {
       type: 'object',
       description: 'The formatting of a rich text node, such as bold or a link.',
       required: ['type'],
@@ -264,9 +264,9 @@ export function generateOpenApi(schemasById: Map<string, Schema>): OpenAPIObject
       },
       example: { type: 'link', attrs: { href: '/shipping', target: '_self' } },
     },
-    Content: {
+    LocalessContent: {
       allOf: [
-        { $ref: '#/components/schemas/ContentMetadata' },
+        { $ref: '#/components/schemas/LocalessContentMetadata' },
         {
           type: 'object',
           description: 'Content define shared object for all possible Content Types.',
@@ -281,7 +281,7 @@ export function generateOpenApi(schemasById: Map<string, Schema>): OpenAPIObject
               example: 'en',
             },
             data: {
-              $ref: '#/components/schemas/ContentData',
+              $ref: '#/components/schemas/LocalessContentData',
             },
           },
         },
@@ -290,7 +290,7 @@ export function generateOpenApi(schemasById: Map<string, Schema>): OpenAPIObject
           description: 'All assets used in the content.',
           properties: {
             assets: {
-              $ref: '#/components/schemas/Assets',
+              $ref: '#/components/schemas/LocalessAssets',
             },
           },
         },
@@ -299,7 +299,7 @@ export function generateOpenApi(schemasById: Map<string, Schema>): OpenAPIObject
           description: 'All links used in the content.',
           properties: {
             links: {
-              $ref: '#/components/schemas/Links',
+              $ref: '#/components/schemas/LocalessLinks',
             },
           },
         },
@@ -308,7 +308,7 @@ export function generateOpenApi(schemasById: Map<string, Schema>): OpenAPIObject
           description: 'All references used in the content.',
           properties: {
             references: {
-              $ref: '#/components/schemas/References',
+              $ref: '#/components/schemas/LocalessReferences',
             },
           },
         },
@@ -330,7 +330,7 @@ export function generateOpenApi(schemasById: Map<string, Schema>): OpenAPIObject
         },
       },
     },
-    ContentMetadata: {
+    LocalessContentMetadata: {
       type: 'object',
       description: 'Content Metadata define short information about a Content for navigation reason.',
       required: ['id', 'kind', 'name', 'slug', 'parentSlug', 'fullSlug', 'createdAt', 'updatedAt'],
@@ -398,11 +398,11 @@ export function generateOpenApi(schemasById: Map<string, Schema>): OpenAPIObject
         publishedAt: '2023-08-23T21:09:15.191Z',
       },
     },
-    Links: {
+    LocalessLinks: {
       description: 'Key-Value Object. Where Key is Unique identifier for the Content object and Value is Content Metadata.',
       type: 'object',
       additionalProperties: {
-        $ref: '#/components/schemas/ContentMetadata',
+        $ref: '#/components/schemas/LocalessContentMetadata',
       },
       example: {
         '4pLYWyN47c076mSfpWIy': {
@@ -440,11 +440,11 @@ export function generateOpenApi(schemasById: Map<string, Schema>): OpenAPIObject
         },
       },
     },
-    Assets: {
+    LocalessAssets: {
       description: 'Key-Value Object. Where Key is Unique identifier for the Asset object and Value is Asset Metadata.',
       type: 'object',
       additionalProperties: {
-        $ref: '#/components/schemas/AssetMetadata',
+        $ref: '#/components/schemas/LocalessAssetMetadata',
       },
       example: {
         WLWc4vOACzG1QjK9AEo9: {
@@ -456,7 +456,7 @@ export function generateOpenApi(schemasById: Map<string, Schema>): OpenAPIObject
         },
       },
     },
-    References: {
+    LocalessReferences: {
       description:
         'Key-Value Object. Where Key is Unique identifier for the Content object and Value is the referenced ' +
         'document. Reference resolution is one level deep, and each value has its own assets/links/references id ' +
@@ -464,7 +464,7 @@ export function generateOpenApi(schemasById: Map<string, Schema>): OpenAPIObject
         'reference via the uri on a REFERENCE field value inside data.',
       type: 'object',
       additionalProperties: {
-        $ref: '#/components/schemas/Content',
+        $ref: '#/components/schemas/LocalessContent',
       },
       example: {
         '4pLYWyN47c076mSfpWIy': {
@@ -506,15 +506,15 @@ export function generateOpenApi(schemasById: Map<string, Schema>): OpenAPIObject
       },
     },
   };
+  const nameOf = componentNames([...schemasById.keys()], [...Object.keys(schemasDefinition), 'LocalessContentData']);
   const rootSchemas: string[] = [];
   for (const [key, item] of schemasById.entries()) {
     if (item.type === SchemaType.ROOT) {
-      const pascalName = key[0].toUpperCase() + key.slice(1);
-      rootSchemas.push(pascalName);
+      rootSchemas.push(nameOf(key));
     }
   }
-  schemasDefinition['ContentData'] = {
-    description: 'ContentData defined Object to connect all possible root Schemas.',
+  schemasDefinition['LocalessContentData'] = {
+    description: 'LocalessContentData defined Object to connect all possible root Schemas.',
     oneOf: rootSchemas.map(it => {
       return {
         $ref: `#/components/schemas/${it}`,
@@ -526,7 +526,7 @@ export function generateOpenApi(schemasById: Map<string, Schema>): OpenAPIObject
   };
 
   for (const [id, item] of schemasById.entries()) {
-    const [name, schema] = schemaToOpenApiSchemaDefinition(id, item);
+    const [name, schema] = schemaToOpenApiSchemaDefinition(id, item, nameOf);
     schemasDefinition[name] = schema;
   }
 
@@ -620,7 +620,7 @@ export function generateOpenApi(schemasById: Map<string, Schema>): OpenAPIObject
               content: {
                 'application/json': {
                   schema: {
-                    $ref: '#/components/schemas/Translations',
+                    $ref: '#/components/schemas/LocalessTranslations',
                   },
                 },
               },
@@ -725,7 +725,7 @@ export function generateOpenApi(schemasById: Map<string, Schema>): OpenAPIObject
               content: {
                 'application/json': {
                   schema: {
-                    $ref: '#/components/schemas/Links',
+                    $ref: '#/components/schemas/LocalessLinks',
                   },
                 },
               },
@@ -847,7 +847,7 @@ export function generateOpenApi(schemasById: Map<string, Schema>): OpenAPIObject
               content: {
                 'application/json': {
                   schema: {
-                    $ref: '#/components/schemas/Content',
+                    $ref: '#/components/schemas/LocalessContent',
                   },
                 },
               },
@@ -969,7 +969,7 @@ export function generateOpenApi(schemasById: Map<string, Schema>): OpenAPIObject
               content: {
                 'application/json': {
                   schema: {
-                    $ref: '#/components/schemas/Content',
+                    $ref: '#/components/schemas/LocalessContent',
                   },
                 },
               },
@@ -1190,14 +1190,41 @@ export function generateOpenApi(schemasById: Map<string, Schema>): OpenAPIObject
   return openApi;
 }
 
+/** The component a schema is described by, from the schema's name. */
+type ComponentNameOf = (id: string) => string;
+
+const componentName: ComponentNameOf = id => id[0].toUpperCase() + id.slice(1);
+
 /**
- * Schema
- * @param {string} id - result
- * @param {Schema} schema - result
- * @return {OpenApiSchemaDefinition} asfdasf
+ * The component of each schema, none of which replaces a fixed one. A space can hold a schema with a reserved name, made
+ * before the name was reserved or imported from Localess 4: in the order of the names, it takes the first free `2`, `3`, …
+ * (`LocalessAssets2`), as in the CLI's `type generate`.
  */
-export function schemaToOpenApiSchemaDefinition(id: string, schema: Schema): [string, SchemaObject | ReferenceObject] {
-  const pascalName = id[0].toUpperCase() + id.slice(1);
+function componentNames(ids: string[], fixed: string[]): ComponentNameOf {
+  const taken = new Set(fixed);
+  const names = new Map<string, string>();
+  for (const id of [...ids].sort()) {
+    let name = componentName(id);
+    for (let count = 2; taken.has(name); count++) name = `${componentName(id)}${count}`;
+    taken.add(name);
+    names.set(id, name);
+  }
+  return id => names.get(id) ?? componentName(id);
+}
+
+/**
+ * The component of a schema: its name and its definition.
+ * @param {string} id the schema's name
+ * @param {Schema} schema the schema
+ * @param {ComponentNameOf} nameOf the component of any schema of the space
+ * @return {[string, SchemaObject | ReferenceObject]} the name and the definition
+ */
+export function schemaToOpenApiSchemaDefinition(
+  id: string,
+  schema: Schema,
+  nameOf: ComponentNameOf = componentName,
+): [string, SchemaObject | ReferenceObject] {
+  const pascalName = nameOf(id);
   if (schema.type === SchemaType.ENUM) {
     return [
       pascalName,
@@ -1225,7 +1252,7 @@ export function schemaToOpenApiSchemaDefinition(id: string, schema: Schema): [st
       },
     };
     for (const item of schema.fields?.sort((a, b) => a.name.localeCompare(b.name)) || []) {
-      const [name, schema] = fieldToOpenApiSchemaDefinition(item);
+      const [name, schema] = fieldToOpenApiSchemaDefinition(item, nameOf);
       schemasDefinition[name] = schema;
     }
     return [
@@ -1249,9 +1276,13 @@ export function schemaToOpenApiSchemaDefinition(id: string, schema: Schema): [st
 /**
  * Convert from Internal to OpenAPI
  * @param {SchemaField} field
+ * @param {ComponentNameOf} nameOf the component of any schema of the space
  * @return {OpenApiSchema} OpenApiSchema
  */
-export function fieldToOpenApiSchemaDefinition(field: SchemaField): [string, SchemaObject | ReferenceObject] {
+export function fieldToOpenApiSchemaDefinition(
+  field: SchemaField,
+  nameOf: ComponentNameOf = componentName,
+): [string, SchemaObject | ReferenceObject] {
   if (field.kind === SchemaFieldKind.TEXT || field.kind === SchemaFieldKind.TEXTAREA || field.kind === SchemaFieldKind.MARKDOWN) {
     return [
       field.name,
@@ -1268,7 +1299,7 @@ export function fieldToOpenApiSchemaDefinition(field: SchemaField): [string, Sch
       field.name,
       {
         description: field.description,
-        $ref: '#/components/schemas/ContentRichText',
+        $ref: '#/components/schemas/LocalessContentRichText',
       },
     ];
   }
@@ -1324,8 +1355,7 @@ export function fieldToOpenApiSchemaDefinition(field: SchemaField): [string, Sch
     ];
   }
   if (field.kind === SchemaFieldKind.OPTION) {
-    const name = field.source || 'unknown';
-    const pascalName = name[0].toUpperCase() + name.slice(1);
+    const pascalName = nameOf(field.source || 'unknown');
     return [
       field.name,
       {
@@ -1335,8 +1365,7 @@ export function fieldToOpenApiSchemaDefinition(field: SchemaField): [string, Sch
     ];
   }
   if (field.kind === SchemaFieldKind.OPTIONS) {
-    const name = field.source;
-    const pascalName = name[0].toUpperCase() + name.slice(1);
+    const pascalName = nameOf(field.source);
     return [
       field.name,
       {
@@ -1355,7 +1384,7 @@ export function fieldToOpenApiSchemaDefinition(field: SchemaField): [string, Sch
       field.name,
       {
         description: field.description,
-        $ref: '#/components/schemas/ContentLink',
+        $ref: '#/components/schemas/LocalessContentLink',
       },
     ];
   }
@@ -1364,7 +1393,7 @@ export function fieldToOpenApiSchemaDefinition(field: SchemaField): [string, Sch
       field.name,
       {
         description: field.description,
-        $ref: '#/components/schemas/ContentReference',
+        $ref: '#/components/schemas/LocalessContentReference',
       },
     ];
   }
@@ -1375,7 +1404,7 @@ export function fieldToOpenApiSchemaDefinition(field: SchemaField): [string, Sch
         type: 'array',
         description: field.description,
         items: {
-          $ref: '#/components/schemas/ContentReference',
+          $ref: '#/components/schemas/LocalessContentReference',
         },
       },
     ];
@@ -1385,7 +1414,7 @@ export function fieldToOpenApiSchemaDefinition(field: SchemaField): [string, Sch
       field.name,
       {
         description: field.description,
-        $ref: '#/components/schemas/ContentAsset',
+        $ref: '#/components/schemas/LocalessContentAsset',
       },
     ];
   }
@@ -1396,7 +1425,7 @@ export function fieldToOpenApiSchemaDefinition(field: SchemaField): [string, Sch
         type: 'array',
         description: field.description,
         items: {
-          $ref: '#/components/schemas/ContentAsset',
+          $ref: '#/components/schemas/LocalessContentAsset',
         },
       },
     ];
@@ -1406,14 +1435,7 @@ export function fieldToOpenApiSchemaDefinition(field: SchemaField): [string, Sch
       field.name,
       {
         description: field.description,
-        oneOf:
-          field.schemas?.map(it => {
-            const name = it;
-            const pascalName = name[0].toUpperCase() + name.slice(1);
-            return {
-              $ref: `#/components/schemas/${pascalName}`,
-            };
-          }) || [],
+        oneOf: field.schemas?.map(it => ({ $ref: `#/components/schemas/${nameOf(it)}` })) || [],
         discriminator: {
           propertyName: '_schema',
         },
@@ -1427,14 +1449,7 @@ export function fieldToOpenApiSchemaDefinition(field: SchemaField): [string, Sch
         type: 'array',
         description: field.description,
         items: {
-          oneOf:
-            field.schemas?.map(it => {
-              const name = it;
-              const pascalName = name[0].toUpperCase() + name.slice(1);
-              return {
-                $ref: `#/components/schemas/${pascalName}`,
-              };
-            }) || [],
+          oneOf: field.schemas?.map(it => ({ $ref: `#/components/schemas/${nameOf(it)}` })) || [],
           discriminator: {
             propertyName: '_schema',
           },

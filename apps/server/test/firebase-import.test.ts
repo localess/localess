@@ -810,7 +810,7 @@ describe('Firebase import run', () => {
         schemas: [
           { id: 'button', type: 'NODE' },
           { id: 'Button', type: 'NODE' },
-          { id: 'content-data', type: 'NODE' },
+          { id: 'localess-hero', type: 'NODE' },
           { id: 'Page', type: 'ROOT' },
         ],
       },
@@ -832,10 +832,10 @@ describe('Firebase import run', () => {
       const [run] = await t.db.select().from(firebaseImports).where(eq(firebaseImports.id, id));
       expect(run.status).toBe('finished');
       const rows = await t.db.select().from(schemas).where(eq(schemas.spaceId, run.spaceId!));
-      expect(rows.map(it => it.name).sort()).toEqual(['Button', 'Page', 'button', 'content-data']);
+      expect(rows.map(it => it.name).sort()).toEqual(['Button', 'Page', 'button', 'localess-hero']);
       expect(run.stages.find(it => it.stage === 'schemas')!.warnings).toEqual([
         "'Button' and 'button' take one type name, Button: rename one in Schemas",
-        "'content-data' takes the reserved type name ContentData: rename it in Schemas",
+        "'localess-hero' takes the reserved type name LocalessHero: rename it in Schemas",
       ]);
     } finally {
       await odd.close();

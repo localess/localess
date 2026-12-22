@@ -59,6 +59,10 @@ describe('FormErrorHandlerService', () => {
     expect(service.errors({ requireObject: true })).toBe('Choose value from the drop-down.');
   });
 
+  it('reservedPrefix', () => {
+    expect(setup().errors({ reservedPrefix: { prefix: 'Localess' } })).toBe('Names starting with Localess are reserved.');
+  });
+
   it('reservedName', () => {
     const service = setup();
     expect(service.errors({ reservedName: true })).toBe('The value is already reserved.');

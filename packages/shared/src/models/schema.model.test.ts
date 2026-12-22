@@ -55,10 +55,11 @@ describe('schemaTypeName', () => {
     expect(schemaTypeNameClash('HtmlBlock', ['HTMLBlock'])).toBeUndefined();
   });
 
-  it('reserves the names whose type name is reserved, in any case', () => {
-    for (const name of ['ContentData', 'contentdata', 'content-data', 'content_asset', 'links'])
+  it('reserves the names whose type name starts with Localess, and no other', () => {
+    for (const name of ['localess', 'Localess', 'localess-hero', 'localess_hero', 'localessHero', 'LocalessContent'])
       expect(isReservedSchemaName(name), name).toBe(true);
-    expect(isReservedSchemaName('ContentBlock')).toBe(false);
+    for (const name of ['content', 'content-data', 'Assets', 'links', 'locales-switcher', 'localesSection', 'my-localess'])
+      expect(isReservedSchemaName(name), name).toBe(false);
   });
 });
 

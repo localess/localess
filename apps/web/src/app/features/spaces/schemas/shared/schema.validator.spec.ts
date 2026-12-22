@@ -12,10 +12,6 @@ describe('SchemaValidator', () => {
       expect(new FormControl('My Schema', SchemaValidator.ID).hasError('noSpace')).toBe(true);
     });
 
-    it('is invalid when it is a reserved name (case-insensitive)', () => {
-      expect(new FormControl('translations', SchemaValidator.ID).hasError('reservedName')).toBe(true);
-    });
-
     it('is invalid when shorter than 2 characters', () => {
       expect(new FormControl('A', SchemaValidator.ID).hasError('minlength')).toBe(true);
     });
@@ -78,7 +74,10 @@ describe('SchemaValidator', () => {
 
   describe('ID (reserved type names)', () => {
     it('refuses a name whose type name is reserved', () => {
-      expect(new FormControl('content-data', SchemaValidator.ID).hasError('reservedName')).toBe(true);
+      for (const name of ['localess', 'localess-hero', 'LocalessContent'])
+        expect(new FormControl(name, SchemaValidator.ID).errors, name).toEqual({ reservedPrefix: { prefix: 'Localess' } });
+      for (const name of ['content-data', 'translations', 'locales-switcher'])
+        expect(new FormControl(name, SchemaValidator.ID).errors, name).toBeNull();
     });
   });
 

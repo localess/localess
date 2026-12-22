@@ -88,8 +88,8 @@ test.describe('Schemas → create', () => {
     const pattern =
       'Should contain only a-z, A-Z, 0-9, dot (.), hyphen (-) and underscore (_). Should start with a letter and end with a letter or a digit.';
     for (const [invalid, message] of [
-      ['Content', 'The value is already reserved.'],
-      ['Translations', 'The value is already reserved.'],
+      ['LocalessHero', 'Names starting with Localess are reserved.'],
+      ['localess-hero', 'Names starting with Localess are reserved.'],
       ['1Page', pattern],
       ['P', 'Minimum length is 2.'],
       ['with space', pattern],
@@ -100,7 +100,7 @@ test.describe('Schemas → create', () => {
       await test.step(invalid, () => expectRefused(form, id, message));
     }
     // The rule the server checks: -, _ and . inside a name are fine.
-    for (const valid of ['hero-banner', 'hero_banner', 'blog.post']) {
+    for (const valid of ['hero-banner', 'hero_banner', 'blog.post', 'Content', 'locales-switcher']) {
       await id.fill(valid);
       await expect(form.getByRole('button', { name: 'Save' }), valid).toBeEnabled();
     }

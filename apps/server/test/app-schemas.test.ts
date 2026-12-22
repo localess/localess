@@ -45,13 +45,15 @@ describe('app API: schemas', () => {
   });
 
   it('takes the names an export imports again: the push and import rule, on create and rename', async () => {
-    for (const name of ['Content', 'content', 'Translations', '1', '1card', 'a', 'card-', 'x'.repeat(51), 'my card']) {
+    for (const name of ['Localess', 'localess-content', 'LocalessHero', '1', '1card', 'a', 'card-', 'x'.repeat(51), 'my card']) {
       const created = await editor.post(base, { name, type: 'node' });
       expect(created.statusCode, name).toBe(400);
       expect((await editor.put(`${base}/${ids['page']}/name`, { name })).statusCode, name).toBe(400);
     }
-    expect((await editor.post(base, { name: 'Content', type: 'node' })).json().message).toEqual(['name: Reserved schema name']);
-    for (const name of ['hero-banner', 'hero_banner', 'blog.post', 'x'.repeat(50)]) {
+    expect((await editor.post(base, { name: 'LocalessHero', type: 'node' })).json().message).toEqual([
+      'name: Schema names starting with Localess are reserved',
+    ]);
+    for (const name of ['content', 'assets', 'hero-banner', 'hero_banner', 'blog.post', 'x'.repeat(50)]) {
       const created = await editor.post(base, { name, type: 'node' });
       expect(created.statusCode, name).toBe(201);
       expect((await editor.delete(`${base}/${created.json().id}`)).statusCode).toBe(204);

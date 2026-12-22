@@ -77,37 +77,81 @@ describe('generateOpenApi', () => {
   it('References reuses Content as its value type', () => {
     // Deliberately not a dedicated schema: `References` is a shared shape, so what a value
     // actually carries is described per endpoint instead — see its own description below.
-    const references = components['References'] as { additionalProperties?: { $ref?: string } };
-    expect(references.additionalProperties?.$ref).toBe('#/components/schemas/Content');
+    const references = components['LocalessReferences'] as { additionalProperties?: { $ref?: string } };
+    expect(references.additionalProperties?.$ref).toBe('#/components/schemas/LocalessContent');
   });
 
   it('the References description records the endpoint behaviour', () => {
     // The stripping and the one-level rule are endpoint behaviour, so they must be documented
     // somewhere a consumer reading the spec will see them.
-    const description = (components['References'] as { description?: string }).description ?? '';
+    const description = (components['LocalessReferences'] as { description?: string }).description ?? '';
     expect(description).toMatch(/one level deep/i);
     expect(description).toMatch(/stripped/i);
     expect(description).toMatch(/uri/i);
   });
 
   it('ContentRichText and ContentRichTextMark declare every key the editor stores', () => {
-    expect(declaredProperties(components['ContentRichText'])).toEqual(['type', 'content', 'text', 'marks', 'attrs']);
-    expect(declaredProperties(components['ContentRichTextMark'])).toEqual(['type', 'attrs']);
-    const { marks } = (components['ContentRichText'] as { properties: Record<string, { items?: { $ref?: string } }> }).properties;
-    expect(marks.items?.$ref).toBe('#/components/schemas/ContentRichTextMark');
+    expect(declaredProperties(components['LocalessContentRichText'])).toEqual(['type', 'content', 'text', 'marks', 'attrs']);
+    expect(declaredProperties(components['LocalessContentRichTextMark'])).toEqual(['type', 'attrs']);
+    const { marks } = (components['LocalessContentRichText'] as { properties: Record<string, { items?: { $ref?: string } }> }).properties;
+    expect(marks.items?.$ref).toBe('#/components/schemas/LocalessContentRichTextMark');
   });
 
-  it('reserves the names of the ContentRichText components, so that no schema replaces them', () => {
-    expect(isReservedSchemaName('content-rich-text')).toBe(true);
-    expect(isReservedSchemaName('content-rich-text-mark')).toBe(true);
+  it('every fixed component has a reserved name, so that no new schema takes it', () => {
+    const fixed = Object.keys(components).filter(name => name !== 'Page');
+    expect(fixed.length).toBeGreaterThan(0);
+    expect(fixed.filter(name => !isReservedSchemaName(name))).toEqual([]);
+  });
+
+  const schema = (id: string, type: SchemaType, fields: object[] = []) =>
+    [id, { id, name: id, type, fields }] as unknown as [string, Schema];
+  type Components = Record<string, { properties: Record<string, unknown>; oneOf?: unknown }>;
+  const ref = (name: string) => ({ $ref: `#/components/schemas/${name}` });
+
+  it('a schema takes the plain name of a fixed component', () => {
+    const own = generateOpenApi(new Map([schema('content', SchemaType.ROOT), schema('assets', SchemaType.NODE)])).components
+      ?.schemas as Components;
+    expect(own['Content'].properties).toMatchObject({ _schema: { enum: ['content'] } });
+    expect(own['Assets'].properties).toMatchObject({ _schema: { enum: ['assets'] } });
+    expect(own['LocalessContentData'].oneOf).toEqual([ref('Content')]);
+  });
+
+  it('a stored schema that has the name of a fixed component gets another, in every $ref to it', () => {
+    const clashing = generateOpenApi(
+      new Map([
+        schema('LocalessContent', SchemaType.ROOT, [
+          { name: 'block', kind: SchemaFieldKind.SCHEMA, schemas: ['localessAssets', 'card'] },
+          { name: 'blocks', kind: SchemaFieldKind.SCHEMAS, schemas: ['localessAssets'] },
+          { name: 'option', kind: SchemaFieldKind.OPTION, source: 'localessReferences' },
+          { name: 'options', kind: SchemaFieldKind.OPTIONS, source: 'localessReferences' },
+        ]),
+        schema('localessAssets', SchemaType.NODE),
+        schema('card', SchemaType.NODE),
+        schema('localessReferences', SchemaType.ENUM),
+      ]),
+    ).components?.schemas as Components;
+
+    for (const name of Object.keys(components).filter(name => !['Page', 'LocalessContentData'].includes(name))) {
+      expect(clashing[name], name).toEqual(components[name]);
+    }
+    expect(clashing['LocalessContentData'].oneOf).toEqual([ref('LocalessContent2')]);
+    expect(clashing['LocalessContent2'].properties).toMatchObject({
+      _schema: { enum: ['LocalessContent'] },
+      block: { oneOf: [ref('LocalessAssets2'), ref('Card')] },
+      blocks: { items: { oneOf: [ref('LocalessAssets2')] } },
+      option: ref('LocalessReferences2'),
+      options: { items: ref('LocalessReferences2') },
+    });
+    expect(clashing['LocalessAssets2'].properties).toMatchObject({ _schema: { enum: ['localessAssets'] } });
+    expect(clashing['LocalessReferences2']).toMatchObject({ type: 'string' });
   });
 
   it('the ContentRichText example is a value the server stores, with declared attributes only', () => {
-    const { example, properties } = components['ContentRichText'] as { example: unknown; properties: Record<string, unknown> };
+    const { example, properties } = components['LocalessContentRichText'] as { example: unknown; properties: Record<string, unknown> };
     expect(zContentValue.safeParse(example).success).toBe(true);
     const nodeAttrs = declaredProperties(properties['attrs']);
     const markAttrs = declaredProperties(
-      (components['ContentRichTextMark'] as { properties: Record<string, unknown> }).properties['attrs'],
+      (components['LocalessContentRichTextMark'] as { properties: Record<string, unknown> }).properties['attrs'],
     );
     type Part = { attrs?: object; content?: Part[]; marks?: Part[] };
     const undeclared = ({ attrs = {}, content = [], marks = [] }: Part, declared: string[]): string[] => [
@@ -119,17 +163,17 @@ describe('generateOpenApi', () => {
   });
 
   it('Content declares locale — the API always returns it', () => {
-    expect(declaredProperties(components['Content'])).toContain('locale');
+    expect(declaredProperties(components['LocalessContent'])).toContain('locale');
   });
 
   it('Links still points at ContentMetadata', () => {
-    const links = components['Links'] as { additionalProperties?: { $ref?: string } };
-    expect(links.additionalProperties?.$ref).toBe('#/components/schemas/ContentMetadata');
+    const links = components['LocalessLinks'] as { additionalProperties?: { $ref?: string } };
+    expect(links.additionalProperties?.$ref).toBe('#/components/schemas/LocalessContentMetadata');
   });
 
   it('ContentMetadata does not declare locale — it types Links, which carries none', () => {
-    expect(declaredProperties(components['ContentMetadata'])).not.toContain('locale');
-    expect((components['ContentMetadata'] as { required?: string[] }).required ?? []).not.toContain('locale');
+    expect(declaredProperties(components['LocalessContentMetadata'])).not.toContain('locale');
+    expect((components['LocalessContentMetadata'] as { required?: string[] }).required ?? []).not.toContain('locale');
   });
 
   it('describes COLOR, DATE and DATETIME values by the format the editor stores', () => {

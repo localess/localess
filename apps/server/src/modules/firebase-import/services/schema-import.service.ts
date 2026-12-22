@@ -135,7 +135,7 @@ function fileTypesToFileType(docs: FirebaseDoc[], warn: (warning: string) => voi
 
 /**
  * Names a schema can keep but should not: one whose type name (`schemaTypeName`) another schema takes (`hero-banner`
- * and `HeroBanner`), or is reserved (`content-data`). Types and components can not tell them apart; renaming is
+ * and `HeroBanner`), or is reserved (`localess-hero`). Types and components can not tell them apart; renaming is
  * left to the space, in Schemas.
  */
 function warnTypeNames(names: string[], warn: (warning: string) => void): void {

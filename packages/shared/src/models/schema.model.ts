@@ -11,24 +11,17 @@ export type Schema = SchemaComponent | SchemaEnum;
 /**
  * A schema's name (the App API, the push, the `.localess.zip` import and the web dialog check the same rule): a letter
  * first, then letters, digits, `-`, `_` and `.`, a letter or digit last; 2 to {@link SCHEMA_NAME_MAX_LENGTH} characters;
- * not one of {@link RESERVED_SCHEMA_NAMES}, and taking a type name ({@link schemaTypeName}) no other schema of the space
- * takes.
+ * and taking a type name ({@link schemaTypeName}) that no other schema of the space takes and that does not start with
+ * {@link RESERVED_SCHEMA_PREFIX}.
  */
 export const SCHEMA_NAME_PATTERN = /^[a-zA-Z][a-zA-Z0-9_.-]*[a-zA-Z0-9]$/;
 export const SCHEMA_NAME_MAX_LENGTH = 50;
-/** The fixed component names of the generated OpenAPI spec, compared case-insensitively: a schema would collide. */
-export const RESERVED_SCHEMA_NAMES = [
-  'Translations',
-  'Links',
-  'ContentMetadata',
-  'ContentReference',
-  'ContentRichText',
-  'ContentRichTextMark',
-  'ContentLink',
-  'ContentData',
-  'ContentAsset',
-  'Content',
-];
+/**
+ * The start of every type name Localess gives its own types: the fixed components of the generated OpenAPI spec
+ * (`LocalessContent`) and the types the CLI's `type generate` declares (`LocalessContentAsset`). No schema can take one, so
+ * Localess can add a type without a clash.
+ */
+export const RESERVED_SCHEMA_PREFIX = 'Localess';
 
 /**
  * The name a schema's types and components take (the CLI's `type generate` and `schema pull`, the SDKs' component
@@ -45,9 +38,11 @@ export const schemaTypeNameClash = (name: string, names: Iterable<string>): stri
   return undefined;
 };
 
-/** Whether the name's type name ({@link schemaTypeName}) is one of {@link RESERVED_SCHEMA_NAMES}, in any case. */
-export const isReservedSchemaName = (name: string): boolean =>
-  RESERVED_SCHEMA_NAMES.some(it => it.toLowerCase() === schemaTypeName(name).toLowerCase());
+/**
+ * Whether the name's type name ({@link schemaTypeName}) starts with {@link RESERVED_SCHEMA_PREFIX}. Compared as written:
+ * `localess-hero` is reserved, `locales-switcher` (`LocalesSwitcher`) is not.
+ */
+export const isReservedSchemaName = (name: string): boolean => schemaTypeName(name).startsWith(RESERVED_SCHEMA_PREFIX);
 
 export interface SchemaBase {
   /** Row id (UUIDv7), used by the App API only. */

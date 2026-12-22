@@ -86,6 +86,9 @@ export class FormErrorHandlerService {
       if (errors['typeNameTaken']) {
         return `Takes the name ${errors['typeNameTaken'].typeName} in types and components, as the schema '${errors['typeNameTaken'].other}' does.`;
       }
+      if (errors['reservedPrefix']) {
+        return `Names starting with ${errors['reservedPrefix'].prefix} are reserved.`;
+      }
       if (errors['reservedName']) {
         return `The value is already reserved.`;
       }
