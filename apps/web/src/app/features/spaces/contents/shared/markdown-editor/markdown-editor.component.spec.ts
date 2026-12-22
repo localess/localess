@@ -283,6 +283,26 @@ describe('MarkdownEditorComponent', () => {
       expect(component.editor()?.getMarkdown().trim()).toBe('## now clean');
     });
 
+    it('stays in wysiwyg mode when a line break is added in a table cell', () => {
+      const { component, control, fixture, toggleMode } = setup({ _id: 'c1', _schema: 's1' }, de, '| a |\n| --- |\n| bc |');
+      toggleMode();
+      const editor = component.editor()!;
+      let start = 0;
+      editor.state.doc.descendants((node, position) => {
+        if (node.text === 'bc') start = position;
+      });
+
+      editor
+        .chain()
+        .setTextSelection(start + 1)
+        .setHardBreak()
+        .run();
+      fixture.detectChanges();
+
+      expect(control.value).toContain('| b<br>c |');
+      expect(component.mode()).toBe('wysiwyg');
+    });
+
     it('tracks the live control value as it changes', () => {
       const { component, setValue } = setup({ _id: 'c1', _schema: 's1' }, de, 'clean text');
       expect(component.lossy()).toBe(false);

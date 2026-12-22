@@ -275,6 +275,34 @@ describe('markdown extensions', () => {
       expect(hasUnsupportedMarkdown('``a ` <div>``')).toBe(false);
     });
 
+    it('does not flag a line break in a table cell, which has no other way to be written', () => {
+      const cells = ['a<br>b', 'a<br/>b', 'a<br />b', '<br>', 'a<br><br>b', '**a**<br>![x](/a.png)'];
+      for (const markdown of [
+        ...cells.map(cell => `| a | b |\n| --- | :-: |\n| ${cell} | c |`),
+        '| a<br>b |\n| --- |\n| c |',
+        '> | a |\n> | --- |\n> | b<br>c |',
+        '- x\n\n  | a |\n  | --- |\n  | b<br>c |',
+      ]) {
+        const editor = openEditor(markdown);
+        const written = editorMarkdown(editor);
+
+        expect(hasUnsupportedMarkdown(markdown)).toBe(false);
+        expect(hasUnsupportedMarkdown(written)).toBe(false);
+        expect(written.match(/<br>/g)?.length).toBe(markdown.match(/<br\s*\/?>/g)?.length);
+        editor.destroy();
+      }
+    });
+
+    it('still flags other HTML in a table, and a line break tag outside one', () => {
+      const table = '| a |\n| --- |\n';
+
+      expect(hasUnsupportedMarkdown(`${table}| <b>b</b><br> |`)).toBe(true);
+      expect(hasUnsupportedMarkdown(`${table}| b<br class="x">c |`)).toBe(true);
+      expect(hasUnsupportedMarkdown(`${table}| b |\n\na<br>b`)).toBe(true);
+      expect(hasUnsupportedMarkdown(`a<br>b\n\n${table}| b |`)).toBe(true);
+      expect(hasUnsupportedMarkdown('a | b<br>c\n---')).toBe(true);
+    });
+
     it('does not flag markdown made only of supported constructs', () => {
       expect(hasUnsupportedMarkdown('# Title\n\n- [x] done\n\n| a |\n| --- |\n| 1 |')).toBe(false);
     });

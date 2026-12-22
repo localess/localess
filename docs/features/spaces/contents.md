@@ -463,10 +463,10 @@ kept, so any field written before this change still loads and is upgraded on sav
 ### The lossiness guard
 
 Raw HTML and GFM footnotes cannot survive the round trip (HTML tags are stripped in the browser, escaped in a DOM-less environment).
-`hasUnsupportedMarkdown()` scans for them — after stripping code spans, where HTML is content rather than markup, and `<u>` tags and
-addresses in angle brackets (`[x](</a b>)`), which the editor writes itself — and the editor **disables the WYSIWYG toggle** for such fields
-rather than silently corrupting them. `toggleMode()` re-checks at click time, since that is the moment content would be lost. A translation
-result carrying HTML also drops the editor back to `source`.
+`hasUnsupportedMarkdown()` scans for them — after stripping code spans, where HTML is content rather than markup, and what the editor writes
+itself: `<u>` tags, addresses in angle brackets (`[x](</a b>)`) and `<br>` in a table cell, the only way to write a line break there — and
+the editor **disables the WYSIWYG toggle** for such fields rather than silently corrupting them. `toggleMode()` re-checks at click time,
+since that is the moment content would be lost. A translation result carrying HTML also drops the editor back to `source`.
 
 One accepted normalization: GFM tokenizes bare URLs as links, so `https://x.com` is written back as `[https://x.com](https://x.com)`. It
 renders identically, and flagging it would disable WYSIWYG for most documents.

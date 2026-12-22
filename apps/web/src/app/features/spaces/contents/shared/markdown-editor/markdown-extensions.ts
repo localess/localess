@@ -206,6 +206,27 @@ const BRACKETED_ADDRESS = /\]\(<(?:\\.|[^<>\\\n])*>/g;
 const HTML_TAG = /<\/?[a-zA-Z][^>]*>/;
 /** `<u>` is written by the editor itself ({@link HtmlUnderline}) and parses back into a mark. */
 const UNDERLINE_TAG = /<\/?u\s*>/gi;
+/** The row of dashes under the header of a table, also in a quote or a list. It has a pipe, unlike the underline of a heading. */
+const TABLE_DELIMITER_ROW = /^(?=.*\|)[\s>]*\|?\s*:?-+:?\s*(?:\|\s*:?-+:?\s*)*\|?\s*$/;
+const LINE_BREAK_TAG = /<br\s*\/?>/gi;
+
+/**
+ * `markdown` without the `<br>` tags in its tables. A cell has no other way to hold a line break, so the
+ * editor writes them there and reads them back. Elsewhere it writes a line break as two spaces, which
+ * loses a `<br>` in a heading, or one at the start or the end of a paragraph.
+ */
+function withoutCellLineBreaks(markdown: string): string {
+  const lines = markdown.split('\n');
+  for (let index = 1; index < lines.length; index++) {
+    if (!TABLE_DELIMITER_ROW.test(lines[index]) || !lines[index - 1].includes('|')) continue;
+    lines[index - 1] = lines[index - 1].replace(LINE_BREAK_TAG, '');
+    for (index++; index < lines.length && lines[index].includes('|'); index++) {
+      lines[index] = lines[index].replace(LINE_BREAK_TAG, '');
+    }
+  }
+  return lines.join('\n');
+}
+
 /** A GFM footnote definition, e.g. `[^1]: the note`. */
 const FOOTNOTE_DEFINITION = /^\s*\[\^[^\]]+]:/m;
 
@@ -216,13 +237,13 @@ const FOOTNOTE_DEFINITION = /^\s*\[\^[^\]]+]:/m;
  * mangled (`[^1]: note` becomes `[^1](note)`), so a document containing either must not be opened
  * in WYSIWYG mode - the editor disables the toggle instead.
  *
- * Three things are stripped before scanning: code spans, because HTML inside a code block is content
- * rather than markup and round trips intact, and `<u>` tags and addresses in angle brackets, which
- * the editor writes itself and reads straight back. Erring towards `true` is the safe direction: a false positive only costs the
+ * Two kinds of things are stripped before scanning: code spans, because HTML inside a code block is
+ * content rather than markup and round trips intact, and what the editor writes itself and reads
+ * straight back: `<u>` tags, addresses in angle brackets and `<br>` in a table cell. Erring towards `true` is the safe direction: a false positive only costs the
  * author the WYSIWYG toggle, while a false negative costs them their content.
  */
 export function hasUnsupportedMarkdown(markdown: string | null | undefined): boolean {
   if (!markdown) return false;
-  const scannable = markdown.replace(CODE_SPANS, '').replace(BRACKETED_ADDRESS, '').replace(UNDERLINE_TAG, '');
+  const scannable = withoutCellLineBreaks(markdown.replace(CODE_SPANS, '').replace(BRACKETED_ADDRESS, '').replace(UNDERLINE_TAG, ''));
   return HTML_TAG.test(scannable) || FOOTNOTE_DEFINITION.test(scannable);
 }
