@@ -219,8 +219,8 @@ Each action is its own function in `block-actions.ts`: `moveBlockUp()`, `moveBlo
 same functions. `duplicateBlock()` gives the copy new ids with `copyBlock()` from `core/utils/content-data.ts`.
 
 Then `onStructureChange()` rebuilds the id tree and sends `change`. For move and duplicate that's all: the block stays selected, and the
-script reads its new position from that `change`, so the page doesn't re-select or scroll. Remove selects the block that held it,
-through `sendSelection()`. Nothing is saved: the change is an unsaved edit, like one made in the form. Adding blocks from the page isn't
+script reads its new position from that `change`, so the page doesn't re-select it. Once the page shows the blocks in their new order,
+the script scrolls the block into view, only as far as needed. Remove selects the block that held it, through `sendSelection()`. Nothing is saved: the change is an unsaved edit, like one made in the form. Adding blocks from the page isn't
 supported, because it needs a schema picker.
 
 **Schemas may load last:** the space's schemas can arrive after the document and after the preview connected. The content is
@@ -229,7 +229,8 @@ the content again whenever they change.
 
 **Hover highlighting:** hovering a schema field in `EditDocumentSchemaComponent` fires `(schemaHover)`/`(schemaLeave)` →
 `EditDocumentComponent.onFormSchemaHover()`/`onFormSchemaLeave()` → forwarded to the app via
-`previewComponent()?.sendEvent({ type: 'hoverSchema' | 'leaveSchema', ... })`. Conversely, a `hoverSchema`/`leaveSchema` event _from_ the
+`previewComponent()?.sendEvent({ type: 'hoverSchema' | 'leaveSchema', ... })`, which outlines the block or field and scrolls it into
+view only as far as needed. Conversely, a `hoverSchema`/`leaveSchema` event _from_ the
 app is emitted by `ContentPreviewComponent` and handled in `EditDocumentComponent`, which sets `hoverSchemaPath`/`hoverSchemaField` signals
 passed into `EditDocumentSchemaComponent` to highlight the corresponding field in the form.
 
