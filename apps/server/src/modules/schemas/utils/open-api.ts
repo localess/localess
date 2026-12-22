@@ -270,8 +270,14 @@ export function generateOpenApi(schemasById: Map<string, Schema>): OpenAPIObject
         {
           type: 'object',
           description: 'Content define shared object for all possible Content Types.',
-          required: ['locale'],
+          required: ['kind', 'locale'],
           properties: {
+            kind: {
+              type: 'string',
+              description: 'Always a document: a folder has no content to serve, and answers 404.',
+              enum: ['document'],
+              example: 'document',
+            },
             locale: {
               type: 'string',
               description:

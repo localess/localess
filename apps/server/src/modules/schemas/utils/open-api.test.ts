@@ -228,6 +228,14 @@ describe('generateOpenApi', () => {
     expect(declaredProperties(components['LocalessContent'])).toContain('locale');
   });
 
+  it('Content is always a document; ContentMetadata, which Links lists, is a folder or a document', () => {
+    type Kind = { properties: { kind: { enum: string[] } }; required: string[] };
+    const own = (components['LocalessContent'] as { allOf: unknown[] }).allOf[1] as Kind;
+    expect(own.properties.kind.enum).toEqual(['document']);
+    expect(own.required).toContain('kind');
+    expect((components['LocalessContentMetadata'] as Kind).properties.kind.enum).toEqual(['folder', 'document']);
+  });
+
   it('Links still points at ContentMetadata', () => {
     const links = components['LocalessLinks'] as { additionalProperties?: { $ref?: string } };
     expect(links.additionalProperties?.$ref).toBe('#/components/schemas/LocalessContentMetadata');
