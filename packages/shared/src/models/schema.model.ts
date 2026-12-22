@@ -23,6 +23,7 @@ export const RESERVED_SCHEMA_NAMES = [
   'ContentMetadata',
   'ContentReference',
   'ContentRichText',
+  'ContentRichTextMark',
   'ContentLink',
   'ContentData',
   'ContentAsset',

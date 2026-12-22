@@ -164,34 +164,105 @@ export function generateOpenApi(schemasById: Map<string, Schema>): OpenAPIObject
     },
     ContentRichText: {
       type: 'object',
-      description: 'Content RichText define content as JSON Object.',
+      description:
+        'A rich text value as the editor stores it (TipTap JSON): a `doc` node whose `content` holds the block nodes, ' +
+        'down to `text`, `image` and `hardBreak` nodes. A key without a value may be left out or null.',
+      required: ['type'],
       properties: {
         type: {
           type: 'string',
-          description: 'Define the type of Content Node',
+          description:
+            'The node: `doc` for the value itself, then `paragraph`, `heading`, `bulletList`, `orderedList`, `listItem`, ' +
+            '`codeBlock`, `blockquote`, `horizontalRule`, `table`, `tableRow`, `tableHeader`, `tableCell`, `image`, ' +
+            '`hardBreak` or `text`. Skip one you do not know: a later version may add nodes.',
+          example: 'paragraph',
         },
         content: {
           type: 'array',
-          description: 'List of Content Nodes',
+          description: 'The child nodes.',
           items: {
             $ref: '#/components/schemas/ContentRichText',
+          },
+        },
+        text: {
+          type: 'string',
+          description: 'The text of a `text` node.',
+        },
+        marks: {
+          type: 'array',
+          description: 'The formatting of a `text`, `image` or `hardBreak` node, the outermost first.',
+          items: {
+            $ref: '#/components/schemas/ContentRichTextMark',
+          },
+        },
+        attrs: {
+          type: 'object',
+          description: 'The attributes of the node, by its type. There may be others than those listed.',
+          additionalProperties: true,
+          properties: {
+            level: { type: 'integer', minimum: 1, maximum: 6, description: 'Of a `heading`.' },
+            start: { type: 'integer', description: 'The first number of an `orderedList`.' },
+            language: { type: 'string', nullable: true, description: 'Of a `codeBlock`.' },
+            asset: {
+              description: 'The asset an `image` shows, when it was picked from the asset library. Such an image has no `src`.',
+              allOf: [{ $ref: '#/components/schemas/ContentAsset' }],
+            },
+            src: { type: 'string', nullable: true, description: 'The address of an `image` that is not an asset of the space.' },
+            alt: { type: 'string', nullable: true, description: 'The alternative text of an `image`.' },
+            title: { type: 'string', nullable: true, description: 'The title of an `image`.' },
+            align: {
+              type: 'string',
+              nullable: true,
+              description: 'The alignment of a `tableHeader` or `tableCell`: `left`, `center` or `right`.',
+            },
+            colspan: { type: 'integer', description: 'The columns a `tableHeader` or `tableCell` takes.' },
+            rowspan: { type: 'integer', description: 'The rows a `tableHeader` or `tableCell` takes.' },
           },
         },
       },
       example: {
         type: 'doc',
         content: [
+          { type: 'heading', attrs: { level: 2 }, content: [{ type: 'text', text: 'Shipping' }] },
           {
             type: 'paragraph',
             content: [
-              {
-                type: 'text',
-                text: 'Wow, this editor instance exports its content as JSON.',
-              },
+              { type: 'text', text: 'Free over ' },
+              { type: 'text', text: '50 EUR', marks: [{ type: 'bold' }] },
+              { type: 'text', text: '. ' },
+              { type: 'text', text: 'Details', marks: [{ type: 'link', attrs: { href: '/shipping', target: '_self' } }] },
             ],
+          },
+          {
+            type: 'paragraph',
+            content: [{ type: 'image', attrs: { asset: { kind: 'asset', uri: 'WLWc4vOACzG1QjK9AEo9' }, alt: 'A parcel' } }],
           },
         ],
       },
+    },
+    ContentRichTextMark: {
+      type: 'object',
+      description: 'The formatting of a rich text node, such as bold or a link.',
+      required: ['type'],
+      properties: {
+        type: {
+          type: 'string',
+          description: 'The mark: `bold`, `italic`, `strike`, `underline`, `code` or `link`. Ignore one you do not know.',
+          example: 'link',
+        },
+        attrs: {
+          type: 'object',
+          description: 'The attributes of the mark, which only a `link` has. There may be others than those listed.',
+          additionalProperties: true,
+          properties: {
+            href: { type: 'string', nullable: true, description: 'As the author wrote it: check it before you render the link.' },
+            target: { type: 'string', nullable: true, description: 'Where the link opens, such as `_blank`.' },
+            rel: { type: 'string', nullable: true },
+            class: { type: 'string', nullable: true },
+          },
+        },
+      },
+      example: { type: 'link', attrs: { href: '/shipping', target: '_self' } },
     },
     Content: {
       allOf: [

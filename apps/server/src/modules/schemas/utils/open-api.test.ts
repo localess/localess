@@ -1,4 +1,5 @@
-import { Schema, SchemaFieldKind, SchemaType, TokenType } from '@localess/shared';
+import { isReservedSchemaName, Schema, SchemaFieldKind, SchemaType, TokenType } from '@localess/shared';
+import { zContentValue } from '@localess/shared/zod';
 import { describe, expect, it } from 'vitest';
 
 import { parseApiToken } from '../../../shared/utils/api-token-format.js';
@@ -87,6 +88,34 @@ describe('generateOpenApi', () => {
     expect(description).toMatch(/one level deep/i);
     expect(description).toMatch(/stripped/i);
     expect(description).toMatch(/uri/i);
+  });
+
+  it('ContentRichText and ContentRichTextMark declare every key the editor stores', () => {
+    expect(declaredProperties(components['ContentRichText'])).toEqual(['type', 'content', 'text', 'marks', 'attrs']);
+    expect(declaredProperties(components['ContentRichTextMark'])).toEqual(['type', 'attrs']);
+    const { marks } = (components['ContentRichText'] as { properties: Record<string, { items?: { $ref?: string } }> }).properties;
+    expect(marks.items?.$ref).toBe('#/components/schemas/ContentRichTextMark');
+  });
+
+  it('reserves the names of the ContentRichText components, so that no schema replaces them', () => {
+    expect(isReservedSchemaName('content-rich-text')).toBe(true);
+    expect(isReservedSchemaName('content-rich-text-mark')).toBe(true);
+  });
+
+  it('the ContentRichText example is a value the server stores, with declared attributes only', () => {
+    const { example, properties } = components['ContentRichText'] as { example: unknown; properties: Record<string, unknown> };
+    expect(zContentValue.safeParse(example).success).toBe(true);
+    const nodeAttrs = declaredProperties(properties['attrs']);
+    const markAttrs = declaredProperties(
+      (components['ContentRichTextMark'] as { properties: Record<string, unknown> }).properties['attrs'],
+    );
+    type Part = { attrs?: object; content?: Part[]; marks?: Part[] };
+    const undeclared = ({ attrs = {}, content = [], marks = [] }: Part, declared: string[]): string[] => [
+      ...Object.keys(attrs).filter(name => !declared.includes(name)),
+      ...content.flatMap(node => undeclared(node, nodeAttrs)),
+      ...marks.flatMap(mark => undeclared(mark, markAttrs)),
+    ];
+    expect(undeclared(example as Part, nodeAttrs)).toEqual([]);
   });
 
   it('Content declares locale — the API always returns it', () => {
