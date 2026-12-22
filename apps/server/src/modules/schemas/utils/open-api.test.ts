@@ -236,6 +236,35 @@ describe('generateOpenApi', () => {
     expect((components['LocalessContentMetadata'] as Kind).properties.kind.enum).toEqual(['folder', 'document']);
   });
 
+  it('the examples have the ids and the keys of what the API answers', () => {
+    type Example = Record<string, unknown>;
+    const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+    const example = (name: string) => (components[name] as { example: Example }).example;
+    const required = (name: string): string[] => {
+      const { required: own = [], allOf = [] } = components[name] as {
+        required?: string[];
+        allOf?: { $ref?: string; required?: string[] }[];
+      };
+      return [...own, ...allOf.flatMap(it => (it.$ref ? required(it.$ref.replace('#/components/schemas/', '')) : (it.required ?? [])))];
+    };
+    for (const [map, item] of [
+      ['LocalessLinks', 'LocalessContentMetadata'],
+      ['LocalessAssets', 'LocalessAssetMetadata'],
+      ['LocalessReferences', 'LocalessContent'],
+    ]) {
+      const entries = [...Object.entries(example(map)), [example(item)['id'], example(item)]] as [string, Example][];
+      for (const [id, value] of entries) {
+        expect(id).toMatch(uuid);
+        expect(value['id']).toBe(id);
+        expect(Object.keys(value)).toEqual(expect.arrayContaining(required(item)));
+        if (item === 'LocalessContent') expect(value['data']).toMatchObject({ _schema: 'docArticle' });
+      }
+    }
+    for (const name of ['LocalessContentAsset', 'LocalessContentLink', 'LocalessContentReference']) {
+      expect(example(name)['uri'], name).toMatch(uuid);
+    }
+  });
+
   it('Links still points at ContentMetadata', () => {
     const links = components['LocalessLinks'] as { additionalProperties?: { $ref?: string } };
     expect(links.additionalProperties?.$ref).toBe('#/components/schemas/LocalessContentMetadata');

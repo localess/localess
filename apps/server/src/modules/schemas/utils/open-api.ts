@@ -1,5 +1,16 @@
 import { Schema, SchemaField, SchemaFieldKind, SchemaType, schemaTypeName } from '@localess/shared';
 import { OpenAPIObject, ReferenceObject, SchemaObject } from 'openapi3-ts/oas30';
+
+/** The ids of the examples, UUIDv7 as every id of a space, a document and an asset. */
+const EXAMPLE_IDS = {
+  space: '0193a5a0-1f3c-7a52-8d6e-4c7b9a2e5f10',
+  asset: '0193a5b2-7c1e-7d4a-9f3e-2b8c6d1e4f5a',
+  document: '0193a5b6-0d47-7c18-b2a9-6e3f8c5d7a21',
+  options: '0193a5b8-5e92-7f36-a1c4-9d2b7e8f3c64',
+  translations: '0193a5bb-a3d8-7b0f-8e57-1c6a4f9d2b83',
+  overview: '0193a5bd-e61b-7e29-9c70-5a8d3b1f6e47',
+};
+
 /**
  * Generate Open API
  * @param {Map<string, Schema>} schemasById
@@ -29,8 +40,9 @@ export function generateOpenApi(schemasById: Map<string, Schema>): OpenAPIObject
       properties: {
         id: {
           type: 'string',
+          format: 'uuid',
           description: 'Unique identifier for the Asset.',
-          example: 'WLWc4vOACzG1QjK9AEo9',
+          example: EXAMPLE_IDS.asset,
         },
         name: {
           type: 'string',
@@ -74,7 +86,7 @@ export function generateOpenApi(schemasById: Map<string, Schema>): OpenAPIObject
         },
       },
       example: {
-        id: 'WLWc4vOACzG1QjK9AEo9',
+        id: EXAMPLE_IDS.asset,
         name: 'hero-image',
         extension: '.jpg',
         type: 'image/jpeg',
@@ -96,14 +108,13 @@ export function generateOpenApi(schemasById: Map<string, Schema>): OpenAPIObject
         },
         uri: {
           type: 'string',
-          format: 'uri',
-          description: 'Unique identifier for the asset.',
-          example: 'WLWc4vOACzG1QjK9AEo9',
+          description: 'The id of the asset, a key of `assets`.',
+          example: EXAMPLE_IDS.asset,
         },
       },
       example: {
         kind: 'asset',
-        uri: 'WLWc4vOACzG1QjK9AEo9',
+        uri: EXAMPLE_IDS.asset,
       },
     },
     LocalessContentLink: {
@@ -128,16 +139,15 @@ export function generateOpenApi(schemasById: Map<string, Schema>): OpenAPIObject
         },
         uri: {
           type: 'string',
-          format: 'uri',
-          example: 'WLWc4vOACzG1QjK9AEo9',
-          description: 'If type is content, then it will be Content ID. Otherwise it will be URL.',
+          example: EXAMPLE_IDS.document,
+          description: 'If type is content, the id of the content. Otherwise the URL, absolute or relative to the site.',
         },
       },
       example: {
         kind: 'link',
         type: 'content',
         target: '_self',
-        uri: 'WLWc4vOACzG1QjK9AEo9',
+        uri: EXAMPLE_IDS.document,
       },
     },
     LocalessContentReference: {
@@ -152,14 +162,13 @@ export function generateOpenApi(schemasById: Map<string, Schema>): OpenAPIObject
         },
         uri: {
           type: 'string',
-          format: 'uri',
-          description: 'Unique identifier for the Content Document.',
-          example: 'WLWc4vOACzG1QjK9AEo9',
+          description: 'The id of the document, a key of `references`.',
+          example: EXAMPLE_IDS.document,
         },
       },
       example: {
         kind: 'reference',
-        uri: 'WLWc4vOACzG1QjK9AEo9',
+        uri: EXAMPLE_IDS.document,
       },
     },
     LocalessContentRichText: {
@@ -235,7 +244,7 @@ export function generateOpenApi(schemasById: Map<string, Schema>): OpenAPIObject
           },
           {
             type: 'paragraph',
-            content: [{ type: 'image', attrs: { asset: { kind: 'asset', uri: 'WLWc4vOACzG1QjK9AEo9' }, alt: 'A parcel' } }],
+            content: [{ type: 'image', attrs: { asset: { kind: 'asset', uri: EXAMPLE_IDS.asset }, alt: 'A parcel' } }],
           },
         ],
       },
@@ -320,7 +329,7 @@ export function generateOpenApi(schemasById: Map<string, Schema>): OpenAPIObject
         },
       ],
       example: {
-        id: 'WLWc4vOACzG1QjK9AEo9',
+        id: EXAMPLE_IDS.document,
         kind: 'document',
         name: 'Privacy Policy',
         locale: 'en',
@@ -332,7 +341,7 @@ export function generateOpenApi(schemasById: Map<string, Schema>): OpenAPIObject
         publishedAt: '2023-08-23T21:09:15.191Z',
         data: {
           _id: 'a8ca3ed3-6613-4fb6-ae4e-5b846eb5775c',
-          schema: 'docArticle',
+          _schema: 'docArticle',
         },
       },
     },
@@ -343,13 +352,13 @@ export function generateOpenApi(schemasById: Map<string, Schema>): OpenAPIObject
       properties: {
         id: {
           type: 'string',
-          format: 'uri',
+          format: 'uuid',
           description: 'Unique identifier for the object.',
-          example: 'WLWc4vOACzG1QjK9AEo9',
+          example: EXAMPLE_IDS.document,
         },
         kind: {
           type: 'string',
-          description: 'Define the type of Content, whether it is a FOLDER or DOCUMENT.',
+          description: 'Whether the content is a folder or a document.',
           enum: ['folder', 'document'],
           example: 'document',
         },
@@ -393,7 +402,7 @@ export function generateOpenApi(schemasById: Map<string, Schema>): OpenAPIObject
         },
       },
       example: {
-        id: 'WLWc4vOACzG1QjK9AEo9',
+        id: EXAMPLE_IDS.document,
         kind: 'document',
         name: 'Privacy Policy',
         slug: 'privacy-policy',
@@ -411,8 +420,8 @@ export function generateOpenApi(schemasById: Map<string, Schema>): OpenAPIObject
         $ref: '#/components/schemas/LocalessContentMetadata',
       },
       example: {
-        '4pLYWyN47c076mSfpWIy': {
-          id: '4pLYWyN47c076mSfpWIy',
+        [EXAMPLE_IDS.options]: {
+          id: EXAMPLE_IDS.options,
           kind: 'document',
           name: 'Options',
           slug: 'options',
@@ -422,8 +431,8 @@ export function generateOpenApi(schemasById: Map<string, Schema>): OpenAPIObject
           updatedAt: '2024-05-01T09:57:06.445Z',
           publishedAt: '2024-05-01T13:03:31.672Z',
         },
-        '5L2ELYsmaM6C0fOBzKp0': {
-          id: '5L2ELYsmaM6C0fOBzKp0',
+        [EXAMPLE_IDS.translations]: {
+          id: EXAMPLE_IDS.translations,
           kind: 'document',
           name: 'Translations',
           slug: 'translations',
@@ -433,8 +442,8 @@ export function generateOpenApi(schemasById: Map<string, Schema>): OpenAPIObject
           updatedAt: '2024-05-07T14:03:57.457Z',
           publishedAt: '2024-05-07T11:05:46.094Z',
         },
-        '7fUavXjDpFuHGdWgTFXy': {
-          id: '7fUavXjDpFuHGdWgTFXy',
+        [EXAMPLE_IDS.overview]: {
+          id: EXAMPLE_IDS.overview,
           kind: 'document',
           name: 'Overview',
           slug: 'overview',
@@ -453,12 +462,15 @@ export function generateOpenApi(schemasById: Map<string, Schema>): OpenAPIObject
         $ref: '#/components/schemas/LocalessAssetMetadata',
       },
       example: {
-        WLWc4vOACzG1QjK9AEo9: {
-          id: 'WLWc4vOACzG1QjK9AEo9',
+        [EXAMPLE_IDS.asset]: {
+          id: EXAMPLE_IDS.asset,
           name: 'hero-image',
           extension: '.jpg',
           type: 'image/jpeg',
           alt: 'A hero image',
+          width: 1600,
+          height: 1200,
+          size: 284718,
         },
       },
     },
@@ -467,47 +479,50 @@ export function generateOpenApi(schemasById: Map<string, Schema>): OpenAPIObject
         'Key-Value Object. Where Key is Unique identifier for the Content object and Value is the referenced ' +
         'document. Reference resolution is one level deep, and each value has its own assets/links/references id ' +
         'arrays stripped before it is returned, so those three fields are always absent here. Follow a further ' +
-        'reference via the uri on a REFERENCE field value inside data.',
+        'reference via the uri on a reference field value inside data.',
       type: 'object',
       additionalProperties: {
         $ref: '#/components/schemas/LocalessContent',
       },
       example: {
-        '4pLYWyN47c076mSfpWIy': {
-          id: '4pLYWyN47c076mSfpWIy',
+        [EXAMPLE_IDS.options]: {
+          id: EXAMPLE_IDS.options,
           kind: 'document',
           name: 'Options',
+          locale: 'en',
           slug: 'options',
           fullSlug: 'docs/schemas/options',
           parentSlug: 'docs/schemas',
           createdAt: '2024-05-01T09:56:00.923Z',
           updatedAt: '2024-05-01T09:57:06.445Z',
           publishedAt: '2024-05-01T13:03:31.672Z',
-          data: {},
+          data: { _id: 'a8ca3ed3-6613-4fb6-ae4e-5b846eb5775c', _schema: 'docArticle' },
         },
-        '5L2ELYsmaM6C0fOBzKp0': {
-          id: '5L2ELYsmaM6C0fOBzKp0',
+        [EXAMPLE_IDS.translations]: {
+          id: EXAMPLE_IDS.translations,
           kind: 'document',
           name: 'Translations',
+          locale: 'en',
           slug: 'translations',
           fullSlug: 'docs/api/translations',
           parentSlug: 'docs/api',
           createdAt: '2024-05-04T14:03:54.100Z',
           updatedAt: '2024-05-07T14:03:57.457Z',
           publishedAt: '2024-05-07T11:05:46.094Z',
-          data: {},
+          data: { _id: 'a8ca3ed3-6613-4fb6-ae4e-5b846eb5775c', _schema: 'docArticle' },
         },
-        '7fUavXjDpFuHGdWgTFXy': {
-          id: '7fUavXjDpFuHGdWgTFXy',
+        [EXAMPLE_IDS.overview]: {
+          id: EXAMPLE_IDS.overview,
           kind: 'document',
           name: 'Overview',
+          locale: 'en',
           slug: 'overview',
           fullSlug: 'docs/content/overview',
           parentSlug: 'docs/content',
           createdAt: '2024-04-30T20:57:41.827Z',
           updatedAt: '2024-04-30T21:31:47.344Z',
           publishedAt: '2024-05-01T13:02:41.814Z',
-          data: {},
+          data: { _id: 'a8ca3ed3-6613-4fb6-ae4e-5b846eb5775c', _schema: 'docArticle' },
         },
       },
     },
@@ -562,7 +577,7 @@ export function generateOpenApi(schemasById: Map<string, Schema>): OpenAPIObject
               required: true,
               schema: {
                 type: 'string',
-                example: 'UdV5ygPZuOD1JMO9Qat9',
+                example: EXAMPLE_IDS.space,
               },
             },
             {
@@ -632,7 +647,7 @@ export function generateOpenApi(schemasById: Map<string, Schema>): OpenAPIObject
           tags: ['Contents'],
           summary: 'Get Links',
           description:
-            'The endpoint allows you to retrieve all Content summery metadata mainly used to recreate content tree. ' +
+            'The endpoint allows you to retrieve all Content summary metadata mainly used to recreate content tree. ' +
             'In case cache version is not present, it will redirect to the latest version.',
           operationId: 'getContentLinks',
           parameters: [
@@ -643,13 +658,13 @@ export function generateOpenApi(schemasById: Map<string, Schema>): OpenAPIObject
               required: true,
               schema: {
                 type: 'string',
-                example: 'UdV5ygPZuOD1JMO9Qat9',
+                example: EXAMPLE_IDS.space,
               },
             },
             {
               name: 'kind',
               in: 'query',
-              description: 'Content Kind. FOLDER or DOCUMENT. If not provided, it will return all; any other value answers 400.',
+              description: 'Content Kind. `folder` or `document`. If not provided, it will return all; any other value answers 400.',
               required: false,
               schema: {
                 type: 'string',
@@ -748,7 +763,7 @@ export function generateOpenApi(schemasById: Map<string, Schema>): OpenAPIObject
               required: true,
               schema: {
                 type: 'string',
-                example: 'UdV5ygPZuOD1JMO9Qat9',
+                example: EXAMPLE_IDS.space,
               },
             },
             {
@@ -810,7 +825,7 @@ export function generateOpenApi(schemasById: Map<string, Schema>): OpenAPIObject
               required: false,
               schema: {
                 type: 'boolean',
-                example: 'true',
+                example: true,
               },
             },
             {
@@ -821,7 +836,7 @@ export function generateOpenApi(schemasById: Map<string, Schema>): OpenAPIObject
               required: false,
               schema: {
                 type: 'boolean',
-                example: 'true',
+                example: true,
               },
             },
             {
@@ -831,7 +846,7 @@ export function generateOpenApi(schemasById: Map<string, Schema>): OpenAPIObject
               required: false,
               schema: {
                 type: 'boolean',
-                example: 'true',
+                example: true,
               },
             },
           ],
@@ -870,7 +885,7 @@ export function generateOpenApi(schemasById: Map<string, Schema>): OpenAPIObject
               required: true,
               schema: {
                 type: 'string',
-                example: 'UdV5ygPZuOD1JMO9Qat9',
+                example: EXAMPLE_IDS.space,
               },
             },
             {
@@ -880,7 +895,7 @@ export function generateOpenApi(schemasById: Map<string, Schema>): OpenAPIObject
               required: true,
               schema: {
                 type: 'string',
-                example: '4ykrlCKwI7OCawK2T68g',
+                example: EXAMPLE_IDS.document,
               },
             },
             {
@@ -932,7 +947,7 @@ export function generateOpenApi(schemasById: Map<string, Schema>): OpenAPIObject
               required: false,
               schema: {
                 type: 'boolean',
-                example: 'true',
+                example: true,
               },
             },
             {
@@ -943,7 +958,7 @@ export function generateOpenApi(schemasById: Map<string, Schema>): OpenAPIObject
               required: false,
               schema: {
                 type: 'boolean',
-                example: 'true',
+                example: true,
               },
             },
             {
@@ -953,7 +968,7 @@ export function generateOpenApi(schemasById: Map<string, Schema>): OpenAPIObject
               required: false,
               schema: {
                 type: 'boolean',
-                example: 'true',
+                example: true,
               },
             },
           ],
@@ -990,7 +1005,7 @@ export function generateOpenApi(schemasById: Map<string, Schema>): OpenAPIObject
               required: true,
               schema: {
                 type: 'string',
-                example: 'UdV5ygPZuOD1JMO9Qat9',
+                example: EXAMPLE_IDS.space,
               },
             },
             {
@@ -1000,7 +1015,7 @@ export function generateOpenApi(schemasById: Map<string, Schema>): OpenAPIObject
               required: true,
               schema: {
                 type: 'string',
-                example: 'UdV5ygPZuOD1JMO9Qat9',
+                example: EXAMPLE_IDS.asset,
               },
             },
             {
@@ -1112,14 +1127,14 @@ export function generateOpenApi(schemasById: Map<string, Schema>): OpenAPIObject
               in: 'path',
               description: 'Unique identifier for the Space object.',
               required: true,
-              schema: { type: 'string', example: 'UdV5ygPZuOD1JMO9Qat9' },
+              schema: { type: 'string', example: EXAMPLE_IDS.space },
             },
             {
               name: 'assetId',
               in: 'path',
               description: 'Unique identifier for the Asset object.',
               required: true,
-              schema: { type: 'string', example: 'UdV5ygPZuOD1JMO9Qat9' },
+              schema: { type: 'string', example: EXAMPLE_IDS.asset },
             },
           ],
           responses: {
@@ -1147,14 +1162,14 @@ export function generateOpenApi(schemasById: Map<string, Schema>): OpenAPIObject
               in: 'path',
               description: 'Unique identifier for the Space object.',
               required: true,
-              schema: { type: 'string', example: 'UdV5ygPZuOD1JMO9Qat9' },
+              schema: { type: 'string', example: EXAMPLE_IDS.space },
             },
             {
               name: 'assetId',
               in: 'path',
               description: 'Unique identifier for the Asset object.',
               required: true,
-              schema: { type: 'string', example: 'UdV5ygPZuOD1JMO9Qat9' },
+              schema: { type: 'string', example: EXAMPLE_IDS.asset },
             },
           ],
           responses: {
