@@ -80,7 +80,12 @@ describe('legacyPointerKind', () => {
       uri: 'https://example.com',
     });
     expect(legacyPointerKind({ kind: 'REFERENCE', uri: 'c1' })).toEqual({ kind: 'reference', uri: 'c1' });
-    expect(legacyPointerKind([{ kind: 'ASSET', uri: 'a1' }, { kind: 'asset', uri: 'a2' }])).toEqual([
+    expect(
+      legacyPointerKind([
+        { kind: 'ASSET', uri: 'a1' },
+        { kind: 'asset', uri: 'a2' },
+      ]),
+    ).toEqual([
       { kind: 'asset', uri: 'a1' },
       { kind: 'asset', uri: 'a2' },
     ]);

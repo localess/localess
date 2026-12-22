@@ -259,7 +259,11 @@ describe('ContentHelperService', () => {
 
         const errors = service.validateContent(data, [schema, colors, card, hero], CONTENT_DEFAULT_LOCALE.id, targets);
 
-        expect(fieldsOf(errors).map(it => it[0]).sort()).toEqual(['body', 'color', 'cta', 'hero', 'image', 'images', 'ref', 'refs']);
+        expect(
+          fieldsOf(errors)
+            .map(it => it[0])
+            .sort(),
+        ).toEqual(['body', 'color', 'cta', 'hero', 'image', 'images', 'ref', 'refs']);
       });
 
       it('do not block a list that still holds something, or an optional field', () => {

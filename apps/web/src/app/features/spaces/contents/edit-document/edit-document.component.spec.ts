@@ -353,7 +353,12 @@ describe('EditDocumentComponent', () => {
 
       component.save();
 
-      expect(updateDocumentData).toHaveBeenCalledWith('space-1', 'doc1', { _id: 'd1', _schema: 'root1', color: 'red', color_i18n_de: 'green' });
+      expect(updateDocumentData).toHaveBeenCalledWith('space-1', 'doc1', {
+        _id: 'd1',
+        _schema: 'root1',
+        color: 'red',
+        color_i18n_de: 'green',
+      });
       expect(warning).toHaveBeenCalledWith(expect.stringContaining('1 value points to deleted content'));
     });
 

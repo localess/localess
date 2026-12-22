@@ -7,7 +7,9 @@ import { storedEntries } from './deleted-schema-block.component';
 const contentById = new Map<string, ContentSummaryWithPath>([
   ['doc-1', { id: 'doc-1', kind: ContentKind.DOCUMENT, name: 'Home', slug: 'home', fullSlug: 'en/home' } as ContentSummaryWithPath],
 ]);
-const assetFileById = new Map<string, AssetFileSummary>([['file-1', { id: 'file-1', name: 'logo', extension: '.png' } as AssetFileSummary]]);
+const assetFileById = new Map<string, AssetFileSummary>([
+  ['file-1', { id: 'file-1', name: 'logo', extension: '.png' } as AssetFileSummary],
+]);
 
 describe('storedEntries', () => {
   it('shows every stored key but the ids, sorted, each value as text', () => {
@@ -22,7 +24,13 @@ describe('storedEntries', () => {
       body: {
         type: 'doc',
         content: [
-          { type: 'paragraph', content: [{ type: 'text', text: 'One ' }, { type: 'text', text: 'line' }] },
+          {
+            type: 'paragraph',
+            content: [
+              { type: 'text', text: 'One ' },
+              { type: 'text', text: 'line' },
+            ],
+          },
           { type: 'paragraph', content: [{ type: 'text', text: 'Two' }] },
         ],
       },
