@@ -98,12 +98,13 @@
           }
           <!--RICH_TEXT-->
           @case ('richtext') {
-            @if (form.controls[field.name]) {
+            @if (form.controls[field.name] && space(); as sp) {
               <ll-rich-text-editor
                 [required]="isRequiredHere(field)"
                 [data]="data()"
                 [form]="controlOf(field.name)"
                 [component]="field"
+                [space]="sp"
                 [selectedLocale]="selectedLocale()"
                 [availableLocales]="availableLocales()"
                 [defaultLocale]="space()?.defaultLocale" />
@@ -111,12 +112,13 @@
           }
           <!--MARKDOWN-->
           @case ('markdown') {
-            @if (form.controls[field.name]) {
+            @if (form.controls[field.name] && space(); as sp) {
               <ll-markdown-editor
                 [required]="isRequiredHere(field)"
                 [data]="data()"
                 [form]="controlOf(field.name)"
                 [component]="field"
+                [space]="sp"
                 [default]="isDefaultLocale() ? undefined : textValue(field.name)"
                 [selectedLocale]="selectedLocale()"
                 [availableLocales]="availableLocales()"

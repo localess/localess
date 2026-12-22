@@ -1,3 +1,5 @@
+import '../editor-extensions/asset-image';
+
 import type { JSONContent } from '@tiptap/core';
 import Blockquote from '@tiptap/extension-blockquote';
 import Bold from '@tiptap/extension-bold';
@@ -8,18 +10,21 @@ import HardBreak from '@tiptap/extension-hard-break';
 import Heading from '@tiptap/extension-heading';
 import History from '@tiptap/extension-history';
 import HorizontalRule from '@tiptap/extension-horizontal-rule';
-import Image from '@tiptap/extension-image';
+import Image, { type ImageOptions } from '@tiptap/extension-image';
 import Italic from '@tiptap/extension-italic';
 import Link from '@tiptap/extension-link';
 import { BulletList, ListItem, OrderedList, TaskItem, TaskList } from '@tiptap/extension-list';
 import Paragraph from '@tiptap/extension-paragraph';
 import Placeholder from '@tiptap/extension-placeholder';
 import Strike from '@tiptap/extension-strike';
-import { Table, TableCell, TableHeader, TableRow } from '@tiptap/extension-table';
+import { TableCell, TableHeader, TableRow } from '@tiptap/extension-table';
 import Text from '@tiptap/extension-text';
 import Underline from '@tiptap/extension-underline';
 import { Markdown, type MarkdownManager } from '@tiptap/markdown';
+import { Plugin } from '@tiptap/pm/state';
 
+import { EditorTable } from '../editor-extensions/editor-table';
+import { GapCursor } from '../editor-extensions/gap-cursor';
 import { createRichTextLowlight } from '../rich-text-editor/lowlight';
 import { codeSpan, escapeHeadingEnd, escapeLineStarts, escapePipes, imageText, linkTarget } from './markdown-escape';
 
@@ -58,23 +63,73 @@ const LinkWithImages = Link.extend({
   renderMarkdown: (node, helpers) => `[${helpers.renderChildren(node)}](${linkTarget(node.attrs?.['href'] ?? '', node.attrs?.['title'])})`,
 });
 
+interface MarkdownImageOptions extends ImageOptions {
+  /** The public address of an asset, which markdown stores: it has no way to refer to one. */
+  assetUrl?: (id: string) => string;
+}
+
 /** Image next to text rather than on its own, as in markdown. */
-const InlineImage = Image.extend({
+const InlineImage = Image.extend<MarkdownImageOptions>({
+  addOptions() {
+    return { ...this.parent!(), inline: true, assetUrl: undefined };
+  },
+  addCommands() {
+    return {
+      ...this.parent?.(),
+      setAssetImage:
+        ({ id, alt }) =>
+        ({ commands }) => {
+          const src = this.options.assetUrl?.(id);
+          return !!src && commands.insertContent({ type: this.name, attrs: { src, alt: alt || null } });
+        },
+    };
+  },
   renderMarkdown: node => `![${imageText(node.attrs?.['alt'] ?? '')}](${linkTarget(node.attrs?.['src'] ?? '', node.attrs?.['title'])})`,
-}).configure({ inline: true });
+});
 
 const EscapedHeading = Heading.extend({
   renderMarkdown: (node, helpers, context) => escapeHeadingEnd(Heading.config.renderMarkdown!(node, helpers, context)),
 });
 
-const EscapedTable = Table.extend({
+/**
+ * Table as markdown has it: the first row is the header and no other one is, whatever was pasted, deleted or added
+ * above. Otherwise it would be written with an empty header row on top.
+ */
+const EscapedTable = EditorTable.extend({
+  addProseMirrorPlugins() {
+    return [
+      ...(this.parent?.() ?? []),
+      new Plugin({
+        appendTransaction: (transactions, _, state) => {
+          if (!transactions.some(transaction => transaction.docChanged)) return null;
+          const { tableHeader, tableCell } = state.schema.nodes;
+          const tr = state.tr;
+          state.doc.descendants((node, pos) => {
+            if (node.type.name !== 'table') return true;
+            node.forEach((row, rowOffset, rowIndex) => {
+              const type = rowIndex === 0 ? tableHeader : tableCell;
+              row.forEach((cell, cellOffset) => {
+                if (cell.type !== type) tr.setNodeMarkup(pos + 2 + rowOffset + cellOffset, type);
+              });
+            });
+            return false;
+          });
+          return tr.docChanged ? tr : null;
+        },
+      }),
+    ];
+  },
   renderMarkdown: (node, helpers, context) =>
-    Table.config.renderMarkdown!(
+    EditorTable.config.renderMarkdown!(
       node,
       { ...helpers, renderChildren: (nodes, separator) => escapePipes(helpers.renderChildren(nodes, separator)) },
       context,
     ),
 });
+
+/** A cell holds text only, as in markdown: a list, heading or code block in it would be written as plain text. */
+const TextCell = TableCell.extend({ content: 'paragraph+' });
+const TextHeader = TableHeader.extend({ content: 'paragraph+' });
 
 /**
  * Paragraph that keeps an image that is alone in it, which TipTap lifts out to stand as a block, and
@@ -103,7 +158,7 @@ const EditorParagraph = Paragraph.extend({
  * dropped the moment the document is serialized back - a table silently
  * becomes an empty string, an image collapses to its alt text. So every construct that may already
  * exist in stored markdown has to be registered even when no toolbar button can create it
- * (images and the table nodes are the cases in point).
+ * (task lists are the case in point).
  *
  * Images are inline, as in markdown: a paragraph, heading or table cell holds them next to text, and
  * a link goes around them. Serialize the document with {@link toMarkdown}, not `getMarkdown()`.
@@ -113,8 +168,10 @@ const EditorParagraph = Paragraph.extend({
  *
  * Constructs that survive a parse/serialize round trip with this set are asserted in the spec; the
  * ones that cannot are listed in {@link hasUnsupportedMarkdown}.
+ *
+ * @param options.assetUrl the public address of an asset, for the toolbar's image button
  */
-export function createMarkdownExtensions(options: { placeholder?: string } = {}) {
+export function createMarkdownExtensions(options: { placeholder?: string; assetUrl?: (id: string) => string } = {}) {
   return [
     Markdown,
     Document,
@@ -136,11 +193,12 @@ export function createMarkdownExtensions(options: { placeholder?: string } = {})
     Blockquote,
     HorizontalRule,
     HardBreak,
-    InlineImage,
+    InlineImage.configure({ assetUrl: options.assetUrl }),
     EscapedTable,
     TableRow,
-    TableCell,
-    TableHeader,
+    TextCell,
+    TextHeader,
+    GapCursor,
     Placeholder.configure({ placeholder: options.placeholder ?? '' }),
     History,
   ];

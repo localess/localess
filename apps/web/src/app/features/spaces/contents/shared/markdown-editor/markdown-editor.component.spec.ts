@@ -2,7 +2,7 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { TRANSLATE_NOT_CONFIGURED } from '@core/utils/translate-error';
 import { TestBed } from '@angular/core/testing';
 import { FormControl } from '@angular/forms';
-import { CONTENT_DEFAULT_LOCALE, ContentData, Locale, SchemaFieldMarkdown } from '@localess/shared';
+import { CONTENT_DEFAULT_LOCALE, ContentData, Locale, SchemaFieldMarkdown, Space } from '@localess/shared';
 import { NotificationService } from '@core/services/notification.service';
 import { TranslateService } from '@core/services/translate.service';
 import { LocalSettingsStore, MarkdownMode } from '@core/stores/local-settings.store';
@@ -40,6 +40,7 @@ describe('MarkdownEditorComponent', () => {
     fixture.componentRef.setInput('data', data);
     fixture.componentRef.setInput('form', control);
     fixture.componentRef.setInput('component', {} as unknown as SchemaFieldMarkdown);
+    fixture.componentRef.setInput('space', { id: 'space-1' } as Space);
     fixture.componentRef.setInput('selectedLocale', selectedLocale);
     fixture.componentRef.setInput('availableLocales', [en, de]);
     fixture.detectChanges();
@@ -60,6 +61,7 @@ describe('MarkdownEditorComponent', () => {
       sibling.componentRef.setInput('data', data);
       sibling.componentRef.setInput('form', new FormControl(value));
       sibling.componentRef.setInput('component', {} as unknown as SchemaFieldMarkdown);
+      sibling.componentRef.setInput('space', { id: 'space-1' } as Space);
       sibling.componentRef.setInput('selectedLocale', selectedLocale);
       sibling.componentRef.setInput('availableLocales', [en, de]);
       sibling.detectChanges();
@@ -91,6 +93,14 @@ describe('MarkdownEditorComponent', () => {
     const { component } = setup({ _id: 'c1', _schema: 's1' }, de);
 
     expect(component.isDefaultLocale()).toBe(false);
+  });
+
+  it('writes an image of the asset library with its public address', () => {
+    const { component, control } = setup({ _id: 'c1', _schema: 's1' }, de, '', 'wysiwyg');
+
+    component.editor()!.commands.setAssetImage({ id: 'a1', alt: 'A team' });
+
+    expect(control.value).toBe(`![A team](${location.origin}/api/cdn/v1/spaces/space-1/assets/a1)`);
   });
 
   describe('modes', () => {

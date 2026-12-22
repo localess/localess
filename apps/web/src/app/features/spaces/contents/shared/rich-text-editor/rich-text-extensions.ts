@@ -5,6 +5,7 @@ import BulletList from '@tiptap/extension-bullet-list';
 import Code from '@tiptap/extension-code';
 import CodeBlockLowlight from '@tiptap/extension-code-block-lowlight';
 import Document from '@tiptap/extension-document';
+import HardBreak from '@tiptap/extension-hard-break';
 import Heading from '@tiptap/extension-heading';
 import History from '@tiptap/extension-history';
 import HorizontalRule from '@tiptap/extension-horizontal-rule';
@@ -15,10 +16,14 @@ import OrderedList from '@tiptap/extension-ordered-list';
 import Paragraph from '@tiptap/extension-paragraph';
 import Placeholder from '@tiptap/extension-placeholder';
 import Strike from '@tiptap/extension-strike';
+import { TableCell, TableHeader, TableRow } from '@tiptap/extension-table';
 import Text from '@tiptap/extension-text';
 import Underline from '@tiptap/extension-underline';
 
+import { EditorTable } from '../editor-extensions/editor-table';
+import { GapCursor } from '../editor-extensions/gap-cursor';
 import { createRichTextLowlight } from './lowlight';
+import { RichTextImage } from './rich-text-image';
 
 /**
  * Extensions for the RICH_TEXT field editor.
@@ -27,13 +32,17 @@ import { createRichTextLowlight } from './lowlight';
  * converts the stored JSON to HTML with `generateHTML`, which has to be given the same extension
  * list. A mismatch there does not error - it silently drops whichever nodes the shorter list is
  * missing - so both paths read this one definition.
+ *
+ * @param options.assetUrl the address the editor shows an image's asset at; the translation needs none
  */
-export function createRichTextExtensions() {
+export function createRichTextExtensions(options: { assetUrl?: (id: string) => string } = {}) {
   return [
     Extension.create({
       addKeyboardShortcuts() {
         return {
           Tab: ({ editor }) => {
+            // In a table, Tab goes to the next cell.
+            if (editor.isActive('table')) return false;
             editor.commands.insertContent('  ');
             return true;
           },
@@ -58,6 +67,13 @@ export function createRichTextExtensions() {
     // Backs the blockquote and horizontal rule buttons in the shared toolbar.
     Blockquote,
     HorizontalRule,
+    HardBreak,
+    RichTextImage.configure({ assetUrl: options.assetUrl }),
+    EditorTable,
+    TableRow,
+    TableCell,
+    TableHeader,
+    GapCursor,
     Code,
     CodeBlockLowlight.configure({
       lowlight: createRichTextLowlight(),

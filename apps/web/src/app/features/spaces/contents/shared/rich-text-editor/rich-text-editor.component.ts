@@ -6,7 +6,7 @@ import { NotificationService } from '@core/services/notification.service';
 import { TranslateService } from '@core/services/translate.service';
 import { LocalSettingsStore } from '@core/stores/local-settings.store';
 import { translateErrorMessage } from '@core/utils/translate-error';
-import { CONTENT_DEFAULT_LOCALE, ContentData, Locale, SchemaFieldRichText } from '@localess/shared';
+import { CONTENT_DEFAULT_LOCALE, ContentData, Locale, SchemaFieldRichText, Space } from '@localess/shared';
 import { provideIcons } from '@ng-icons/core';
 import { lucideInfo, lucideLanguages } from '@ng-icons/lucide';
 import { toProviderLocale } from '@shared/models/locale.model';
@@ -58,6 +58,7 @@ export class RichTextEditorComponent implements OnDestroy {
   data = input.required<ContentData>();
   form = input.required<FormControl>();
   component = input.required<SchemaFieldRichText>();
+  space = input.required<Space>();
   selectedLocale = input.required<Locale>();
   availableLocales = input.required<Locale[]>();
   /** The space's default locale, i.e. the real language the `default` locale stands for. */
@@ -72,7 +73,7 @@ export class RichTextEditorComponent implements OnDestroy {
   settingsStore = inject(LocalSettingsStore);
 
   editor = new Editor({
-    extensions: createRichTextExtensions(),
+    extensions: createRichTextExtensions({ assetUrl: id => `/api/app/spaces/${this.space().id}/assets/${id}/thumbnail` }),
     editorProps: {
       attributes: {
         class: 'p-2 border-color rounded-b-md outline-hidden',

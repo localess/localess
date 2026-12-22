@@ -364,6 +364,102 @@ describe('markdown extensions', () => {
     });
   });
 
+  /** What the toolbar's image and table buttons make has to come back as the same document. */
+  describe('images and tables made in the editor', () => {
+    /** Runs `edit` in an editor holding `markdown`, and expects its document from the markdown written. */
+    function expectKept(markdown: string, edit: (editor: Editor) => void): string {
+      const editor = openEditor(markdown);
+      edit(editor);
+      const written = editorMarkdown(editor);
+      const reopened = openEditor(written);
+      expect(reopened.getJSON()).toEqual(editor.getJSON());
+      expect(hasUnsupportedMarkdown(written)).toBe(false);
+      editor.destroy();
+      reopened.destroy();
+      return written;
+    }
+    /** Inserts a table with text in its first and its last cell. */
+    const fillTable = (editor: Editor, cols = 2) => {
+      editor.commands.insertTable({ rows: 2, cols });
+      editor.commands.insertContent('first');
+      for (let i = 1; i < 2 * cols; i++) editor.commands.goToNextCell();
+      editor.commands.insertContent('last');
+    };
+
+    it('a table, alone and after text', () => {
+      expect(expectKept('', editor => fillTable(editor)).trim()).toBe('| first |      |\n| ----- | ---- |\n|       | last |');
+      expectKept('text', editor => {
+        editor.commands.focus('end');
+        fillTable(editor);
+      });
+    });
+
+    it('a table in a list item and in a quote', () => {
+      for (const markdown of ['- one\n- two', '1. one', '> quoted']) {
+        expectKept(markdown, editor => {
+          editor.commands.focus('end');
+          fillTable(editor);
+        });
+      }
+    });
+
+    it('a table with an aligned column, new rows and columns', () => {
+      const written = expectKept('', editor => {
+        fillTable(editor);
+        editor.commands.setColumnAlign('right');
+        editor.commands.addRowAfter();
+        editor.commands.addColumnBefore();
+      });
+
+      expect(written).toContain('-:');
+    });
+
+    it('a header row on top, whatever is deleted or pasted', () => {
+      expectKept('| a | b |\n| --- | --- |\n| 1 | 2 |\n| 3 | 4 |', editor => {
+        editor.commands.setTextSelection(4);
+        editor.commands.deleteRow();
+        expect(editor.getHTML()).toMatch(/<th[^>]*><p>1<\/p>/);
+      });
+      expectKept('', editor => {
+        editor.commands.insertContent('<table><tr><td>1</td></tr><tr><th>2</th></tr></table>');
+        expect(editor.getHTML()).toMatch(/<th[^>]*><p>1<\/p>.*<td[^>]*><p>2<\/p>/);
+      });
+    });
+
+    it('no list, heading or code block in a cell, which markdown cannot hold', () => {
+      const editor = openEditor('| a |\n| --- |\n| 1 |');
+      editor.commands.setTextSelection(4);
+      const before = editor.getJSON();
+
+      editor.commands.toggleBulletList();
+      editor.commands.toggleHeading({ level: 1 });
+      editor.commands.toggleCodeBlock();
+      editor.commands.toggleBlockquote();
+
+      expect(editor.getJSON()).toEqual(before);
+      editor.destroy();
+    });
+
+    it('an image of an asset: next to text, in a heading and in a cell', () => {
+      const pick = (editor: Editor) =>
+        editor.commands.insertContent({ type: 'image', attrs: { src: 'https://x.com/a1', alt: 'A | team' } });
+      expect(
+        expectKept('text', editor => {
+          editor.commands.focus('end');
+          pick(editor);
+        }),
+      ).toBe('text![A | team](https://x.com/a1)');
+      expectKept('# title', editor => {
+        editor.commands.focus('end');
+        pick(editor);
+      });
+      expectKept('| a |\n| --- |\n| 1 |', editor => {
+        editor.commands.setTextSelection(4);
+        pick(editor);
+      });
+    });
+  });
+
   /**
    * Underline is what makes a shared toolbar possible across both field kinds. TipTap's default
    * `++text++` would render literally in any CommonMark/GFM consumer, so the mark is overridden to

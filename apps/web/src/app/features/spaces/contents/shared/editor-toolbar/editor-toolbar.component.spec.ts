@@ -1,16 +1,31 @@
 import { TestBed } from '@angular/core/testing';
+import { AssetFileType, Space } from '@localess/shared';
+import { HlmDialogService } from '@spartan-ng/helm/dialog';
 import { Editor } from '@tiptap/core';
+import { of } from 'rxjs';
 import { vi } from 'vitest';
 
 import { createMarkdownExtensions } from '../markdown-editor/markdown-extensions';
+import { createRichTextExtensions } from '../rich-text-editor/rich-text-extensions';
 import { EditorToolbarComponent, readActiveState, TOOLBAR_REQUIRED_MARKS, TOOLBAR_REQUIRED_NODES } from './editor-toolbar.component';
 
 describe('EditorToolbarComponent', () => {
-  function setup(content = 'plain text') {
-    const editor = new Editor({ extensions: createMarkdownExtensions() });
+  const open = vi.fn();
+
+  beforeEach(() => {
+    open.mockReset();
+    TestBed.configureTestingModule({ providers: [{ provide: HlmDialogService, useValue: { open } }] });
+  });
+
+  function setup(
+    content = 'plain text',
+    extensions: () => ReturnType<typeof createMarkdownExtensions> | ReturnType<typeof createRichTextExtensions> = createMarkdownExtensions,
+  ) {
+    const editor = new Editor({ extensions: extensions() });
     editor.commands.setContent(content);
     const fixture = TestBed.createComponent(EditorToolbarComponent);
     fixture.componentRef.setInput('editor', editor);
+    fixture.componentRef.setInput('space', { id: 'space-1' } as Space);
     fixture.detectChanges();
     return { component: fixture.componentInstance, fixture, editor };
   }
@@ -19,6 +34,7 @@ describe('EditorToolbarComponent', () => {
   function setupWithoutEditor(disabled = true) {
     const fixture = TestBed.createComponent(EditorToolbarComponent);
     fixture.componentRef.setInput('editor', null);
+    fixture.componentRef.setInput('space', { id: 'space-1' } as Space);
     fixture.componentRef.setInput('disabled', disabled);
     fixture.detectChanges();
     return { component: fixture.componentInstance, fixture };
@@ -84,7 +100,7 @@ describe('EditorToolbarComponent', () => {
     it('renders its full set of buttons even with no editor', () => {
       const { fixture } = setupWithoutEditor();
 
-      expect(buttons(fixture).length).toBe(18);
+      expect(buttons(fixture).length).toBe(21);
     });
 
     it('disables every button when there is no editor', () => {
@@ -128,7 +144,12 @@ describe('EditorToolbarComponent', () => {
       const { component, fixture, editor } = setup();
 
       expect(component.inert()).toBe(false);
-      expect(buttons(fixture).some(button => button.disabled)).toBe(false);
+      // All but the alternative text, which needs a selected image.
+      expect(
+        buttons(fixture)
+          .filter(button => button.disabled)
+          .map(button => button.getAttribute('aria-label')),
+      ).toEqual(['Alternative Text']);
       editor.destroy();
     });
   });
@@ -150,11 +171,13 @@ describe('EditorToolbarComponent', () => {
           'heading4',
           'heading5',
           'heading6',
+          'image',
           'italic',
           'link',
           'orderedList',
           'paragraph',
           'strike',
+          'table',
           'underline',
         ].sort(),
       );
@@ -192,6 +215,132 @@ describe('EditorToolbarComponent', () => {
       component.setLink();
 
       expect(editor.getAttributes('link')['href']).toBeUndefined();
+      editor.destroy();
+    });
+  });
+
+  describe('images', () => {
+    it('offers the images of the space, and puts the picked one at the cursor', () => {
+      const { component, editor } = setup('<p>Our team: </p>', createRichTextExtensions);
+      editor.commands.focus('end');
+      open.mockReturnValue({ closed$: of([{ id: 'a1', name: 'team', alt: 'A team' }]) });
+
+      component.pickImage();
+
+      expect(open.mock.calls[0][1].context).toEqual({ spaceId: 'space-1', multiple: false, fileType: AssetFileType.IMAGE });
+      expect(open.mock.calls[0][1].restoreFocus).toBe(editor.view.dom);
+      expect(editor.getJSON().content?.[0].content?.[1]).toMatchObject({
+        type: 'image',
+        attrs: { asset: { kind: 'asset', uri: 'a1' }, alt: 'A team' },
+      });
+      editor.destroy();
+    });
+
+    it('changes nothing when the dialog is dismissed', () => {
+      const { component, editor } = setup();
+      open.mockReturnValue({ closed$: of(undefined) });
+
+      component.pickImage();
+
+      expect(editor.getText()).toBe('plain text');
+      editor.destroy();
+    });
+
+    it('changes and clears the alternative text of the selected image', () => {
+      const { component, editor } = setup('<p><img data-asset="a1" alt="old"></p>', createRichTextExtensions);
+      const prompt = vi.fn().mockReturnValue('new');
+      vi.stubGlobal('prompt', prompt);
+
+      component.editImageAlt();
+      expect(prompt).not.toHaveBeenCalled();
+
+      editor.commands.setNodeSelection(1);
+      component.editImageAlt();
+      expect(prompt).toHaveBeenCalledWith('Alternative text', 'old');
+      expect(editor.getAttributes('image')).toMatchObject({ alt: 'new', asset: { kind: 'asset', uri: 'a1' } });
+
+      prompt.mockReturnValue(null);
+      component.editImageAlt();
+      expect(editor.getAttributes('image')['alt']).toBe('new');
+
+      prompt.mockReturnValue(' ');
+      component.editImageAlt();
+      expect(editor.getAttributes('image')['alt']).toBeNull();
+      editor.destroy();
+    });
+  });
+
+  describe('table menu', () => {
+    const items = () => Array.from(document.querySelectorAll('[hlmDropdownMenuItem]')).map(item => item.textContent?.trim());
+    const openMenu = (fixture: { nativeElement: HTMLElement; detectChanges: () => void }) => {
+      fixture.nativeElement.querySelector<HTMLButtonElement>('button[aria-label="Table"]')!.click();
+      fixture.detectChanges();
+    };
+
+    it('offers only to insert a table outside of one', () => {
+      const { fixture, editor } = setup('<p>a</p>', createRichTextExtensions);
+
+      openMenu(fixture);
+      expect(items()).toEqual(['Insert table']);
+      document.querySelector<HTMLButtonElement>('[hlmDropdownMenuItem]')!.click();
+
+      expect(editor.isActive('table')).toBe(true);
+      expect(editor.view.dom.querySelectorAll('tr')).toHaveLength(3);
+      expect(editor.view.dom.querySelectorAll('th')).toHaveLength(3);
+      editor.destroy();
+    });
+
+    it('keeps a selected image or text when a table is inserted', () => {
+      const { component, editor } = setup('<p>Meet <img data-asset="a1"> us</p>', createRichTextExtensions);
+
+      editor.commands.setNodeSelection(6);
+      component.insertTable();
+      expect(editor.view.dom.querySelectorAll('img[data-asset="a1"]')).toHaveLength(1);
+
+      editor.commands.selectAll();
+      component.insertTable();
+      expect(editor.getText()).toContain('Meet');
+      expect(editor.view.dom.querySelectorAll('table')).toHaveLength(2);
+      editor.destroy();
+    });
+
+    it('offers the changes of a table inside one, a header row only where it is optional', () => {
+      const rich = setup('<table><tr><td>a</td></tr></table>', createRichTextExtensions);
+      rich.editor.commands.setTextSelection(4);
+      rich.fixture.detectChanges();
+      openMenu(rich.fixture);
+      expect(items()).toEqual([
+        'Add row above',
+        'Add row below',
+        'Delete row',
+        'Add column left',
+        'Add column right',
+        'Delete column',
+        'Align column left',
+        'Align column center',
+        'Align column right',
+        'Header row',
+        'Delete table',
+      ]);
+      rich.fixture.destroy();
+      rich.editor.destroy();
+
+      const markdown = setup('<table><tr><th>a</th></tr></table>');
+      markdown.editor.commands.setTextSelection(4);
+      markdown.fixture.detectChanges();
+      openMenu(markdown.fixture);
+      expect(items()).not.toContain('Header row');
+      markdown.editor.destroy();
+    });
+
+    it('clears the alignment a column already has', () => {
+      const { component, editor } = setup('<table><tr><td>a</td></tr></table>', createRichTextExtensions);
+      editor.commands.setTextSelection(4);
+
+      component.alignColumn('right');
+      expect(component.table()?.align).toBe('right');
+      component.alignColumn('right');
+      expect(component.table()?.align).toBeNull();
       editor.destroy();
     });
   });

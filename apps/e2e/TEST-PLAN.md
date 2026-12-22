@@ -250,6 +250,7 @@ receives). Specs in `tests/contents/`.
 | Ctrl+S; leaving with unsaved changes asks; a reload shows what was saved | UI + API | ✅ `contents/documents` |
 | **Form**: Text, Text Area, Number, Color, Date, Date and Time, Boolean (input types, stored types, CDN) | UI + API + CDN | ✅ `contents/fields-basic` @smoke |
 | Rich Text (bold, a list: TipTap JSON) and Markdown (source) | UI + API + CDN | ✅ `contents/fields-basic` |
+| Images of the asset library, tables and line breaks in the Rich Text and the visual Markdown editor | UI + API + CDN | ✅ `contents/fields-editors` |
 | Option (one value) and Options (a list) from an Enum | UI + API + CDN | ✅ `contents/fields-relations` |
 | Link to a URL (new tab) and to a document; `resolveLink` | UI + API + CDN | ✅ `contents/fields-relations` |
 | Reference and References in the picker; `resolveReference`; removing one | UI + API + CDN | ✅ `contents/fields-relations` |

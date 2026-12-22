@@ -36,6 +36,7 @@ apps/web/src/app/features/spaces/contents/
     translate-menu/                      ← AI translate button + locale menu, shared by both
     markdown-editor/                     ← markdown field editor (source + WYSIWYG modes)
     rich-text-editor/                    ← richtext field editor (TipTap, stores JSON)
+    editor-extensions/                   ← table, image command and gap cursor of both editors
     asset-select/                        ← asset field (single asset)
     assets-select/                       ← assets field (multiple assets)
     assets-select-dialog/                ← AssetsSelectDialogComponent, opened by asset-select / assets-select
@@ -252,10 +253,11 @@ form to switch to.
 ### The shared toolbar
 
 `editor-toolbar/` holds the one copy of the formatting buttons: paragraph, H1–H6, bold, italic, strike, underline, inline code, link,
-ordered/bullet list, blockquote, code block, horizontal rule. There is deliberately no "which buttons" config, because both field kinds can
-represent all of them — only `editor` and `disabled` inputs.
+ordered/bullet list, blockquote, code block, horizontal rule, image, the image's alternative text, and a table menu. There is deliberately
+no "which buttons" config, because both field kinds can represent all of them — only `editor`, `space` (whose asset library the image button
+opens) and `disabled` inputs.
 
-**It is always rendered, including in markdown source mode, and disabled instead of hidden.** Conditionally rendering 18 wrapping buttons
+**It is always rendered, including in markdown source mode, and disabled instead of hidden.** Conditionally rendering 21 wrapping buttons
 changed the addon row's height on every mode switch, making the surrounding controls jump. Two consequences:
 
 - `editor` is `Editor | null`, because in source mode no TipTap instance has been built yet. `inert()` is `disabled() || editor() === null`,
@@ -274,6 +276,34 @@ Two implementation notes:
   ngx-tiptap marks its own _host_ view for check on each transaction; that never reaches this child component, and its `editor` input keeps
   the same reference, so under OnPush the buttons would freeze on first render.
 - **`display: contents` on the host** keeps the buttons in the flex flow of the input group's addon row.
+
+### Images
+
+The image button opens the asset library, images only, and puts the picked file at the cursor or in place of the selected image; its
+alternative text starts as the asset's. Both editors have the command `setAssetImage`, and each stores the image its own way:
+
+| Field      | Stored                                                                                       | Why                                                                                                                                                                   |
+| ---------- | -------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `richtext` | `{ type: 'image', attrs: { asset: { kind: 'asset', uri: '<id>' }, alt: '…' } }`              | The shape of an Asset field, so usage, `resolveAsset` and imports find it at any depth. No address is stored: the editor shows the thumbnail, and the SDK builds the URL. |
+| `markdown` | `![…](https://<this origin>/api/cdn/v1/spaces/<space>/assets/<id>)`                          | Markdown can only hold an address. It does not count as a use of the asset, and keeps the origin it was picked on.                                                   |
+
+An image pasted from elsewhere keeps its `src` in both. One pasted as data (`data:`) is dropped: the document would hold the whole file.
+
+As HTML, for a translation or the clipboard, the asset is in `data-asset` (`rich-text-editor/rich-text-image.ts`). The translation provider
+gets no address.
+
+### Tables and line breaks
+
+`editor-extensions/editor-table.ts` is the table of both editors. The menu inserts three columns and three rows with a header, and inside a
+table adds and deletes rows and columns, aligns the column, turns the header row on or off, and deletes the table. An alignment is always the
+whole column's, as in markdown, and a new row takes it over. Merging cells and column widths are not offered; a pasted table keeps its merged
+cells in rich text. Tab goes to the next cell, and from the last one to a new row. `GapCursor` is what lets the cursor out of a table that
+starts or ends the field.
+
+Markdown tables hold less, and the editor shows that instead of losing it on save: the first row is always the header (nothing can be added
+above it, and there is no toggle), and a cell holds text only, no list, heading or code block.
+
+Shift+Enter breaks the line within a paragraph, a `hardBreak` in rich text.
 
 ### AI translation
 
@@ -440,7 +470,7 @@ editor only exists after effects flush, so a `toggleMode()` needs a `detectChang
 
 See `markdown-editor/markdown-extensions.ts`. WYSIWYG mode rewrites the entire document through `toMarkdown()` on every edit, and TipTap
 can only represent constructs it has an extension registered for — so anything unregistered is **destroyed, not merely unstyled** (a table
-becomes an empty string, an image collapses to its alt text). Hence _register wide, expose narrow_: `Image` and the table nodes are
+becomes an empty string, an image collapses to its alt text). Hence _register wide, expose narrow_: task lists are
 registered with no toolbar button, purely so existing content survives editing. `markdown-extensions.spec.ts` asserts the round trip for
 every supported construct and fails if an extension is dropped.
 
