@@ -156,9 +156,26 @@ const PLACEHOLDER = /\uE000(\d+)\uE001+/g;
 const hasMark = (node: JSONContent | undefined, type: string) => !!node?.marks?.some(mark => mark.type === type);
 
 /**
+ * Whether a line break has to be written as `<br>`. Two spaces and a new line end a heading, are dropped
+ * at the start and the end of a paragraph, and split it when they leave an empty line.
+ */
+function needsLineBreakTag(siblings: JSONContent[], index: number, parent: JSONContent): boolean {
+  const previous = siblings[index - 1];
+  const next = siblings[index + 1];
+  return (
+    parent.type === 'heading' ||
+    !previous ||
+    !next ||
+    previous.type === 'hardBreak' ||
+    next.type === 'hardBreak' ||
+    (next.type === 'text' && /^\s/.test(next.text ?? ''))
+  );
+}
+
+/**
  * The markdown of a document of {@link createMarkdownExtensions}, for use instead of `getMarkdown()`.
  *
- * Three things TipTap cannot write are serialized on their own, as a piece of text with the same
+ * Four things TipTap cannot write are serialized on their own, as a piece of text with the same
  * marks, and put in after:
  *
  * - An image. TipTap closes every mark before it and opens it again after it, even when nothing
@@ -166,6 +183,7 @@ const hasMark = (node: JSONContent | undefined, type: string) => !!node?.marks?.
  *   out: the image inside it would show as its source.
  * - Code with a backtick in it, which needs a longer fence.
  * - A `!` right before a link, which would turn the link into an image.
+ * - A line break where two spaces and a new line are not one: see {@link needsLineBreakTag}.
  */
 export function toMarkdown(manager: MarkdownManager, doc: JSONContent): string {
   const pieces: string[] = [];
@@ -178,8 +196,10 @@ export function toMarkdown(manager: MarkdownManager, doc: JSONContent): string {
       marks: node.marks?.filter(mark => mark.type !== 'code'),
     };
   };
-  const prepare = (node: JSONContent, next: JSONContent | undefined, inTable: boolean): JSONContent[] => {
+  const prepare = (node: JSONContent, siblings: JSONContent[], index: number, parent: JSONContent, inTable: boolean): JSONContent[] => {
+    const next = siblings[index + 1];
     if (node.type === 'image') return [hold(manager.serialize({ type: 'image', attrs: node.attrs }), node, inTable)];
+    if (node.type === 'hardBreak' && !inTable && needsLineBreakTag(siblings, index, parent)) return [hold('<br>', {}, inTable)];
     if (node.type === 'text') {
       const text = node.text ?? '';
       if (hasMark(node, 'code')) return [text.includes('`') ? hold(codeSpan(text), node, inTable) : node];
@@ -192,9 +212,9 @@ export function toMarkdown(manager: MarkdownManager, doc: JSONContent): string {
     const content = node.content;
     if (!content) return [node];
     const childInTable = inTable || node.type === 'table';
-    return [{ ...node, content: content.flatMap((child, index) => prepare(child, content[index + 1], childInTable)) }];
+    return [{ ...node, content: content.flatMap((child, index) => prepare(child, content, index, node, childInTable)) }];
   };
-  const [prepared] = prepare(doc, undefined, false);
+  const [prepared] = prepare(doc, [doc], 0, doc, false);
   return manager.serialize(prepared).replace(PLACEHOLDER, (text, index) => pieces[Number(index)] ?? text);
 }
 
@@ -206,27 +226,16 @@ const BRACKETED_ADDRESS = /\]\(<(?:\\.|[^<>\\\n])*>/g;
 const HTML_TAG = /<\/?[a-zA-Z][^>]*>/;
 /** `<u>` is written by the editor itself ({@link HtmlUnderline}) and parses back into a mark. */
 const UNDERLINE_TAG = /<\/?u\s*>/gi;
-/** The row of dashes under the header of a table, also in a quote or a list. It has a pipe, unlike the underline of a heading. */
-const TABLE_DELIMITER_ROW = /^(?=.*\|)[\s>]*\|?\s*:?-+:?\s*(?:\|\s*:?-+:?\s*)*\|?\s*$/;
+/** Written by {@link toMarkdown} and in table cells, and read back as a line break. */
 const LINE_BREAK_TAG = /<br\s*\/?>/gi;
-
 /**
- * `markdown` without the `<br>` tags in its tables. A cell has no other way to hold a line break, so the
- * editor writes them there and reads them back. Elsewhere it writes a line break as two spaces, which
- * loses a `<br>` in a heading, or one at the start or the end of a paragraph.
+ * Lines of nothing but `<br>` that start a block, with more under them. Markdown reads that as raw HTML
+ * up to the next empty line, so formatting in it would come back as plain characters.
  */
-function withoutCellLineBreaks(markdown: string): string {
-  const lines = markdown.split('\n');
-  for (let index = 1; index < lines.length; index++) {
-    if (!TABLE_DELIMITER_ROW.test(lines[index]) || !lines[index - 1].includes('|')) continue;
-    lines[index - 1] = lines[index - 1].replace(LINE_BREAK_TAG, '');
-    for (index++; index < lines.length && lines[index].includes('|'); index++) {
-      lines[index] = lines[index].replace(LINE_BREAK_TAG, '');
-    }
-  }
-  return lines.join('\n');
-}
-
+const LINE_BREAK_BLOCK = /(?<![^\s>].*\n)^[ \t>]*(?:<br\s*\/?>[ \t]*)+\n[ \t>]*[^\s>]/im;
+/** The same in a list item: only a next item of the same or an outer list is not part of it. */
+const LINE_BREAK_ITEM =
+  /^([ \t>]*)(?:[-*+]|\d{1,9}[.)])[ \t]+(?:<br\s*\/?>[ \t]*)+\n(?:\1[ \t]+\S|(?![ \t>]*(?:[-*+]|\d{1,9}[.)])[ \t])[ \t>]*[^\s>])/im;
 /** A GFM footnote definition, e.g. `[^1]: the note`. */
 const FOOTNOTE_DEFINITION = /^\s*\[\^[^\]]+]:/m;
 
@@ -239,11 +248,13 @@ const FOOTNOTE_DEFINITION = /^\s*\[\^[^\]]+]:/m;
  *
  * Two kinds of things are stripped before scanning: code spans, because HTML inside a code block is
  * content rather than markup and round trips intact, and what the editor writes itself and reads
- * straight back: `<u>` tags, addresses in angle brackets and `<br>` in a table cell. Erring towards `true` is the safe direction: a false positive only costs the
+ * straight back: `<u>` and `<br>` tags and addresses in angle brackets. Erring towards `true` is the safe direction: a false positive only costs the
  * author the WYSIWYG toggle, while a false negative costs them their content.
  */
 export function hasUnsupportedMarkdown(markdown: string | null | undefined): boolean {
   if (!markdown) return false;
-  const scannable = withoutCellLineBreaks(markdown.replace(CODE_SPANS, '').replace(BRACKETED_ADDRESS, '').replace(UNDERLINE_TAG, ''));
+  const withoutCode = markdown.replace(CODE_SPANS, '');
+  if (LINE_BREAK_BLOCK.test(withoutCode) || LINE_BREAK_ITEM.test(withoutCode)) return true;
+  const scannable = withoutCode.replace(BRACKETED_ADDRESS, '').replace(UNDERLINE_TAG, '').replace(LINE_BREAK_TAG, '');
   return HTML_TAG.test(scannable) || FOOTNOTE_DEFINITION.test(scannable);
 }

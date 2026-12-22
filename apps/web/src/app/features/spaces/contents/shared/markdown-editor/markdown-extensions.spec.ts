@@ -221,6 +221,39 @@ describe('markdown extensions', () => {
     });
   });
 
+  /** TipTap writes every line break as two spaces and a new line, which is not a line break in each of these places. */
+  describe('line breaks', () => {
+    const cases: Record<string, string> = {
+      'in a paragraph, as two spaces': 'a  \nb',
+      'in a heading': '# a<br>b',
+      'two in a row': 'a<br><br>b',
+      'at the start of a paragraph': '<br>b',
+      'at the end of a paragraph': 'a<br>',
+      'alone in a paragraph': 'a\n\n<br>\n\nb',
+      'before a space': 'a<br> b',
+      'between bold text in a heading': '# **a**<br>**b**',
+      'in a list item': '- a<br><br>b\n- <br>',
+      'in a quote': '> a<br><br>b',
+    };
+
+    for (const [name, markdown] of Object.entries(cases)) {
+      it(`keeps a line break ${name}`, () => {
+        const editor = openEditor(markdown);
+
+        expect(editorMarkdown(editor)).toBe(markdown);
+        expect(hasUnsupportedMarkdown(markdown)).toBe(false);
+        editor.destroy();
+      });
+    }
+
+    it('writes the line breaks an author adds, so that they are read back', () => {
+      const editor = openEditor('# ab');
+      editor.chain().setTextSelection(2).setHardBreak().run();
+      expect(editorMarkdown(editor)).toBe('# a<br>b');
+      editor.destroy();
+    });
+  });
+
   /**
    * Known, accepted normalization: GFM tokenizes a bare URL as a link, so the serializer writes it
    * back in explicit `[url](url)` form. The stored markdown changes but renders identically through
@@ -293,14 +326,27 @@ describe('markdown extensions', () => {
       }
     });
 
-    it('still flags other HTML in a table, and a line break tag outside one', () => {
-      const table = '| a |\n| --- |\n';
+    it('still flags other HTML next to a line break', () => {
+      expect(hasUnsupportedMarkdown('| a |\n| --- |\n| <b>b</b><br> |')).toBe(true);
+      expect(hasUnsupportedMarkdown('a<br class="x">b')).toBe(true);
+    });
 
-      expect(hasUnsupportedMarkdown(`${table}| <b>b</b><br> |`)).toBe(true);
-      expect(hasUnsupportedMarkdown(`${table}| b<br class="x">c |`)).toBe(true);
-      expect(hasUnsupportedMarkdown(`${table}| b |\n\na<br>b`)).toBe(true);
-      expect(hasUnsupportedMarkdown(`a<br>b\n\n${table}| b |`)).toBe(true);
-      expect(hasUnsupportedMarkdown('a | b<br>c\n---')).toBe(true);
+    it('flags a line of only a line break with more under it, which is a block of raw HTML', () => {
+      for (const markdown of [
+        '<br>\n**b**',
+        'a\n\n<br/>\n**b**',
+        '> <br>\n> **b**',
+        '- <br>\n  **b**',
+        '- a\n- <br>\n  - **b**',
+        '- <br>\n**b**',
+      ]) {
+        expect(roundTrip(markdown)).not.toContain('**b**');
+        expect(hasUnsupportedMarkdown(markdown)).toBe(true);
+      }
+      for (const markdown of ['a\n\n<br>\n\n**b**', 'a\n<br>\n**b**', '- <br>\n- **b**', '- a\n  - <br>\n- **b**', '1. <br>\n2. **b**']) {
+        expect(roundTrip(markdown)).toContain('**b**');
+        expect(hasUnsupportedMarkdown(markdown)).toBe(false);
+      }
     });
 
     it('does not flag markdown made only of supported constructs', () => {

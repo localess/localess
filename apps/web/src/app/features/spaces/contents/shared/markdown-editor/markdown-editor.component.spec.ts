@@ -267,14 +267,14 @@ describe('MarkdownEditorComponent', () => {
      * - and the next reload - stays in their chosen mode.
      */
     it('shows source for a lossy field without changing the stored preference', () => {
-      const { component, settings } = setup({ _id: 'c1', _schema: 's1' }, de, 'has <br> html', 'wysiwyg');
+      const { component, settings } = setup({ _id: 'c1', _schema: 's1' }, de, 'has <sup>2</sup>', 'wysiwyg');
 
       expect(component.mode()).toBe('source');
       expect(settings.markdownMode()).toBe('wysiwyg');
     });
 
     it('returns to the preferred wysiwyg mode once the content is no longer lossy', () => {
-      const { component, setValue } = setup({ _id: 'c1', _schema: 's1' }, de, 'has <br> html', 'wysiwyg');
+      const { component, setValue } = setup({ _id: 'c1', _schema: 's1' }, de, 'has <sup>2</sup>', 'wysiwyg');
       expect(component.mode()).toBe('source');
 
       setValue('## now clean');
@@ -307,7 +307,7 @@ describe('MarkdownEditorComponent', () => {
       const { component, setValue } = setup({ _id: 'c1', _schema: 's1' }, de, 'clean text');
       expect(component.lossy()).toBe(false);
 
-      setValue('now with <br> html');
+      setValue('now with <sup>2</sup>');
 
       expect(component.lossy()).toBe(true);
     });
@@ -386,13 +386,13 @@ describe('MarkdownEditorComponent', () => {
     // field drops to source instead of showing content it cannot keep - the preference is untouched.
     it('falls back to source mode when the translation contains HTML', () => {
       const { component, translate, control, settings, toggleMode } = setup({ _id: 'c1', _schema: 's1', body: 'Hello' }, de, 'Hello');
-      translate.mockReturnValue(of('Hallo <br> Welt'));
+      translate.mockReturnValue(of('Hallo <b>Welt</b>'));
       toggleMode();
 
       component.translate('body', CONTENT_DEFAULT_LOCALE.id, 'de');
 
       expect(component.mode()).toBe('source');
-      expect(control.value).toBe('Hallo <br> Welt');
+      expect(control.value).toBe('Hallo <b>Welt</b>');
       expect(settings.markdownMode()).toBe('wysiwyg');
     });
 

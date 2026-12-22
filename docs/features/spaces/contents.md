@@ -454,6 +454,10 @@ changed meaning on the first edit: `1\. x` became a list, `![x](</a b.png>)` sto
 with a backtick broke. The extensions that override `renderMarkdown` (paragraph, heading, link, image, table) and `toMarkdown()` (code with
 backticks, `!` before a link) write the missing escapes, only where the text would otherwise be read as something else.
 
+**Line breaks** are two spaces and a new line, as TipTap writes them, and `<br>` where that is not a line break: in a heading or a table
+cell, at the start or the end of a paragraph, and next to another line break. A line of only `<br>` with more right under it is raw HTML in
+markdown, so the guard below still refuses it.
+
 **Underline** is the one mark that needed special handling to make a shared toolbar possible. TipTap serializes it as `++text++`, a
 Pandoc-style extension that CommonMark and GFM renderers print literally — a consumer would see the plus signs. `HtmlUnderline` overrides
 `renderMarkdown` to emit `<u>text</u>` instead: inline HTML _is_ part of CommonMark, renders as an underline everywhere, and parses straight
@@ -464,9 +468,9 @@ kept, so any field written before this change still loads and is upgraded on sav
 
 Raw HTML and GFM footnotes cannot survive the round trip (HTML tags are stripped in the browser, escaped in a DOM-less environment).
 `hasUnsupportedMarkdown()` scans for them — after stripping code spans, where HTML is content rather than markup, and what the editor writes
-itself: `<u>` tags, addresses in angle brackets (`[x](</a b>)`) and `<br>` in a table cell, the only way to write a line break there — and
-the editor **disables the WYSIWYG toggle** for such fields rather than silently corrupting them. `toggleMode()` re-checks at click time,
-since that is the moment content would be lost. A translation result carrying HTML also drops the editor back to `source`.
+itself: `<u>` tags, addresses in angle brackets (`[x](</a b>)`) and plain `<br>` tags — and the editor **disables the WYSIWYG toggle** for
+such fields rather than silently corrupting them. `toggleMode()` re-checks at click time, since that is the moment content would be lost. A
+translation result carrying HTML also drops the editor back to `source`.
 
 One accepted normalization: GFM tokenizes bare URLs as links, so `https://x.com` is written back as `[https://x.com](https://x.com)`. It
 renders identically, and flagging it would disable WYSIWYG for most documents.
