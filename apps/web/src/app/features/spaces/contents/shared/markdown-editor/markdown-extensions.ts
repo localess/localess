@@ -21,6 +21,7 @@ import Underline from '@tiptap/extension-underline';
 import { Markdown, type MarkdownManager } from '@tiptap/markdown';
 
 import { createRichTextLowlight } from '../rich-text-editor/lowlight';
+import { codeSpan, escapeHeadingEnd, escapeLineStarts, escapePipes, imageText, linkTarget } from './markdown-escape';
 
 /**
  * Underline that serializes to `<u>text</u>` rather than TipTap's default `++text++`.
@@ -54,16 +55,43 @@ const LinkWithImages = Link.extend({
       .map(node => (node.type === 'image' ? { ...node, marks: [{ type: 'link', attrs }] } : node));
     return helpers.applyMark('link', content, attrs);
   },
+  renderMarkdown: (node, helpers) => `[${helpers.renderChildren(node)}](${linkTarget(node.attrs?.['href'] ?? '', node.attrs?.['title'])})`,
 });
 
-/** Paragraph that keeps an image that is alone in it, which TipTap lifts out to stand as a block. */
-const ParagraphWithImage = Paragraph.extend({
+/** Image next to text rather than on its own, as in markdown. */
+const InlineImage = Image.extend({
+  renderMarkdown: node => `![${imageText(node.attrs?.['alt'] ?? '')}](${linkTarget(node.attrs?.['src'] ?? '', node.attrs?.['title'])})`,
+}).configure({ inline: true });
+
+const EscapedHeading = Heading.extend({
+  renderMarkdown: (node, helpers, context) => escapeHeadingEnd(Heading.config.renderMarkdown!(node, helpers, context)),
+});
+
+const EscapedTable = Table.extend({
+  renderMarkdown: (node, helpers, context) =>
+    Table.config.renderMarkdown!(
+      node,
+      { ...helpers, renderChildren: (nodes, separator) => escapePipes(helpers.renderChildren(nodes, separator)) },
+      context,
+    ),
+});
+
+/**
+ * Paragraph that keeps an image that is alone in it, which TipTap lifts out to stand as a block, and
+ * whose text stays a paragraph when it starts like a list or a heading. In a table cell nothing else
+ * can start, so the text there is left as it is.
+ */
+const EditorParagraph = Paragraph.extend({
   parseMarkdown(token, helpers) {
     const tokens = token.tokens ?? [];
     if (tokens.length === 1 && tokens[0].type === 'image') {
       return helpers.createNode('paragraph', undefined, helpers.parseInline(tokens));
     }
     return Paragraph.config.parseMarkdown!(token, helpers);
+  },
+  renderMarkdown: (node, helpers, context) => {
+    const markdown = Paragraph.config.renderMarkdown!(node, helpers, context);
+    return context.parentType === 'table' ? markdown : escapeLineStarts(markdown);
   },
 });
 
@@ -75,7 +103,7 @@ const ParagraphWithImage = Paragraph.extend({
  * dropped the moment the document is serialized back - a table silently
  * becomes an empty string, an image collapses to its alt text. So every construct that may already
  * exist in stored markdown has to be registered even when no toolbar button can create it
- * ({@link Image} and the table nodes are the cases in point).
+ * (images and the table nodes are the cases in point).
  *
  * Images are inline, as in markdown: a paragraph, heading or table cell holds them next to text, and
  * a link goes around them. Serialize the document with {@link toMarkdown}, not `getMarkdown()`.
@@ -91,8 +119,8 @@ export function createMarkdownExtensions(options: { placeholder?: string } = {})
     Markdown,
     Document,
     Text,
-    ParagraphWithImage,
-    Heading.configure({ levels: [1, 2, 3, 4, 5, 6] }),
+    EditorParagraph,
+    EscapedHeading.configure({ levels: [1, 2, 3, 4, 5, 6] }),
     Bold,
     Italic,
     Strike,
@@ -108,8 +136,8 @@ export function createMarkdownExtensions(options: { placeholder?: string } = {})
     Blockquote,
     HorizontalRule,
     HardBreak,
-    Image.configure({ inline: true }),
-    Table,
+    InlineImage,
+    EscapedTable,
     TableRow,
     TableCell,
     TableHeader,
@@ -118,32 +146,62 @@ export function createMarkdownExtensions(options: { placeholder?: string } = {})
   ];
 }
 
-/** Stands for the image of that index while the text around it is serialized: private-use characters, which no author types. */
-const imagePlaceholder = (index: number) => `\uE000${index}\uE001`;
-const IMAGE_PLACEHOLDER = /\uE000(\d+)\uE001/g;
+/**
+ * Stands for a finished piece of markdown while the text around it is serialized. Made of private-use
+ * characters, which no author types, and as long as that piece, so table columns stay aligned.
+ */
+const placeholder = (index: number, length: number) => `\uE000${index}\uE001`.padEnd(length, '\uE001');
+const PLACEHOLDER = /\uE000(\d+)\uE001+/g;
+
+const hasMark = (node: JSONContent | undefined, type: string) => !!node?.marks?.some(mark => mark.type === type);
 
 /**
  * The markdown of a document of {@link createMarkdownExtensions}, for use instead of `getMarkdown()`.
  *
- * TipTap closes every mark before an image and opens it again after it, even when nothing follows,
- * so a linked or bold image would leave a stray `[` or `**` behind. Here each image is serialized as
- * a piece of text with the same marks, so one link stays one link, and its markdown is put in after.
- * A `code` mark is left out: the image inside it would show as its source.
+ * Three things TipTap cannot write are serialized on their own, as a piece of text with the same
+ * marks, and put in after:
+ *
+ * - An image. TipTap closes every mark before it and opens it again after it, even when nothing
+ *   follows, so a linked or bold image would leave a stray `[` or `**` behind. A `code` mark is left
+ *   out: the image inside it would show as its source.
+ * - Code with a backtick in it, which needs a longer fence.
+ * - A `!` right before a link, which would turn the link into an image.
  */
 export function toMarkdown(manager: MarkdownManager, doc: JSONContent): string {
-  const images: string[] = [];
-  const withoutImages = (node: JSONContent): JSONContent => {
-    if (node.type === 'image') {
-      images.push(manager.serialize({ type: 'image', attrs: node.attrs }));
-      return { type: 'text', text: imagePlaceholder(images.length - 1), marks: node.marks?.filter(mark => mark.type !== 'code') };
-    }
-    return node.content ? { ...node, content: node.content.map(withoutImages) } : node;
+  const pieces: string[] = [];
+  const hold = (markdown: string, node: JSONContent, inTable: boolean): JSONContent => {
+    const piece = inTable ? escapePipes(markdown) : markdown;
+    pieces.push(piece);
+    return {
+      type: 'text',
+      text: placeholder(pieces.length - 1, piece.length),
+      marks: node.marks?.filter(mark => mark.type !== 'code'),
+    };
   };
-  return manager.serialize(withoutImages(doc)).replace(IMAGE_PLACEHOLDER, (text, index) => images[Number(index)] ?? text);
+  const prepare = (node: JSONContent, next: JSONContent | undefined, inTable: boolean): JSONContent[] => {
+    if (node.type === 'image') return [hold(manager.serialize({ type: 'image', attrs: node.attrs }), node, inTable)];
+    if (node.type === 'text') {
+      const text = node.text ?? '';
+      if (hasMark(node, 'code')) return [text.includes('`') ? hold(codeSpan(text), node, inTable) : node];
+      if (text.endsWith('!') && hasMark(next, 'link') && !hasMark(node, 'link')) {
+        const before = text.slice(0, -1);
+        return [...(before ? [{ ...node, text: before }] : []), hold('\\!', node, inTable)];
+      }
+      return [node];
+    }
+    const content = node.content;
+    if (!content) return [node];
+    const childInTable = inTable || node.type === 'table';
+    return [{ ...node, content: content.flatMap((child, index) => prepare(child, content[index + 1], childInTable)) }];
+  };
+  const [prepared] = prepare(doc, undefined, false);
+  return manager.serialize(prepared).replace(PLACEHOLDER, (text, index) => pieces[Number(index)] ?? text);
 }
 
 /** Fenced (``` / ~~~) and inline code spans, where HTML is just text and round trips untouched. */
-const CODE_SPANS = /```[\s\S]*?```|~~~[\s\S]*?~~~|`[^`\n]*`/g;
+const CODE_SPANS = /```[\s\S]*?```|~~~[\s\S]*?~~~|(?<!`)(`+)(?!`)[^\n]*?(?<!`)\1(?!`)/g;
+/** A link or image address in angle brackets, as in `![x](</a b.png>)`: not a tag. */
+const BRACKETED_ADDRESS = /\]\(<(?:\\.|[^<>\\\n])*>/g;
 /** An HTML open or close tag. */
 const HTML_TAG = /<\/?[a-zA-Z][^>]*>/;
 /** `<u>` is written by the editor itself ({@link HtmlUnderline}) and parses back into a mark. */
@@ -158,13 +216,13 @@ const FOOTNOTE_DEFINITION = /^\s*\[\^[^\]]+]:/m;
  * mangled (`[^1]: note` becomes `[^1](note)`), so a document containing either must not be opened
  * in WYSIWYG mode - the editor disables the toggle instead.
  *
- * Two things are stripped before scanning: code spans, because HTML inside a code block is content
- * rather than markup and round trips intact, and `<u>` tags, which the editor writes itself and
- * reads straight back. Erring towards `true` is the safe direction: a false positive only costs the
+ * Three things are stripped before scanning: code spans, because HTML inside a code block is content
+ * rather than markup and round trips intact, and `<u>` tags and addresses in angle brackets, which
+ * the editor writes itself and reads straight back. Erring towards `true` is the safe direction: a false positive only costs the
  * author the WYSIWYG toggle, while a false negative costs them their content.
  */
 export function hasUnsupportedMarkdown(markdown: string | null | undefined): boolean {
   if (!markdown) return false;
-  const scannable = markdown.replace(CODE_SPANS, '').replace(UNDERLINE_TAG, '');
+  const scannable = markdown.replace(CODE_SPANS, '').replace(BRACKETED_ADDRESS, '').replace(UNDERLINE_TAG, '');
   return HTML_TAG.test(scannable) || FOOTNOTE_DEFINITION.test(scannable);
 }

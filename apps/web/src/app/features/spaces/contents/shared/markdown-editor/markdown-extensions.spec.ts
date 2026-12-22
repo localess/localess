@@ -145,6 +145,83 @@ describe('markdown extensions', () => {
   });
 
   /**
+   * TipTap escapes the inline delimiters in text only. Each of these was read correctly and then
+   * written without its escaping, so it turned into something else when the field was opened again.
+   */
+  describe('escaping', () => {
+    const cases: Record<string, string> = {
+      'a number that would start a list': '1\\. not a list',
+      'a number with a parenthesis': '1\\) not a list',
+      'a dash that would start a list': '\\- not a list',
+      'a plus that would start a list': '\\+ not a list',
+      'a hash that would start a heading': '\\# not a heading',
+      'a hash that ends a heading': '# C \\#',
+      'dashes that would be a rule': '\\---',
+      'equal signs that would make a heading of the line above': 'one\n\\===',
+      'dashes that would make a table of the line above': 'a | b\n\\--- | ---',
+      'a list marker on a later line': 'one\n\\- two',
+      'a list marker inside a list item': '- 1\\. x',
+      'a link address with a space': '[x](</a b>)',
+      'a link address with an open parenthesis': '[x](</a(b>)',
+      'a link address with a backslash': '[x](</a\\\\b>)',
+      'an empty link address with a title': '[x](<> "t")',
+      'quotes in a link title': '[x](/a "say \\"hi\\"")',
+      'an image address with a space': '![x](</a b.png>)',
+      'quotes in an image title': '![x](/a.png "say \\"hi\\"")',
+      'a bracket in an image text': '![x \\] y](/a.png)',
+      'an exclamation mark before a link': 'wow\\![x](/y)',
+      'a backtick in code': '``a ` b``',
+      'code of backticks only': '``` `` ```',
+      'linked code with a backtick': '[``a`b``](/x)',
+    };
+
+    for (const [name, markdown] of Object.entries(cases)) {
+      it(`keeps ${name}`, () => {
+        const editor = openEditor(markdown);
+
+        expect(editorMarkdown(editor)).toBe(markdown);
+        // The guard must not send the author to source mode over what the editor itself wrote.
+        expect(hasUnsupportedMarkdown(markdown)).toBe(false);
+        editor.destroy();
+      });
+    }
+
+    const cells: Record<string, string> = {
+      text: 'x\\|y',
+      'bold text': '**x\\|y**',
+      code: '`x\\|y`',
+      'code with a backtick': '``x`\\|y``',
+      'a link address': '[x](/a\\|b)',
+      'an image': '![x\\|y](/a.png "a\\|b")',
+    };
+
+    for (const [name, cell] of Object.entries(cells)) {
+      it(`keeps a pipe in a table cell: ${name}`, () => {
+        const editor = openEditor(`| a | b |\n| --- | --- |\n| ${cell} | last |`);
+
+        expect(editorMarkdown(editor)).toContain(`| ${cell} | last |`);
+        editor.destroy();
+      });
+    }
+
+    it('leaves text alone that only resembles markdown', () => {
+      for (const markdown of ['-5 degrees', '#tag', '3.5 stars', '2024 was good', '# C#', '[x](/a_(b))', 'a | b', '[x](/q?a=1&b=2)']) {
+        expect(roundTrip(markdown)).toBe(markdown);
+      }
+    });
+
+    it('does not escape a lone dash in a table cell, where no list can start', () => {
+      expect(roundTrip('| a |\n| --- |\n| - |')).toContain('| -   |');
+    });
+
+    it('keeps the columns of a table aligned around an image', () => {
+      const lines = roundTrip('| a |\n| --- |\n| ![x](/a.png) |\n| y |').trim().split('\n');
+
+      expect(new Set(lines.map(line => line.length)).size).toBe(1);
+    });
+  });
+
+  /**
    * Known, accepted normalization: GFM tokenizes a bare URL as a link, so the serializer writes it
    * back in explicit `[url](url)` form. The stored markdown changes but renders identically through
    * any markdown parser, which is why `hasUnsupportedMarkdown` deliberately does not flag it -
@@ -187,6 +264,15 @@ describe('markdown extensions', () => {
 
     it('does not flag HTML inside an inline code span', () => {
       expect(hasUnsupportedMarkdown('use the `<div>` element')).toBe(false);
+    });
+
+    it('does not flag an address in angle brackets, which is not a tag', () => {
+      expect(hasUnsupportedMarkdown('![x](</a b.png>) and [y](<files/a b.pdf> "t")')).toBe(false);
+      expect(hasUnsupportedMarkdown('[y](</a b>) <b>bold</b>')).toBe(true);
+    });
+
+    it('does not flag HTML inside a code span with a longer fence', () => {
+      expect(hasUnsupportedMarkdown('``a ` <div>``')).toBe(false);
     });
 
     it('does not flag markdown made only of supported constructs', () => {

@@ -446,8 +446,13 @@ every supported construct and fails if an extension is dropped.
 
 **Images** are inline, as in markdown, where a paragraph, heading or table cell holds them next to text and a link goes around them
 (`[![logo](/logo.png)](/home)`). TipTap's defaults make an image a block and put marks on text only, so the link around an image was lost
-on the first edit. `LinkWithImages` and `ParagraphWithImage` fix the reading side; `toMarkdown()` fixes the writing side, where TipTap's own
+on the first edit. `LinkWithImages` and `EditorParagraph` fix the reading side; `toMarkdown()` fixes the writing side, where TipTap's own
 `getMarkdown()` leaves a stray `[` or `**` after an image that has a mark. Always serialize through `toMarkdown()`.
+
+**Escaping** is in `markdown-editor/markdown-escape.ts`. TipTap escapes the inline delimiters in text and nothing else, so stored content
+changed meaning on the first edit: `1\. x` became a list, `![x](</a b.png>)` stopped being an image, a pipe split its table cell, and code
+with a backtick broke. The extensions that override `renderMarkdown` (paragraph, heading, link, image, table) and `toMarkdown()` (code with
+backticks, `!` before a link) write the missing escapes, only where the text would otherwise be read as something else.
 
 **Underline** is the one mark that needed special handling to make a shared toolbar possible. TipTap serializes it as `++text++`, a
 Pandoc-style extension that CommonMark and GFM renderers print literally — a consumer would see the plus signs. `HtmlUnderline` overrides
@@ -458,10 +463,10 @@ kept, so any field written before this change still loads and is upgraded on sav
 ### The lossiness guard
 
 Raw HTML and GFM footnotes cannot survive the round trip (HTML tags are stripped in the browser, escaped in a DOM-less environment).
-`hasUnsupportedMarkdown()` scans for them — after stripping code spans, where HTML is content rather than markup, and `<u>` tags, which the
-editor writes itself — and the editor **disables the WYSIWYG toggle** for such fields rather than silently corrupting them. `toggleMode()`
-re-checks at click time, since that is the moment content would be lost. A translation result carrying HTML also drops the editor back to
-`source`.
+`hasUnsupportedMarkdown()` scans for them — after stripping code spans, where HTML is content rather than markup, and `<u>` tags and
+addresses in angle brackets (`[x](</a b>)`), which the editor writes itself — and the editor **disables the WYSIWYG toggle** for such fields
+rather than silently corrupting them. `toggleMode()` re-checks at click time, since that is the moment content would be lost. A translation
+result carrying HTML also drops the editor back to `source`.
 
 One accepted normalization: GFM tokenizes bare URLs as links, so `https://x.com` is written back as `[https://x.com](https://x.com)`. It
 renders identically, and flagging it would disable WYSIWYG for most documents.
