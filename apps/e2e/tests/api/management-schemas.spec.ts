@@ -160,7 +160,11 @@ test.describe('Management API → schemas', () => {
       expect(document.components.schemas).toHaveProperty('Landing');
       expect(document.components.schemas).toHaveProperty('Card');
       expect(Object.keys(document.components.schemas['Landing'].properties ?? {})).toEqual(expect.arrayContaining(['title', 'body']));
-      expect(JSON.stringify(document.components.schemas['Landing'])).toContain('#/components/schemas/Card');
+      const discriminator = (id: string, component: string) => ({
+        discriminator: { propertyName: '_schema', mapping: { [id]: `#/components/schemas/${component}` } },
+      });
+      expect(document.components.schemas['Landing'].properties).toMatchObject({ body: { items: discriminator('card', 'Card') } });
+      expect(document.components.schemas['LocalessContentData']).toMatchObject(discriminator('landing', 'Landing'));
     } finally {
       await client.dispose();
     }

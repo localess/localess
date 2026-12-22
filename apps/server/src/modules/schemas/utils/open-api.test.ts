@@ -146,6 +146,38 @@ describe('generateOpenApi', () => {
     expect(clashing['LocalessReferences2']).toMatchObject({ type: 'string' });
   });
 
+  it('maps each _schema value to the component of that schema: in LocalessContentData, a block and a list of blocks', () => {
+    const own = generateOpenApi(
+      new Map([
+        schema('docArticle', SchemaType.ROOT, [
+          { name: 'block', kind: SchemaFieldKind.SCHEMA, schemas: ['card', 'hero-banner'] },
+          { name: 'blocks', kind: SchemaFieldKind.SCHEMAS, schemas: ['localessAssets'] },
+        ]),
+        schema('page', SchemaType.ROOT),
+        schema('card', SchemaType.NODE),
+        schema('hero-banner', SchemaType.NODE),
+        schema('localessAssets', SchemaType.NODE),
+      ]),
+    ).components?.schemas as Components;
+    type Union = { oneOf: { $ref: string }[]; discriminator: { propertyName: string; mapping: Record<string, string> } };
+    const { block, blocks } = own['DocArticle'].properties as { block: Union; blocks: { items: Union } };
+    const unions: [Union, string[]][] = [
+      [own['LocalessContentData'] as unknown as Union, ['docArticle', 'page']],
+      [block, ['card', 'hero-banner']],
+      [blocks.items, ['localessAssets']],
+    ];
+
+    for (const [{ oneOf, discriminator }, ids] of unions) {
+      expect(discriminator.propertyName).toBe('_schema');
+      expect(Object.keys(discriminator.mapping)).toEqual(ids);
+      expect(Object.values(discriminator.mapping)).toEqual(oneOf.map(it => it.$ref));
+      for (const [id, component] of Object.entries(discriminator.mapping)) {
+        expect(own[component.replace('#/components/schemas/', '')].properties, id).toMatchObject({ _schema: { enum: [id] } });
+      }
+    }
+    expect(blocks.items.discriminator.mapping).toEqual({ localessAssets: '#/components/schemas/LocalessAssets2' });
+  });
+
   it('the ContentRichText example is a value the server stores, with declared attributes only', () => {
     const { example, properties } = components['LocalessContentRichText'] as { example: unknown; properties: Record<string, unknown> };
     expect(zContentValue.safeParse(example).success).toBe(true);

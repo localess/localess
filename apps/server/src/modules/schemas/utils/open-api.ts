@@ -507,22 +507,10 @@ export function generateOpenApi(schemasById: Map<string, Schema>): OpenAPIObject
     },
   };
   const nameOf = componentNames([...schemasById.keys()], [...Object.keys(schemasDefinition), 'LocalessContentData']);
-  const rootSchemas: string[] = [];
-  for (const [key, item] of schemasById.entries()) {
-    if (item.type === SchemaType.ROOT) {
-      rootSchemas.push(nameOf(key));
-    }
-  }
+  const rootSchemas = [...schemasById].filter(([, item]) => item.type === SchemaType.ROOT).map(([id]) => id);
   schemasDefinition['LocalessContentData'] = {
     description: 'LocalessContentData defined Object to connect all possible root Schemas.',
-    oneOf: rootSchemas.map(it => {
-      return {
-        $ref: `#/components/schemas/${it}`,
-      };
-    }),
-    discriminator: {
-      propertyName: '_schema',
-    },
+    ...oneOfSchemas(rootSchemas, nameOf),
   };
 
   for (const [id, item] of schemasById.entries()) {
@@ -1213,6 +1201,18 @@ function componentNames(ids: string[], fixed: string[]): ComponentNameOf {
 }
 
 /**
+ * One of `schemas`, told apart by `_schema`. The value is the schema's name (`docArticle`) and not its component's
+ * (`DocArticle`), which is what OpenAPI takes it for without the `mapping`.
+ */
+function oneOfSchemas(schemas: string[], nameOf: ComponentNameOf): Pick<SchemaObject, 'oneOf' | 'discriminator'> {
+  const refs = schemas.map((id): [string, string] => [id, `#/components/schemas/${nameOf(id)}`]);
+  return {
+    oneOf: refs.map(([, $ref]) => ({ $ref })),
+    discriminator: { propertyName: '_schema', mapping: Object.fromEntries(refs) },
+  };
+}
+
+/**
  * The component of a schema: its name and its definition.
  * @param {string} id the schema's name
  * @param {Schema} schema the schema
@@ -1435,10 +1435,7 @@ export function fieldToOpenApiSchemaDefinition(
       field.name,
       {
         description: field.description,
-        oneOf: field.schemas?.map(it => ({ $ref: `#/components/schemas/${nameOf(it)}` })) || [],
-        discriminator: {
-          propertyName: '_schema',
-        },
+        ...oneOfSchemas(field.schemas ?? [], nameOf),
       },
     ];
   }
@@ -1448,12 +1445,7 @@ export function fieldToOpenApiSchemaDefinition(
       {
         type: 'array',
         description: field.description,
-        items: {
-          oneOf: field.schemas?.map(it => ({ $ref: `#/components/schemas/${nameOf(it)}` })) || [],
-          discriminator: {
-            propertyName: '_schema',
-          },
-        },
+        items: oneOfSchemas(field.schemas ?? [], nameOf),
       },
     ];
   }
