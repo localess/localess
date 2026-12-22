@@ -4,12 +4,12 @@ import {
   type ContentDocumentSummary,
   type ContentFolderSummary,
   type ContentPageable,
+  contentRefs,
   type Page,
   WebhookEvent,
 } from '@localess/shared';
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 
-import { contentRefs } from '../../../shared/data-rules/content-refs.js';
 import type { SpaceWithLocales } from '../../../shared/entities/space.entity.js';
 import { SpaceLookupRepository } from '../../../shared/repositories/space-lookup.repository.js';
 import { WebhookDispatcher } from '../../../shared/services/webhook-dispatcher.service.js';

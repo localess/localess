@@ -50,8 +50,9 @@ Content delivery with cache-busting and asset transformation. All content/transl
   document never published (or deleted) is left out, so a public token never sees its name or slug.
 - **`resolveReference=true`** — Inlines referenced content documents at the resolved locale.
 - What a document points to (the ids `resolveLink`, `resolveReference` and `resolveAsset` look up) is stored with it and
-  worked out by the server from the data on every save (`shared/data-rules/content-refs.ts`); a field left empty
-  points to nothing.
+  worked out by the server from the data on every save (`contentRefs` in `@localess/shared`); a field left empty
+  points to nothing. A map asked for is always in the answer, `{}` when nothing resolves; one not asked for is left out.
+  A page can tell the two apart: the SDKs take a map from the Visual Editor's live edits only when the page asked for it.
 - **`resolveAsset=true`** — Expands referenced asset IDs to full asset metadata via `ContentDeliveryService.resolveAssets()` (`apps/server/src/modules/contents/services/content-delivery.service.ts`). References are asset UUIDs (an import from Firebase rewrites them).
 
 Space, document and asset ids are UUIDv7s; `GET /links` is keyed by UUID.

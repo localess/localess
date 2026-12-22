@@ -144,6 +144,19 @@ export interface ContentDocumentApi {
   references?: Record<string, ContentDocumentApi>;
 }
 
+/** The ids a document's data points to (`contentRefs`). */
+export interface ContentRefs {
+  assets: string[];
+  links: string[];
+  references: string[];
+}
+
+/**
+ * What `ContentRefs` point to, by id, as a draft read of the CDN API resolves it (`resolveAsset`, `resolveLink`,
+ * `resolveReference`). An id that points to nothing (deleted, not of that kind) is left out.
+ */
+export type ContentResolved = Required<Pick<ContentDocumentApi, keyof ContentRefs>>;
+
 /**
  * A block of document data, as the editor stores it: its id, its schema's name, and one value per field (a translatable
  * field's other locales under `{field}_i18n_{locale}`). Checked structurally on every write (`zContentData` in

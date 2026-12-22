@@ -136,7 +136,7 @@ Resolution is done at request time with batched `where id = any(...)` queries: l
 
 `links`/`references`/`assets` exist on the **stored** document but are never returned to a consumer:
 
-- **Top level** — the CDN handlers destructure them out and replace them with resolved maps, or omit the keys entirely when the corresponding `resolve*` flag is absent.
+- **Top level** — the CDN handlers destructure them out and replace them with resolved maps (`{}` when nothing resolves), or omit the keys entirely when the corresponding `resolve*` flag is absent.
 - **Inside a `references` map** — `stripStorageIds()` (`apps/server/src/modules/contents/utils/strip-storage-ids.ts`) removes them, so a resolved reference carries only its metadata, `locale` and `data`.
 
 They are redundant on the wire: each one is a denormalized index of edges that already exist in `data`, since a `reference` field value is `{ kind: 'reference', uri }`. A consumer follows a further reference by reading that `uri` and looking it up in the same map — which is also why reference resolution can stay one level deep without losing information.

@@ -190,6 +190,18 @@ the check is never loaded; `invalidEnvironmentUrl()` shows an "Invalid preview U
 several documents (a shared header plus the page) applies them only to the matching one. The SDKs' `LocalessDocument` components filter on
 it.
 
+`input` and `change` also carry what the data points to: `links`, `references` and `assets`, by id, each `{}` when there is nothing
+(`LiveEditEvent`). The page fetched its own when it loaded, so without them a link, reference or image picked since would not resolve.
+`LiveEditService` (`edit-document/live-edit.service.ts`, one per open document) adds them:
+
+- The ids come from the edited data (`contentRefs`), and `POST …/contents/resolve` answers them as the CDN API resolves a draft in the
+  selected locale (`ContentDeliveryService.resolveForEditor()`): one level deep, with deleted targets left out.
+- Only ids not asked for yet are read, so typing sends no request. Everything is read again after a save, in another locale, and for a
+  page that just loaded.
+- While a read is running the edit is held, and only the latest one is sent, so the page never shows it unresolved. After 3 seconds, or
+  when the read fails, the edit goes without the three maps and the page keeps those it has.
+- Nothing is read while no page is connected.
+
 **Events app → editor** (`EventToEditorType`): `ping`, `unload`, `blocks`, `selectSchema`, `hoverSchema`, `leaveSchema`, `blockAction`
 
 **Selecting on the page:** once connected, the sync script takes every click with one listener on the window, in the capture phase

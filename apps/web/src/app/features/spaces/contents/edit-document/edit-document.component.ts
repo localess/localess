@@ -110,6 +110,7 @@ import { DeletedSchemaBlockComponent } from '../shared/deleted-schema-block/dele
 import { DocumentStatusComponent } from '../shared/document-status/document-status.component';
 import { findStaleValues, StaleTargets } from '../shared/stale-content';
 import { SchemaPathItem } from './edit-document.model';
+import { LiveEditService } from './live-edit.service';
 
 @Component({
   selector: 'll-content-document-edit',
@@ -145,6 +146,7 @@ import { SchemaPathItem } from './edit-document.model';
     LocaleIconComponent,
   ],
   providers: [
+    LiveEditService,
     provideIcons({
       lucideFolderRoot,
       lucideArrowLeft,
@@ -176,6 +178,7 @@ export class EditDocumentComponent implements OnInit, DirtyFormGuardComponent {
   private readonly notificationService = inject(NotificationService);
   private readonly dialog = inject(HlmDialogService);
   private readonly contentHelperService = inject(ContentHelperService);
+  private readonly liveEdit = inject(LiveEditService);
   private readonly translateService = inject(TranslateService);
   readonly fe = inject(FormErrorHandlerService);
 
@@ -397,6 +400,7 @@ export class EditDocumentComponent implements OnInit, DirtyFormGuardComponent {
         next: () => {
           if (!this.warnAboutStaleValues()) this.notificationService.success('Content has been saved in draft.');
           this.previewComponent()?.sendEvent({ type: 'save', documentId: this.contentId() });
+          this.liveEdit.forget();
           this.documentUpdatedAt.set(new Date().toISOString());
           this.savedDocumentData.set(normalizeContent(this.documentData));
         },
@@ -572,6 +576,7 @@ export class EditDocumentComponent implements OnInit, DirtyFormGuardComponent {
   }
 
   onPreviewConnected(): void {
+    this.liveEdit.forget();
     this.sendCurrentContentToApp();
   }
 
@@ -702,14 +707,12 @@ export class EditDocumentComponent implements OnInit, DirtyFormGuardComponent {
   }
 
   onFormChange(): void {
-    const data = extractContent(this.documentData, this.schemaMapByName(), this.selectedLocale().id);
-    this.previewComponent()?.sendEvent({ type: 'input', documentId: this.contentId(), data });
+    this.sendEdit('input');
   }
 
   onStructureChange(): void {
-    const data = extractContent(this.documentData, this.schemaMapByName(), this.selectedLocale().id);
     this.generateDocumentIdsTree();
-    this.previewComponent()?.sendEvent({ type: 'change', documentId: this.contentId(), data });
+    this.sendEdit('change');
   }
 
   onFormSchemaHover(event: { id: string; schema: string; field?: string }): void {
@@ -723,8 +726,20 @@ export class EditDocumentComponent implements OnInit, DirtyFormGuardComponent {
   private sendCurrentContentToApp(): void {
     // Without its schema the content is extracted without any field, and the page would go blank.
     if (!this.rootSchema()) return;
-    const data = extractContent(this.documentData, this.schemaMapByName(), this.selectedLocale().id);
-    this.previewComponent()?.sendEvent({ type: 'change', documentId: this.contentId(), data });
+    this.sendEdit('change');
+  }
+
+  /** The document as edited, in the selected locale, with what it points to (`LiveEditService`); nothing without a page. */
+  private sendEdit(type: 'input' | 'change'): void {
+    if (this.previewComponent()?.iframeStatus() !== 'connected') return;
+    const locale = this.selectedLocale().id;
+    const data = extractContent(this.documentData, this.schemaMapByName(), locale);
+    this.liveEdit.send({
+      spaceId: this.spaceId(),
+      locale,
+      event: { type, documentId: this.contentId(), data },
+      send: event => this.previewComponent()?.sendEvent(event),
+    });
   }
 
   copiedSlug() {

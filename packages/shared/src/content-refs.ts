@@ -1,12 +1,12 @@
-import type { ContentData } from '@localess/shared';
+import type { ContentData, ContentRefs } from './models/content.model.js';
 
 /**
  * The ids a document's data points to, stored next to it (`assets`, `references`, `links`) for the CDN to resolve:
  * every ASSET and REFERENCE value, and every LINK to a document, in any locale and any block. Sorted, without
  * duplicates. Whoever writes a document's data stores these with it (the editor's save, a clone, templates); never taken from
- * a client.
+ * a client. The editor asks for the same ids to be resolved with each live edit (`ContentRefs`).
  */
-export function contentRefs(data: ContentData): { assets: string[]; links: string[]; references: string[] } {
+export function contentRefs(data: ContentData): ContentRefs {
   const assets = new Set<string>();
   const links = new Set<string>();
   const references = new Set<string>();

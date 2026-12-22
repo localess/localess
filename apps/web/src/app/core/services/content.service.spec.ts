@@ -171,4 +171,14 @@ describe('ContentService', () => {
     http.expectOne({ method: 'POST', url: `${BASE}/d1/unpublish` }).flush(null);
     await unpublish;
   });
+
+  it('resolve() reads what a live edit points to, once', async () => {
+    const service = setup();
+    const ids = { locale: 'de', links: ['c1'], references: [], assets: [] };
+    const result = firstValueFrom(service.resolve('space-1', ids));
+    const request = http.expectOne({ method: 'POST', url: `${BASE}/resolve` });
+    expect(request.request.body).toEqual(ids);
+    request.flush({ links: {}, references: {}, assets: {} });
+    expect(await result).toEqual({ links: {}, references: {}, assets: {} });
+  });
 });

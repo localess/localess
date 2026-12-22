@@ -1,6 +1,7 @@
 // @localess/shared — the domain contract of Localess, used by both apps/server and apps/web.
 // Types, enums and pure functions only; zod validators live in '@localess/shared/zod'.
 export * from './content.js';
+export * from './content-refs.js';
 export * from './locales.js';
 export * from './models/app-config.model.js';
 export * from './models/asset.model.js';
@@ -35,6 +36,7 @@ export type {
   ContentDocumentCreate,
   ContentFolderCreate,
   ContentPageable,
+  ContentResolve,
   ContentUpdate,
 } from './models/content.zod.js';
 export type { FirebaseImportConnection, FirebaseImportStart } from './models/firebase-import.zod.js';

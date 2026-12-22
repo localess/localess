@@ -1,6 +1,14 @@
 import { describe, expect, it } from 'vitest';
 
-import { zContentCountQuery, zContentCreate, zContentData, zContentDataUpdate, zContentPageable, zContentUpdate } from './content.zod.js';
+import {
+  zContentCountQuery,
+  zContentCreate,
+  zContentData,
+  zContentDataUpdate,
+  zContentPageable,
+  zContentResolve,
+  zContentUpdate,
+} from './content.zod.js';
 
 const root = { _id: 'r1', _schema: 'page' };
 const link = { kind: 'link', type: 'url', target: '_self', uri: 'https://example.com' };
@@ -106,5 +114,13 @@ describe('zContentPageable', () => {
     for (const query of [{ parentId: '' }, { parentId: 'blog' }, { sort: 'slug' }, { kind: 'file' }, { deep: 'yes' }]) {
       expect(zContentPageable.safeParse(query).success, JSON.stringify(query)).toBe(false);
     }
+  });
+
+  it('takes any ids to resolve (a legacy one is not a UUID), all three lists and the locale required', () => {
+    const body = { locale: 'default', assets: ['legacy'], links: [], references: [] };
+    expect(zContentResolve.safeParse(body).success).toBe(true);
+    expect(zContentResolve.safeParse({ ...body, locale: undefined }).success).toBe(false);
+    expect(zContentResolve.safeParse({ ...body, links: undefined }).success).toBe(false);
+    expect(zContentResolve.safeParse({ ...body, version: 'published' }).success).toBe(false);
   });
 });

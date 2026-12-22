@@ -167,7 +167,7 @@ export class ContentRepository {
           name: values.name,
           slug: values.slug,
           schema: values.kind === 'document' ? values.schema : null,
-          // The data and the ids it points to go together (`shared/data-rules/content-refs.ts`).
+          // The data and the ids it points to go together (`contentRefs` in @localess/shared).
           ...(values.kind === 'document' && values.data ? values.data : { data: null, assets: null, links: null, references: null }),
         }),
       );

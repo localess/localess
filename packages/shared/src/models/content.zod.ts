@@ -134,3 +134,10 @@ export const zContentDataUpdate = z.strictObject({
   references: zIds.optional(),
 });
 export type ContentDataUpdate = z.infer<typeof zContentDataUpdate>;
+
+/**
+ * `POST …/contents/resolve`: what a live edit's data points to, for the Visual Editor's preview. `locale`: the one the
+ * references are read in; one the space doesn't have reads its default locale.
+ */
+export const zContentResolve = z.strictObject({ locale: z.string().max(128), assets: zIds, links: zIds, references: zIds });
+export type ContentResolve = z.infer<typeof zContentResolve>;

@@ -15,6 +15,8 @@ import {
   ContentFolderCreate,
   ContentFolderSummary,
   ContentKind,
+  ContentResolve,
+  ContentResolved,
   ContentUpdate,
   Page,
 } from '@localess/shared';
@@ -112,6 +114,11 @@ export class ContentService {
     return this.http.put<ContentDocument>(`${this.base(spaceId)}/${contentId}/data`, {
       data: normalizeContent(data),
     } satisfies ContentDataUpdate);
+  }
+
+  /** The links, references and assets a live edit's data points to, as the API resolves them for a draft. Read once, not live. */
+  resolve(spaceId: string, ids: ContentResolve): Observable<ContentResolved> {
+    return this.http.post<ContentResolved>(`${this.base(spaceId)}/resolve`, ids);
   }
 
   /** A copy next to the document, with a random suffix, never published. */

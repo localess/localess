@@ -1,8 +1,16 @@
-import { AssetMetadata, ContentDocumentApi, ContentDocumentStorage, ContentKind, ContentMetadata } from '@localess/shared';
-import { Injectable } from '@nestjs/common';
+import {
+  AssetMetadata,
+  ContentDocumentApi,
+  ContentDocumentStorage,
+  ContentKind,
+  ContentMetadata,
+  type ContentResolve,
+  type ContentResolved,
+} from '@localess/shared';
+import { Injectable, NotFoundException } from '@nestjs/common';
 
 import { isUuid } from '../../../infra/database/id.js';
-import { isDraft } from '../../../infra/http/v1/v1-request.js';
+import { identifySpaceLocale, isDraft } from '../../../infra/http/v1/v1-request.js';
 import type { SpaceWithLocales } from '../../../shared/entities/space.entity.js';
 import { SpaceLookupRepository } from '../../../shared/repositories/space-lookup.repository.js';
 import { toAssetMetadata } from '../../../shared/transformers/content.transformer.js';
@@ -120,6 +128,21 @@ export class ContentDeliveryService {
       resolved[id] = toAssetMetadata(asset);
     }
     return resolved;
+  }
+
+  /**
+   * What the data of a live edit points to, as a draft read with every `resolve*` flag answers it: the Visual Editor
+   * sends it to the page with the edit.
+   */
+  async resolveForEditor(spaceId: string, { locale, assets, links, references }: ContentResolve): Promise<ContentResolved> {
+    const space = await this.findSpace(spaceId);
+    if (!space) throw new NotFoundException('Space not found');
+    const [resolvedAssets, resolvedLinks, resolvedReferences] = await Promise.all([
+      this.resolveAssets(spaceId, assets),
+      this.resolveLinks(spaceId, links, 'draft'),
+      this.resolveReferences(spaceId, references, identifySpaceLocale(space, locale), 'draft'),
+    ]);
+    return { assets: resolvedAssets, links: resolvedLinks, references: resolvedReferences };
   }
 
   /**

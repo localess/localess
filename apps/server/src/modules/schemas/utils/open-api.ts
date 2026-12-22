@@ -821,7 +821,8 @@ export function generateOpenApi(schemasById: Map<string, Schema>): OpenAPIObject
             {
               name: 'resolveAsset',
               in: 'query',
-              description: 'Resolve all assets. `true` (or no value) turns it on, `false` (the default) off; any other value answers 400.',
+              description:
+                'Resolve all assets. `true` (or no value) turns it on, `false` (the default) off; any other value answers 400. When on, the answer always has `assets`, empty when there is nothing to resolve.',
               required: false,
               schema: {
                 type: 'boolean',
@@ -832,7 +833,7 @@ export function generateOpenApi(schemasById: Map<string, Schema>): OpenAPIObject
               name: 'resolveReference',
               in: 'query',
               description:
-                'Resolve all references. `true` (or no value) turns it on, `false` (the default) off; any other value answers 400.',
+                'Resolve all references. `true` (or no value) turns it on, `false` (the default) off; any other value answers 400. When on, the answer always has `references`, empty when there is nothing to resolve.',
               required: false,
               schema: {
                 type: 'boolean',
@@ -842,7 +843,8 @@ export function generateOpenApi(schemasById: Map<string, Schema>): OpenAPIObject
             {
               name: 'resolveLink',
               in: 'query',
-              description: 'Resolve all links. `true` (or no value) turns it on, `false` (the default) off; any other value answers 400.',
+              description:
+                'Resolve all links. `true` (or no value) turns it on, `false` (the default) off; any other value answers 400. When on, the answer always has `links`, empty when there is nothing to resolve.',
               required: false,
               schema: {
                 type: 'boolean',
@@ -943,7 +945,8 @@ export function generateOpenApi(schemasById: Map<string, Schema>): OpenAPIObject
             {
               name: 'resolveAsset',
               in: 'query',
-              description: 'Resolve all assets. `true` (or no value) turns it on, `false` (the default) off; any other value answers 400.',
+              description:
+                'Resolve all assets. `true` (or no value) turns it on, `false` (the default) off; any other value answers 400. When on, the answer always has `assets`, empty when there is nothing to resolve.',
               required: false,
               schema: {
                 type: 'boolean',
@@ -954,7 +957,7 @@ export function generateOpenApi(schemasById: Map<string, Schema>): OpenAPIObject
               name: 'resolveReference',
               in: 'query',
               description:
-                'Resolve all references. `true` (or no value) turns it on, `false` (the default) off; any other value answers 400.',
+                'Resolve all references. `true` (or no value) turns it on, `false` (the default) off; any other value answers 400. When on, the answer always has `references`, empty when there is nothing to resolve.',
               required: false,
               schema: {
                 type: 'boolean',
@@ -964,7 +967,8 @@ export function generateOpenApi(schemasById: Map<string, Schema>): OpenAPIObject
             {
               name: 'resolveLink',
               in: 'query',
-              description: 'Resolve all links. `true` (or no value) turns it on, `false` (the default) off; any other value answers 400.',
+              description:
+                'Resolve all links. `true` (or no value) turns it on, `false` (the default) off; any other value answers 400. When on, the answer always has `links`, empty when there is nothing to resolve.',
               required: false,
               schema: {
                 type: 'boolean',

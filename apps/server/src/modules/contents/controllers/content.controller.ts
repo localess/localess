@@ -8,20 +8,33 @@ import {
   type ContentDocumentSummary,
   type ContentFolderSummary,
   type ContentPageable,
+  type ContentResolve,
+  type ContentResolved,
   type ContentUpdate,
   type Page,
 } from '@localess/shared';
-import { zContentCountQuery, zContentCreate, zContentDataUpdate, zContentPageable, zContentUpdate } from '@localess/shared/zod';
+import {
+  zContentCountQuery,
+  zContentCreate,
+  zContentDataUpdate,
+  zContentPageable,
+  zContentResolve,
+  zContentUpdate,
+} from '@localess/shared/zod';
 import { Body, Controller, Delete, Get, HttpCode, Param, Patch, Post, Put, Query } from '@nestjs/common';
 
 import { RequireRole } from '../../../auth/decorators.js';
 import { UuidParamPipe } from '../../../infra/http/uuid-param.pipe.js';
 import { ContentService } from '../services/content.service.js';
+import { ContentDeliveryService } from '../services/content-delivery.service.js';
 
 /** Contents of a space: folders and documents, one tree. `:contentId` is the UUID. */
 @Controller('api/app/spaces/:spaceId/contents')
 export class ContentController {
-  constructor(private readonly contentService: ContentService) {}
+  constructor(
+    private readonly contentService: ContentService,
+    private readonly contentDeliveryService: ContentDeliveryService,
+  ) {}
 
   /**
    * One page, folders first, without the documents' data: `?page=&size=&sort=&direction=` (Pageable), `?parentId=`
@@ -69,6 +82,17 @@ export class ContentController {
   @RequireRole(CONTENT_WRITERS)
   create(@Param('spaceId', UuidParamPipe) spaceId: string, @Body({ schema: zContentCreate }) body: ContentCreate): Promise<Content> {
     return this.contentService.create(spaceId, body);
+  }
+
+  /** What a live edit's data points to (its links, references and assets), as the CDN API resolves it for a draft. */
+  @Post('resolve')
+  @HttpCode(200)
+  @RequireRole(ANY_ROLE)
+  resolve(
+    @Param('spaceId', UuidParamPipe) spaceId: string,
+    @Body({ schema: zContentResolve }) body: ContentResolve,
+  ): Promise<ContentResolved> {
+    return this.contentDeliveryService.resolveForEditor(spaceId, body);
   }
 
   @Post(':contentId/clone')

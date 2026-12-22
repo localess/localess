@@ -151,14 +151,11 @@ export class ContentCdnController {
     }
     const { assets, links, references, ...rest } = found.document;
     const response: ContentDocumentApi = { ...rest };
-    if (resolveAsset && assets?.length) {
-      response.assets = await this.contentDeliveryService.resolveAssets(space.id, assets);
-    }
-    if (resolveLink && links?.length) {
-      response.links = await this.contentDeliveryService.resolveLinks(space.id, links, version);
-    }
-    if (resolveReference && references?.length) {
-      response.references = await this.contentDeliveryService.resolveReferences(space.id, references, found.resolvedLocale, version);
+    // A map asked for is there even when it is empty, so a page can tell "nothing to resolve" from "not asked for".
+    if (resolveAsset) response.assets = await this.contentDeliveryService.resolveAssets(space.id, assets ?? []);
+    if (resolveLink) response.links = await this.contentDeliveryService.resolveLinks(space.id, links ?? [], version);
+    if (resolveReference) {
+      response.references = await this.contentDeliveryService.resolveReferences(space.id, references ?? [], found.resolvedLocale, version);
     }
     sendJson(reply, response, found.resolvedLocale);
   }

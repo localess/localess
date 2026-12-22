@@ -11,7 +11,7 @@ import { api, createTestApp, insertSpace, type TestApp, userWithAccess } from '.
 
 /**
  * A clone stores the asset, link and reference ids its data points to, as every writer of a document's data does
- * (`shared/data-rules/content-refs.ts`): the CDN resolves them, before anyone edits the clone.
+ * (`contentRefs` in @localess/shared): the CDN resolves them, before anyone edits the clone.
  */
 describe('cloning a document', () => {
   let t: TestApp;

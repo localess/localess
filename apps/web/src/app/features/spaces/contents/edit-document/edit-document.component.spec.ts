@@ -79,6 +79,7 @@ describe('EditDocumentComponent', () => {
 
     const publish = vi.fn().mockReturnValue(of(undefined));
     const unpublish = vi.fn().mockReturnValue(of(undefined));
+    const resolve = vi.fn().mockReturnValue(of({ assets: {}, links: {}, references: {} }));
     const updateDocumentData = vi.fn().mockReturnValue(of(undefined));
     const translateBatch = vi.fn().mockReturnValue(of({ items: [], failed: [] }));
     const firstValue = vi.fn().mockReturnValue(of('token1'));
@@ -92,7 +93,7 @@ describe('EditDocumentComponent', () => {
     TestBed.overrideComponent(EditDocumentComponent, { set: { template: '<div></div>' } });
     TestBed.configureTestingModule({
       providers: [
-        { provide: ContentService, useValue: { publish, unpublish, updateData: updateDocumentData } },
+        { provide: ContentService, useValue: { publish, unpublish, updateData: updateDocumentData, resolve } },
         { provide: TranslateService, useValue: { translateBatch } },
         { provide: SpaceTokenService, useValue: { firstValue } },
         { provide: HlmDialogService, useValue: { open } },
@@ -130,6 +131,7 @@ describe('EditDocumentComponent', () => {
       publish,
       unpublish,
       updateDocumentData,
+      resolve,
       translateBatch,
       firstValue,
       isActionSave,
@@ -533,7 +535,10 @@ describe('EditDocumentComponent', () => {
     it('tags input, change and the on-connect update with the edited document id', () => {
       const { component } = setup(documentOf({ _id: 'root-id', _schema: 'root1' }));
       const sendEvent = vi.fn();
-      vi.spyOn(component, 'previewComponent').mockReturnValue({ sendEvent } as unknown as ContentPreviewComponent);
+      vi.spyOn(component, 'previewComponent').mockReturnValue({
+        sendEvent,
+        iframeStatus: () => 'connected',
+      } as unknown as ContentPreviewComponent);
 
       component.onFormChange();
       component.onStructureChange();
@@ -545,20 +550,75 @@ describe('EditDocumentComponent', () => {
         ['change', 'doc1'],
       ]);
     });
+
+    const linkSchema = { ...rootSchema, fields: [{ name: 'cta', kind: SchemaFieldKind.LINK, translatable: true }] } as unknown as Schema;
+    const linked = {
+      _id: 'root-id',
+      _schema: 'root1',
+      cta: { kind: 'link', type: 'content', target: '_self', uri: 'about' },
+      cta_i18n_de: { kind: 'link', type: 'content', target: '_self', uri: 'ueber' },
+    };
+
+    it('sends what the data points to in the selected locale, read again after a save and for a page that just loaded', () => {
+      const { component, resolve } = setup(documentOf(linked), { schemas: [linkSchema], documentIds: ['about', 'ueber'] });
+      const about = { id: 'about', fullSlug: 'about' };
+      resolve.mockReturnValue(of({ links: { about }, references: {}, assets: {} }));
+      const sendEvent = vi.fn();
+      vi.spyOn(component, 'previewComponent').mockReturnValue({
+        sendEvent,
+        iframeStatus: () => 'connected',
+      } as unknown as ContentPreviewComponent);
+
+      component.onFormChange();
+      component.onFormChange();
+      expect(sendEvent).toHaveBeenLastCalledWith(expect.objectContaining({ type: 'input', links: { about }, references: {}, assets: {} }));
+      expect(resolve).toHaveBeenCalledExactlyOnceWith('space-1', { locale: 'default', links: ['about'], references: [], assets: [] });
+
+      component.save();
+      component.onFormChange();
+      expect(resolve).toHaveBeenCalledTimes(2);
+      component.onPreviewConnected();
+      expect(resolve).toHaveBeenCalledTimes(3);
+
+      component.selectedLocale.set(de);
+      component.onFormChange();
+      expect(resolve).toHaveBeenLastCalledWith('space-1', { locale: 'de', links: ['ueber'], references: [], assets: [] });
+    });
+
+    it('reads nothing while no page is connected', () => {
+      const { component, resolve } = setup(documentOf(linked), { schemas: [linkSchema] });
+      component.onFormChange();
+      vi.spyOn(component, 'previewComponent').mockReturnValue({
+        sendEvent: vi.fn(),
+        iframeStatus: () => 'loading',
+      } as unknown as ContentPreviewComponent);
+      component.onFormChange();
+      expect(resolve).not.toHaveBeenCalled();
+    });
   });
 
   it('sends the preview its content once the schemas have loaded, never without them (the page would go blank)', () => {
     const data = { _id: 'root-id', _schema: 'root1', child: { _id: 'child-id', _schema: 'child1' } };
     const { component, fixture, schemas } = setup(documentOf(data), { schemas: [] });
     const sendEvent = vi.fn();
-    (component as unknown as { previewComponent: () => Partial<ContentPreviewComponent> }).previewComponent = () => ({ sendEvent });
+    (component as unknown as { previewComponent: () => Partial<ContentPreviewComponent> }).previewComponent = () => ({
+      sendEvent,
+      iframeStatus: signal('connected' as const),
+    });
 
     component.onPreviewConnected();
     expect(sendEvent).not.toHaveBeenCalled();
 
     schemas.set([rootSchema, childSchema]);
     fixture.detectChanges();
-    expect(sendEvent).toHaveBeenCalledExactlyOnceWith({ type: 'change', documentId: 'doc1', data });
+    expect(sendEvent).toHaveBeenCalledExactlyOnceWith({
+      type: 'change',
+      documentId: 'doc1',
+      data,
+      links: {},
+      references: {},
+      assets: {},
+    });
   });
 
   describe('schema path navigation', () => {
@@ -587,7 +647,10 @@ describe('EditDocumentComponent', () => {
       const data = { _id: 'root-id', _schema: 'root1', child: { _id: 'child-id', _schema: 'child1' } };
       const { component } = setup(documentOf(data));
       const sendEvent = vi.fn();
-      vi.spyOn(component, 'previewComponent').mockReturnValue({ sendEvent } as unknown as ContentPreviewComponent);
+      vi.spyOn(component, 'previewComponent').mockReturnValue({
+        sendEvent,
+        iframeStatus: () => 'connected',
+      } as unknown as ContentPreviewComponent);
 
       component.navigateToSchemaForwards({ contentId: 'child-id', schemaName: 'child1', fieldName: 'child' });
       component.navigateToSchemaBackwards({ contentId: 'root-id', schemaName: 'root1', fieldName: '' });
@@ -603,7 +666,10 @@ describe('EditDocumentComponent', () => {
       const { component } = setup(documentOf(data));
       component.navigateToSchemaForwards({ contentId: 'child-id', schemaName: 'child1', fieldName: 'children' });
       const sendEvent = vi.fn();
-      vi.spyOn(component, 'previewComponent').mockReturnValue({ sendEvent } as unknown as ContentPreviewComponent);
+      vi.spyOn(component, 'previewComponent').mockReturnValue({
+        sendEvent,
+        iframeStatus: () => 'connected',
+      } as unknown as ContentPreviewComponent);
       const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
       component.documentData['children'] = [];
 
@@ -773,7 +839,10 @@ describe('EditDocumentComponent', () => {
     function setupList() {
       const result = setup(documentOf({ _id: 'root-id', _schema: 'root1', children: children() }), { schemas: [listSchema, childSchema] });
       const sendEvent = vi.fn();
-      vi.spyOn(result.component, 'previewComponent').mockReturnValue({ sendEvent } as unknown as ContentPreviewComponent);
+      vi.spyOn(result.component, 'previewComponent').mockReturnValue({
+        sendEvent,
+        iframeStatus: () => 'connected',
+      } as unknown as ContentPreviewComponent);
       const select = (id: string) =>
         result.component.navigateToSchemaForwards({ contentId: id, schemaName: 'child1', fieldName: 'children' });
       const ids = () => (result.component.documentData['children'] as { _id: string }[] | undefined)?.map(it => it._id);

@@ -353,6 +353,16 @@ describe('v1 CDN API', () => {
       expect((await content(C.home, '&resolveReference&resolveAsset')).json()).toHaveProperty('references');
     });
 
+    it('answers a map asked for with nothing to resolve as an empty one, and leaves out one not asked for', async () => {
+      for (const version of ['published', 'draft']) {
+        const read = version === 'draft' ? draft : content;
+        const all = (await read(C.post1, '&resolveLink=true&resolveAsset=true&resolveReference=true')).json();
+        expect(all, version).toMatchObject({ links: {}, assets: {}, references: {} });
+        const none = (await read(C.post1)).json();
+        for (const map of ['links', 'assets', 'references']) expect(none, version).not.toHaveProperty(map);
+      }
+    });
+
     it('redirects a bare flag as =true and drops a false one, so each spelling shares a cache entry', async () => {
       const response = await get(
         `/api/cdn/v1/spaces/${S1}/contents/${C.home}?token=${TOKEN_DRAFT}&resolveLink&resolveAsset=false&resolveReference=true`,
