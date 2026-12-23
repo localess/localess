@@ -270,7 +270,7 @@ test.describe('Admin → Users', () => {
       await expect(own).toHaveURL(/\/auth\/login/);
     });
 
-    // Delete is offered (and allowed by the server): TEST-PLAN open finding.
+    // Delete is offered; the server refuses it for the last active admin only: TEST-PLAN open finding.
     test('the signed-in admin can not disable themself', async ({ page }) => {
       const users = new AdminUsersPage(page);
       await users.goto(ADMIN.email);

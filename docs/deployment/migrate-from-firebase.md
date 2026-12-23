@@ -32,7 +32,7 @@ Spaces move one at a time from a running Firebase-era Localess environment, from
    - An option field that held its own list of values gets an enum schema made of them (`<schema><Field>`), so its
      values keep being delivered. Rename it in Schemas if you like; the field follows.
    - Two schemas whose names take one type name (`button` and `Button`, `hero-banner` and `HeroBanner`), or a name
-     whose type name is reserved (`content-data`), are kept, with a warning: types and components can not tell
+     whose type name starts with `Localess` (`localess-hero`), are kept, with a warning: types and components can not tell
      them apart. Rename one in Schemas; Localess refuses such a name from then on.
    - An Asset or Assets field takes one file type, `fileType`: a field that listed them in `fileTypes` keeps the first
      (a field with a `fileType` keeps that one). A list of more than one is named in a warning.
