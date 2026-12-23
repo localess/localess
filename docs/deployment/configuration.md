@@ -63,6 +63,10 @@ same time. `db:migrate` runs them without starting the server.
 | [Google Cloud Storage](#google-cloud-storage) | `gs://<bucket>` |
 | [Cloudflare R2](#cloudflare-r2) | `https://<account id>.r2.cloudflarestorage.com/<bucket>` |
 
+> **Buckets are new in 5.0.0 and not yet tested on the real services**, only against simulated ones. Try yours with a
+> test installation first (upload, open, replace and delete a file), and keep a [backup](updates.md#backups) of the files. The
+> folder on the server, the default, is not affected.
+
 Files are always served by Localess, so **keep the bucket private**: nothing links to it. Use one bucket per install;
 a folder inside a bucket is not supported. Never put credentials in the URL.
 

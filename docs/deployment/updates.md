@@ -51,7 +51,8 @@ answers; tabs already open reconnect on their own.
 ### Upgrade notes
 
 - **Files in a bucket.** Files can now be stored on AWS S3, Google Cloud Storage or Cloudflare R2. Nothing changes for an
-  install that doesn't set `LOCALESS_STORAGE_URL`. See [Configuration](configuration.md#storage), also for moving the files.
+  install that doesn't set `LOCALESS_STORAGE_URL`. Not yet tested on the real services: try yours with a test
+  installation first. See [Configuration](configuration.md#storage), also for moving the files.
 - **Integrations in Admin → Settings.** DeepL, Google Cloud Translation and Unsplash can now be connected in the app;
   installs that set them in the environment keep working unchanged, and their cards are read-only. An install with
   **both** `DEEPL_API_KEY` and `GOOGLE_CLOUD_PROJECT` set used to send everything to DeepL; it now sends Google the

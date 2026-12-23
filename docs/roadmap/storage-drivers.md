@@ -1,6 +1,6 @@
 # Storage drivers: local disk, AWS S3, Google Cloud Storage, Cloudflare R2
 
-> Status: built for 5.0.0 (2026-12-17), merged into `dev` (2026-12-22). Left before the release: [one run against a real bucket](#tests) on each service. Related: [Configuration](../deployment/configuration.md#storage) ·
+> Status: built for 5.0.0 (2026-12-17), merged into `dev` (2026-12-22). Left until we have access to real buckets: [one run](#tests) on each service (not a condition for 5.0.0, decided 2026-12-23; the docs say so). Related: [Configuration](../deployment/configuration.md#storage) ·
 > [Production: several instances](../deployment/production.md#several-instances) ·
 > [Backups](../deployment/updates.md#backups) · [Assets](../features/spaces/assets.md) ·
 > [CDN caching](../cdn-caching.md) · [Firebase migration plan](firebase-to-nestjs-postgres.md) (open decision 1)
@@ -110,8 +110,9 @@ size on R2, a wrong checksum, a chunk out of order, more than 1,000 keys). `test
 on one. They only know the rules written into them, so they don't prove credentials, permissions or a service's own
 limits.
 
-**Before the release**, the same suite runs once by hand against a real bucket on AWS, on GCS and on R2. It works in a
-folder of its own (`localess-test-…/`) and removes it:
+**Not run yet, for lack of access:** the same suite, once by hand, against a real bucket on AWS, on GCS and on R2. It
+works in a folder of its own (`localess-test-…/`) and removes it. After a run that passes, take that service out of the
+notes in [Configuration](../deployment/configuration.md#storage) and [Updates](../deployment/updates.md#upgrade-notes):
 
 ```bash
 LOCALESS_TEST_REAL_BUCKET=true LOCALESS_STORAGE_URL='s3://<bucket>?region=<region>' \
