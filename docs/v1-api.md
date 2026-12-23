@@ -129,6 +129,40 @@ These were the dev-tools (`?token=` with `DEV_TOOLS`) and manage (`X-API-KEY`) r
 
 > **Breaking change (v3.3):** `GET /schemas` previously returned `Record<schemaId, Schema>` with raw Firestore timestamps. It now returns a `SchemaExport[]` array — the same shape the push endpoint accepts and the export zip contains.
 
+### Versions: `X-Localess-Version` and `426`
+
+Two ways for a client and a server of different versions to find out, both on the Management API only. The CDN API has
+neither: websites of any age read it.
+
+**The server names its version.** Every response, errors included, carries `X-Localess-Version`, the version in
+`apps/server/package.json` (`5.0.0`; set beside `no-store` in `response-headers.ts`). It is not the `BUILD_VERSION` shown
+in the app, which a self-built image can set to any text. `@localess/cli` compares it with the version a command needs
+in the first answer it gets, and stops when Localess is older. A newer Localess, a newer major included, is fine: what
+`/api/management/v1` answers stays compatible, and a big breaking change gets a `/v2`.
+
+**An endpoint can refuse an old client (not used yet).** The CLI names itself on every request, `X-Localess-Agent:
+Localess-CLI-Client` and `X-Localess-Agent-Version: 5.0.0`. When a single endpoint has to change in a way an older CLI
+would get wrong, it answers that CLI, before doing anything:
+
+```
+HTTP/1.1 426 Upgrade Required
+```
+
+```json
+{
+  "message": "This endpoint needs Localess-CLI-Client 5.2.0 or later",
+  "status": "FAILED_PRECONDITION",
+  "details": { "agent": "Localess-CLI-Client", "minimumVersion": "5.2.0" }
+}
+```
+
+- `minimumVersion` is `major.minor.patch`; a pre-release CLI counts as its version (`5.2.0-dev.1` as `5.2.0`). The CLI
+  prints the npm command to update to it. CLIs from 5.0.0 on understand this answer.
+- Only a request that names that agent and a lower version is refused. One without the headers, or from another client
+  (`curl`, a script), is served: this helps people update, it does not protect anything.
+- No `Upgrade` header is sent, although HTTP asks for one with a `426`: it names a protocol to switch to, and proxies act on it.
+- No endpoint declares a minimum today. Add the check with the first one that needs it.
+
 ### Translation actions (`POST …/translations/…`)
 
 Three writes, one operation each, by explicit keys. The caller (the CLI's `translation push`) reads the keys and the

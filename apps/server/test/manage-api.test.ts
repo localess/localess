@@ -2,6 +2,7 @@ import { SchemaFieldKind, SchemaType, TokenType, WebhookEvent } from '@localess/
 import { and, eq } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, MockInstance, vi } from 'vitest';
 
+import serverPackage from '../package.json' with { type: 'json' };
 import { newUuid } from '../src/infra/database/id.js';
 import { schemas, tokens, translations } from '../src/infra/database/schema.js';
 import { EventService } from '../src/infra/events/event.service.js';
@@ -556,10 +557,29 @@ describe('management API', () => {
         },
       ],
       ['an unknown route (404)', { method: 'GET', url: `/api/management/v1/spaces/${S1}/nothing-here` }],
-    ] as const)('marks errors answered before the guard no-store too: %s', async (_, request) => {
+    ] as const)('marks errors answered before the guard no-store too, and names the version: %s', async (_, request) => {
       const response = await t.request({ ...request, headers: { ...bearer(), ...('headers' in request ? request.headers : {}) } });
       expect(response.statusCode).toBeGreaterThanOrEqual(400);
       expect(response.headers['cache-control']).toBe('no-store');
+      expect(response.headers['x-localess-version']).toBe(serverPackage.version);
+    });
+
+    it("names the server's version on every response, refusals included", async () => {
+      expect(serverPackage.version).toMatch(/^\d+\.\d+\.\d+/);
+      const responses = [
+        await get(base),
+        await post(`${base}/translations/de/create`, { values: {} }),
+        await get(`${base}/translations/fr`), // 400
+        await get(base, null), // 401
+      ];
+      expect(responses.map(it => it.statusCode)).toEqual([200, 200, 400, 401]);
+      for (const response of responses) expect(response.headers['x-localess-version']).toBe(serverPackage.version);
+    });
+
+    it('names the version nowhere else: the CDN API is cached and read by visitors', async () => {
+      for (const url of [`/api/cdn/v1/spaces/${S1}/links?token=${TOKEN_PUBLIC}`, '/api/health', '/api/config', '/']) {
+        expect((await get(url, null)).headers, url).not.toHaveProperty('x-localess-version');
+      }
     });
 
     it('is not served on the pre-release /api/manage/v1 path, nor under /api/v1', async () => {
