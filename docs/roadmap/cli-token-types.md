@@ -1,6 +1,6 @@
 # CLI and SDK changes for token types
 
-> Status: done in `localess-js` 5.0.0 (`160c950` CLI: the Management API, Bearer, management-token warning, 5.0.0
+> Status: done in `localess-js`, ships in its 5.0.0 (`160c950` CLI: the Management API, Bearer, management-token warning, 5.0.0
 > version gate, hints, docs; `380a30c` SDK: the CDN API at `/api/cdn/v1`; `e9c5ad7` SDK: token types in error hints;
 > `e825809` `/links` drafts). The CLI 5.x refuses an older platform and points to `@localess/cli@4`. Kept as the record
 > of what changed. **D1 was reversed (2026-12-13):** the Management API no longer serves the CDN files

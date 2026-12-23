@@ -5,7 +5,8 @@
 Localess is configured entirely by environment variables, read when the server (or CLI) starts.
 There is no build-time configuration: change a value and restart. Invalid values (a malformed URL,
 an unknown log level) stop the server at boot with an error naming the variable. The source of
-truth is `apps/server/src/infra/config/config.ts`.
+truth is `apps/server/src/infra/config/config.ts`. One variable is outside it: `LOCALESS_LOGIN_RATE_LIMIT` is read at each
+sign-in and not checked at boot, so give it a number.
 Every variable is listed with its default and a short description in
 [`apps/server/.env.example`](../../apps/server/.env.example), a starting point for `apps/server/.env` or a
 Compose environment.

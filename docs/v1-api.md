@@ -137,7 +137,7 @@ there is no server-side dry run.
 
 | Route                          | Body                         | Writes                                                                 | Skips                                                     |
 |--------------------------------|------------------------------|------------------------------------------------------------------------|-----------------------------------------------------------|
-| `…/translations/:locale/create` | `{ values: { key: value } }` | New keys (type `STRING`) with a value in `:locale` only                | Keys the space has (with or without a value in `:locale`), a key created concurrently |
+| `…/translations/:locale/create` | `{ values: { key: value } }` | New keys with a value in `:locale` only                                | Keys the space has (with or without a value in `:locale`), a key created concurrently |
 | `…/translations/:locale/update` | `{ values: { key: value } }` | `:locale`'s value of existing keys, whether it differs or is missing   | Keys the space doesn't have, values equal to the stored one |
 | `…/translations/delete`         | `{ keys: string[] }`         | Whole keys, with their values in every locale                          | Keys the space doesn't have                               |
 
@@ -188,8 +188,11 @@ A body that breaks a rule is refused with `400 invalid-argument "Bad request bod
 message }[] }`, one per problem (`path`: `['schemas', 0, 'fields', 2, 'source']`). So is any other key, the pre-5.0.0 `type` (`upsert` / `sync`) and
 `dryRun` included, so an older CLI's dry run never writes. Unlike the import Task, push also rejects (400
 `invalid-argument`) a `schema`/`schemas` field whose `schemas` list is missing or empty — the editor could add no block
-to it. Imports still accept such fields, since existing spaces and their exports may hold them. Returns `404 not-found`
-when the space does not exist.
+to it, a label with spaces, a range no value can satisfy (`Field minValues (3) is greater than maxValues (1): no value can
+satisfy both`; a negative or fractional length or count), and an enum value that is not valid or is used twice. Imports
+still accept these, since existing spaces and their exports may hold them. A schema name that breaks the
+[name rule](features/spaces/schemas.md#dialogs), a name whose type name starts with `Localess` included (`Schema names
+starting with Localess are reserved`), is refused by both. Returns `404 not-found` when the space does not exist.
 
 **Checks** (before any write; any error answers `400 failed-precondition "Referential integrity check failed"` with
 `details: { errors: string[] }` and writes nothing):
@@ -200,8 +203,11 @@ when the space does not exist.
 - Created and updated schemas keep the rules across fields, checked against the schemas as the push leaves them
   (`Schema 'page': field 'hero' allows 'gone', which does not exist`): unique field names, a previewable
   `previewField` among them, `schemas` naming node schemas, `source` an enum.
+- A new schema takes a type name (its name in PascalCase) no other schema of the space or the push takes, in any case:
+  `Schema 'HeroCard' takes the type name HeroCard, as the schema 'hero-card' does: use another name`.
 - In the write transaction the schemas the written fields refer to are locked (`lockSchemaReferences`); one renamed,
-  deleted or retyped in the app since the plan answers the same 400 (`Schema 'gone' was renamed or deleted meanwhile`).
+  deleted or retyped in the app since the plan answers the same 400 (`Schema 'gone' was renamed or deleted meanwhile`), as does a new schema whose name
+  (`Schema 'card' was created meanwhile`) or type name was taken since the plan.
 
 **Response (`SchemaPushResponse`):**
 

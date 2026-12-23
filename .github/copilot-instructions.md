@@ -121,7 +121,7 @@ Detailed documentation lives in `docs/`. Read the relevant file when working on 
 |-------|------|----------------------|
 | Domain concepts (Space, Content, Schema, Translation, Asset) | [docs/concepts.md](../docs/concepts.md) | Any new feature, onboarding |
 | CDN caching, `cv` param, redirect logic, TTLs | [docs/cdn-caching.md](../docs/cdn-caching.md) | `apps/server/src/modules/*/controllers/*.cdn.controller.ts`, `apps/server/src/infra/http/v1/` |
-| V1 API — CDN API (`/api/cdn/v1`) and Management API (`/api/management/v1`), endpoints, token types | [docs/v1-api.md](../docs/v1-api.md) | Any `*.cdn.controller.ts` / `*.management.controller.ts` or `apps/server/src/infra/http/v1/` |
+| V1 API — CDN API (`/api/cdn/v1`, legacy alias `/api/v1`) and Management API (`/api/management/v1`), endpoints, token types | [docs/v1-api.md](../docs/v1-api.md) | Any `*.cdn.controller.ts` / `*.management.controller.ts` or `apps/server/src/infra/http/v1/` |
 | Publish flow & cache invalidation | [docs/publish-flow.md](../docs/publish-flow.md) | Content/translation publish, tasks |
 | Webhooks — events, payload, HMAC signing, logging | [docs/webhooks.md](../docs/webhooks.md) | `apps/server/src/modules/webhooks/`, webhook UI |
 | API token types (public, preview, management), values, guards | [docs/auth-tokens.md](../docs/auth-tokens.md) | Middleware, token management, public API |
@@ -129,6 +129,13 @@ Detailed documentation lives in `docs/`. Read the relevant file when working on 
 | NgRx Signal stores, state patterns | [docs/frontend-state.md](../docs/frontend-state.md) | Adding/editing stores or components |
 | User roles, route guards, UI permissions | [docs/frontend-permissions.md](../docs/frontend-permissions.md) | Auth, guards, user management |
 | Spartan UI migration (checkbox, select, notifications) | [docs/spartan-ui-migration.md](../docs/spartan-ui-migration.md) | Migrating Material → Spartan, dialogs, forms |
+| Shared components (`ll-table`, `ll-paginator`, `ll-tree`, `ll-filter-toolbar`, `ll-upload-queue`) | [docs/components/README.md](../docs/components/README.md) | `apps/web/src/app/shared/components/` |
+| Server rules (index), architecture, controllers / services / repositories, naming, pagination | [docs/server/README.md](../docs/server/README.md) | Any server change |
+| Server commands, environment, endpoints | [apps/server/README.md](../apps/server/README.md) | Anything in `apps/server/` |
+| Frontend tests (Vitest) | [docs/testing.md](../docs/testing.md) | Any `*.spec.ts` |
+| End-to-end tests (Playwright), the test plan | [apps/e2e/README.md](../apps/e2e/README.md), [apps/e2e/TEST-PLAN.md](../apps/e2e/TEST-PLAN.md) | Any `apps/e2e/` test, or a UI change to a covered flow |
+| Deployment and self-hosting (Docker, configuration, production, updates, health check, import from Firebase) | [docs/deployment/overview.md](../docs/deployment/overview.md) | Deployment, environment variables, releases |
+| Roadmap: plans, designs and decisions, one file per topic | [docs/roadmap/](../docs/roadmap), indexed in [CLAUDE.md](../CLAUDE.md) | Before building something that may be planned there |
 | **Feature modules — Admin** | | |
 | Admin overview (users, spaces, settings) | [docs/features/admin/overview.md](../docs/features/admin/overview.md) | Any admin feature |
 | Admin → Users | [docs/features/admin/admin-users.md](../docs/features/admin/admin-users.md) | `features/admin/users/` |

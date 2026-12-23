@@ -13,8 +13,8 @@ For a single container with the embedded database, see
 [Running the CLI against an embedded database](docker.md#running-the-cli-against-an-embedded-database).
 
 `check` reads the same environment variables as the server, connects to the database and reports
-what the install has and lacks. It changes nothing except one thing: like every CLI command, it
-**applies pending migrations** when it connects (the same advisory-locked step the server runs on
+what the install has and lacks. It changes nothing except one thing: like every CLI command that
+opens the database, it **applies pending migrations** when it connects (the same advisory-locked step the server runs on
 boot).
 
 Exit code is **0** when nothing failed and **1** when any line is a failure (or when the database
@@ -36,6 +36,7 @@ One line per check, marked `✓` (ok), `!` (warning — optional feature off or 
 ! Google Cloud Translation: off (connect it in Admin → Settings → Integrations, or set GOOGLE_CLOUD_PROJECT)
 ! Unsplash: UI (not verified)
 ! secret key: generated in /data/secret.key: keep the data directory persistent, and back it up apart from the database
+✓ trusted proxies: X-Forwarded-* believed from loopback, linklocal, uniquelocal
 ```
 
 | Check | Can be | Meaning / fix |

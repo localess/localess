@@ -30,6 +30,8 @@ apps/web/src/app/features/spaces/translations/
     translation-list/                    ← flat/tree list rendering (renders `<ll-tree>`)
     translation-filter/                  ← search/filter bar
     translation-status/                  ← visual status badge
+    translation-info/                    ← info panel: key, status, labels, dates, actions
+  shared/models/                         ← the paged list, the key tree, the status
 
 packages/shared/src/models/
   translation.model.ts                   ← Translation, the key rule and value limit, etc.
@@ -91,7 +93,7 @@ A translation is plain text: one string per locale (the former `PLURAL` and `ARR
 users, are gone; the Firebase import keeps such a value as the text it was stored as).
 
 - **Key rule** (`TRANSLATION_KEY_PATTERN`, `isTranslationKey` in `@localess/shared`): a letter first, then letters,
-  digits, `-`, `_` or `.`, ending in a letter or digit, at most 150 characters. The add and rename dialogs use it, and
+  digits, `-`, `_` or `.`, ending in a letter or digit, 2 to 150 characters. The add and rename dialogs use it, and
   the server checks it wherever a key is created or renamed: the App API (400), the Management API's
   `translations/:locale/create` (400 naming the keys) and the import tasks (error naming the keys, nothing written). Existing keys are updated
   whatever their form, so keys imported from Firebase keep working.

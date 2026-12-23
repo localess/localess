@@ -128,8 +128,8 @@ this.userStore.isRoleAdmin();   // boolean signal
    value whose hash is stored
 3. An admin changes the role → `PATCH /api/app/users/:id { role }`
 4. **The server applies it on the user's next request** — every request re-reads the row through the session
-5. `UserStore` reads the role from `GET /api/auth/me` on app init; a `users` change event about the user's own account
-   reaches their UI too
+5. `UserStore` reads the role from `GET /api/auth/me` on app init, so the sidebar, buttons and route guards show the new
+   role only after a reload (until then the server refuses what the new role may not do)
 
 ## Who Can Manage Users
 

@@ -24,6 +24,7 @@ publishing, unpublishing, moving and cloning content documents.
 apps/web/src/app/features/spaces/contents/
   contents.component.ts/html/scss        ← folder/document browser
   edit-document/                         ← full document editor (routed)
+    live-edit.service.ts                 ← what live edits send to the preview, with the links, references and assets resolved
   content-preview/                       ← visual editor iframe + postMessage bridge (used by edit-document)
   add-document-dialog/                   ← create document (pick schema)
   add-folder-dialog/                     ← create folder
@@ -31,6 +32,10 @@ apps/web/src/app/features/spaces/contents/
   edit-document-schema/                  ← schema field editor sub-component
   move-dialog/
   shared/
+    stale-content.ts                     ← what a deleted schema, option, document or file leaves in the data (StaleReason)
+    block-actions.ts                     ← move, duplicate and delete a block
+    content-helper.service.ts, content.utils.ts, content.validator.ts
+    deleted-schema-block/                ← read-only view of a block whose schema was deleted
     document-status/                     ← published/draft/unpublished badge
     editor-toolbar/                      ← formatting toolbar shared by both editors below
     translate-menu/                      ← AI translate button + locale menu, shared by both
@@ -75,8 +80,8 @@ File-system-like browser that shows a breadcrumb path and lists folders/document
 - `openAddFolderDialog()` — creates `ContentFolder` with `kind: 'folder'`
 - `openEditDialog(element)` — edit document/folder name and slug. Slugs are unique among siblings (a clash, even with a write that commits at the same moment, is a 409 "'x' is already used"); a folder rename changes one row, the paths under it follow (they are computed)
 - `openDeleteDialog(element)` — confirmation → deletes the document, or the folder with all its sub-folders and documents
-- `openPublishDialog()` — publishes the selected document (`POST /api/app/spaces/:s/contents/:contentId/publish`), which writes one published `content_snapshots` row per locale (see [Publish Flow](../../publish-flow.md))
-- `openUnpublishDialog()` — removes the published snapshot (`POST …/:contentId/unpublish` deletes the published `content_snapshots` rows)
+- `openPublishDialog(element)` — publishes a document, or a folder: every document under it, at any depth (`POST /api/app/spaces/:s/contents/:contentId/publish`), which writes one published `content_snapshots` row per locale (see [Publish Flow](../../publish-flow.md))
+- `openUnpublishDialog(element)` — stops serving a published document, or every published document under a folder (`POST …/:contentId/unpublish` deletes the published `content_snapshots` rows)
 - `openMoveDialog()` — moves a document or folder (`PATCH …/:contentId { parentId }`, `null`: the root). The dialog (`move-dialog/`) shows a tree (`ll-tree` with `selectGroups`): Root, with every folder of `SpaceStore.contentFolders()` under it by name; the path to where the item is opens, and that folder is marked *(current)*, Move staying disabled until another one is chosen; a folder with folders under it is a target like any other (a click selects and opens it); a moved folder and everything under it are left out. The filter box (as you type: every folder is already there) keeps a match's parents, with every branch open
 - `openCloneDialog()` — deep clones a document (`POST …/:contentId/clone`): a new name and slug with a random suffix, never published; the server works out the asset, link and reference ids of its data again, so the CDN resolves them before anyone edits the clone
 - `openLinksV1InNewTab()` — developers only (the **Links** item): opens the CDN API links URL of the space in a browser tab
@@ -96,8 +101,10 @@ Full schema-driven editor for a single `ContentDocument`. Loaded via `documentRe
     and it still opens in the form;
   - a block whose schema was deleted: its row says "Block of a deleted schema 'banner'", and opening it shows
     `DeletedSchemaBlockComponent` instead of a form: every stored key with its value as text and a Copy button, the
-    blocks it holds (openable), and Remove (`removeSelectedBlock()`). A document whose schema was deleted opens the same way,
-    without Remove;
+    blocks it holds (openable), and Remove (`removeSelectedBlock()`). Only blocks come to this: a document's own root schema can't be deleted while a
+    document uses it (409, see [Schemas](schemas.md#schemascomponent)). Should a document name a schema its space doesn't have
+    (one imported from Firebase that way), the Contents list refuses to open it ("Content Schema can not be found.");
+    by its URL it opens like such a block, without Remove;
   - an `option`/`options` value its enum no longer has (`listedOptionValue()`): "'green' was removed from Colors: the API
     leaves it out.", with Remove. The select lists the values in the enum's own order;
   - a `reference`/`references` id, or a `link` Internal Reference, whose document was deleted, and an `asset`/`assets` file
@@ -395,10 +402,10 @@ by format, chunks to 27,000 code points and translates each chunk in **one** pro
 holds the default. `availableLocales` rewrites the space's default locale to that sentinel and labels it "English (Default)", so it is what
 every locale picker returns.
 
-`toProviderLocale(localeId, fallbackLocaleId)` in `locale.model.ts` resolves it back to the real language before a request leaves the
+`toProviderLocale(localeId, defaultLocaleId)` in `locale.model.ts` resolves it back to the real language before a request leaves the
 browser, so the provider is told the source language instead of auto-detecting, and translating _into_ the default locale asks for a
 language that exists. **All four** request builders use it — the whole-document dialog, `edit-document-schema` for `text`/`textarea`, and the
-two editors' per-field buttons, which take a `fallbackLocale` input for the purpose.
+two editors' per-field buttons, which take a `defaultLocale` input for the purpose.
 
 `sourceLocale` is a plain `string` — not nullable — the whole way down, because a space always has a default locale and every request
 therefore knows its language. Nothing asks the provider to auto-detect. If the sentinel somehow cannot be resolved, the raw `default` is

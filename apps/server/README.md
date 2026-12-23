@@ -73,14 +73,17 @@ is read with its own query); infrastructure modules (database, storage, events) 
 | `LOCALESS_DATA_DIR` | `.data` in the repo root | Root of local state: embedded Postgres (`pgdata`) and default file storage (`storage`) |
 | `LOCALESS_EMBEDDED_PG_PORT` | `5433` | Port of the embedded Postgres (127.0.0.1 only) |
 | `LOCALESS_STORAGE_URL` | – | Bucket for uploaded files, their platform thumbnails and previews: `s3://…`, `gs://…` or an R2 URL ([Configuration](../../docs/deployment/configuration.md#storage)). Unset → a folder |
+| `LOCALESS_R2_ACCESS_KEY_ID` / `LOCALESS_R2_SECRET_ACCESS_KEY` | – | The S3 credentials of an R2 API token; required with an R2 bucket |
 | `LOCALESS_STORAGE_DIR` | `$LOCALESS_DATA_DIR/storage` | That folder |
 | `LOCALESS_FFMPEG_PATH` | `ffmpeg` on PATH | ffmpeg binary for video thumbnails |
 | `LOCALESS_UPLOAD_MAX_MB` | `1024` | Largest asset / import upload |
 | `DEEPL_API_KEY` | – | Machine translation via DeepL; locks DeepL in Admin → Settings → Integrations |
+| `LOCALESS_DEEPL_API_URL` | picked from the key | DeepL's API origin (proxies, tests) |
 | `GOOGLE_CLOUD_PROJECT` / `LOCALESS_GOOGLE_TRANSLATE_LOCATION` | – / `global` | Machine translation via Google Cloud Translation (credentials from ADC); locks Google there |
 | `LOCALESS_TRANSLATE_PRIMARY` | – | `deepl` or `google`: tried first when both are connected |
 | `LOCALESS_TRANSLATE_PROVIDER` | – | `stub` echoes inputs (development) |
 | `UNSPLASH_API_KEY` | – | Enables the Unsplash asset picker; locks Unsplash there |
+| `LOCALESS_UNSPLASH_API_URL` | `https://api.unsplash.com` | Unsplash's API origin (proxies, tests) |
 | `LOCALESS_SECRET_KEY` | `$LOCALESS_DATA_DIR/secret.key` (generated) | Encrypts the keys saved in the app: integration keys, webhook secrets and header values (32+ characters) |
 | `LOCALESS_SECRET_KEY_PREVIOUS` | – | Keys from before a rotation, comma-separated (32+ characters each): they still decrypt, never encrypt |
 | `LOCALESS_WEBHOOK_ALLOW_INTERNAL` | `false` | Let webhooks reach private/loopback addresses (local development only) |
@@ -136,8 +139,8 @@ function (and still answers on its old path `/api/v1`, deprecated), with `public
 ## App API (`/api/app`)
 
 What the SPA used Firestore, Storage and the callables for. Session cookie + `X-Requested-With` on
-writes; the roles on each route (`@RequireRole`, see `src/modules/*/controllers/*.controller.ts`). Responses keep the
-Firestore document shapes plus `id`, with ISO timestamps and absent (not null) optional fields. Every response under
+writes; the roles on each route (`@RequireRole`, see `src/modules/*/controllers/*.controller.ts`). Responses
+are the models of `@localess/shared`, with ISO timestamps and absent (not null) optional fields. Every response under
 `/api/app`, `/api/auth` and `/api/config` is `Cache-Control: no-store` unless the route set its own (asset files);
 over HTTPS every response carries HSTS (`infra/http/response-headers.ts`, see
 [docs/frontend-architecture.md](../../docs/frontend-architecture.md#security-headers)).
@@ -145,20 +148,20 @@ over HTTPS every response carries HSTS (`infra/http/response-headers.ts`, see
 | Area | Endpoints |
 |---|---|
 | Change events | `GET /api/app/events` (spaces, users) and `GET /api/app/spaces/:spaceId/events` (everything in the space, the space itself included; 404 for an unknown space) — SSE, `event: change`, `{ spaceId, entity, id, op }`; each user gets only events for entities they may read (`modules/events/utils/event-access.ts`, admins get all, an entity missing from its map reaches admins only) |
-| Spaces | `/api/app/spaces` CRUD, `GET …/:id/overview` (computed on request), `GET …/:id/locales` (paged), `GET …/:id/locales/names`, `POST/DELETE …/:id/locales[/:localeId]`, `POST …/:id/locales/:localeId/move`, `PUT …/:id/default-locale`, `GET …/:id/environments` (paged), `GET …/:id/environments/names`, `POST …/:id/environments`, `PUT/DELETE …/:id/environments/:environmentId`, `POST …/:id/environments/:environmentId/move`; `GET /api/app/locales` (read-only) |
-| Import from Firebase (admin) | `POST /api/app/admin/firebase-import/spaces` (list a Firebase environment's spaces), `POST /api/app/admin/firebase-import` (start, 202), `GET …` (runs), `GET …/:id` (stages) |
+| Spaces | `/api/app/spaces` CRUD, `GET …/names` (every space that can be opened, `IdName[]`, for the sidebar), `GET …/templates` (admins), `GET …/:id/overview` (computed on request), `GET …/:id/locales` (paged), `GET …/:id/locales/names`, `POST/DELETE …/:id/locales[/:localeId]`, `POST …/:id/locales/:localeId/move`, `PUT …/:id/default-locale`, `GET …/:id/environments` (paged), `GET …/:id/environments/names`, `POST …/:id/environments`, `PUT/DELETE …/:id/environments/:environmentId`, `POST …/:id/environments/:environmentId/move`; `GET /api/app/locales` (read-only) |
+| Import from Firebase (admin) | `POST /api/app/admin/firebase-import/spaces` (list a Firebase environment's spaces), `POST /api/app/admin/firebase-import` (start, 202), `GET …` (runs), `GET …/:id` (stages), `POST …/:id/cancel` |
 | Schemas | `/api/app/spaces/:s/schemas` CRUD (`?type=`; `:schemaId` = UUID), `GET …/:schemaId/usage`, `PUT …/:schemaId/name` (rename); every route checks the space first |
-| Contents | `/api/app/spaces/:s/contents` list (paged: folders first; `?parentId=` (absent: root), `?deep=`, `?kind=`, `?search=`; no `data`), `GET …/folders` and `GET …/documents` (every folder, every document, light, for `SpaceStore`), `GET …/count?kind=`, get/create, `PATCH …/:contentId` (rename/move), `PUT …/:contentId/data`, `POST …/:contentId/clone`, `POST …/:contentId/publish`, `POST …/:contentId/unpublish`, `DELETE` (`:contentId` = UUID); every route checks the space first |
+| Contents | `/api/app/spaces/:s/contents` list (paged: folders first; `?parentId=` (absent: root), `?deep=`, `?kind=`, `?search=`; no `data`), `GET …/folders` and `GET …/documents` (every folder, every document, light, for `SpaceStore`), `GET …/count?kind=`, get/create, `POST …/resolve` (the links, references and assets a live edit points to, as a CDN draft has them; every role), `PATCH …/:contentId` (rename/move), `PUT …/:contentId/data`, `POST …/:contentId/clone`, `POST …/:contentId/publish`, `POST …/:contentId/unpublish`, `DELETE` (`:contentId` = UUID); every route checks the space first |
 | Translations | `/api/app/spaces/:s/translations` CRUD (`GET` paged and filtered), `GET …/nodes` (one level of the key tree), `GET …/labels`, `PUT …/:translationId/locales/:localeId`, `PUT …/:translationId/key` (rename; `:translationId` = UUID), `POST …/publish`, `GET …/export/:locale` (one locale as a key-value JSON download), `DELETE` (all; Translate locale is a task: `translation_translate`); every route checks the space first |
 | Machine translation | `POST /api/app/translate` (`content` or `items`); whether it is configured: `GET /api/config` (`translate.enabled`) |
-| Assets | `/api/app/spaces/:s/assets` list (paged: folders first; `?parentId=` (absent: root), `?deep=`, `?kind=`, `?fileType=`, `?search=`), `GET …/folders` and `GET …/files` (every folder, every file, light, for `SpaceStore`), `count?kind=`/get, `GET …/:assetId/usage`, `POST …/folders`, `POST …/files` (multipart, fields before file; an unknown field is a 400), `PATCH …/:assetId` (rename and/or move: `parentId`, null is the root, as contents), `DELETE …/:assetId`. Every route checks the space first (404 "Space not found"), then the asset (404 "Asset not found"); ids that aren't UUIDs are 404s |
+| Assets | `/api/app/spaces/:s/assets` list (paged: folders first; `?parentId=` (absent: root), `?deep=`, `?kind=`, `?fileType=`, `?search=`), `GET …/folders` and `GET …/files` (every folder, every file, light, for `SpaceStore`), `count?kind=`/get, `GET …/:assetId/usage`, `GET …/:assetId/{thumbnail,preview,original,download}` (the bytes), `POST …/folders`, `POST …/files` (multipart, fields before file; an unknown field is a 400), `PUT …/:assetId/file` (the file of an asset imported without it), `PATCH …/:assetId` (rename and/or move: `parentId`, null is the root, as contents), `DELETE …/:assetId`. Every route checks the space first (404 "Space not found"), then the asset (404 "Asset not found"); ids that aren't UUIDs are 404s |
 | Tokens / webhooks | `/api/app/spaces/:s/tokens` (+ `POST …/:id/regenerate`), `/api/app/spaces/:s/webhooks` (+ `PATCH …/:id/status`, `GET …/:id/logs`) |
-| Tasks | `/api/app/spaces/:s/tasks` list/get/`logs`/`download` (each role reads the kinds it may start), `POST` (exports, Translate Locale), `POST …/import` (multipart), `DELETE` |
+| Tasks | `/api/app/spaces/:s/tasks` list/get/`logs`/`download` (each role reads the kinds it may start), `GET …/active` (queued and running, every kind for every role), `POST` (exports, Translate Locale), `POST …/import` (multipart), `DELETE` |
 | Integrations (admin) | `/api/app/admin/integrations`: `GET`, `PUT/DELETE …/:id`, `PATCH …/:id/enabled`, `POST …/:id/test`, `PUT …/translate-primary` |
 | Misc | `POST /api/app/spaces/:s/open-api`, `GET /api/app/plugins/unsplash/{search,random}` |
 
-Writes are transactional; change events and the space's cache version are part of the same
-transaction, and webhooks are sent only after it commits.
+Writes are transactional; change events, and dropping the snapshots a write makes stale (the next ones get a new `cv`),
+are part of the same transaction, and webhooks are sent only after it commits.
 
 ## Background tasks
 

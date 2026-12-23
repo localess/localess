@@ -57,8 +57,9 @@ Postgres: contents (space_id, id)                                  ← what the 
 Key properties on a `ContentDocument`:
 - `schema` — references a Schema by its name
 - `slug` — URL-safe segment for this node
-- `fullSlug` — full path from root (e.g. `blog/2024/my-post`)
-- `parentSlug` — parent's fullSlug (used for tree queries)
+- `parentId` — the folder it is in (absent at the root): the tree itself
+- `fullSlug` — full path from root (e.g. `blog/2024/my-post`), computed by the server, read only
+- `parentSlug` — parent's fullSlug, computed the same way
 - `data` — the content payload (typed by the Schema)
 - `assets`, `links`, `references` — IDs of related resources for resolution
 
@@ -153,7 +154,7 @@ Postgres: translations (id uuid, space_id, key)   ← key: the translation key, 
 **key** (export files carry it as `id`). Renaming changes only `key`.
 
 A translation is plain text: one string per locale. Keys follow one rule (a letter first, then letters, digits, `-`,
-`_` or `.`, ending in a letter or digit, at most 150 characters), and a value is at most 10,000 characters; see
+`_` or `.`, ending in a letter or digit, 2 to 150 characters), and a value is at most 10,000 characters; see
 [translations.md](features/spaces/translations.md#keys-and-values).
 
 ---
@@ -184,7 +185,7 @@ The CDN endpoint (`/api/cdn/v1/spaces/:spaceId/assets/:assetId`) supports:
 
 ## Task
 
-A **Task** is a background job (import, export, asset metadata regeneration). The `tasks` table is the queue: the server's `TaskWorker` claims the oldest `queued` task and runs it (see [Tasks](features/spaces/tasks.md)).
+A **Task** is a background job (import, export, Translate Locale, asset metadata regeneration). The `tasks` table is the queue: the server's `TaskWorker` claims the oldest `queued` task and runs it (see [Tasks](features/spaces/tasks.md)).
 
 ```
 Postgres: tasks (id), task_logs (task_id)
@@ -224,6 +225,8 @@ spaces                            default_locale_id
   tokens            (id)
   webhooks          (id)
     webhook_logs
+  firebase_imports  (id)                    one run per imported space
+storage_deletions (prefix)        stored files waiting to be deleted, no foreign keys
 ```
 
 Storage (a folder, or the bucket of `LOCALESS_STORAGE_URL`) holds only binaries, under the same names in both:

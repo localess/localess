@@ -32,8 +32,12 @@ Reads the session from `GET /api/auth/me` (via `load()`, run in `onInit`). The r
   isAuthenticated: boolean,
   loaded: boolean,            // the /api/auth/me check has answered at least once
   unreachable: boolean,       // the check failed without an answer about the session and is being retried
-  hasPassword                                      // from the user's hasPassword
+  hasPassword: boolean,       // from the user's hasPassword
+  passwordChangeRequired: boolean  // someone else chose the password: only /auth/password is open until it is changed
 }
+
+// Props
+loaded$           // `loaded` as an observable, created once, for the guards that wait for the session check
 
 // Key computed
 isRoleAdmin: computed(() => role() === 'admin')
@@ -102,6 +106,7 @@ Key methods:
 - `changeEnvironment(env)` — switch preview environment (persisted per space)
 - Contents (computed from `contentFolderSummaries` and `contentDocumentSummaries`, each with its `fullSlug` worked out from the folder chain, `core/utils/content-summaries.ts`): `contents`, `contentFolders` (breadcrumbs, the Move dialog), `contentDocuments` (the Link field), `contentById` (the References / Reference fields show their documents from it, live). Read again on every `contents` change event; when spaces grow, patch it from the event instead ([roadmap](roadmap/content-store-patch.md))
 - `_syncSpaceData(spaceId)` — private `rxMethod`, fed from `onInit` with `selectedSpaceId` (or `undefined` while signed out). Owns the live queries of the selected space (`spaceService.findOne`, `spaceEnvironmentService.findAllNames`) and its `schemas`, contents and asset folders (`GET …/contents/folders`, `…/contents/documents`, `…/assets/folders`; HTTP fetch + refetch on the space's SSE change events): on every id change it clears the space, its environments, `schemas`, contents and asset folders, then `switchMap`s to the new space's queries, closing the old ones (and, with the last subscriber, that space's `EventSource`). Each query retries with exponential backoff (1s → 30s cap) and an error toast. Gated on `UserStore.isAuthenticated` because this root store outlives the signed-in shell
+- `loadAssetFiles()` — the Asset and Assets fields call it: sets `assetFilesWanted`, and `_syncAssetFiles(spaceId)` (private `rxMethod`) then keeps `assetFiles` live (`GET …/assets/files`) until the space changes or the user signs out
 
 **The URL selects the space, not the store.** Every space route lives under a componentless `spaces/:spaceId` parent in `features-routing.module.ts`, guarded by `spaceSelectionGuard` (`apps/web/src/app/core/guards/space-selection.guard.ts`). The guard waits for `loaded$` (a `withProps` observable of `loaded`, created once so guards don't leave an effect behind per navigation), then:
 - `:spaceId` is in `spaces` → `changeSpace()` if it differs from the stored selection, allow.

@@ -169,5 +169,5 @@ Contents; the folder read from `SpaceStore.assetFolderId`, the picker's from its
     read only once an editor shows an Asset or Assets field (`SpaceStore.loadAssetFiles()`): what those fields show.
   Each is read again on every change event of its entity; patching from the event instead is a roadmap item
   ([content-store-patch](../roadmap/content-store-patch.md)).
-- `SpaceStore` reads every space (100 a page): paging Spaces buys consistency and a faster admin table, not
-  scalability, until the switcher searches the server.
+- `SpaceStore` reads every space's id and name (`GET /spaces/names`, unpaged): paging Spaces buys consistency and a
+  faster admin table, not scalability, until the switcher searches the server.

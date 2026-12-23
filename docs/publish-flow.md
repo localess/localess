@@ -84,7 +84,7 @@ Writes that drop the drafts: every translation save, delete all, machine transla
 
 ### Import Task (translation_import)
 
-A flat JSON import is the same `translation_import` task kind with `task.params.type` `'translation-json-flat'` (and `params.locale`); with any other `params` it is a full import. Both run in the task worker (`apps/server/src/modules/tasks/services/translation-transfer.service.ts`), write all rows in one transaction and drop the draft snapshots (`repositories/translation-transfer.repository.ts`).
+A flat JSON import is the same `translation_import` task kind with `task.params.type` `'translation-json-flat'` (and `params.locale`); with `'translation-full'` it is a full import (`.localess.zip`, every locale). Both run in the task worker (`apps/server/src/modules/tasks/services/translation-transfer.service.ts`), write all rows in one transaction and drop the draft snapshots (`repositories/translation-transfer.repository.ts`).
 
 ### CLI push on the Management API (POST /api/management/v1/spaces/:spaceId/translations/:locale/create, …/:locale/update, …/translations/delete)
 

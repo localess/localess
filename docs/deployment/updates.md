@@ -110,7 +110,7 @@ Never copy `pgdata` while the server is running — a file copy of a live Postgr
 consistent backup.
 
 The platform thumbnails and previews (`spaces/*/assets/*/renditions/`) are rebuilt on demand; excluding them makes
-backups smaller. Task archives under `tasks/` are temporary export/import files.
+backups smaller. Task archives (`spaces/*/tasks/`) are temporary export/import files.
 
 ### Restoring
 

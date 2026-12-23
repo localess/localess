@@ -1,6 +1,6 @@
 # Storage drivers: local disk, AWS S3, Google Cloud Storage, Cloudflare R2
 
-> Status: built for 5.0.0 (2026-12-17). Left before the release: [one run against a real bucket](#tests) on each service. Related: [Configuration](../deployment/configuration.md#storage) ·
+> Status: built for 5.0.0 (2026-12-17), merged into `dev` (2026-12-22). Left before the release: [one run against a real bucket](#tests) on each service. Related: [Configuration](../deployment/configuration.md#storage) ·
 > [Production: several instances](../deployment/production.md#several-instances) ·
 > [Backups](../deployment/updates.md#backups) · [Assets](../features/spaces/assets.md) ·
 > [CDN caching](../cdn-caching.md) · [Firebase migration plan](firebase-to-nestjs-postgres.md) (open decision 1)
@@ -35,7 +35,7 @@ needed a shared filesystem (NFS). This page is why the other drivers are as they
   an install moves with `aws s3 sync` or `gcloud storage rsync`.
 - **One bucket per install.** No key prefix to share a bucket; it can be added later without moving anything.
 - **The server starts without its bucket**, with an error in the log: translations and published content don't need it.
-- **Its own branch and pull request** (`feat/storage-drivers`), on top of `release/5.0.0-stability`.
+- **Its own branch and pull request** (`feat/storage-drivers`), merged into `dev` on 2026-12-22.
 
 ## Credentials
 

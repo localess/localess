@@ -74,7 +74,7 @@ Guards in brackets are `roleGuard(list)` (`core/guards/role.guard.ts`), reading 
 
 The SPA is served by the NestJS server on the same origin as the API, so every call is a relative `/api/...` URL and the session cookie travels automatically. In development `pnpm dev` (or `pnpm start` alone) proxies `/api` to the server (`proxy.conf.cjs`).
 
-- **`apiInterceptor`** (`core/api/api.interceptor.ts`) — adds `X-Requested-With: XMLHttpRequest` to every `/api/` request (the server's CSRF rule for cookie-authenticated writes), and treats a `401` from `/api/app/**` or `/api/auth/me` as signed out: `UserStore.signedOut()` and a redirect to `/auth/login`.
+- **`apiInterceptor`** (`core/api/api.interceptor.ts`) — adds `X-Requested-With: XMLHttpRequest` to every `/api/` request (the server's CSRF rule for cookie-authenticated writes), and treats a `401` from `/api/app/**` or `/api/auth/me` as signed out: `UserStore.signedOut()` and a redirect to `/auth/login` (not from a page already under `/auth/`: a reset link would lose its token). It also counts writes through `SaveActivityService`, so the sidebar logo shows a save running.
 - **`AppConfigService`** (`core/api/app-config.service.ts`) — loads `GET /api/config` in `provideAppInitializer` before the first render: login message, whether password reset by email is available, Unsplash plugin, machine translation enabled. This replaced the build-time `LOCALESS_*` defines, `firebase-config*.json` and Remote Config, so one build serves every install. Falls back to defaults (everything off) if the call fails.
 - **`ChangeEventsService`** (`core/api/change-events.service.ts`) — one shared `EventSource` per stream, closed with its last subscriber: `GET /api/app/events` (spaces, users) or `GET /api/app/spaces/:spaceId/events` (everything in the space, the space itself included). `TaskNotifierService` listens to the selected space and to every space where a task the user started still runs. Events are `{ spaceId, entity, id?, op }`; after a reconnect it emits a resync event (`entity: '*'`) because events sent while disconnected are lost. The server sends each user only events for data they may read (`apps/server/src/modules/events/utils/event-access.ts`), and ends a stream when its session's access changes (signed out, disabled, deleted, role changed: checked on every 25 s heartbeat and at once on an event about the user's own account); the `EventSource` reconnects with the new role and resyncs, or gets 401 and stops.
 - **Error toasts** — `apiErrorMessage(error, fallback)` (`core/utils/api-error.ts`) turns a failed request into the action's message plus the server's reason (`{ message }`), e.g. "Document can not be moved: 'blog/home' is already used"; without a reason the plain fallback stays. `uploadErrorMessage` (413 → "the file is too large") and `translateErrorMessage` (412 → translation not configured) build on it.
@@ -138,13 +138,14 @@ if one feature uses it, it lives in that feature.
   service per server controller, named after it: `SpaceController` → `SpaceService`, `SpaceEnvironmentController` →
   `SpaceEnvironmentService`, `SpaceLocaleController` → `SpaceLocaleService` (used by one feature, so it lives in
   `features/spaces/settings/locales/`), `LocaleController` → `LocaleService`, `TaskLogController` → `TaskLogService`,
-  `WebhookLogController` → `WebhookLogService`. A route moves with its controller (`PUT …/default-locale` is the
+  `WebhookLogController` → `WebhookLogService` (one feature too: `features/spaces/developers/webhooks/`). A route moves with its controller (`PUT …/default-locale` is the
   space's: `SpaceService.setDefaultLocale`).
   **Rule:** the method that calls an endpoint carries the controller's method name, exactly (`AssetController.findAll`
-  → `AssetService.findAll`, `findFolders`, `findOne`, `create`, `upload`, `remove`, …), so a call is found by name on
+  → `AssetService.findAll`, `findFolders`, `findUsage`, `upload`, `update`, `remove`, …), so a call is found by name on
   both sides; see the server's names in [server/naming.md](server/naming.md). A convenience method may sit on top
   (`search`, `move`, `createDocument` / `createFolder` over `create`, `createFile` / `importFile` over `upload`,
-  `create<Kind>Task` over `create` / `createImport`, `poll` over `findOne`, `translate` / `translateBatch` over
+  `TaskService.create<Kind>` (`createSchemaExport`, `createTranslationImport`, …) over `create` / `createImport`,
+  `FirebaseImportService.poll` over `findOne`, `translate` / `translateBatch` over
   `translateText`, `isKeyTaken`, `firstValue`), but calls the controller-named method or the same endpoint, never under
   another name in its place. URL builders that make no request are named for the URL (`TaskService.downloadUrl`).
 - **`stores/`** — the 3 NgRx Signal stores (see [frontend-state.md](frontend-state.md))

@@ -47,6 +47,7 @@ Displays all schemas in an `ll-table` (see [Table](../../components/table.md)), 
 - `dataSource.filterPredicate` — set once in `ngOnInit` via `FilterPredicateUtils.create()` (search across name/displayName/description + array-overlap on `labels`)
 - `onRowSelect(schema)` — navigates to `edit-comp` or `edit-enum` based on schema type
 - `openAddDialog()` — create a new schema (pick type: Root / Node / Enum)
+- `schemasInUse` — the schemas other schemas' fields use (a `schemas` list, an option `source`): their **Edit ID** and **Delete** are disabled, the row menu's tooltip naming those schemas ("Used by : …"). A schema only documents use keeps both items; the dialogs below then say where it is used. Either way **a schema in use, a root schema with documents included, can be neither renamed nor deleted**: the server refuses with a 409, and checks again under the row's lock
 - `openEditIdDialog(event, schema)` — takes the row-action `MouseEvent` (default prevented, propagation stopped so the row click doesn't fire); rename schema ID: changes the schema's `name` (shown as its ID), addressed by its UUID `id`. Before opening the dialog it reads `GET …/schemas/:schemaId/usage` (`{ fields, contents }`, see [Schemas](../../roadmap/database-structure.md#schemas)); while the schema is in use the dialog lists where (`describeSchemaUsage`, `shared/schema-usage.ts`) and Save stays disabled. A failed read opens the dialog without it; the server refuses a rename of a schema in use with a 409, whose message the error toast shows
 - `openDeleteDialog(event, schema)` — same `MouseEvent` handling; reads the usage first: in use → a `ConfirmationDialog` with `confirmable: false` (only Close) listing where; unused → the usual destructive confirmation. A 409 from the server shows its message in the error toast. The blocks of a node inside documents are not counted as usage ([roadmap](../../roadmap/schema-usage-in-blocks.md))
 - `openExportDialog()` / `openImportDialog()` — developers only: create a `schema_export` / `schema_import` task, shown in the action bar (`ll-active-tasks`) while it runs, a toast when it ends ([Tasks](tasks.md)). The file is a `.localess.zip` of every schema by name, without database ids (relations between schemas are names, so they hold in any space); the import adds missing schemas and updates the others, checking the whole set first (all or nothing), and still reads an old `.lls.zip`
@@ -60,12 +61,29 @@ Both editors read their schema live (`SchemaService.findOne`) and the space's ot
 Supported field kinds:
 `text`, `textarea`, `richtext`, `markdown`, `number`, `color`, `date`, `datetime`, `boolean`, `option`, `options`, `schema` (embed node), `schemas` (array of nodes), `link`, `reference`, `references`, `asset`, `assets`
 
+Every field has a name (2 to 30 characters: a lower-case letter first, then letters, digits and `_`, a letter or digit
+last; never holding `_i18n_`), a display name (up to 30), a description (up to 250) and `required`. The rest depends on
+its kind (`packages/shared/src/models/schema.model.ts`):
+
+| Setting | Kinds |
+|---|---|
+| `translatable` | every kind but `reference`, `references`, `schema` and `schemas` |
+| `minLength`, `maxLength` | `text`, `textarea`, `richtext`, `markdown` |
+| `minValue`, `maxValue` | `number` |
+| `source` (an enum schema) | `option`, `options` |
+| `minValues`, `maxValues` | `options` |
+| `schemas` (the node schemas allowed) | `schema`, `schemas` |
+| `path` (the folder to pick from) | `reference`, `references` |
+| `fileType` | `asset`, `assets` |
+
+A minimum is at most its maximum, and lengths and counts are whole numbers, not negative (`schemaFieldRangeProblems`).
+
 `date` and `datetime` have no earliest or latest date yet ([roadmap](../../roadmap/date-min-max.md)); `references`, `assets`
 and `schemas` no count limits ([roadmap](../../roadmap/list-count-limits.md)).
 
 ## EditEnumComponent (routed)
 
-Editor for `enum` schemas. Each entry has a `name` (display) and `value` (stored). Protected by `isFormDirtyGuard`.
+Editor for `enum` schemas. Each entry has a `name` (display) and a `value` (stored: up to 50 characters, a letter first, then letters, digits, `-` and `_`, a letter or digit last; each value once). Protected by `isFormDirtyGuard`.
 
 ## Dialogs
 

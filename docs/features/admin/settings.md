@@ -49,6 +49,7 @@ apps/server/src/shared/repositories/sealed-value.repository.ts ← every sealed 
 | Not connected | No env, no row | Connect → the form generated from the definition's fields, **Test & enable** |
 | Server configuration | Env-locked | Test connection |
 | Connected | Saved, `verified` | Switch, Test, Replace, Disconnect |
+| Switched off | Saved, `verified`, switched off | As Connected |
 | Not verified | Saved with **Save without testing** (provider unreachable) | As Connected; clears on the first successful call |
 | Key rejected / Quota reached | A real call failed on the key or the quota | As Connected; the integration stays on, clears on the next success |
 | Key unreadable | The row can't be decrypted on this server | Enter again, Disconnect |

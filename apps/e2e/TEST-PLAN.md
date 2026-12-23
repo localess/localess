@@ -5,7 +5,8 @@ fixtures, conventions) is described in [README.md](README.md).
 
 **Status:** ✅ automated (spec file in brackets) · ⬜ planned · ➖ out of scope for e2e (covered elsewhere or not
 worth it). **Smoke:** tests tagged `@smoke` (`pnpm e2e:smoke`, ~30 s) cover the critical path; the full suite
-(`pnpm e2e`, ~1–2 min) runs in CI on every push and pull request.
+(`pnpm e2e`, about 7 minutes with CI's settings, split over two jobs there) runs in CI on every push and pull request to
+`main` and `dev`.
 
 ## How each kind of test works
 
@@ -196,7 +197,8 @@ schema's effect shows). Specs in `tests/schemas/`.
 | **Create** a Root, a Node and an Enum schema; each opens its editor | UI + API | ✅ `schemas/create` @smoke |
 | The ID follows the display name until edited; Normalize ID | UI + API | ✅ `schemas/create` |
 | An existing ID refused | UI + API | ✅ `schemas/create` |
-| Reserved (`Content`, `Translations`) and invalid IDs refused; cancel creates nothing | UI + API | ✅ `schemas/create` |
+| An ID taking the type name of another schema refused, in any case (`HeroCard`, `herocard` next to `hero-card`) | UI + API | ✅ `schemas/create` |
+| Reserved (names starting with `Localess`) and invalid IDs refused; cancel creates nothing | UI + API | ✅ `schemas/create` |
 | **Fields**: added as Text, in order, stored only on Save | UI + API | ✅ `schemas/fields` @smoke |
 | Edit a field (kind, display name, required, translatable, description): the content editor shows the label, a number input, the required rule, German only for the translatable field | UI + API + content editor | ✅ `schemas/fields` |
 | Invalid field names refused (uppercase start, 1 character, `_id`, a duplicate, `_i18n_`, leading digit) | UI | ✅ `schemas/fields` |

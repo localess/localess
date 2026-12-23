@@ -51,7 +51,7 @@ webhook_logs (id PK, webhook_id → webhooks CASCADE): event (CHECK), url, statu
 | Column / rule | Decision |
 |---|---|
 | `webhook_logs` retention | **Deleted after `LOCALESS_WEBHOOK_LOG_DAYS`** (30 by default) by `WebhookLogCleanupService`, at start and every hour. |
-| Logs listing | **100 newest by default**, `?limit=` up to 1000. |
+| Logs listing | **Paged on the server**, newest first, filtered by `event`, `status` and `search` ([Pagination](../server/pagination.md)). |
 | `webhook_logs.event` | **CHECK** of the known events, like `status` and `error_type`. |
 | `webhook_logs.data` | Typed `WebhookPayloadData` (only the dispatcher writes it). |
 | `webhooks_events_idx` (GIN) | **Dropped**: a space has a handful of webhooks, found through `webhooks_space_idx`. |
@@ -220,8 +220,9 @@ what the public API serves for content is stored, and each row is its own `cv`.
 - **`cv` = `built_at`** in epoch milliseconds (`timestamp(3)`), per document, locale and stage, and per `/links` list.
   Nothing is versioned per space.
 - **Published document:** a publish writes every space locale of the document with one `built_at`. Unpublish deletes
-  them. A rename or move keeps them (they hold the old path until the next publish; the slug lookup uses the live
-  tree).
+  them. A rename or move keeps them and rewrites only their path (`slug`, `fullSlug`, `parentSlug`, with a new
+  `built_at`), for the item or every published document under it, in the same transaction
+  ([Content and asset trees](content-asset-tree.md)).
 - **Draft document:** built on the first draft request for its locale after a write of the document (data, rename,
   move; a folder's move for everything under it) dropped its drafts. **A schema write drops nothing**: a draft keeps the
   schemas it was built with until its document changes, as a schema change only shows in the editor's form until then.
@@ -230,7 +231,7 @@ what the public API serves for content is stored, and each row is its own `cv`.
   (the bare fields hold the old default's values); an added locale stores nothing (published requests get the default
   locale's snapshot until the next publish).
 - **`/links`:** `draft` lists every folder and document, `published` every folder and the published documents (the live
-  rows, filtered); `version` needs a draft permission, like a document draft. Any content write (data, publish and
+  rows, filtered); `version=draft` needs a `preview` token, like a document draft. Any content write (data, publish and
   unpublish included) drops both lists; filters (`parentSlug`, `excludeChildren`, `kind`) are applied to the stored list.
 - **Lock:** writes that drop snapshots and the builds of one space take `pg_advisory_xact_lock` named for the space's
   contents, for the same reason as translations.
@@ -391,4 +392,3 @@ error codes (`INVALID_ARGUMENT`, `NOT_FOUND`, …) are not one of these columns 
   keep `updated_at` (`keepUpdatedAt`), the content `cv` is bumped and a `contents` event is published per row.
   Published snapshots are not rewritten: they keep the old name, which the customer's frontend (SDK component map,
   Code as Source) still uses until it is deployed with the new one; the next publish switches them. The dialog says so.
-  Open: content import tasks of an export made before the rename still carry the old name.

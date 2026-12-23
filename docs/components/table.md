@@ -20,6 +20,14 @@ A full-codebase search finds zero remaining `mat-table` or `mat-paginator` usage
 
 ## Usage
 
+There are two ways to feed a table:
+
+- **Paged on the server** (most lists: Contents, Assets, Tasks, Users, Webhooks, …): a `PagedList` holds the page, sort
+  and filters, `pagedResource` reads the page live, and the table only shows it. The step-by-step is in
+  [Pagination](../server/pagination.md); see [Reference consumers](#reference-consumers).
+- **In the browser**, when every row is loaded anyway (Schemas, a task's log): `TableDataSource` sorts, filters and pages,
+  as below.
+
 ```typescript
 imports: [LlTableImports, LlPaginatorImports, /* ... */],
 ```
@@ -76,8 +84,8 @@ the `table.imports.ts` barrel as `LlTableImports`.
   propagates without any manual subscription.
 - **Filtering** is driven by `dataSource.filter`; see [Filter Toolbar](filter-toolbar.md) for the
   standard way to produce that value and a matching predicate.
-- **Pagination** is wired by assigning `dataSource.paginator` in `ngAfterViewInit`, exactly as with
-  Material.
+- **Pagination in the browser** is wired by assigning `dataSource.paginator` in `ngAfterViewInit`, exactly as with
+  Material. A list paged on the server assigns neither `sort` nor `paginator`: its `TableDataSource` holds one page.
 
 ## Working on this component
 
@@ -114,15 +122,17 @@ Both `*llHeaderRowDef="…; sticky: true"` and `<ll-paginator [sticky]="true">` 
 `position: sticky`, which only works against the **nearest ancestor that is an actual,
 height-bounded scroll container**.
 
-`div[llTableContainer]` deliberately does *not* set `overflow-auto` on itself — it only sets
-`@container/table`. With no bounded height of its own, an `overflow-auto` there would still register
-as a CSS scroll container and silently swallow the sticky calculation without ever scrolling.
+`div[llTableContainer]` composes `HlmTableContainer` (`relative w-full overflow-x-auto`), so a wide table scrolls
+sideways inside it instead of widening the page. That also makes it a CSS scroll container without a bounded height:
+**a `sticky: true` header row inside it does not stick to `main`**. This is accepted for now; sticky header rows are a
+follow-up (see the comment in `table-container.ts`). The paginator is placed after the container, not inside it, so
+the container does not catch it.
 
-The real scrolling ancestor for every feature page is `<main hlmSidebarInset>` in
+For the paginator, the real scrolling ancestor for every feature page is `<main hlmSidebarInset>` in
 `apps/web/src/app/features/features.component.html`, which must carry both a **definite height** (`h-svh`)
 *and* `overflow-y-auto`. `min-h-svh` on the sidebar wrapper is only a floor, not a fixed height, so
-`main` needs its own explicit height for `overflow-y-auto` to bound and scroll its content. **If sticky
-rows or paginators stop sticking anywhere in the app, check that pair of classes on `main` first**,
+`main` needs its own explicit height for `overflow-y-auto` to bound and scroll its content. **If
+paginators stop sticking anywhere in the app, check that pair of classes on `main` first**,
 before touching individual table pages.
 
 For a `<ll-paginator>` inside a dialog, see
@@ -131,8 +141,9 @@ For a `<ll-paginator>` inside a dialog, see
 `<div class="min-h-0 overflow-x-hidden overflow-y-auto">` between `<hlm-dialog-header>` and
 `<hlm-dialog-footer>` (e.g. `references-select-dialog`, `assets-select-dialog`).
 
-## Reference consumer
+## Reference consumers
 
-`apps/web/src/app/features/spaces/tasks/tasks.component.*` — the first component migrated off `MatTable`, and
-still the clearest end-to-end example: sorting, pagination, a responsive `id` column, and clickable
-rows that navigate to a detail page.
+- **Paged on the server:** `apps/web/src/app/features/spaces/tasks/tasks.component.*` — `PagedList` + `pagedResource`,
+  sorting through `onSortChange()`, a responsive `id` column, and clickable rows that navigate to a detail page.
+- **In the browser:** `apps/web/src/app/features/spaces/schemas/schemas.component.*` — `TableDataSource` with
+  `sort`, `paginator` and `filterPredicate`, over a list `SpaceStore` holds anyway.

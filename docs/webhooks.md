@@ -65,7 +65,7 @@ signing. A request that sends `secret` is a 400.
 Custom headers (an `Authorization` token for an API, a key for a purge endpoint) are credentials too: their values are
 write-only. A webhook answers `headerNames` only. Create takes `headers: { name: value }`; update takes every header the
 webhook keeps, a value replaces, `null` keeps the one it has, a header left out is removed (without `headers`, all are
-kept). At most 20; a name is an HTTP token, a value one line of at most 2000 characters; a name Localess sets itself
+kept). At most 20; a name is an HTTP token of at most 100 characters, a value one line of at most 2000 characters; a name Localess sets itself
 (see [Destination restrictions](#destination-restrictions-ssrf-protection)) or one given twice (case-insensitive) is a 400,
 and so is `null` for a header that has no value.
 

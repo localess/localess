@@ -117,7 +117,7 @@ A pnpm workspace; every command runs from the root (see `package.json` scripts).
 | [`packages/shared`](packages/shared/README.md) | `@localess/shared` | Domain contract used by both apps: models, enums, roles, locales, zod validators |
 | [`packages/ui`](packages/ui/README.md) | `@localess/ui` | Spartan/Helm UI components (source), imported as `@spartan-ng/helm/*` |
 | [`packages/visual-editor-sync`](packages/visual-editor-sync/README.md) | `@localess/visual-editor-sync` | `sync-v1.js`, loaded by customer sites inside the Visual Editor |
-| [`tools`](tools/README.md) | – | Version scripts, locale flag generator, third-party OpenAPI specs |
+| [`tools`](tools/README.md) | – | Version and image tag scripts, locale flag generator, third-party OpenAPI specs |
 | [`docs`](docs) | – | Architecture, API, deployment and feature documentation |
 
 ## Documentation
@@ -136,7 +136,8 @@ A pnpm workspace; every command runs from the root (see `package.json` scripts).
 ## How it works
 
 **Localess** is one Node.js service: it serves the admin UI, the public API and runs background tasks.
-Data lives in PostgreSQL (external, or embedded in the container) and uploaded files on disk.
+Data lives in PostgreSQL (external, or embedded in the container) and uploaded files on disk or in a bucket
+(AWS S3, Google Cloud Storage, Cloudflare R2).
 
 ```mermaid
 flowchart LR
