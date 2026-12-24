@@ -7,8 +7,8 @@ import { WebhookDispatcher } from '../src/shared/services/webhook-dispatcher.ser
 import { api, createTestApp, TestApp, userWithAccess } from './test-app.js';
 
 /**
- * Content writes: one event per changed row and none for a refused write; `content.changed` for a rename that keeps
- * the path, not for a move; the tree's rules checked again under the contents lock.
+ * Content writes: one event per changed row and none for a refused write; `content.changed` for a rename and for a
+ * move; the tree's rules checked again under the contents lock.
  */
 describe('app API: content writes', () => {
   let t: TestApp;
@@ -55,7 +55,7 @@ describe('app API: content writes', () => {
     });
     expect(created).toEqual({ events: [`created ${folder}`, `created ${doc}`], webhooks: [] });
 
-    // A rename keeping the path: content.changed; a move: no webhook, an event for the row.
+    // A rename keeping the path and a move: content.changed, an event for the row.
     const renamed = await sent(async () =>
       expect((await admin.patch(`${base}/${doc}`, { name: 'Hi' })).json()).toMatchObject({ name: 'Hi' }),
     );
@@ -63,7 +63,7 @@ describe('app API: content writes', () => {
     const moved = await sent(async () =>
       expect((await admin.patch(`${base}/${doc}`, { parentId: null })).json()).toMatchObject({ fullSlug: 'hello' }),
     );
-    expect(moved).toEqual({ events: [`updated ${doc}`], webhooks: [] });
+    expect(moved).toEqual({ events: [`updated ${doc}`], webhooks: [`${WebhookEvent.CONTENT_CHANGED} hello`] });
 
     const saved = await sent(async () =>
       expect((await admin.put(`${base}/${doc}/data`, { data: { _id: doc, _schema: 'page', title: 'x' } })).json()).toMatchObject({

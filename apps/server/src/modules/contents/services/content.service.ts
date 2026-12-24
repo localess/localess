@@ -101,10 +101,10 @@ export class ContentService {
     const current = await this.requireContent(spaceId, contentId);
     await this.contentRepository.update(spaceId, contentId, input);
     const content = await this.findContent(spaceId, contentId);
-    // As before: a document edit that keeps its path is a `content.changed`; a move is not.
-    const moved =
-      (input.parentId !== undefined && input.parentId !== current.parentId) || (input.slug !== undefined && input.slug !== current.slug);
-    if (!moved && content.kind === 'document') this.changed(spaceId, content);
+    // A new path is a `content.changed` with the old one: one for a folder, whose documents move with it. An edit that
+    // keeps the path is one for a document only: a folder's name is not served.
+    if (content.fullSlug !== current.fullSlug) this.changed(spaceId, content, current.fullSlug);
+    else if (content.kind === 'document') this.changed(spaceId, content);
     return toContent(content);
   }
 
@@ -165,7 +165,11 @@ export class ContentService {
     return found(await this.contentRepository.findOne(spaceId, contentId));
   }
 
-  private changed(spaceId: string, content: Pick<ContentWithPath, 'id' | 'fullSlug'>): void {
-    this.webhookDispatcher.dispatch(spaceId, WebhookEvent.CONTENT_CHANGED, { id: content.id, fullSlug: content.fullSlug });
+  private changed(spaceId: string, content: Pick<ContentWithPath, 'id' | 'fullSlug'>, previousFullSlug?: string): void {
+    this.webhookDispatcher.dispatch(spaceId, WebhookEvent.CONTENT_CHANGED, {
+      id: content.id,
+      fullSlug: content.fullSlug,
+      ...(previousFullSlug !== undefined ? { previousFullSlug } : {}),
+    });
   }
 }

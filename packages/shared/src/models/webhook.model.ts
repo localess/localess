@@ -37,7 +37,7 @@ export enum WebhookEvent {
   TRANSLATION_CHANGED = 'translation.changed',
 }
 
-/** The events about a content: their `data` is the content's id and full slug. */
+/** The events about a content: their `data` is the content's id and full slug, and the full slug before a move. */
 export const CONTENT_WEBHOOK_EVENTS = [
   WebhookEvent.CONTENT_PUBLISHED,
   WebhookEvent.CONTENT_UNPUBLISHED,
@@ -66,6 +66,8 @@ export enum WebhookErrorType {
 export interface ContentWebhookPayloadData {
   id: string;
   fullSlug: string;
+  /** The full slug before a rename or a move (`content.changed`). A folder's: everything under it moved with it. */
+  previousFullSlug?: string;
 }
 
 /** A translation event's `data`: nothing (the receiver reads the space's translations). */

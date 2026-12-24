@@ -329,8 +329,10 @@ describe('app API: contents', () => {
           .items.map((c: { fullSlug: string }) => c.fullSlug)
           .sort(),
       ).toEqual(['about', 'blog-archive', 'news']);
-      // A move is not a content.changed, as before.
-      expect(await deliveries()).toEqual([]);
+      // One content.changed for the folder, with the path it had: what is under it moved with it.
+      expect((await deliveries()).map(it => ({ event: it.event, data: it.data }))).toEqual([
+        { event: 'content.changed', data: { id: blog.id, fullSlug: 'news', previousFullSlug: 'blog' } },
+      ]);
     });
 
     it('moves documents, refusing a folder into its own subtree or onto a taken slug', async () => {

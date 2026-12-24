@@ -98,7 +98,7 @@ the **path** (Netlify, Vercel or Slack hook URLs) can't be told apart from a pla
 |-------------------------|-------------------------|---------------------------------------------------|
 | `CONTENT_PUBLISHED`     | `content.published`     | `ContentService.publish()` (`POST …/contents/:id/publish`) |
 | `CONTENT_UNPUBLISHED`   | `content.unpublished`   | `ContentService.unpublish()` (`POST …/contents/:id/unpublish`) |
-| `CONTENT_CHANGED`       | `content.changed`       | Document data save, document metadata edit that keeps its slug (a slug change or move fires nothing), delete (one per deleted item, folders and their subtrees included) |
+| `CONTENT_CHANGED`       | `content.changed`       | Document data save, document metadata edit, a new slug or a move of a document or folder (one, with `previousFullSlug`; a folder's stands for everything under it), delete (one per deleted item, folders and their subtrees included) |
 | `TRANSLATION_PUBLISHED` | `translation.published` | `TranslationService.publish()` (`POST …/translations/publish`) |
 | `TRANSLATION_CHANGED`   | `translation.changed`   | Every translation write through the app API (`TranslationService`: `create`, `update`, `updateLocale`, `rename`, `remove`, `removeAll`), translation import with changes, a Translate Locale task that wrote something, a Management API translation action (`POST /api/management/v1/spaces/:s/translations/:locale/create`, `…/:locale/update`, `…/translations/delete`) that wrote something (not when every key was skipped) |
 
@@ -109,7 +109,7 @@ Events are dispatched only **after** the transaction that caused them commits, a
 
 ```typescript
 type WebhookPayload = { spaceId: string; timestamp: string } & (   // timestamp: ISO 8601
-  | { event: ContentWebhookEvent; data: { id: string; fullSlug: string } }   // content.published / unpublished / changed
+  | { event: ContentWebhookEvent; data: { id: string; fullSlug: string; previousFullSlug?: string } }   // content.published / unpublished / changed
   | { event: TranslationWebhookEvent; data: {} }                             // translation.published / changed
 );
 ```
@@ -117,7 +117,7 @@ type WebhookPayload = { spaceId: string; timestamp: string } & (   // timestamp:
 Defined once in `@localess/shared` (`webhook.model.ts`); `WebhookDispatcher.dispatch` takes a content event with its
 data, or a translation event without, so a caller can't pair them wrongly.
 
-Content events send `data: { id, fullSlug }` (`ContentWebhookPayloadData`) — the content's ID and full slug. Translation events send an empty `data` object.
+Content events send `data: { id, fullSlug }` (`ContentWebhookPayloadData`) — the content's ID and full slug. A `content.changed` for a new slug or a move also has `previousFullSlug`, the full slug before it, so a receiver can revalidate the old path. A folder publishes, unpublishes and moves as one event with the folder's slug: revalidate everything under it. Translation events send an empty `data` object.
 
 ---
 
