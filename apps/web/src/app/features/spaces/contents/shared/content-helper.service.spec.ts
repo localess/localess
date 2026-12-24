@@ -187,6 +187,16 @@ describe('ContentHelperService', () => {
       ]);
     });
 
+    it('lets a translatable, required ASSETS field stay empty in another locale', () => {
+      const { service } = setup();
+      const schema = rootSchema([field({ name: 'gallery', kind: SchemaFieldKind.ASSETS, required: true, translatable: true })]);
+      const data: ContentData = { _id: 'c1', _schema: 'root-1', gallery: [{ kind: SchemaFieldKind.ASSET, uri: 'a1' }] };
+
+      expect(service.validateContent(data, [schema], CONTENT_DEFAULT_LOCALE.id)).toEqual([]);
+      expect(service.validateContent(data, [schema], 'de')).toEqual([]);
+      expect(service.validateContent({ _id: 'c1', _schema: 'root-1' }, [schema], CONTENT_DEFAULT_LOCALE.id)).toHaveLength(1);
+    });
+
     it('reports a required error for a required SCHEMAS field without blocks, in the default locale only', () => {
       const { service } = setup();
       const schema = rootSchema([field({ name: 'body', kind: SchemaFieldKind.SCHEMAS, schemas: ['child-1'], required: true })]);

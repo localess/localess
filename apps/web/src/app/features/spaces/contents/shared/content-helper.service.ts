@@ -140,7 +140,7 @@ export class ContentHelperService {
             } else {
               // Work around for Form Array required
               if (control instanceof FormArray) {
-                if (component?.required) {
+                if (isDefaultLocale && component?.required) {
                   if (control.length === 0) {
                     errors.push({
                       contentId: selectedContent._id,
@@ -366,7 +366,7 @@ export class ContentHelperService {
           break;
         }
         case SchemaFieldKind.REFERENCES: {
-          if (field.required) {
+          if (isDefaultLocale && field.required) {
             validators.push(CommonValidator.minLength(1));
           }
           form.setControl(field.name, this.fb.array([], validators));
@@ -389,7 +389,7 @@ export class ContentHelperService {
           break;
         }
         case SchemaFieldKind.ASSETS: {
-          if (field.required) {
+          if (isDefaultLocale && field.required) {
             validators.push(CommonValidator.minLength(1));
           }
           form.setControl(field.name, this.fb.array([], validators));
