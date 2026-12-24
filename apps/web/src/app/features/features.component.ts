@@ -323,8 +323,8 @@ export class FeaturesComponent implements OnInit {
   ];
 
   communitySideMenu: SideMenuItem[] = [
-    { link: 'https://localess.org', label: 'Visit Localess.ORG', icon: 'lucideEarth' },
-    { link: 'https://localess.org/docs', label: 'Documentation', icon: 'lucideBookOpen' },
+    { link: 'https://localess.app', label: 'Visit Localess.app', icon: 'lucideEarth' },
+    { link: 'https://localess.app/docs', label: 'Documentation', icon: 'lucideBookOpen' },
     { link: 'https://github.com/localess/localess', label: 'Code', icon: 'lucideCode' },
     { link: 'https://github.com/localess/localess/issues', label: 'Feedback', icon: 'lucideSend' },
   ];

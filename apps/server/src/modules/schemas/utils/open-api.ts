@@ -556,7 +556,7 @@ export function generateOpenApi(schemasById: Map<string, Schema>): OpenAPIObject
       },
     },
     externalDocs: {
-      url: 'https://localess.org/docs/openapi',
+      url: 'https://localess.app/docs/openapi',
       description: 'Localess Documentation',
     },
     paths: {
