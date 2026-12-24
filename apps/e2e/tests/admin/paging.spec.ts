@@ -25,7 +25,7 @@ test.describe('Admin → Users, one page at a time', () => {
     const email = (n: number | string) => `${prefix}-${typeof n === 'number' ? pad(n) : n}@e2e.localess.test`;
     for (let i = 0; i < 25; i++) {
       cleanup.user(email(i));
-      await api.createUser({ email: email(i), password: 'pager-password', role: 'VIEWER' });
+      await api.createUser({ email: email(i), password: 'pager-password', role: 'viewer' });
     }
     // The emails of the rows shown, in order.
     const emails = async () =>
@@ -107,15 +107,16 @@ test.describe('Space switcher with more than 100 spaces', () => {
 
     // Action → post-check: past 10 spaces the switcher has a search box; it finds a space by part of its name.
     const menu = page.getByRole('menu');
-    // A live re-render of the sidebar can swallow the first click (as Shell.switchSpace retries).
+    // Opened and searched again if the menu closes on its own: a live re-render of the sidebar (other tests change
+    // spaces all the time) can swallow the click or close the menu, as Shell.switchSpace retries.
     await expect(async () => {
       if (!(await menu.isVisible())) await switcher.click();
-      await expect(menu).toBeVisible({ timeout: 1_000 });
-    }).toPass({ timeout: 15_000 });
-    await menu.getByRole('searchbox', { name: 'Search spaces' }).fill(`${prefix} 05`.toLowerCase());
-    await expect(menu.getByRole('menuitemradio')).toHaveText(
-      [name(50), name(51), name(52), name(53), name(54), name(55), name(56), name(57), name(58), name(59)].map(it => new RegExp(it)),
-    );
+      await menu.getByRole('searchbox', { name: 'Search spaces' }).fill(`${prefix} 05`.toLowerCase(), { timeout: 2_000 });
+      await expect(menu.getByRole('menuitemradio')).toHaveText(
+        [name(50), name(51), name(52), name(53), name(54), name(55), name(56), name(57), name(58), name(59)].map(it => new RegExp(it)),
+        { timeout: 2_000 },
+      );
+    }).toPass({ timeout: 30_000 });
     await menu.getByRole('searchbox', { name: 'Search spaces' }).fill('no space has this name');
     await expect(menu.getByText('No spaces found')).toBeVisible();
     await menu.getByRole('searchbox', { name: 'Search spaces' }).fill(name(0));

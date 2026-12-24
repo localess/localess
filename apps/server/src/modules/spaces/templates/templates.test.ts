@@ -1,4 +1,4 @@
-import { type SchemaField, SchemaFieldKind, SchemaType, SPACE_TEMPLATE_IDS } from '@localess/shared';
+import { isReservedSchemaName, type SchemaField, SchemaFieldKind, SchemaType, SPACE_TEMPLATE_IDS } from '@localess/shared';
 import { zSchemaExportArraySchema } from '@localess/shared/zod';
 import { describe, expect, it } from 'vitest';
 
@@ -43,12 +43,11 @@ describe('SPACE_TEMPLATES', () => {
     });
 
     it('uses schema ids the import path would accept', () => {
-      // Mirrors packages/shared/src/models/schema.zod.test.ts: >= 2 chars, starts with a letter, and `contentdata`
-      // is reserved.
+      // Mirrors packages/shared/src/models/schema.zod.test.ts: >= 2 chars, starts with a letter, not reserved.
       for (const schema of template.schemas) {
         expect(schema.id.length).toBeGreaterThanOrEqual(2);
         expect(schema.id).toMatch(/^[a-z][a-z0-9]*$/);
-        expect(schema.id).not.toBe('contentdata');
+        expect(isReservedSchemaName(schema.id)).toBe(false);
       }
     });
 

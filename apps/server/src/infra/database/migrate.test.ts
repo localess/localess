@@ -29,7 +29,6 @@ const EXPECTED_TABLES = [
   'translation_snapshots',
   'translations',
   'user_credentials',
-  'user_identities',
   'users',
   'webhook_logs',
   'webhooks',
@@ -113,11 +112,11 @@ describe('migrateDatabase', () => {
       await pool.query(`insert into spaces (id, name, default_locale_id) values ($1, 'S', 'en')`, [id]);
       // Same content and asset id in two spaces, as an export of one imported into the other produces.
       await pool.query(
-        `insert into contents (id, space_id, kind, name, slug) values ('00000000-0000-7000-8000-0000000000c1', $1, 'DOCUMENT', 'Home', 'home')`,
+        `insert into contents (id, space_id, kind, name, slug) values ('00000000-0000-7000-8000-0000000000c1', $1, 'document', 'Home', 'home')`,
         [id],
       );
       await pool.query(
-        `insert into assets (id, space_id, kind, name, original_name) values ('00000000-0000-7000-8000-0000000000a1', $1, 'FILE', 'logo', 'logo.png')`,
+        `insert into assets (id, space_id, kind, name, original_name) values ('00000000-0000-7000-8000-0000000000a1', $1, 'file', 'logo', 'logo.png')`,
         [id],
       );
       await pool.query(
@@ -148,7 +147,7 @@ describe('migrateDatabase', () => {
     await pool.query(`insert into spaces (id, name, default_locale_id) values ($1, 'S', 'en')`, [A]);
     await pool.query(`insert into space_locales (space_id, locale_id, position) values ($1, 'en', 0)`, [A]);
     await pool.query(
-      `insert into contents (id, space_id, kind, name, slug) values ('00000000-0000-7000-8000-0000000000c1', $1, 'DOCUMENT', 'Home', 'home')`,
+      `insert into contents (id, space_id, kind, name, slug) values ('00000000-0000-7000-8000-0000000000c1', $1, 'document', 'Home', 'home')`,
       [A],
     );
     await pool.query(
@@ -156,11 +155,11 @@ describe('migrateDatabase', () => {
       [A],
     );
     await pool.query(
-      `insert into tasks (id, space_id, kind, status) values ('00000000-0000-7000-8000-0000000000e1', $1, 'SCHEMA_EXPORT', 'QUEUED')`,
+      `insert into tasks (id, space_id, kind, status) values ('00000000-0000-7000-8000-0000000000e1', $1, 'schema_export', 'queued')`,
       [A],
     );
     await pool.query(
-      `insert into task_logs (id, task_id, level, message) values ('00000000-0000-7000-8000-0000000000e2', '00000000-0000-7000-8000-0000000000e1', 'INFO', 'started')`,
+      `insert into task_logs (id, task_id, level, message) values ('00000000-0000-7000-8000-0000000000e2', '00000000-0000-7000-8000-0000000000e1', 'info', 'started')`,
     );
 
     await pool.query(`delete from spaces where id = $1`, [A]);

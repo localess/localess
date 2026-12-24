@@ -1,11 +1,11 @@
-import { chmod, mkdtemp, rm, stat, writeFile } from 'node:fs/promises';
+import { chmod, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { loadConfig } from '../config/config.js';
-import { createSecretBox, SecretBoxUnavailableError, SecretUnreadableError } from './secret-box.js';
+import { createSecretBox, keyIdOf, rotateSecretFile, sealedKeyId, SecretBoxUnavailableError, SecretUnreadableError } from './secret-box.js';
 
 const KEY = 'k'.repeat(32);
 const dirs: string[] = [];
@@ -27,7 +27,10 @@ describe('createSecretBox', () => {
   it('opens what it sealed, with a fresh IV each time', async () => {
     const box = await createSecretBox(loadConfig({ LOCALESS_SECRET_KEY: KEY, LOCALESS_DATA_DIR: await tempDir() }));
     const sealed = box.seal('x', 'deepl');
-    expect(sealed).toMatch(/^v1\./);
+    // The key's id, a fingerprint: never the key.
+    expect(sealed).toMatch(/^v1\.[\w-]{8}\.[\w-]+\.[\w-]+\.[\w-]*$/);
+    expect(sealedKeyId(sealed)).toBe(keyIdOf(KEY));
+    expect(sealed).not.toContain(KEY);
     expect(box.open(sealed, 'deepl')).toBe('x');
     expect(box.seal('x', 'deepl')).not.toBe(sealed);
   });
@@ -76,5 +79,72 @@ describe('createSecretBox', () => {
     expect(boxes.every(it => it.available)).toBe(true);
     const sealed = boxes[0].seal('v', 'deepl');
     for (const box of boxes) expect(box.open(sealed, 'deepl')).toBe('v');
+  });
+});
+
+describe('key rotation', () => {
+  const OLD = 'o'.repeat(32);
+  const NEW = 'n'.repeat(32);
+
+  it('opens what a previous key sealed, and seals with the current one', async () => {
+    const dataDir = await tempDir();
+    const before = await createSecretBox(loadConfig({ LOCALESS_SECRET_KEY: OLD, LOCALESS_DATA_DIR: dataDir }));
+    const sealed = before.seal('v', 'deepl');
+    const after = await createSecretBox(
+      loadConfig({ LOCALESS_SECRET_KEY: NEW, LOCALESS_SECRET_KEY_PREVIOUS: ` ${OLD} ,`, LOCALESS_DATA_DIR: dataDir }),
+    );
+    expect(after.currentKeyId).toBe(keyIdOf(NEW));
+    expect(after.keyIds).toEqual([keyIdOf(NEW), keyIdOf(OLD)]);
+    expect(after.open(sealed, 'deepl')).toBe('v');
+    expect(sealedKeyId(after.seal('v', 'deepl'))).toBe(keyIdOf(NEW));
+    // Without the previous key, the value names a key this server doesn't have.
+    const without = await createSecretBox(loadConfig({ LOCALESS_SECRET_KEY: NEW, LOCALESS_DATA_DIR: dataDir }));
+    expect(() => without.open(sealed, 'deepl')).toThrow(new RegExp(`key ${keyIdOf(OLD)}`));
+  });
+
+  it('counts the same key given twice once', async () => {
+    const box = await createSecretBox(
+      loadConfig({ LOCALESS_SECRET_KEY: NEW, LOCALESS_SECRET_KEY_PREVIOUS: `${NEW},${OLD},${OLD}`, LOCALESS_DATA_DIR: await tempDir() }),
+    );
+    expect(box.keyIds).toEqual([keyIdOf(NEW), keyIdOf(OLD)]);
+  });
+
+  it('refuses a previous key shorter than 32 characters', () => {
+    expect(() => loadConfig({ LOCALESS_SECRET_KEY: NEW, LOCALESS_SECRET_KEY_PREVIOUS: `${OLD},short` })).toThrow(
+      /LOCALESS_SECRET_KEY_PREVIOUS/,
+    );
+  });
+
+  it('reads secret.key as the current key, then previous ones, skipping blank lines and comments', async () => {
+    const dataDir = await tempDir();
+    await writeFile(join(dataDir, 'secret.key'), `${NEW}\n\n# rotated 2026-12-13\n${OLD}\n`);
+    const box = await createSecretBox(loadConfig({ LOCALESS_DATA_DIR: dataDir }));
+    expect(box.keyIds).toEqual([keyIdOf(NEW), keyIdOf(OLD)]);
+    const old = await createSecretBox(loadConfig({ LOCALESS_SECRET_KEY: OLD, LOCALESS_DATA_DIR: dataDir }));
+    expect(box.open(old.seal('v', 'deepl'), 'deepl')).toBe('v');
+  });
+
+  it('rotateSecretFile puts a new key first and keeps the ones before (mode 0600)', async () => {
+    const dataDir = await tempDir();
+    const first = await createSecretBox(loadConfig({ LOCALESS_DATA_DIR: dataDir }));
+    const sealed = first.seal('v', 'deepl');
+    const rotated = await rotateSecretFile(dataDir);
+    expect(rotated.previous).toEqual([first.currentKeyId]);
+    expect(rotated.current).not.toBe(first.currentKeyId);
+    expect((await stat(join(dataDir, 'secret.key'))).mode & 0o777).toBe(0o600);
+    expect((await readFile(join(dataDir, 'secret.key'), 'utf8')).trim().split('\n')).toHaveLength(2);
+    const second = await createSecretBox(loadConfig({ LOCALESS_DATA_DIR: dataDir }));
+    expect(second.currentKeyId).toBe(rotated.current);
+    expect(second.open(sealed, 'deepl')).toBe('v');
+  });
+
+  it('rotateSecretFile refuses a missing secret.key rather than creating one', async () => {
+    await expect(rotateSecretFile(await tempDir())).rejects.toMatchObject({ code: 'ENOENT' });
+  });
+
+  it('sealedKeyId answers undefined for what is not a sealed value', () => {
+    expect(sealedKeyId('plain')).toBeUndefined();
+    expect(sealedKeyId('v1.a.b.c')).toBeUndefined();
+    expect(sealedKeyId('v2.abcdefgh.b.c.d')).toBeUndefined();
   });
 });

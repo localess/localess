@@ -12,13 +12,13 @@ describe('USER_ROLE_OPTIONS', () => {
   });
 
   it('labels a role, and no role as None', () => {
-    expect(roleLabel('TRANSLATOR')).toBe('Translator');
+    expect(roleLabel('translator')).toBe('Translator');
     expect(roleLabel(null)).toBe('None');
     expect(roleLabel(undefined)).toBe('None');
   });
 
   it('describes a role, and no role as no access yet', () => {
-    expect(roleDescription('VIEWER')).toBe(USER_ROLE_OPTIONS.find(it => it.id === 'VIEWER')!.desc);
+    expect(roleDescription('viewer')).toBe(USER_ROLE_OPTIONS.find(it => it.id === 'viewer')!.desc);
     expect(roleDescription(null)).toContain('No access yet');
   });
 });

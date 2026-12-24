@@ -8,9 +8,9 @@ API tokens give programs access to one space. There are three types, and the typ
 
 | Type | Prefix | API | Sent as | Can do | Exposure |
 |---|---|---|---|---|---|
-| `public` | `pub_` | CDN API (`/api/v1`) | `?token=` | Published content, links and translations | Safe in browser code: websites, apps, static builds |
-| `preview` | `prv_` | CDN API (`/api/v1`) | `?token=` | Published and drafts (`?version=draft`) | Preview sites, the Visual Editor, staging; not a production site |
-| `management` | `mgt_` | Management API (`/api/manage/v1`) | `Authorization: Bearer` | The space, schemas (pull, push, OpenAPI), translation values and push | Secret: servers and CI only |
+| `public` | `pub_` | CDN API (`/api/cdn/v1`) | `?token=` | Published content, links and translations | Safe in browser code: websites, apps, static builds |
+| `preview` | `prv_` | CDN API (`/api/cdn/v1`) | `?token=` | Published and drafts (`?version=draft`) | Preview sites, the Visual Editor, staging; not a production site |
+| `management` | `mgt_` | Management API (`/api/management/v1`) | `Authorization: Bearer` | The space, schemas (pull, push, OpenAPI), translation keys, values and actions | Secret: servers and CI only |
 
 On the CDN a `preview` token can do everything a `public` one can. The CDN refuses management tokens (before any lookup: a
 management value doesn't belong in a URL), and the Management API accepts only management tokens. There is no cookie-based
@@ -72,11 +72,11 @@ that carry them (and their requests need no `X-Requested-With`: they send no coo
 
 **`@CdnToken({ published, draft, reason })`** → `CdnTokenGuard` (`auth/guards/cdn-token.guard.ts`):
 
-1. Ids (`spaceId`, `contentId`, `assetId`) → 400.
-2. `?token=`: a `mgt_` value → 401 with `details.hint` ("Management tokens go in the Authorization header on /api/manage/v1.");
+1. Ids (`spaceId`, `contentId`, `assetId`), and `version` other than `published` or `draft` → 400.
+2. `?token=`: a `mgt_` value → 401 with `details.hint` ("Management tokens go in the Authorization header on /api/management/v1.");
    bad pattern or checksum → 401.
 3. Cached lookup by hash → 401 when unknown or not a CDN type.
-4. The type the route needs: `draft` when `version` is present, else `published` → 403 with `details.requiredTypes`.
+4. The type the route needs: `draft` for `version=draft`, else `published` → 403 with `details.requiredTypes`.
 
 **`@ManagementToken()`** → `ManagementTokenGuard` (`auth/guards/management-token.guard.ts`):
 
@@ -99,7 +99,10 @@ Guards throw `V1Error`; `V1ExceptionFilter` writes the v1 body `{ details?, mess
 const TOKEN_CACHE_TTL_MS = 5 * 60 * 1000;  // 5 minutes
 ```
 
-- Cache key: `{spaceId}:{sha256(value)}` (the value itself is never kept); each entry remembers the row's UUID.
+- Cache key: `{spaceId}:{sha256(value)}` (the value itself is never kept); each entry remembers the row's UUID. The
+  space id is lowercased: Postgres matches a UUID in any case, so `/spaces/0190ABCD-…` finds the token too, and change
+  events carry the stored (lowercase) id. Keyed by the URL's spelling, a revoked token kept working there for 5 minutes
+  (fixed in 5.0.0).
 - On a miss: `tokens` read, cached for the TTL; an unknown token drops the entry.
 - **Invalidated through change events:** every token create/update/regenerate/delete emits a `tokens` change event (with the
   UUID) inside its transaction. Events travel over Postgres `LISTEN/NOTIFY`, so every instance drops the entry at once.

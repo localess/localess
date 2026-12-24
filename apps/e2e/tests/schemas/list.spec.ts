@@ -6,9 +6,9 @@ import { schemaNamed } from '../support/schemas';
 test.describe('Schemas → list', () => {
   test('searches by name and filters by label', async ({ page, api, space }) => {
     const names = { article: uniqueId('Article'), author: uniqueId('Author'), color: uniqueId('Color') };
-    await api.createSchema(space.id, { name: names.article, type: 'ROOT' });
-    await api.createSchema(space.id, { name: names.author, type: 'NODE' });
-    await api.createSchema(space.id, { name: names.color, type: 'ENUM' });
+    await api.createSchema(space.id, { name: names.article, type: 'root' });
+    await api.createSchema(space.id, { name: names.author, type: 'node' });
+    await api.createSchema(space.id, { name: names.color, type: 'enum' });
     for (const [name, labels] of [
       [names.article, ['blog']],
       [names.author, ['blog', 'people']],

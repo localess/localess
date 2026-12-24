@@ -4,6 +4,18 @@
 
 ## The image
 
+Published as `ghcr.io/localess/localess`, for `linux/amd64` and `linux/arm64` under the same tag (Docker pulls the one
+that matches the host). The arm64 build is new in 5.0.0 and not yet covered by CI's tests.
+
+| Tag (for example) | Points at | Use |
+|-----|-----------|-----|
+| `5.0.0` | That release, never moves | Production: pin it, and change it to upgrade |
+| `5.0` | The latest `5.0.x` patch | Patch updates on every pull |
+| `5` | The latest `5.x.y` | Minor updates on every pull |
+| `latest` | The latest release | Trials; not for production (an upgrade happens whenever the image is pulled) |
+
+Unreleased versions have [their own tags](#test-images).
+
 The root `Dockerfile` is a multi-stage build: it builds the Angular app and the server, then copies
 both into a `node:24-slim` runtime with `ffmpeg` (video thumbnails) and `perl` (ExifTool metadata).
 
@@ -11,46 +23,60 @@ both into a `node:24-slim` runtime with `ffmpeg` (video thumbnails) and `perl` (
 |----------|-------|
 | User | `node` (not root) |
 | Port | `3000` (`EXPOSE 3000`) |
-| Data | `VOLUME /data`, `LOCALESS_DATA_DIR=/data` — files in `/data/storage`, embedded Postgres in `/data/pgdata`, the generated `/data/secret.key` that encrypts integration keys saved in the app. Keep it on a persistent volume, and back `secret.key` up apart from the database (or set `LOCALESS_SECRET_KEY`) |
+| Data | `VOLUME /data`, `LOCALESS_DATA_DIR=/data` — files in `/data/storage` (unless they are in a [bucket](configuration.md#storage)), embedded Postgres in `/data/pgdata`, the generated `/data/secret.key` that encrypts the integration keys, webhook secrets and header values saved in the app. Keep it on a persistent volume, and back `secret.key` up apart from the database (or set `LOCALESS_SECRET_KEY`) |
 | Command | `node server/dist/main.js` (the server at `/app/server`, the Angular build at `/app/web/dist/browser`) |
 | Health check | Built in: `GET /api/health` every 30 s (60 s start period) |
 
-CI builds the image and runs the end-to-end smoke suite against it on every push and pull request, as a single container with the embedded
+CI builds the image and runs the end-to-end smoke suite against it on every push and pull request to `main` and `dev`, as a single container with the embedded
 Postgres (job `e2e-docker` in `.github/workflows/build.yml`; see [apps/e2e/README.md](../../apps/e2e/README.md)). The
 Compose setup's external Postgres is covered by the `e2e-postgres` job (the whole suite, the server not in a container).
 
-Build it from the repository root:
+To build it yourself instead, see [Building from source](#building-from-source).
+
+### Test images
+
+| Tag (for example) | Published on | Use |
+|-----|--------------|-----|
+| `dev` | every push to `dev` | The newest development version, with the CLI's and SDKs' `@dev` packages |
+| `5.0.0-dev.20261217160258` | the same push; never moves | A test installation that changes only when you change the tag. The newest 20 are kept |
+| `edge` | every push to `main` | What the next release will be |
+| `5.1.0-rc.1` | a pre-release tag `v5.1.0-rc.1` on any branch | Trying a coming version; kept |
+
+The sidebar shows which one runs (`Version: 5.0.0 (dev)`; the full version and the commit in its tooltip).
+
+**Give a test image its own database and data volume, and expect to delete them.** Every image migrates its database
+when it starts, and there is no way back. A migration can still be edited until a release ships it, and a database that
+ran the older text of it may stop the next test image from starting, or a release. Never point one at production data;
+to try it with real content, restore a [backup](updates.md#backups) into a separate database.
 
 ```bash
-docker build -t localess .
+docker run -d --name localess-dev -p 3001:3000 -v localess-dev-data:/data --pull always ghcr.io/localess/localess:dev
 ```
 
-### Published image
+No other branch publishes an image. To try one before it is merged, [build it from source](#building-from-source).
 
-CI publishes `ghcr.io/localess/localess` for `linux/amd64` and `linux/arm64` (jobs `release-tag`, `image-platform`,
-`image` and `release` in `.github/workflows/build.yml`), only after every test job passed for the commit:
+### How images are published
 
-| Tag | Published on | Use |
-|-----|--------------|-----|
-| `latest`, `4`, `4.1`, `4.1.0` | a release tag `v4.1.0` on a commit of `main` | Installs: pin a major or minor to take its fixes |
-| `4.2.0-rc.1` (that tag only) | a pre-release tag `v4.2.0-rc.1` on any branch | Testing a coming version; never `latest` |
-| `edge` | every push to `main` | Trying the next version; not for production |
-| `dev` | every push to `dev` | Trying the development branch; not for production |
+By `.github/workflows/build.yml`, only after every test job passed for the commit: `release-tag` (checks a tag),
+`image-version` (the version and tags, `tools/scripts/image-version.mjs`), `image-platform` (one build per platform),
+`image` (joins them under the tags), `image-cleanup` (deletes old test images, never a release:
+`tools/scripts/prune-images.mjs`) and `release` (the GitHub release).
 
-The image's `assets/version.json` carries the version and the commit it was built from (`COMMIT_SHA` build argument).
+The image's `assets/version.json` carries its version and commit (the build arguments `BUILD_VERSION` and
+`COMMIT_SHA`). When an older commit's run ends last, or is repeated, `dev` and `edge` stay with the newer commit.
 
 **Making a release:** bump the version (`pnpm version:patch`, `:minor` or `:major`), merge it into `main`, then tag
 that commit and push the tag:
 
 ```bash
-git tag v4.1.1 && git push origin v4.1.1
+git tag v5.0.1 && git push origin v5.0.1
 ```
 
 The tagged commit runs the whole CI again; then the image gets the version tags and `latest`, and a GitHub release with
 generated notes is created (the app's update check reads the latest release).
 
-**Making a pre-release:** set the exact version on the branch (`pnpm version:set 4.2.0-rc.1`, any suffix after `-`
-counts), commit, then tag and push `v4.2.0-rc.1` the same way. The image gets that one tag, and the GitHub release is
+**Making a pre-release:** set the exact version on the branch (`pnpm version:set 5.1.0-rc.1`, any suffix after `-`
+counts), commit, then tag and push `v5.1.0-rc.1` the same way. The image gets that one tag, and the GitHub release is
 marked as a pre-release, so the update check does not offer it.
 
 Checked first, in seconds, before anything is built (job `release-tag`): the tag must name `package.json`'s version, and
@@ -62,12 +88,19 @@ written there.
 
 ## Docker Compose
 
-The recommended setup: Localess plus a dedicated Postgres container. The root `docker-compose.yml`
-defines two services:
+The recommended setup: Localess plus a dedicated Postgres container. Download the `docker-compose.yml` of the
+release into an empty directory (no clone needed):
+
+```bash
+mkdir localess && cd localess
+curl -fsSLO https://raw.githubusercontent.com/localess/localess/v5.0.0/docker-compose.yml
+```
+
+It defines two services:
 
 | Service | Image | State | Notes |
 |---------|-------|-------|-------|
-| `localess` | built from `.` | volume `localess-data` → `/data` (files) | Port `3000:3000`; `DATABASE_URL=postgres://localess:localess@postgres:5432/localess` |
+| `localess` | `ghcr.io/localess/localess:5.0.0` | volume `localess-data` → `/data` (files) | Port `3000:3000`; `DATABASE_URL=postgres://localess:localess@postgres:5432/localess` |
 | `postgres` | `postgres:18` | its own volume | The database |
 
 `localess` waits for Postgres to report healthy, and both restart `unless-stopped`. The Postgres port
@@ -77,27 +110,29 @@ Before the first start, edit the `localess` environment in `docker-compose.yml`:
 
 - `LOCALESS_PUBLIC_URL` — the public origin users reach (the file ships `http://localhost:3000`;
   behind a proxy, e.g. `https://cms.example.com`).
-- `LOCALESS_ADMIN_EMAIL` / `LOCALESS_ADMIN_PASSWORD` — the first administrator (the file ships
-  `admin@example.com` / `change-me-now`), created on first boot while there are no users. Change
-  them before the first start, and remove them afterwards.
+- Nothing for the first administrator: on first boot the server creates `admin@localess.local` with a generated
+  password, printed in the log and written to `/data/initial-admin-password` (see
+  [The first administrator](overview.md#the-first-administrator)). To choose the email, add `LOCALESS_ADMIN_EMAIL`;
+  to choose the password too, `LOCALESS_ADMIN_PASSWORD`. Either way it must be changed at the first sign-in.
 - Optionally change the Postgres password — in both `DATABASE_URL` and the `postgres` service's
   `POSTGRES_PASSWORD`, before the first start (Postgres only applies it when initialising its volume).
 - Uncomment or add whatever else you need from [Configuration](configuration.md) — DeepL, Unsplash,
-  SMTP, OAuth.
+  SMTP.
 
 Then:
 
 ```bash
-docker compose up -d --build
-docker compose logs -f localess              # migrations, first-admin creation, "listening"
+docker compose up -d
+docker compose logs -f localess              # migrations, the first admin's email and generated password, "listening"
 docker compose exec localess node server/dist/cli.js check
 ```
 
-Open `http://localhost:3000` (or your `LOCALESS_PUBLIC_URL`) and sign in.
+Open `http://localhost:3000` (or your `LOCALESS_PUBLIC_URL`) and sign in with the email and password from the log
+(also in `docker compose exec localess cat /data/initial-admin-password`). Localess asks for a new password straight
+away; once it is changed the file is deleted.
 
-Secrets do not have to live in the Compose file: Compose reads an `../../apps/server/.env` file next to
-`docker-compose.yml` for `${VAR}` substitution, or you can add an `env_file:` entry to the
-`localess` service.
+Secrets do not have to live in the Compose file: Compose reads a `.env` file next to `docker-compose.yml` for
+`${VAR}` substitution, or you can add an `env_file:` entry to the `localess` service.
 
 ---
 
@@ -111,14 +146,16 @@ docker run -d --name localess \
   -p 3000:3000 \
   -v localess-data:/data \
   -e LOCALESS_PUBLIC_URL=https://cms.example.com \
-  -e LOCALESS_ADMIN_EMAIL=admin@example.com \
-  -e LOCALESS_ADMIN_PASSWORD='change-me' \
-  localess
+  ghcr.io/localess/localess:5.0.0
+docker logs localess                         # the first admin's email and generated password
 ```
+
+Sign in with them and choose a new password (see [The first administrator](overview.md#the-first-administrator)).
 
 The embedded cluster listens on `127.0.0.1` inside the container only (port
 `LOCALESS_EMBEDDED_PG_PORT`, default `5433`) and is stopped cleanly when the container receives
-`SIGTERM` (`docker stop`). It is a real Postgres 18 cluster — back it up like one (see
+`SIGTERM` (`docker stop`): last, after the server has stopped taking requests and its running work (tasks, webhook
+deliveries, mail) has finished, so a stop logs nothing and the container exits with code 0. It is a real Postgres 18 cluster — back it up like one (see
 [Updates & Backups](updates.md#backups)).
 
 You can move from the embedded database to an external one later: `pg_dump` the embedded cluster
@@ -136,6 +173,22 @@ With the embedded database, the CLI finds the cluster the running server already
 `/data/pgdata` and attaches to it (leaving it running when it exits); with the server stopped, it
 starts the cluster itself. The image has no `pg_dump`; to dump the embedded database see
 [Backups](updates.md#backups).
+
+---
+
+## Building from source
+
+To run unreleased code, or to change the image, build it from a clone of the repository:
+
+```bash
+git clone https://github.com/localess/localess.git && cd localess
+docker build -t localess .                   # then `docker run … localess` as above
+```
+
+With Compose, replace `image: ghcr.io/localess/localess:…` in `docker-compose.yml` with `build: .` and start with
+`docker compose up -d --build`. To build the other architecture as well (an amd64 image on an Apple Silicon Mac, or
+the reverse), use `docker buildx build --platform linux/amd64,linux/arm64`; the one that is not native builds under
+emulation and takes several times longer.
 
 ---
 

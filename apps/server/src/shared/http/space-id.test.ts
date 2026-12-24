@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { SpaceIdResolver } from './space-id.js';
 
-type Row = { id: string; importStatus: 'IMPORTING' | 'FAILED' | null };
+type Row = { id: string; importStatus: 'importing' | 'failed' | null };
 
 /**
  * Stands in for `db.select(...).from(spaces).leftJoin(firebase_imports).where(id = ? | source_space_id = ?)`, answering
@@ -15,7 +15,7 @@ function fakeDb(state: { row: Row | undefined }) {
 
 describe('SpaceIdResolver', () => {
   it('looks UUIDs up with their import status, and refuses malformed ids', async () => {
-    const row: Row = { id: '00000000-0000-7000-8000-000000000001', importStatus: 'IMPORTING' };
+    const row: Row = { id: '00000000-0000-7000-8000-000000000001', importStatus: 'importing' };
     const resolver = new SpaceIdResolver(fakeDb({ row }));
     expect(await resolver.resolve(row.id)).toEqual(row);
     expect(await resolver.resolve('a/b')).toBeUndefined();

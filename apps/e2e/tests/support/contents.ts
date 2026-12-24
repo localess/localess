@@ -14,11 +14,11 @@ export interface ContentRow extends ContentDto {
 export async function pageSchema(
   api: AppApi,
   space: TestSpace,
-  fields: SchemaFieldInput[] = [{ name: 'title', kind: 'TEXT', displayName: 'Title', translatable: true }],
+  fields: SchemaFieldInput[] = [{ name: 'title', kind: 'text', displayName: 'Title', translatable: true }],
   displayName = 'Page',
 ): Promise<{ id: string; name: string; displayName: string }> {
   const name = uniqueId('Page');
-  const schema = await api.createSchema(space.id, { name, type: 'ROOT', displayName, fields });
+  const schema = await api.createSchema(space.id, { name, type: 'root', displayName, fields });
   return { id: schema.id, name, displayName };
 }
 
@@ -60,8 +60,8 @@ export class Cdn {
     const query = new URLSearchParams({ ...params, token: await this.token(preview) });
     const url =
       'slug' in path
-        ? `/api/v1/spaces/${this.spaceId}/contents/slugs/${path.slug}?${query}`
-        : `/api/v1/spaces/${this.spaceId}/contents/${path.id}?${query}`;
+        ? `/api/cdn/v1/spaces/${this.spaceId}/contents/slugs/${path.slug}?${query}`
+        : `/api/cdn/v1/spaces/${this.spaceId}/contents/${path.id}?${query}`;
     const response = await this.request.get(url);
     return response.ok() ? { status: 200, body: (await response.json()) as CdnDocument } : { status: response.status() };
   }
@@ -69,7 +69,7 @@ export class Cdn {
   /** The `/links` index: published documents and folders by id. */
   async links(params: Record<string, string> = {}): Promise<Record<string, { fullSlug: string; kind: string; name: string }>> {
     const query = new URLSearchParams({ ...params, token: await this.token(params['version'] === 'draft') });
-    const response = await this.request.get(`/api/v1/spaces/${this.spaceId}/links?${query}`);
+    const response = await this.request.get(`/api/cdn/v1/spaces/${this.spaceId}/links?${query}`);
     return (await response.json()) as Record<string, { fullSlug: string; kind: string; name: string }>;
   }
 }

@@ -10,6 +10,13 @@ import { hashToken } from '../utils/token-hash.js';
 const TOKEN_CACHE_TTL_MS = 5 * 60 * 1000;
 
 /**
+ * The cache key's space part. Postgres compares UUIDs whatever their case, so `/spaces/0190ABCD-…` finds the token too,
+ * while change events carry the stored (lowercase) id: keyed by the URL's spelling, a revoked token would outlive its
+ * event.
+ */
+const spaceKey = (spaceId: string): string => `${spaceId.toLowerCase()}:`;
+
+/**
  * Token lookups for the token guards: the CDN API's are cached per instance for 5 minutes (`findCached`), the Management
  * API's are not (`find`); `invalidate` drops an entry when a token changes.
  */
@@ -43,7 +50,7 @@ export class TokenAuthService implements OnModuleInit, OnModuleDestroy {
   /** Cached by the value's hash (the value itself is never kept); entries remember the row UUID so change events can drop them. */
   async findCached(spaceId: string, value: string): Promise<ApiToken | undefined> {
     const tokenHash = hashToken(value);
-    const key = `${spaceId}:${tokenHash}`;
+    const key = `${spaceKey(spaceId)}${tokenHash}`;
     const cached = this.cache.get(key);
     if (cached && cached.expiresAt > Date.now()) return cached.token;
     const token = await this.apiTokenRepository.findByHash(spaceId, tokenHash);
@@ -59,8 +66,9 @@ export class TokenAuthService implements OnModuleInit, OnModuleDestroy {
 
   /** Drops the cached token with this row UUID, or every token of the space. */
   invalidate(spaceId: string, id?: string): void {
+    const prefix = spaceKey(spaceId);
     for (const [key, entry] of this.cache) {
-      if (key.startsWith(`${spaceId}:`) && (!id || entry.token.id === id)) this.cache.delete(key);
+      if (key.startsWith(prefix) && (!id || entry.token.id === id)) this.cache.delete(key);
     }
   }
 }

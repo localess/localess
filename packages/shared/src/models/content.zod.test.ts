@@ -1,11 +1,19 @@
 import { describe, expect, it } from 'vitest';
 
-import { zContentCountQuery, zContentCreate, zContentData, zContentDataUpdate, zContentPageable, zContentUpdate } from './content.zod.js';
+import {
+  zContentCountQuery,
+  zContentCreate,
+  zContentData,
+  zContentDataUpdate,
+  zContentPageable,
+  zContentResolve,
+  zContentUpdate,
+} from './content.zod.js';
 
 const root = { _id: 'r1', _schema: 'page' };
-const link = { kind: 'LINK', type: 'url', target: '_self', uri: 'https://example.com' };
-const reference = { kind: 'REFERENCE', uri: 'c1' };
-const asset = { kind: 'ASSET', uri: 'a1' };
+const link = { kind: 'link', type: 'url', target: '_self', uri: 'https://example.com' };
+const reference = { kind: 'reference', uri: 'c1' };
+const asset = { kind: 'asset', uri: 'a1' };
 const richText = { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Hi', marks: [{ type: 'bold' }] }] }] };
 
 const valid = (data: unknown) => zContentData.safeParse(data).success;
@@ -55,8 +63,8 @@ describe('zContentData', () => {
     expect(valid({ ...root, cta: { ...link, uri: '' } })).toBe(false);
     expect(valid({ ...root, cta: { ...link, type: 'mail' } })).toBe(false);
     expect(valid({ ...root, cta: { ...link, target: undefined } })).toBe(false);
-    expect(valid({ ...root, author: { kind: 'REFERENCE' } })).toBe(false);
-    expect(valid({ ...root, gallery: [asset, { kind: 'ASSET', uri: '' }] })).toBe(false);
+    expect(valid({ ...root, author: { kind: 'reference' } })).toBe(false);
+    expect(valid({ ...root, gallery: [asset, { kind: 'asset', uri: '' }] })).toBe(false);
   });
 
   it('accepts rich text nodes with a type at every level', () => {
@@ -67,19 +75,19 @@ describe('zContentData', () => {
 
 describe('App API content requests', () => {
   it('refuse an unknown field (strict bodies), keeping the reference lists an older editor sends', () => {
-    expect(zContentCreate.safeParse({ kind: 'FOLDER', name: 'Blog', slug: 'blog', schema: 'page' }).success).toBe(false);
-    expect(zContentCreate.safeParse({ kind: 'DOCUMENT', name: 'Home', slug: 'home', schema: 'page', data: {} }).success).toBe(false);
+    expect(zContentCreate.safeParse({ kind: 'folder', name: 'Blog', slug: 'blog', schema: 'page' }).success).toBe(false);
+    expect(zContentCreate.safeParse({ kind: 'document', name: 'Home', slug: 'home', schema: 'page', data: {} }).success).toBe(false);
     expect(zContentUpdate.safeParse({ name: 'Home', parentSlug: '' }).success).toBe(false);
     expect(zContentDataUpdate.safeParse({ data: root, schema: 'page' }).success).toBe(false);
-    expect(zContentCreate.safeParse({ kind: 'DOCUMENT', name: 'Home', slug: 'home', schema: 'page' }).success).toBe(true);
+    expect(zContentCreate.safeParse({ kind: 'document', name: 'Home', slug: 'home', schema: 'page' }).success).toBe(true);
     expect(zContentUpdate.safeParse({ parentId: null }).success).toBe(true);
     expect(zContentDataUpdate.safeParse({ data: root, assets: [], links: [], references: [] }).success).toBe(true);
   });
 
   it('count only the kinds there are', () => {
-    expect(zContentCountQuery.safeParse({ kind: 'FILE' }).success).toBe(false);
+    expect(zContentCountQuery.safeParse({ kind: 'file' }).success).toBe(false);
     expect(zContentCountQuery.safeParse({}).success).toBe(true);
-    expect(zContentCountQuery.safeParse({ kind: 'DOCUMENT' }).success).toBe(true);
+    expect(zContentCountQuery.safeParse({ kind: 'document' }).success).toBe(true);
   });
 });
 
@@ -90,21 +98,29 @@ describe('zContentPageable', () => {
 
   it('reads the folder, deep, kind and search', () => {
     const parentId = '01a15f8b-3ab2-77ea-8f61-f65129e56392';
-    expect(zContentPageable.parse({ parentId, deep: 'true', kind: 'DOCUMENT', search: ' blog ' })).toEqual({
+    expect(zContentPageable.parse({ parentId, deep: 'true', kind: 'document', search: ' blog ' })).toEqual({
       page: 0,
       size: 20,
       sort: 'name',
       direction: 'asc',
       parentId,
       deep: true,
-      kind: 'DOCUMENT',
+      kind: 'document',
       search: 'blog',
     });
   });
 
   it('refuses a folder that is not a UUID, an unknown sort, kind or deep', () => {
-    for (const query of [{ parentId: '' }, { parentId: 'blog' }, { sort: 'slug' }, { kind: 'FILE' }, { deep: 'yes' }]) {
+    for (const query of [{ parentId: '' }, { parentId: 'blog' }, { sort: 'slug' }, { kind: 'file' }, { deep: 'yes' }]) {
       expect(zContentPageable.safeParse(query).success, JSON.stringify(query)).toBe(false);
     }
+  });
+
+  it('takes any ids to resolve (a legacy one is not a UUID), all three lists and the locale required', () => {
+    const body = { locale: 'default', assets: ['legacy'], links: [], references: [] };
+    expect(zContentResolve.safeParse(body).success).toBe(true);
+    expect(zContentResolve.safeParse({ ...body, locale: undefined }).success).toBe(false);
+    expect(zContentResolve.safeParse({ ...body, links: undefined }).success).toBe(false);
+    expect(zContentResolve.safeParse({ ...body, version: 'published' }).success).toBe(false);
   });
 });

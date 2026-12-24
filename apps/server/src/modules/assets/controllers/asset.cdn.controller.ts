@@ -3,6 +3,7 @@ import type { FastifyReply, FastifyRequest } from 'fastify';
 
 import { Public } from '../../../auth/decorators.js';
 import { buildContentDisposition } from '../../../infra/http/content-disposition.js';
+import { CDN_API, CDN_SPACE_ROUTES, cdnBase } from '../../../infra/http/v1/api-paths.js';
 import {
   CACHE_ASSET_MAX_AGE,
   CACHE_ASSET_NOT_FOUND_MAX_AGE,
@@ -13,17 +14,17 @@ import { Params, validIdParams } from '../../../infra/http/v1/v1-request.js';
 import { sendV1Error } from '../../../infra/http/v1/v1-response.js';
 import { AssetDeliveryService } from '../services/asset-delivery.service.js';
 import { buildAssetETag } from '../utils/asset-etag.js';
-import { assetResponsePolicy } from '../utils/asset-headers.js';
+import { type AssetResponsePolicy, assetResponsePolicy } from '../utils/asset-headers.js';
 import { buildAssetQuery, findTransformParam } from '../utils/asset-query.js';
 import { parseAssetTransformQuery } from '../utils/image-transform.js';
-import { sendStoredObject } from '../utils/send-stored-object.js';
+import { sendStoredObject, type StoredObjectResponse } from '../utils/send-stored-object.js';
 
 /**
  * Asset delivery on the CDN API (no token): transformed images, the original file and downloads. A Firestore asset
  * id (imported from Firebase) redirects to the UUID URL.
  */
 @Public()
-@Controller('api/v1/spaces/:spaceId')
+@Controller(CDN_SPACE_ROUTES)
 export class AssetCdnController {
   constructor(private readonly assetDeliveryService: AssetDeliveryService) {}
 
@@ -78,7 +79,7 @@ export class AssetCdnController {
       this.sendBadRequest(
         reply,
         `Unsupported '${offending}' parameter on this route. It serves the stored bytes and applies no transform. ` +
-          'Use GET /api/v1/spaces/{spaceId}/assets/{assetId} for transforms.',
+          `Use GET ${CDN_API}/spaces/{spaceId}/assets/{assetId} for transforms.`,
       );
       return;
     }
@@ -90,12 +91,8 @@ export class AssetCdnController {
     // `orig` is reserved for the stored bytes, keeping this tag distinct from every rendition's.
     if (stored.md5 && this.notModified(request, reply, buildAssetETag(stored.md5, '', false))) return;
     const policy = assetResponsePolicy(stored.type, attachment);
-    void reply
-      .header('cache-control', publicCache(CACHE_ASSET_MAX_AGE))
-      .header('content-disposition', buildContentDisposition(stored.filename, policy.attachment))
-      .headers(policy.headers)
-      .type(policy.contentType);
-    this.sendObject(request, reply, stored.key, stored.size);
+    const headers = this.objectHeaders(stored.filename, policy);
+    await this.sendObject(request, reply, { key: stored.key, size: stored.size, headers });
   }
 
   /** `GET /assets/:id`: transforms (`w`, `h`, `f`, `q`, `fit`, `thumbnail`) and quality normalisation. */
@@ -113,7 +110,7 @@ export class AssetCdnController {
     }
     if (planned.kind === 'canonical') {
       // Oversized requests redirect to the size the source can produce: one URL, one response.
-      const target = `/api/v1/spaces/${spaceId}/assets/${assetId}${buildAssetQuery(planned.query)}`;
+      const target = `${cdnBase(request)}/spaces/${spaceId}/assets/${assetId}${buildAssetQuery(planned.query)}`;
       void reply.header('cache-control', publicCache(CACHE_ASSET_MAX_AGE)).redirect(target, 302);
       return;
     }
@@ -122,20 +119,20 @@ export class AssetCdnController {
     if (plan.md5 && this.notModified(request, reply, buildAssetETag(plan.md5, plan.etagSuffix, plan.thumbnail))) return;
 
     const rendition = await this.assetDeliveryService.render(plan);
+    if (rendition.kind === 'missing') {
+      this.sendMissingFile(reply);
+      return;
+    }
     if (rendition.kind === 'bad-request') {
       this.sendBadRequest(reply, rendition.message);
       return;
     }
     const policy = assetResponsePolicy(rendition.contentType, false);
-    void reply
-      .header('cache-control', publicCache(CACHE_ASSET_MAX_AGE))
-      .header('content-disposition', buildContentDisposition(rendition.filename, policy.attachment))
-      .headers(policy.headers)
-      .type(policy.contentType);
+    const headers = this.objectHeaders(rendition.filename, policy);
     if (rendition.output) {
-      void reply.send(rendition.output);
+      void reply.headers(headers).send(rendition.output);
     } else {
-      this.sendObject(request, reply, plan.key, plan.size);
+      await this.sendObject(request, reply, { key: plan.key, size: plan.size, headers });
     }
   }
 
@@ -163,7 +160,22 @@ export class AssetCdnController {
     sendV1Error(reply, 400, 'invalid-argument', message, { cacheControl: publicCache(CACHE_BAD_REQUEST_MAX_AGE) });
   }
 
-  private sendObject(request: FastifyRequest, reply: FastifyReply, key: string, size: number): void {
-    sendStoredObject(request, reply, size, range => this.assetDeliveryService.createReadStream(key, range));
+  private objectHeaders(filename: string, policy: AssetResponsePolicy): Record<string, string> {
+    return {
+      'cache-control': publicCache(CACHE_ASSET_MAX_AGE),
+      'content-disposition': buildContentDisposition(filename, policy.attachment),
+      'content-type': policy.contentType,
+      ...policy.headers,
+    };
+  }
+
+  private async sendObject(request: FastifyRequest, reply: FastifyReply, response: StoredObjectResponse): Promise<void> {
+    if (!(await sendStoredObject(request, reply, this.assetDeliveryService, response))) this.sendMissingFile(reply);
+  }
+
+  /** The row is there and its file is not, found out after `notModified` set the file's tag. */
+  private sendMissingFile(reply: FastifyReply): void {
+    void reply.removeHeader('etag');
+    this.sendMissing(reply, true);
   }
 }

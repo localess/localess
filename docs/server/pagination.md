@@ -1,8 +1,7 @@
 # Pagination
 
-> Part of the [server rules](README.md). Decision records: [round 1](../superpowers/specs/2026-10-18-server-pagination-design.md)
-> (Users, Spaces), [round 2](../superpowers/specs/2026-10-19-pagination-round-2-design.md) (Tasks, webhook logs,
-> Assets, Contents).
+> Part of the [server rules](README.md). Paged in two rounds (2026-10-18: Users, Spaces; 2026-10-19: Tasks, webhook
+> logs, Assets, Contents).
 
 - **Rule:** a list that may grow is paged on the server: the endpoint answers `Page<T>` for a `Pageable` query, and the
   screen asks for one page at a time. Paging, sorting, search and filters all happen on the server.
@@ -30,7 +29,7 @@ interface Pageable<S> { page: number; size: number; sort: S; direction: 'asc' | 
 
 - No `totalPages`: `Math.ceil(total / size)`. A page past the end answers `items: []` with the real `total`.
 - **Ties never repeat or skip a row:** every order ends with the id.
-- **Several values for one filter repeat the parameter:** `status=ERROR&status=FINISHED` (Fastify reads an array, one
+- **Several values for one filter repeat the parameter:** `status=error&status=finished` (Fastify reads an array, one
   value a string; `zMultiValue` accepts both).
 - `search` is a case-insensitive "contains" over the fields the endpoint names, matched literally (`%` and `_` are
   text).
@@ -46,6 +45,7 @@ interface Pageable<S> { page: number; size: number; sort: S; direction: 'asc' | 
    export const zTaskPageable = zPageable(TASK_SORT_FIELDS, 'createdAt', 'desc').extend({
      search: zSearch,
      kind: zMultiValue(Object.values(TaskKind) as [TaskKind, ...TaskKind[]]).optional(),
+     status: zMultiValue(Object.values(TaskStatus) as [TaskStatus, ...TaskStatus[]]).optional(),
    });
    export type TaskPageable = z.infer<typeof zTaskPageable>;
    ```
@@ -94,8 +94,8 @@ interface Pageable<S> { page: number; size: number; sort: S; direction: 'asc' | 
 The Tasks list is the reference; each step names the file.
 
 1. `packages/shared/src/models/task.model.ts` (`TASK_SORT_FIELDS`) and `task.zod.ts` (`zTaskPageable`, `TaskPageable`).
-2. `modules/tasks/repositories/task.repository.ts`: `findAll(spaceId, query)` and `findAllCount(spaceId, query)`, one private `where`.
-3. `modules/tasks/services/task.service.ts`: `findAll(spaceId, query)` → `Page<Task>`.
+2. `modules/tasks/repositories/task.repository.ts`: `findAll(spaceId, kinds, query)` and `findAllCount(spaceId, kinds, query)` (`kinds`: those the user's role may read), one private `where`.
+3. `modules/tasks/services/task.service.ts`: `findAll(spaceId, query, user)` → `Page<Task>`.
 4. `modules/tasks/controllers/task.controller.ts`: `findAll(@Query({ schema: zTaskPageable }) query)`.
 5. `apps/server/test/tasks-paging.test.ts`.
 6. `apps/web/src/app/core/services/task.service.ts`: `findAll(spaceId, params)`, the controller's name.
@@ -107,8 +107,8 @@ The Tasks list is the reference; each step names the file.
 - **List** — `GET …/translations` answers `Page<Translation>` (`zTranslationPageable`: sort `key`, `createdAt`,
   `updatedAt`, default `key`; the web reads 50 at a time as the list scrolls, `TranslationPages`). Filters: `search` (the key, or the value in `locale`;
   case-insensitive contains), `key` (this key in any letter case: the add and rename dialogs' check), `label`
-  (repeated: any of them), `status` (`TRANSLATED`, `PARTIALLY_TRANSLATED`, `UNTRANSLATED` over the space's locales)
-  and `localeStatus` (`TRANSLATED`, `UNTRANSLATED` in `locale`).
+  (repeated: any of them), `status` (`translated`, `partially_translated`, `untranslated` over the space's locales)
+  and `localeStatus` (`translated`, `untranslated` in `locale`).
 - **Tree** — `GET …/translations/nodes?parent=` answers one level of the key tree as `Page<TranslationNode>`: each
   dotted segment below `parent` once (`name`, `path`), its translation when the path is itself a key, and how many
   matching keys lie below it (`children`). The same filters apply, so a group's count is its matches. A prefix
@@ -129,7 +129,7 @@ answers the full document for the editor).
   `createdAt`, `updatedAt`), then the id.
 - `parentId`: the folder; **absent: the root**. `deep=true`: everything under it at any depth (a recursive subquery);
   under the root, the whole space.
-- `kind` (`FOLDER` / `DOCUMENT`), `search` (the name or the slug, anywhere, case-insensitive, wildcards literal).
+- `kind` (`folder` / `document`), `search` (the name or the slug, anywhere, case-insensitive, wildcards literal).
 
 The Contents table and the References picker read one page (`ContentService.findAll` with a `FolderList`, the folder,
 search and scope state they share; the folder read from `SpaceStore.contentFolderId`, the picker's from its own signal:
@@ -144,8 +144,8 @@ instead, held live by `SpaceStore` (see "Not paged" below). Tests: `apps/server/
   `updatedAt`), then the name, then the id. Folders have no size nor type: by name among themselves whatever the sort.
 - `parentId`: the folder; **absent: the root**. `deep=true`: everything under it at any depth (a recursive subquery);
   under the root, the whole space.
-- `kind` (`FOLDER` / `FILE`), `fileType` (an Asset field's `AssetFileType`: files of that media type, through
-  `ASSET_FILE_TYPE_MIME`; folders stay listed, to browse; `ANY` filters nothing), `search` (the name, anywhere,
+- `kind` (`folder` / `file`), `fileType` (an Asset field's `AssetFileType`: files of that media type, through
+  `ASSET_FILE_TYPE_MIME`; folders stay listed, to browse; `any` filters nothing), `search` (the name, anywhere,
   case-insensitive, wildcards literal).
 
 The Assets page (list and grid) and the asset picker read one page (`AssetService.findAll` with a `FolderList`, as
@@ -169,5 +169,5 @@ Contents; the folder read from `SpaceStore.assetFolderId`, the picker's from its
     read only once an editor shows an Asset or Assets field (`SpaceStore.loadAssetFiles()`): what those fields show.
   Each is read again on every change event of its entity; patching from the event instead is a roadmap item
   ([content-store-patch](../roadmap/content-store-patch.md)).
-- `SpaceStore` reads every space (100 a page): paging Spaces buys consistency and a faster admin table, not
-  scalability, until the switcher searches the server.
+- `SpaceStore` reads every space's id and name (`GET /spaces/names`, unpaged): paging Spaces buys consistency and a
+  faster admin table, not scalability, until the switcher searches the server.

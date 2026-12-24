@@ -40,7 +40,7 @@ describe('TasksComponent', () => {
     vi.clearAllMocks();
   });
 
-  function setup(tasks: Task[] = [], role: UserRole = 'ADMIN') {
+  function setup(tasks: Task[] = [], role: UserRole = 'admin') {
     const findAll = vi.fn().mockReturnValue(of({ items: tasks, page: 0, size: 20, total: tasks.length }));
     const downloadUrl = vi.fn().mockReturnValue(of('https://download-url'));
     const deleteTask = vi.fn().mockReturnValue(of(undefined));
@@ -76,7 +76,7 @@ describe('TasksComponent', () => {
     expect(findAll).toHaveBeenCalledTimes(1);
     expect(findAll.mock.calls[0][0]).toBe('space-1');
     expect(findAll.mock.calls[0][1].toString()).toBe(
-      'page=0&size=20&kind=SCHEMA_EXPORT&kind=SCHEMA_IMPORT&kind=TRANSLATION_EXPORT&kind=TRANSLATION_IMPORT',
+      'page=0&size=20&kind=schema_export&kind=schema_import&kind=translation_export&kind=translation_import',
     );
     expect(component.dataSource.filteredData()).toEqual(tasks);
     expect(component.page.total()).toBe(2);
@@ -85,16 +85,16 @@ describe('TasksComponent', () => {
 
   it('the Kind filter offers only the imports and exports the role may start', () => {
     const kinds = (role: UserRole) => setup([], role).component.filters[0].options.map(it => it.value);
-    expect(kinds('TRANSLATOR')).toEqual([]);
+    expect(kinds('translator')).toEqual([]);
     TestBed.resetTestingModule();
-    expect(kinds('EDITOR')).toEqual(['TRANSLATION_EXPORT', 'TRANSLATION_IMPORT']);
+    expect(kinds('editor')).toEqual(['translation_export', 'translation_import']);
     TestBed.resetTestingModule();
-    expect(kinds('ADMIN')).toEqual(['SCHEMA_EXPORT', 'SCHEMA_IMPORT', 'TRANSLATION_EXPORT', 'TRANSLATION_IMPORT']);
+    expect(kinds('admin')).toEqual(['schema_export', 'schema_import', 'translation_export', 'translation_import']);
   });
 
   it('asks only for the imports and exports, also when the Kind filter is cleared', () => {
-    const { fixture, component, findAll } = setup([], 'EDITOR');
-    const editorKinds = 'kind=TRANSLATION_EXPORT&kind=TRANSLATION_IMPORT';
+    const { fixture, component, findAll } = setup([], 'editor');
+    const editorKinds = 'kind=translation_export&kind=translation_import';
     expect(findAll.mock.lastCall![1].toString()).toBe(`page=0&size=20&${editorKinds}`);
 
     component.onFilterChange({ search: '', kind: [], status: [] });
@@ -132,10 +132,10 @@ describe('TasksComponent', () => {
     const { fixture, component, findAll } = setup();
     component.list.page.set(2);
 
-    component.onFilterChange({ search: ' backup ', kind: ['SCHEMA_EXPORT', 'TRANSLATION_EXPORT'], status: [] });
+    component.onFilterChange({ search: ' backup ', kind: ['schema_export', 'translation_export'], status: [] });
     fixture.detectChanges();
 
-    expect(findAll.mock.lastCall![1].toString()).toBe('page=0&size=20&search=backup&kind=SCHEMA_EXPORT&kind=TRANSLATION_EXPORT');
+    expect(findAll.mock.lastCall![1].toString()).toBe('page=0&size=20&search=backup&kind=schema_export&kind=translation_export');
   });
 
   it('onSortChange() asks for the creation time in the direction chosen', () => {
@@ -145,7 +145,7 @@ describe('TasksComponent', () => {
     fixture.detectChanges();
 
     expect(findAll.mock.lastCall![1].toString()).toBe(
-      'page=0&size=20&sort=createdAt&direction=asc&kind=SCHEMA_EXPORT&kind=SCHEMA_IMPORT&kind=TRANSLATION_EXPORT&kind=TRANSLATION_IMPORT',
+      'page=0&size=20&sort=createdAt&direction=asc&kind=schema_export&kind=schema_import&kind=translation_export&kind=translation_import',
     );
   });
 

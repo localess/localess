@@ -6,7 +6,6 @@ import { createServer as createHttpServer } from 'node:http';
 import { createServer as createTcpServer } from 'node:net';
 import { resolve } from 'node:path';
 
-import { OAuth2Server } from 'oauth2-mock-server';
 import pg from 'pg';
 
 const root = resolve(import.meta.dirname, '../../..');
@@ -41,33 +40,6 @@ if (databaseUrl) {
   await client.query('drop schema if exists drizzle cascade; drop schema if exists public cascade; create schema public');
   await client.end();
 }
-
-// A mock OpenID provider for Google and Microsoft sign-in. It signs in whoever the test names: tests add `e2e_email`
-// (and optionally `e2e_sub`, `e2e_name`, `e2e_verified=false`) to the authorize URL (tests/support/oauth.ts); the
-// claims are kept by the issued code and put into the ID token when the server redeems it.
-const idp = new OAuth2Server();
-await idp.issuer.keys.generate('RS256');
-await idp.start(Number(process.env.E2E_IDP_PORT ?? 3101), '127.0.0.1');
-const claimsByCode = new Map();
-idp.service.on('beforeAuthorizeRedirect', ({ url }, req) => {
-  const query = new URL(req.url ?? '', 'http://idp').searchParams;
-  const email = query.get('e2e_email');
-  if (!email) return;
-  const verified = query.get('e2e_verified') !== 'false';
-  claimsByCode.set(url.searchParams.get('code'), {
-    sub: query.get('e2e_sub') ?? `sub-${email}`,
-    email,
-    name: query.get('e2e_name') ?? undefined,
-    // Google's and Microsoft's ways of saying the email is verified.
-    email_verified: verified,
-    xms_edov: verified,
-  });
-});
-idp.service.on('beforeTokenSigning', (token, req) => {
-  const claims = claimsByCode.get(req.body?.code);
-  // The ID token only (it carries the nonce), not the access token.
-  if (claims && 'nonce' in token.payload) Object.assign(token.payload, claims);
-});
 
 // A mail catcher for "forgot password" emails: the least of SMTP (no TLS, no auth), and the received mails as JSON at
 // `GET /messages` on the next port, for tests/support/mail.ts.
@@ -150,8 +122,6 @@ const server = spawn(process.execPath, ['--enable-source-maps', serverMain], {
     ...process.env,
     ...(databaseUrl ? { DATABASE_URL: databaseUrl } : {}),
     LOCALESS_STATIC_DIR: staticDir,
-    LOCALESS_GOOGLE_ISSUER: idp.issuer.url,
-    LOCALESS_MICROSOFT_ISSUER: idp.issuer.url,
     LOCALESS_SMTP_URL: `smtp://127.0.0.1:${mailPort}`,
     LOCALESS_UNSPLASH_API_URL: `http://127.0.0.1:${unsplashPort}`,
   },
@@ -165,7 +135,6 @@ for (const signal of ['SIGINT', 'SIGTERM']) {
   process.on(signal, () => {
     stopping = true;
     server.kill(signal);
-    void idp.stop();
     smtp.close();
     mailbox.close();
     unsplash.close();

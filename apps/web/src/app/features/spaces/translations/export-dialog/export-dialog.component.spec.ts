@@ -30,7 +30,7 @@ describe('ExportDialogComponent', () => {
   it('defaults to the full Localess file, with no locale selected', () => {
     const { component } = setup({ locales });
 
-    expect(component.form.value).toEqual({ kind: 'FULL', locale: null });
+    expect(component.form.value).toEqual({ kind: 'full', locale: null });
     expect(component.form.valid).toBe(true);
   });
 
@@ -38,26 +38,26 @@ describe('ExportDialogComponent', () => {
     const { component } = setup({ locales });
 
     expect(component.exportKinds).toEqual([
-      { key: 'FULL', value: 'All translations (Localess file)' },
-      { key: 'LOCALE', value: 'One locale (key-value JSON)' },
+      { key: 'full', value: 'All translations (Localess file)' },
+      { key: 'locale', value: 'One locale (key-value JSON)' },
     ]);
   });
 
   it('one locale needs the locale chosen', () => {
     const { component, close } = setup({ locales });
 
-    component.form.patchValue({ kind: 'LOCALE' });
+    component.form.patchValue({ kind: 'locale' });
     expect(component.form.valid).toBe(false);
     component.form.patchValue({ locale: 'de' });
     expect(component.form.valid).toBe(true);
     component.save();
-    expect(close).toHaveBeenCalledWith({ kind: 'LOCALE', locale: 'de' });
+    expect(close).toHaveBeenCalledWith({ kind: 'locale', locale: 'de' });
   });
 
   it('kindItemToString() shows the friendly kind label, or falls back to the raw value', () => {
     const { component } = setup({ locales });
 
-    expect(component['kindItemToString']('LOCALE')).toBe('One locale (key-value JSON)');
+    expect(component['kindItemToString']('locale')).toBe('One locale (key-value JSON)');
     expect(component['kindItemToString']('unknown')).toBe('unknown');
   });
 
@@ -76,7 +76,7 @@ describe('ExportDialogComponent', () => {
       ],
     });
     const fixture = TestBed.createComponent(ExportDialogComponent);
-    fixture.componentInstance.form.patchValue({ kind: 'LOCALE' });
+    fixture.componentInstance.form.patchValue({ kind: 'locale' });
     fixture.detectChanges();
 
     const element: HTMLElement = fixture.nativeElement;

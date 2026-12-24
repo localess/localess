@@ -5,6 +5,7 @@ import type { FastifyReply, FastifyRequest } from 'fastify';
 import { CurrentToken } from '../../../auth/request-context.js';
 import { CdnToken } from '../../../auth/token-auth.decorators.js';
 import type { ApiToken } from '../../../auth/utils/api-token.js';
+import { CDN_SPACE_ROUTES, cdnBase } from '../../../infra/http/v1/api-paths.js';
 import {
   identifySpaceLocale,
   isDraft,
@@ -17,6 +18,7 @@ import {
 } from '../../../infra/http/v1/v1-request.js';
 import { q, sendV1Error } from '../../../infra/http/v1/v1-response.js';
 import { TranslationDeliveryService } from '../services/translation-delivery.service.js';
+import { TRANSLATIONS_NOT_FOUND } from '../utils/translation.utils.js';
 
 /**
  * Translations on the CDN API: the published (or draft) map for a locale (`?token=` with a public or preview token,
@@ -27,10 +29,10 @@ import { TranslationDeliveryService } from '../services/translation-delivery.ser
   draft: TokenType.PREVIEW,
   reason: {
     published: 'Published translations require a public or preview token.',
-    draft: 'This request includes a `version` query parameter, which requires a preview token.',
+    draft: 'This request asks for `version=draft`, which requires a preview token.',
   },
 })
-@Controller('api/v1/spaces/:spaceId')
+@Controller(CDN_SPACE_ROUTES)
 export class TranslationCdnController {
   constructor(private readonly translationDeliveryService: TranslationDeliveryService) {}
 
@@ -46,18 +48,19 @@ export class TranslationCdnController {
       ? await this.translationDeliveryService.findDraft(spaceId, actualLocale)
       : await this.translationDeliveryService.findPublished(spaceId, actualLocale, space.defaultLocaleId);
     if (!snapshot) {
-      sendV1Error(reply, 404, 'not-found', 'File not found, Publish first.');
+      sendV1Error(reply, 404, 'not-found', TRANSLATIONS_NOT_FOUND.message, { details: TRANSLATIONS_NOT_FOUND.details });
       return;
     }
     // Each map answers to its own build time: an edit never moves the published cv, a publish never the draft one.
     const current = snapshot.builtAt.getTime();
     if (needsRedirect(cv, current)) {
-      let url = `/api/v1/spaces/${spaceId}/translations/${q(locale)}?cv=${current}`;
+      let url = `${cdnBase(request)}/spaces/${spaceId}/translations/${q(locale)}?cv=${current}`;
       if (version) url += `&version=${q(version)}`;
       url += `&token=${q(tokenId)}`;
       redirectToVersion(reply, url, token);
       return;
     }
-    sendJson(reply, snapshot.data);
+    // The locale served: the requested one, else the default locale it fell back to (unknown, or never published).
+    sendJson(reply, snapshot.data, snapshot.locale);
   }
 }

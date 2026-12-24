@@ -35,7 +35,7 @@ const rootSchema: Schema = {
   id: 'root1',
   name: 'root1',
   type: SchemaType.ROOT,
-  fields: [{ name: 'child', kind: SchemaFieldKind.SCHEMA } as never],
+  fields: [{ name: 'child', kind: SchemaFieldKind.SCHEMA, schemas: ['child1'] } as never],
 } as unknown as Schema;
 
 const childSchema: Schema = { id: 'child1', name: 'child1', type: SchemaType.NODE, fields: [] } as unknown as Schema;
@@ -72,12 +72,14 @@ describe('EditDocumentComponent', () => {
     vi.unstubAllGlobals();
   });
 
-  function setup(document: ContentDocument, options: { schemas?: Schema[]; selectedSpace?: Space } = {}) {
-    const schemas = options.schemas ?? [rootSchema, childSchema];
+  function setup(document: ContentDocument, options: { schemas?: Schema[]; selectedSpace?: Space; documentIds?: string[] } = {}) {
+    const schemas = signal(options.schemas ?? [rootSchema, childSchema]);
+    const contentById = signal(new Map((options.documentIds ?? []).map(id => [id, { id, kind: ContentKind.DOCUMENT }])));
     const selectedSpace = signal(options.selectedSpace ?? space());
 
     const publish = vi.fn().mockReturnValue(of(undefined));
     const unpublish = vi.fn().mockReturnValue(of(undefined));
+    const resolve = vi.fn().mockReturnValue(of({ assets: {}, links: {}, references: {} }));
     const updateDocumentData = vi.fn().mockReturnValue(of(undefined));
     const translateBatch = vi.fn().mockReturnValue(of({ items: [], failed: [] }));
     const firstValue = vi.fn().mockReturnValue(of('token1'));
@@ -85,26 +87,33 @@ describe('EditDocumentComponent', () => {
     const navigate = vi.fn();
     const success = vi.fn();
     const error = vi.fn();
+    const warning = vi.fn();
     const open = vi.fn();
 
     TestBed.overrideComponent(EditDocumentComponent, { set: { template: '<div></div>' } });
     TestBed.configureTestingModule({
       providers: [
-        { provide: ContentService, useValue: { publish, unpublish, updateData: updateDocumentData } },
+        { provide: ContentService, useValue: { publish, unpublish, updateData: updateDocumentData, resolve } },
         { provide: TranslateService, useValue: { translateBatch } },
         { provide: SpaceTokenService, useValue: { firstValue } },
         { provide: HlmDialogService, useValue: { open } },
-        { provide: NotificationService, useValue: { success, error } },
+        { provide: NotificationService, useValue: { success, error, warning } },
         { provide: PlatformService, useValue: { isActionSave } },
         { provide: Router, useValue: { navigate } },
         {
           provide: SpaceStore,
           useValue: {
             documents: signal([]),
-            schemas: signal(schemas),
+            schemas,
             selectedSpace,
             locales: computed(() => (selectedSpace()?.spaceLocales ?? []).flatMap(it => (it.locale ? [it.locale] : []))),
             defaultLocale: computed(() => selectedSpace()?.defaultLocale),
+            schemasLoaded: signal(true),
+            contentsLoaded: signal(true),
+            contentById,
+            assetFilesLoaded: signal(false),
+            assetFileById: signal(new Map()),
+            loadAssetFiles: vi.fn(),
           },
         },
       ],
@@ -117,16 +126,19 @@ describe('EditDocumentComponent', () => {
     return {
       component: fixture.componentInstance,
       fixture,
+      schemas,
       selectedSpace,
       publish,
       unpublish,
       updateDocumentData,
+      resolve,
       translateBatch,
       firstValue,
       isActionSave,
       navigate,
       success,
       error,
+      warning,
       open,
     };
   }
@@ -311,6 +323,120 @@ describe('EditDocumentComponent', () => {
       expect(component.isSaveLoading()).toBe(false);
     });
 
+    it('keeps a block whose schema was deleted, and says so after the save', () => {
+      const { component, updateDocumentData, success, warning } = setup(
+        documentOf({ _id: 'd1', _schema: 'root1', child: { _id: 'c1', _schema: 'child1' } }),
+        { schemas: [rootSchema] },
+      );
+
+      component.save();
+
+      expect(updateDocumentData).toHaveBeenCalledWith('space-1', 'doc1', {
+        _id: 'd1',
+        _schema: 'root1',
+        child: { _id: 'c1', _schema: 'child1' },
+      });
+      expect(success).not.toHaveBeenCalled();
+      expect(warning).toHaveBeenCalledWith(expect.stringContaining('Saved in draft. 1 value points to deleted content'));
+    });
+
+    it('keeps the option values their enum no longer has, and says so after the save', () => {
+      const colorRoot = {
+        id: 'root1',
+        name: 'root1',
+        type: SchemaType.ROOT,
+        fields: [{ name: 'color', kind: SchemaFieldKind.OPTION, source: 'colors', translatable: true }],
+      } as unknown as Schema;
+      const colors = { id: 'colors', name: 'colors', type: SchemaType.ENUM, values: [{ name: 'Red', value: 'red' }] } as unknown as Schema;
+      const { component, updateDocumentData, warning } = setup(
+        documentOf({ _id: 'd1', _schema: 'root1', color: 'red', color_i18n_de: 'green' }),
+        { schemas: [colorRoot, colors] },
+      );
+
+      component.save();
+
+      expect(updateDocumentData).toHaveBeenCalledWith('space-1', 'doc1', {
+        _id: 'd1',
+        _schema: 'root1',
+        color: 'red',
+        color_i18n_de: 'green',
+      });
+      expect(warning).toHaveBeenCalledWith(expect.stringContaining('1 value points to deleted content'));
+    });
+
+    it('does not save when a required field holds only something deleted', () => {
+      const refRoot = {
+        id: 'root1',
+        name: 'root1',
+        type: SchemaType.ROOT,
+        fields: [{ name: 'related', kind: SchemaFieldKind.REFERENCE, required: true }],
+      } as unknown as Schema;
+      const { component, updateDocumentData, error } = setup(
+        documentOf({ _id: 'd1', _schema: 'root1', related: { kind: 'reference', uri: 'gone' } }),
+        { schemas: [refRoot], documentIds: ['other'] },
+      );
+
+      component.save();
+
+      expect(updateDocumentData).not.toHaveBeenCalled();
+      expect(error).toHaveBeenCalledWith('Content is not valid. Please check all fields are filled correctly.');
+      expect(component.contentErrors.map(it => [it.fieldName, it.errors])).toEqual([['related', { required: true }]]);
+    });
+
+    it('saves, with the warning, when the field that holds something deleted is optional', () => {
+      const refRoot = {
+        id: 'root1',
+        name: 'root1',
+        type: SchemaType.ROOT,
+        fields: [{ name: 'related', kind: SchemaFieldKind.REFERENCE }],
+      } as unknown as Schema;
+      const { component, updateDocumentData, warning } = setup(
+        documentOf({ _id: 'd1', _schema: 'root1', related: { kind: 'reference', uri: 'gone' } }),
+        { schemas: [refRoot], documentIds: ['other'] },
+      );
+
+      component.save();
+
+      expect(updateDocumentData).toHaveBeenCalled();
+      expect(warning).toHaveBeenCalledWith(expect.stringContaining('1 value points to deleted content'));
+    });
+
+    it('removeSelectedBlock() removes the block the form shows and takes the form up to the block that held it', () => {
+      const { component } = setup(documentOf({ _id: 'd1', _schema: 'root1', child: { _id: 'c1', _schema: 'gone' } }));
+      component.navigateToSchemaForwards({ contentId: 'c1', schemaName: 'gone', fieldName: 'child' });
+      expect(component.isSchemaDeleted('gone')).toBe(true);
+      expect(component.isSchemaDeleted('child1')).toBe(false);
+
+      component.removeSelectedBlock();
+
+      expect(component.schemaPath().map(it => it.contentId)).toEqual(['d1']);
+      expect(component.selectedDocumentData).toBe(component.documentData);
+      expect(component.documentData['child']).toBeUndefined();
+    });
+
+    it('opens a document whose schema was deleted, to read it', () => {
+      const { component } = setup(documentOf({ _id: 'd1', _schema: 'root1', title: 'Hello' }), { schemas: [childSchema] });
+
+      expect(component.formReady()).toBe(true);
+      expect(component.isSchemaDeleted(component.selectedDocumentData._schema)).toBe(true);
+      expect(component.schemaPath().map(it => it.contentId)).toEqual(['d1']);
+    });
+
+    it('keeps every block and says nothing when each field lists its blocks', () => {
+      const { component, updateDocumentData, warning } = setup(
+        documentOf({ _id: 'd1', _schema: 'root1', child: { _id: 'c1', _schema: 'child1' } }),
+      );
+
+      component.save();
+
+      expect(updateDocumentData).toHaveBeenCalledWith('space-1', 'doc1', {
+        _id: 'd1',
+        _schema: 'root1',
+        child: { _id: 'c1', _schema: 'child1' },
+      });
+      expect(warning).not.toHaveBeenCalled();
+    });
+
     it('notifies an error on a failed save, and Save can be pressed again', async () => {
       vi.useFakeTimers();
       const { component, updateDocumentData, error } = setup(documentOf({ _id: 'd1', _schema: 'root1' }));
@@ -409,7 +535,10 @@ describe('EditDocumentComponent', () => {
     it('tags input, change and the on-connect update with the edited document id', () => {
       const { component } = setup(documentOf({ _id: 'root-id', _schema: 'root1' }));
       const sendEvent = vi.fn();
-      vi.spyOn(component, 'previewComponent').mockReturnValue({ sendEvent } as unknown as ContentPreviewComponent);
+      vi.spyOn(component, 'previewComponent').mockReturnValue({
+        sendEvent,
+        iframeStatus: () => 'connected',
+      } as unknown as ContentPreviewComponent);
 
       component.onFormChange();
       component.onStructureChange();
@@ -420,6 +549,75 @@ describe('EditDocumentComponent', () => {
         ['change', 'doc1'],
         ['change', 'doc1'],
       ]);
+    });
+
+    const linkSchema = { ...rootSchema, fields: [{ name: 'cta', kind: SchemaFieldKind.LINK, translatable: true }] } as unknown as Schema;
+    const linked = {
+      _id: 'root-id',
+      _schema: 'root1',
+      cta: { kind: 'link', type: 'content', target: '_self', uri: 'about' },
+      cta_i18n_de: { kind: 'link', type: 'content', target: '_self', uri: 'ueber' },
+    };
+
+    it('sends what the data points to in the selected locale, read again after a save and for a page that just loaded', () => {
+      const { component, resolve } = setup(documentOf(linked), { schemas: [linkSchema], documentIds: ['about', 'ueber'] });
+      const about = { id: 'about', fullSlug: 'about' };
+      resolve.mockReturnValue(of({ links: { about }, references: {}, assets: {} }));
+      const sendEvent = vi.fn();
+      vi.spyOn(component, 'previewComponent').mockReturnValue({
+        sendEvent,
+        iframeStatus: () => 'connected',
+      } as unknown as ContentPreviewComponent);
+
+      component.onFormChange();
+      component.onFormChange();
+      expect(sendEvent).toHaveBeenLastCalledWith(expect.objectContaining({ type: 'input', links: { about }, references: {}, assets: {} }));
+      expect(resolve).toHaveBeenCalledExactlyOnceWith('space-1', { locale: 'default', links: ['about'], references: [], assets: [] });
+
+      component.save();
+      component.onFormChange();
+      expect(resolve).toHaveBeenCalledTimes(2);
+      component.onPreviewConnected();
+      expect(resolve).toHaveBeenCalledTimes(3);
+
+      component.selectedLocale.set(de);
+      component.onFormChange();
+      expect(resolve).toHaveBeenLastCalledWith('space-1', { locale: 'de', links: ['ueber'], references: [], assets: [] });
+    });
+
+    it('reads nothing while no page is connected', () => {
+      const { component, resolve } = setup(documentOf(linked), { schemas: [linkSchema] });
+      component.onFormChange();
+      vi.spyOn(component, 'previewComponent').mockReturnValue({
+        sendEvent: vi.fn(),
+        iframeStatus: () => 'loading',
+      } as unknown as ContentPreviewComponent);
+      component.onFormChange();
+      expect(resolve).not.toHaveBeenCalled();
+    });
+  });
+
+  it('sends the preview its content once the schemas have loaded, never without them (the page would go blank)', () => {
+    const data = { _id: 'root-id', _schema: 'root1', child: { _id: 'child-id', _schema: 'child1' } };
+    const { component, fixture, schemas } = setup(documentOf(data), { schemas: [] });
+    const sendEvent = vi.fn();
+    (component as unknown as { previewComponent: () => Partial<ContentPreviewComponent> }).previewComponent = () => ({
+      sendEvent,
+      iframeStatus: signal('connected' as const),
+    });
+
+    component.onPreviewConnected();
+    expect(sendEvent).not.toHaveBeenCalled();
+
+    schemas.set([rootSchema, childSchema]);
+    fixture.detectChanges();
+    expect(sendEvent).toHaveBeenCalledExactlyOnceWith({
+      type: 'change',
+      documentId: 'doc1',
+      data,
+      links: {},
+      references: {},
+      assets: {},
     });
   });
 
@@ -449,7 +647,10 @@ describe('EditDocumentComponent', () => {
       const data = { _id: 'root-id', _schema: 'root1', child: { _id: 'child-id', _schema: 'child1' } };
       const { component } = setup(documentOf(data));
       const sendEvent = vi.fn();
-      vi.spyOn(component, 'previewComponent').mockReturnValue({ sendEvent } as unknown as ContentPreviewComponent);
+      vi.spyOn(component, 'previewComponent').mockReturnValue({
+        sendEvent,
+        iframeStatus: () => 'connected',
+      } as unknown as ContentPreviewComponent);
 
       component.navigateToSchemaForwards({ contentId: 'child-id', schemaName: 'child1', fieldName: 'child' });
       component.navigateToSchemaBackwards({ contentId: 'root-id', schemaName: 'root1', fieldName: '' });
@@ -465,7 +666,10 @@ describe('EditDocumentComponent', () => {
       const { component } = setup(documentOf(data));
       component.navigateToSchemaForwards({ contentId: 'child-id', schemaName: 'child1', fieldName: 'children' });
       const sendEvent = vi.fn();
-      vi.spyOn(component, 'previewComponent').mockReturnValue({ sendEvent } as unknown as ContentPreviewComponent);
+      vi.spyOn(component, 'previewComponent').mockReturnValue({
+        sendEvent,
+        iframeStatus: () => 'connected',
+      } as unknown as ContentPreviewComponent);
       const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
       component.documentData['children'] = [];
 
@@ -624,7 +828,7 @@ describe('EditDocumentComponent', () => {
       id: 'root1',
       name: 'root1',
       type: SchemaType.ROOT,
-      fields: [{ name: 'children', kind: SchemaFieldKind.SCHEMAS } as never],
+      fields: [{ name: 'children', kind: SchemaFieldKind.SCHEMAS, schemas: ['child1'] } as never],
     } as unknown as Schema;
     const children = () => [
       { _id: 'a', _schema: 'child1' },
@@ -635,7 +839,10 @@ describe('EditDocumentComponent', () => {
     function setupList() {
       const result = setup(documentOf({ _id: 'root-id', _schema: 'root1', children: children() }), { schemas: [listSchema, childSchema] });
       const sendEvent = vi.fn();
-      vi.spyOn(result.component, 'previewComponent').mockReturnValue({ sendEvent } as unknown as ContentPreviewComponent);
+      vi.spyOn(result.component, 'previewComponent').mockReturnValue({
+        sendEvent,
+        iframeStatus: () => 'connected',
+      } as unknown as ContentPreviewComponent);
       const select = (id: string) =>
         result.component.navigateToSchemaForwards({ contentId: id, schemaName: 'child1', fieldName: 'children' });
       const ids = () => (result.component.documentData['children'] as { _id: string }[] | undefined)?.map(it => it._id);
@@ -704,6 +911,20 @@ describe('EditDocumentComponent', () => {
 
       expect(component.hoverSchemaPath()).toEqual(['root-id', 'child-id']);
       expect(component.hoverSchemaField()).toBe('title');
+    });
+
+    it("finds the nested blocks when the space's schemas load after the document (deep link)", () => {
+      const data = { _id: 'root-id', _schema: 'root1', child: { _id: 'child-id', _schema: 'child1' } };
+      const { component, fixture, schemas } = setup(documentOf(data), { schemas: [] });
+
+      schemas.set([rootSchema, childSchema]);
+      fixture.detectChanges();
+      component.onPreviewSchemaHover({ id: 'child-id' });
+
+      expect(component.hoverSchemaPath()).toEqual(['root-id', 'child-id']);
+      expect([...component.documentBlockIds()]).toEqual(['root-id', 'child-id']);
+      component.onPreviewSchemaSelect({ id: 'child-id', schema: 'child1' });
+      expect(component.schemaPath().map(it => it.contentId)).toEqual(['root-id', 'child-id']);
     });
 
     it('onPreviewSchemaLeave() clears the hover path and field', () => {

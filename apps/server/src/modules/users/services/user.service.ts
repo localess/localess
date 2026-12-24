@@ -7,7 +7,7 @@ import type { UserEntity } from '../../../shared/entities/user.entity.js';
 import type { UserWithSignIn } from '../../../shared/queries/user.query.js';
 import { toUser } from '../../../shared/transformers/user.transformer.js';
 import { toPage } from '../../../shared/utils/paging.js';
-import { UserRepository } from '../repositories/user.repository.js';
+import { EMAIL_TAKEN, UserRepository } from '../repositories/user.repository.js';
 
 /**
  * Admin → Users (`ADMINS` only, on the controller): one role per user. At least one active admin always remains
@@ -30,12 +30,16 @@ export class UserService {
     return toUser(await this.requireUser(id));
   }
 
-  /** Adds a user with a password and the role given (none: no access yet); the email is free (409 otherwise). */
+  /**
+   * Adds a user with the role given (none: no access yet); the email is free (409 otherwise). With a password, the
+   * admin chose it, so the user must replace it at first sign-in unless `passwordChangeRequired` is `false`; without
+   * one, a password reset link sets their first password.
+   */
   async create(input: UserAdd): Promise<User> {
-    if (await this.userRepository.existsByEmail(input.email)) throw new ConflictException('A user with this email already exists');
+    if (await this.userRepository.existsByEmail(input.email)) throw new ConflictException(EMAIL_TAKEN);
     const id = await this.userRepository.create(
       { email: input.email, emailVerified: false, displayName: input.displayName || null, role: input.role ?? null },
-      await hashPassword(input.password),
+      input.password ? { hash: await hashPassword(input.password), changeRequired: input.passwordChangeRequired ?? true } : undefined,
     );
     return this.findOne(id);
   }

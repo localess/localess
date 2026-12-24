@@ -6,7 +6,7 @@ test.describe('Space dashboard', () => {
     await api.addLocale(space.id, 'de');
     await api.createTranslation(space.id, { key: 'key.a', locales: { en: 'A', de: 'A' } });
     await api.createTranslation(space.id, { key: 'key.b', locales: { en: 'B' } });
-    const schema = await api.createSchema(space.id, { name: uniqueId('page'), type: 'ROOT' });
+    const schema = await api.createSchema(space.id, { name: uniqueId('page'), type: 'root' });
     await api.createDocument(space.id, { name: 'Home', slug: 'home', schema: schema.name });
     await api.createFolder(space.id, { name: 'Folder', slug: 'folder' });
     await api.uploadAsset(space.id, pngFile());

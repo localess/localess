@@ -10,12 +10,14 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { newUuid } from '../src/infra/database/id.js';
 import { contents, contentSnapshots, schemas, tokens, webhookLogs, webhooks } from '../src/infra/database/schema.js';
 import { transaction } from '../src/infra/database/transaction.js';
+import { SECRET_BOX, type SecretBox } from '../src/infra/secrets/secret-box.js';
 import { ContentRepository } from '../src/modules/contents/repositories/content.repository.js';
 import { ContentService } from '../src/modules/contents/services/content.service.js';
 import { lockContents } from '../src/shared/data-rules/content-snapshots.js';
 import { subtree } from '../src/shared/queries/content-tree.query.js';
 import { WebhookDispatcher } from '../src/shared/services/webhook-dispatcher.service.js';
 import { newApiToken } from '../src/shared/utils/api-token-format.js';
+import { sealWebhookHeaders, sealWebhookSecret } from '../src/shared/utils/webhook-secrets.js';
 import { newWebhookSecret } from '../src/shared/utils/webhook-signature.js';
 import { S1, UUID_V7 } from './ids.js';
 import { tokenRow } from './seed.js';
@@ -54,17 +56,17 @@ describe('app API: contents', () => {
       id: newUuid(),
       spaceId: S1,
       name: 'page',
-      type: 'ROOT',
+      type: 'root',
       fields: [{ name: 'title', kind: SchemaFieldKind.TEXT, translatable: true }],
     });
     await t.db.insert(tokens).values(tokenRow(S1, TokenType.PREVIEW, TOKEN, 't'));
     editor = api(
       t,
       await userWithAccess(t, 'editor@example.com', {
-        role: 'EDITOR',
+        role: 'editor',
       }),
     );
-    reader = api(t, await userWithAccess(t, 'reader@example.com', { role: 'VIEWER' }));
+    reader = api(t, await userWithAccess(t, 'reader@example.com', { role: 'viewer' }));
 
     received = [];
     receiver = createServer((request, response) => {
@@ -76,15 +78,17 @@ describe('app API: contents', () => {
       });
     });
     await new Promise<void>(resolve => receiver.listen(0, '127.0.0.1', resolve));
+    const box = t.app.get<SecretBox>(SECRET_BOX);
+    const webhookId = newUuid();
     await t.db.insert(webhooks).values({
-      id: newUuid(),
+      id: webhookId,
       spaceId: S1,
       name: 'site',
       enabled: true,
       url: `http://127.0.0.1:${(receiver.address() as AddressInfo).port}/hook?token=site-key`,
       events: ['content.published', 'content.unpublished', 'content.changed'],
-      secret: SECRET,
-      headers: { Authorization: 'Bearer site-token' },
+      secret: sealWebhookSecret(box, webhookId, SECRET),
+      headers: sealWebhookHeaders(box, webhookId, { Authorization: 'Bearer site-token' }),
     });
   });
 
@@ -124,10 +128,10 @@ describe('app API: contents', () => {
 
   describe('creating', () => {
     it('creates folders and documents, without recording who changed them', async () => {
-      blog = await create({ kind: 'FOLDER', name: 'Blog', slug: 'blog' });
-      post = await create({ kind: 'DOCUMENT', parentId: blog.id, name: 'Post', slug: 'post', schema: 'page' });
+      blog = await create({ kind: 'folder', name: 'Blog', slug: 'blog' });
+      post = await create({ kind: 'document', parentId: blog.id, name: 'Post', slug: 'post', schema: 'page' });
       expect(post).toMatchObject({
-        kind: 'DOCUMENT',
+        kind: 'document',
         parentId: blog.id,
         fullSlug: 'blog/post',
         parentSlug: 'blog',
@@ -145,13 +149,13 @@ describe('app API: contents', () => {
       const insertedYet = new Promise<void>(resolve => (inserted = resolve));
       // The first write inserts `race` and holds its transaction open.
       const first = transaction(t.db, undefined, async tx => {
-        await repository.create(S1, { kind: 'FOLDER', name: 'Race', slug: 'race' }, tx);
+        await repository.create(S1, { kind: 'folder', name: 'Race', slug: 'race' }, tx);
         inserted();
         await held;
       });
       await insertedYet;
       // The second one's check does not see the uncommitted row; its insert waits on the index, then fails.
-      const second = t.app.get(ContentService).create(S1, { kind: 'FOLDER', name: 'Race 2', slug: 'race' });
+      const second = t.app.get(ContentService).create(S1, { kind: 'folder', name: 'Race 2', slug: 'race' });
       const settled = second.then(
         () => 'created',
         (error: unknown) => error,
@@ -172,23 +176,23 @@ describe('app API: contents', () => {
 
     it('refuses a parent that is a document, missing, or of another space (400)', async () => {
       for (const parentId of [post.id, newUuid()]) {
-        const response = await editor.post(base, { kind: 'FOLDER', parentId, name: 'X', slug: 'x' });
+        const response = await editor.post(base, { kind: 'folder', parentId, name: 'X', slug: 'x' });
         expect(response.statusCode).toBe(400);
         expect(response.json().message).toBe('No such folder');
       }
     });
 
     it('refuses a taken slug among siblings, slugs with slashes, and readers', async () => {
-      const taken = await editor.post(base, { kind: 'DOCUMENT', parentId: blog.id, name: 'Dup', slug: 'post', schema: 'page' });
+      const taken = await editor.post(base, { kind: 'document', parentId: blog.id, name: 'Dup', slug: 'post', schema: 'page' });
       expect(taken.statusCode).toBe(409);
       expect(taken.json().message).toBe("'blog/post' is already used");
-      expect((await editor.post(base, { kind: 'FOLDER', name: 'X', slug: 'a/b' })).statusCode).toBe(400);
-      expect((await reader.post(base, { kind: 'FOLDER', name: 'X', slug: 'x' })).statusCode).toBe(403);
+      expect((await editor.post(base, { kind: 'folder', name: 'X', slug: 'a/b' })).statusCode).toBe(400);
+      expect((await reader.post(base, { kind: 'folder', name: 'X', slug: 'x' })).statusCode).toBe(403);
     });
 
     it('allows the same slug under another parent', async () => {
-      const other = await create({ kind: 'FOLDER', name: 'Other', slug: 'other' });
-      const dup = await create({ kind: 'DOCUMENT', parentId: other.id, name: 'Post', slug: 'post', schema: 'page' });
+      const other = await create({ kind: 'folder', name: 'Other', slug: 'other' });
+      const dup = await create({ kind: 'document', parentId: other.id, name: 'Post', slug: 'post', schema: 'page' });
       expect(dup).toMatchObject({ parentId: other.id, fullSlug: 'other/post', parentSlug: 'other' });
       await editor.delete(`${base}/${other.id}`);
     });
@@ -196,29 +200,29 @@ describe('app API: contents', () => {
     it('lists every folder, and every document, of the space, light, for the editor', async () => {
       const folders = await reader.get(`${base}/folders`);
       expect(folders.statusCode).toBe(200);
-      expect(folders.json()).toEqual([{ id: blog.id, kind: 'FOLDER', name: 'Blog', slug: 'blog' }]);
+      expect(folders.json()).toEqual([{ id: blog.id, kind: 'folder', name: 'Blog', slug: 'blog' }]);
       const documents = await reader.get(`${base}/documents`);
       expect(documents.statusCode).toBe(200);
       expect(documents.json()).toEqual([
-        { id: post.id, kind: 'DOCUMENT', parentId: blog.id, name: 'Post', slug: 'post', updatedAt: expect.any(String) },
+        { id: post.id, kind: 'document', parentId: blog.id, name: 'Post', slug: 'post', updatedAt: expect.any(String) },
       ]);
     });
 
     it('creates a document only for a ROOT schema of the space', async () => {
-      await t.db.insert(schemas).values({ id: newUuid(), spaceId: S1, name: 'hero', type: 'NODE' });
-      const missing = await editor.post(base, { kind: 'DOCUMENT', name: 'X', slug: 'x', schema: 'nope' });
+      await t.db.insert(schemas).values({ id: newUuid(), spaceId: S1, name: 'hero', type: 'node' });
+      const missing = await editor.post(base, { kind: 'document', name: 'X', slug: 'x', schema: 'nope' });
       expect(missing.statusCode).toBe(400);
-      expect(missing.json().message).toBe("No ROOT schema 'nope' in the space");
-      expect((await editor.post(base, { kind: 'DOCUMENT', name: 'X', slug: 'x', schema: 'hero' })).statusCode).toBe(400);
+      expect(missing.json().message).toBe("No root schema 'nope' in the space");
+      expect((await editor.post(base, { kind: 'document', name: 'X', slug: 'x', schema: 'hero' })).statusCode).toBe(400);
       await t.db.delete(schemas).where(and(eq(schemas.spaceId, S1), eq(schemas.name, 'hero')));
     });
 
     it('lists by parent (folders first, then by name), by search, and counts', async () => {
-      await create({ kind: 'DOCUMENT', name: 'About', slug: 'about', schema: 'page' });
+      await create({ kind: 'document', name: 'About', slug: 'about', schema: 'page' });
       expect((await reader.get(base)).json().items.map((c: { name: string }) => c.name)).toEqual(['Blog', 'About']);
       expect((await reader.get(`${base}?search=ab`)).json().items.map((c: { name: string }) => c.name)).toEqual(['About']);
-      expect((await reader.get(`${base}?kind=DOCUMENT&deep=true&size=1`)).json()).toMatchObject({ total: 2, items: [expect.anything()] });
-      expect((await reader.get(`${base}/count?kind=DOCUMENT`)).json()).toEqual({ count: 2 });
+      expect((await reader.get(`${base}?kind=document&deep=true&size=1`)).json()).toMatchObject({ total: 2, items: [expect.anything()] });
+      expect((await reader.get(`${base}/count?kind=document`)).json()).toEqual({ count: 2 });
       expect((await reader.get(`${base}/missing`)).statusCode).toBe(404);
     });
 
@@ -244,19 +248,19 @@ describe('app API: contents', () => {
         _schema: 'page',
         title: 'Hello',
         title_i18n_de: 'Hallo',
-        image: { kind: 'ASSET', uri: 'asset-en' },
-        image_i18n_de: { kind: 'ASSET', uri: 'asset-de' },
-        related: { kind: 'REFERENCE', uri: 'doc-ref' },
+        image: { kind: 'asset', uri: 'asset-en' },
+        image_i18n_de: { kind: 'asset', uri: 'asset-de' },
+        related: { kind: 'reference', uri: 'doc-ref' },
         blocks: [
           {
             _id: 'b1',
             _schema: 'card',
             gallery: [
-              { kind: 'ASSET', uri: 'asset-block' },
-              { kind: 'ASSET', uri: 'asset-en' },
+              { kind: 'asset', uri: 'asset-block' },
+              { kind: 'asset', uri: 'asset-en' },
             ],
-            more: { kind: 'LINK', type: 'content', target: '_self', uri: 'doc-link' },
-            web: { kind: 'LINK', type: 'url', target: '_blank', uri: 'https://example.com' },
+            more: { kind: 'link', type: 'content', target: '_self', uri: 'doc-link' },
+            web: { kind: 'link', type: 'url', target: '_blank', uri: 'https://example.com' },
           },
         ],
       };
@@ -306,14 +310,14 @@ describe('app API: contents', () => {
         .select()
         .from(webhookLogs)
         .where(eq(webhookLogs.deliveryId, delivery.headers['webhook-id'] as string));
-      expect(logs).toEqual([expect.objectContaining({ status: 'SUCCESS', statusCode: 200, event: 'content.changed', responseBody: 'ok' })]);
+      expect(logs).toEqual([expect.objectContaining({ status: 'success', statusCode: 200, event: 'content.changed', responseBody: 'ok' })]);
       expect(logs[0].url).toMatch(/\/hook\?token=••••$/);
     });
 
     it('renames a folder: one row, and every path under it follows', async () => {
-      deep = await create({ kind: 'FOLDER', parentId: blog.id, name: '2026', slug: '2026' });
-      const nested = await create({ kind: 'DOCUMENT', parentId: deep.id, name: 'Deep', slug: 'deep', schema: 'page' });
-      await create({ kind: 'FOLDER', name: 'Blog archive', slug: 'blog-archive' });
+      deep = await create({ kind: 'folder', parentId: blog.id, name: '2026', slug: '2026' });
+      const nested = await create({ kind: 'document', parentId: deep.id, name: 'Deep', slug: 'deep', schema: 'page' });
+      await create({ kind: 'folder', name: 'Blog archive', slug: 'blog-archive' });
       const response = await editor.patch(`${base}/${blog.id}`, { slug: 'news' });
       expect(response.json()).toMatchObject({ slug: 'news', fullSlug: 'news' });
       expect(await item(post.id)).toMatchObject({ parentSlug: 'news', fullSlug: 'news/post' });
@@ -325,8 +329,10 @@ describe('app API: contents', () => {
           .items.map((c: { fullSlug: string }) => c.fullSlug)
           .sort(),
       ).toEqual(['about', 'blog-archive', 'news']);
-      // A move is not a content.changed, as before.
-      expect(await deliveries()).toEqual([]);
+      // One content.changed for the folder, with the path it had: what is under it moved with it.
+      expect((await deliveries()).map(it => ({ event: it.event, data: it.data }))).toEqual([
+        { event: 'content.changed', data: { id: blog.id, fullSlug: 'news', previousFullSlug: 'blog' } },
+      ]);
     });
 
     it('moves documents, refusing a folder into its own subtree or onto a taken slug', async () => {
@@ -345,7 +351,7 @@ describe('app API: contents', () => {
     });
 
     it('takes the contents lock before any row lock, so writes can not deadlock on lock order', async () => {
-      const folder = await create({ kind: 'FOLDER', name: 'Order', slug: 'order' });
+      const folder = await create({ kind: 'folder', name: 'Order', slug: 'order' });
       let release!: () => void;
       const held = new Promise<void>(resolve => (release = resolve));
       let locked!: () => void;
@@ -357,7 +363,7 @@ describe('app API: contents', () => {
         await held;
       });
       await lockedYet;
-      const creating = editor.post(base, { kind: 'FOLDER', parentId: folder.id, name: 'Inner', slug: 'inner' });
+      const creating = editor.post(base, { kind: 'folder', parentId: folder.id, name: 'Inner', slug: 'inner' });
       await new Promise(resolve => setTimeout(resolve, 100));
       // The waiting create holds no row lock yet: the parent folder can still be locked for update.
       const probe = await transaction(t.db, undefined, async tx =>
@@ -374,14 +380,14 @@ describe('app API: contents', () => {
     });
 
     it('does not leave a child behind when its folder is deleted at the same moment (foreign key)', async () => {
-      const folder = await create({ kind: 'FOLDER', name: 'Gone', slug: 'gone' });
+      const folder = await create({ kind: 'folder', name: 'Gone', slug: 'gone' });
       const repository = t.app.get(ContentRepository);
       let release!: () => void;
       const held = new Promise<void>(resolve => (release = resolve));
       let inserted!: () => void;
       const insertedYet = new Promise<void>(resolve => (inserted = resolve));
       const first = transaction(t.db, undefined, async tx => {
-        await repository.create(S1, { kind: 'FOLDER', parentId: folder.id, name: 'Child', slug: 'child' }, tx);
+        await repository.create(S1, { kind: 'folder', parentId: folder.id, name: 'Child', slug: 'child' }, tx);
         inserted();
         await held;
       });
@@ -411,7 +417,8 @@ describe('app API: contents', () => {
   });
 
   describe('publishing', () => {
-    const cdn = (id: string, query = '') => t.request({ method: 'GET', url: `/api/v1/spaces/${S1}/contents/${id}?token=${TOKEN}${query}` });
+    const cdn = (id: string, query = '') =>
+      t.request({ method: 'GET', url: `/api/cdn/v1/spaces/${S1}/contents/${id}?token=${TOKEN}${query}` });
     const cdnFollow = async (id: string, query = '') => {
       const redirect = await cdn(id, query);
       return t.request({ method: 'GET', url: redirect.headers.location });
@@ -449,8 +456,8 @@ describe('app API: contents', () => {
     });
 
     it('publishes a folder: only documents changed since their last publish', async () => {
-      const fresh = await create({ kind: 'DOCUMENT', parentId: blog.id, name: 'Fresh', slug: 'fresh', schema: 'page' });
-      const untouched = await create({ kind: 'DOCUMENT', parentId: blog.id, name: 'Untouched', slug: 'untouched', schema: 'page' });
+      const fresh = await create({ kind: 'document', parentId: blog.id, name: 'Fresh', slug: 'fresh', schema: 'page' });
+      const untouched = await create({ kind: 'document', parentId: blog.id, name: 'Untouched', slug: 'untouched', schema: 'page' });
       await editor.post(`${base}/${untouched.id}/publish`);
       const untouchedAt = (await row(untouched.id)).publishedAt;
       await deliveries();
@@ -497,7 +504,7 @@ describe('app API: contents', () => {
     });
 
     it('sends no webhook for a write that fails', async () => {
-      expect((await editor.post(base, { kind: 'FOLDER', name: 'Dup', slug: 'about' })).statusCode).toBe(409);
+      expect((await editor.post(base, { kind: 'folder', name: 'Dup', slug: 'about' })).statusCode).toBe(409);
       expect((await editor.delete(`${base}/missing`)).statusCode).toBe(404);
       expect(await deliveries()).toEqual([]);
     });
@@ -505,7 +512,7 @@ describe('app API: contents', () => {
 
   // This file runs with LOCALESS_WEBHOOK_ALLOW_INTERNAL=true (the local receiver above).
   it('saves a local http webhook when internal targets are allowed, as delivery does', async () => {
-    const manager = api(t, await userWithAccess(t, 'manager@example.com', { role: 'DEVELOPER' }));
+    const manager = api(t, await userWithAccess(t, 'manager@example.com', { role: 'developer' }));
     const created = await manager.post(`/api/app/spaces/${S1}/webhooks`, {
       name: 'Local',
       url: 'http://localhost:4000/hook',

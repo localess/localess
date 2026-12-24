@@ -1,3 +1,5 @@
+import type { Request } from '@playwright/test';
+
 import { ContentsPage } from '../pages/contents.page';
 import { answerConfirm } from '../pages/dialogs';
 import { SchemasPage } from '../pages/schemas.page';
@@ -8,7 +10,7 @@ import { schemaNamed } from '../support/schemas';
 /** A Root schema to edit, with a document that uses it (to see the fields in the content editor). */
 async function rootWithDocument(api: AppApi, space: TestSpace, fields: { name: string; kind: string }[] = []) {
   const name = uniqueId('Page');
-  const schema = await api.createSchema(space.id, { name, type: 'ROOT', displayName: 'Page', fields });
+  const schema = await api.createSchema(space.id, { name, type: 'root', displayName: 'Page', fields });
   const doc = await api.createDocument(space.id, { name: 'Home', slug: 'home', schema: name });
   return { schema, doc, name };
 }
@@ -41,8 +43,8 @@ test.describe('Schemas → fields', () => {
     await page.reload();
     await expect.poll(() => schemas.itemNames()).toEqual(['title', 'summary']);
     expect((await schemaNamed(api, space.id, name))?.fields?.map(it => [it.name, it.kind])).toEqual([
-      ['title', 'TEXT'],
-      ['summary', 'TEXT'],
+      ['title', 'text'],
+      ['summary', 'text'],
     ]);
   });
 
@@ -52,9 +54,9 @@ test.describe('Schemas → fields', () => {
     space,
   }) => {
     const { schema, doc, name } = await rootWithDocument(api, space, [
-      { name: 'title', kind: 'TEXT' },
-      { name: 'price', kind: 'TEXT' },
-      { name: 'sku', kind: 'TEXT' },
+      { name: 'title', kind: 'text' },
+      { name: 'price', kind: 'text' },
+      { name: 'sku', kind: 'text' },
     ]);
     const schemas = new SchemasPage(page);
 
@@ -80,9 +82,9 @@ test.describe('Schemas → fields', () => {
     await expect(schemas.item('price')).toContainText('Number');
     await expect(schemas.item('sku')).toContainText('SKU');
     expect((await schemaNamed(api, space.id, name))?.fields).toEqual([
-      expect.objectContaining({ name: 'title', kind: 'TEXT', displayName: 'Title', translatable: true, required: true }),
-      expect.objectContaining({ name: 'price', kind: 'NUMBER', displayName: 'Price', description: 'In EUR' }),
-      expect.objectContaining({ name: 'sku', kind: 'TEXT', displayName: 'SKU' }),
+      expect.objectContaining({ name: 'title', kind: 'text', displayName: 'Title', translatable: true, required: true }),
+      expect.objectContaining({ name: 'price', kind: 'number', displayName: 'Price', description: 'In EUR' }),
+      expect.objectContaining({ name: 'sku', kind: 'text', displayName: 'SKU' }),
     ]);
 
     // Post-check: the content editor uses the labels, a number input, the required rule and translatability.
@@ -99,7 +101,7 @@ test.describe('Schemas → fields', () => {
   });
 
   test('refuses invalid field names', async ({ page, api, space }) => {
-    const { schema, name } = await rootWithDocument(api, space, [{ name: 'title', kind: 'TEXT' }]);
+    const { schema, name } = await rootWithDocument(api, space, [{ name: 'title', kind: 'text' }]);
     const schemas = new SchemasPage(page);
     await schemas.gotoEditor(space.id, schema);
     const add = page.getByRole('button', { name: 'Add', exact: true });
@@ -121,8 +123,8 @@ test.describe('Schemas → fields', () => {
 
   test('deletes a field; the content editor no longer shows it', async ({ page, api, space }) => {
     const { schema, doc, name } = await rootWithDocument(api, space, [
-      { name: 'title', kind: 'TEXT' },
-      { name: 'obsolete', kind: 'TEXT' },
+      { name: 'title', kind: 'text' },
+      { name: 'obsolete', kind: 'text' },
     ]);
     const schemas = new SchemasPage(page);
 
@@ -146,9 +148,9 @@ test.describe('Schemas → fields', () => {
 
   test('reorders fields by drag and drop', async ({ page, api, space }) => {
     const { schema, doc, name } = await rootWithDocument(api, space, [
-      { name: 'first', kind: 'TEXT' },
-      { name: 'second', kind: 'TEXT' },
-      { name: 'third', kind: 'TEXT' },
+      { name: 'first', kind: 'text' },
+      { name: 'second', kind: 'text' },
+      { name: 'third', kind: 'text' },
     ]);
     const schemas = new SchemasPage(page);
 
@@ -173,7 +175,7 @@ test.describe('Schemas → fields', () => {
   });
 
   test('leaving with unsaved changes asks first; Save keeps them', async ({ page, api, space }) => {
-    const { schema, name } = await rootWithDocument(api, space, [{ name: 'title', kind: 'TEXT' }]);
+    const { schema, name } = await rootWithDocument(api, space, [{ name: 'title', kind: 'text' }]);
     const schemas = new SchemasPage(page);
 
     // Pre-check
@@ -194,8 +196,8 @@ test.describe('Schemas → fields', () => {
   });
 
   test('keeps unsaved changes when someone saves another schema of the space', async ({ page, api, space }) => {
-    const { schema, name } = await rootWithDocument(api, space, [{ name: 'title', kind: 'TEXT' }]);
-    const other = await api.createSchema(space.id, { name: uniqueId('Other'), type: 'NODE' });
+    const { schema, name } = await rootWithDocument(api, space, [{ name: 'title', kind: 'text' }]);
+    const other = await api.createSchema(space.id, { name: uniqueId('Other'), type: 'node' });
     const schemas = new SchemasPage(page);
 
     // Pre-check: an unsaved new field.
@@ -204,13 +206,19 @@ test.describe('Schemas → fields', () => {
     await schemas.closeSheet();
     await expect.poll(() => schemas.itemNames()).toEqual(['title', 'unsaved']);
 
-    // Action: a colleague saves another schema; the editor refetches the space's schemas (a live update).
-    const refetched = page.waitForResponse(
-      async response =>
-        response.request().method() === 'GET' &&
-        new URL(response.url()).pathname === `/api/app/spaces/${space.id}/schemas` &&
-        (await response.text()).includes('Changed elsewhere'),
-    );
+    // Action: a colleague saves another schema; the editor refetches the space's schemas (a live update). The editor is
+    // idle, so the next read of the list is that refetch, made after the change was stored. Waited for until it ends,
+    // its body not read: Chromium sometimes reports a read the page has used as aborted (`response.finished()` then
+    // never settles, and the body is gone).
+    const refetched = new Promise<void>(resolve => {
+      const ended = async (request: Request) => {
+        if (request.method() !== 'GET' || new URL(request.url()).pathname !== `/api/app/spaces/${space.id}/schemas`) return;
+        if ((await request.response())?.status() !== 200) return;
+        page.off('requestfinished', ended).off('requestfailed', ended);
+        resolve();
+      };
+      page.on('requestfinished', ended).on('requestfailed', ended);
+    });
     await api.send('put', `/api/app/spaces/${space.id}/schemas/${other.id}`, { displayName: 'Changed elsewhere' });
     await refetched;
     // Two frames: Angular has applied the new list (and would have reloaded the form) by then.

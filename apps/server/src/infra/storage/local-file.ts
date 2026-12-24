@@ -9,14 +9,17 @@ import type { StorageDriver } from './storage.driver.js';
 /**
  * Runs `use` with a path to the stored object, for the tools that read files (exiftool, ffmpeg): the object's own file
  * when the driver keeps one (`localPath`), else a temporary copy, removed afterwards. `use` must only read the path.
+ * A missing object is an error: from `use` opening the path, or from the copy.
  */
 export async function withLocalFile<T>(storage: StorageDriver, key: string, use: (path: string) => Promise<T>): Promise<T> {
   const local = storage.localPath(key);
   if (local) return use(local);
   const dir = await mkdtemp(join(tmpdir(), 'localess-file-'));
   try {
+    const object = await storage.open(key);
+    if (!object) throw new Error(`The stored file ${key} is missing`);
     const copy = join(dir, 'original');
-    await pipeline(storage.createReadStream(key), createWriteStream(copy));
+    await pipeline(object.stream, createWriteStream(copy));
     return await use(copy);
   } finally {
     // A copy left behind (Windows holding it a moment) only takes temporary space: it must not fail the caller.

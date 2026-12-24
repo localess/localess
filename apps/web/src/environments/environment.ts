@@ -4,5 +4,5 @@ export const environment = {
   appName: 'Localess [Dev]',
   production: false,
   debug: true,
-  version: '4.1.0',
+  version: '5.0.0',
 };

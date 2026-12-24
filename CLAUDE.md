@@ -16,14 +16,14 @@ pnpm install           # every workspace; install scripts are allow-listed in pn
 # Development
 pnpm dev               # one terminal: NestJS API on :3000 + Angular dev server on http://localhost:4200 (proxies /api to :3000)
                        # server: SWC → apps/server/dist-dev, restarts on change; `tsc --noEmit --watch` prints type errors (dev:types)
-                       # env from apps/server/.env (gitignored); LOCALESS_ADMIN_EMAIL/PASSWORD seed an admin; embedded Postgres in .data at the repo root
+                       # env from apps/server/.env (gitignored); LOCALESS_ADMIN_EMAIL/PASSWORD seed an admin (else a generated password, logged and in .data/initial-admin-password); embedded Postgres in .data at the repo root
 pnpm server:dev        # the server part alone; `pnpm start` the Angular part alone
 
 # Build
 pnpm build             # Default build
 pnpm build:prod        # Production build (apps/web/dist/browser, served by the server)
 pnpm server:build      # Compile the server (apps/server/dist; builds packages/shared first)
-docker compose up      # Server + Postgres 18 from the Dockerfile
+docker compose up      # Server (released image ghcr.io/localess/localess:<version>) + Postgres 18; `build: .` instead of `image:` to use the Dockerfile
 
 # Code quality
 pnpm lint              # ESLint check: web (angular-eslint), server, shared and e2e (typescript-eslint, type-aware, imports sorted); the server's also type-checks its tests
@@ -42,7 +42,7 @@ pnpm e2e:smoke         # only the @smoke critical path (~30 s), against the exis
 pnpm demos             # product videos for the website (apps/e2e/demos) into apps/e2e/demo-videos (WebM; MP4 + poster with ffmpeg)
 
 # Server CLI (apps/server/src/cli; needs `pnpm server:build` first)
-pnpm localess <command>                       # db:migrate, check, admin:create --email <email>
+pnpm localess <command>                       # db:migrate, check, admin:create --email <email>, secret:rotate, secret:reseal
 pnpm localess:check                           # Health check of an installation
 pnpm --filter @localess/server db:generate    # Generate a Drizzle migration after editing the schema
 
@@ -59,9 +59,9 @@ pnpm --filter @localess/web add <pkg>         # add to one workspace; versions u
 - **State**: NgRx Signals (`@ngrx/signals`)
 - **Backend**: NestJS 12 on Fastify (`apps/server/`, ESM), serving the API and the built SPA from one port
 - **Database**: Postgres via Drizzle ORM; migrations in `apps/server/drizzle` run on every boot; `embedded-postgres` starts a local one when `DATABASE_URL` is unset
-- **Auth**: Session cookies + argon2id passwords, Google/Microsoft via OIDC (`apps/server/src/auth`)
-- **Storage**: Local disk driver (`apps/server/src/infra/storage`); an S3-compatible driver is an open decision (see docs/deployment/production.md)
-- **UI**: Spartan/Helm component library (`packages/ui/`); Angular Material remains only as residual providers in `app.config.ts`
+- **Auth**: Session cookies + argon2id passwords (`apps/server/src/auth`); Google/Microsoft sign-in was removed in 5.0.0 ([docs/roadmap/social-login.md](docs/roadmap/social-login.md))
+- **Storage**: local disk by default, or a bucket on AWS S3, Google Cloud Storage or Cloudflare R2 (`LOCALESS_STORAGE_URL`, `apps/server/src/infra/storage`)
+- **UI**: Spartan/Helm component library (`packages/ui/`); Angular Material remains only as residue: providers in `app.config.ts`, the theme and `styles/_mat-*.scss` in `styles.scss`
 - **Styling**: Tailwind CSS 4 + SCSS
 - **Rich Text**: TipTap editor
 
@@ -76,7 +76,7 @@ apps/e2e/                  # @localess/e2e — Playwright end-to-end tests again
 packages/shared/           # @localess/shared — domain contract used by server and web: models, enums, roles, locales, extractContent; zod validators in @localess/shared/zod
 packages/ui/               # @localess/ui — Spartan/Helm components (source only), imported as @spartan-ng/helm/*
 packages/visual-editor-sync/ # sync-v1.js for customer sites in the Visual Editor, built into the web assets
-tools/scripts/             # repo tooling: version bump, version.json, locale flags generator
+tools/scripts/             # repo tooling: version bump, version.json, CI image tags and cleanup, locale flags generator
 tools/openapi/             # third-party OpenAPI specs for code generation
 docs/                      # project knowledge base (see table below)
 ```
@@ -94,7 +94,7 @@ apps/web/src/app/
 │   ├── api/       # Runtime config, SSE change events, liveQuery, apiInterceptor
 │   ├── services/  # App API services used by several features or by a store
 │   ├── stores/    # 3 NgRx Signal stores (UserStore, SpaceStore, LocalSettingsStore)
-│   ├── guards/    # roleGuard, spaceSelectionGuard, dirty-form guard
+│   ├── guards/    # roleGuard, guestGuard, spaceSelectionGuard, dirty-form guard
 │   └── error-handler/, title/, utils/
 ├── shared/        # Reusable UI only (@shared/*)
 │   ├── components/# Dialogs, table, paginator, tree, filter-toolbar, locale-icon, logo, etc. (toasts via NotificationService/Sonner)
@@ -102,11 +102,12 @@ apps/web/src/app/
 │   └── pipes/, directives/, validators/ (cross-feature validators only)
 ├── features/      # Lazy-loaded feature routes; each owns the services, validators and models only it uses
 │   ├── admin/     # Space & user administration
-│   └── spaces/    # Main workspace: contents, translations, schemas, assets, tasks, dashboard
-├── auth/          # Auth: login (Email, Google, Microsoft), reset
+│   ├── spaces/    # Main workspace: contents, translations, schemas, assets, tasks, developers (webhooks, Open API), settings, dashboard
+│   └── me/, welcome/, whats-new/  # Own profile, the page without a space, the What's New dialog
+├── auth/          # Auth: login (email + password), reset, first-sign-in password change
 └── app.config.ts  # Root provider configuration (HTTP, interceptors, runtime config)
 
-apps/server/src/   # NestJS server: infra/ (config, database, storage, events, http), auth/, modules/<feature>/ (service + /api/app and /api/v1 controllers), cli/ — see apps/server/README.md
+apps/server/src/   # NestJS server: infra/ (config, database, storage, events, http), auth/, modules/<feature>/ (service + /api/app, /api/cdn/v1 and /api/management/v1 controllers), cli/ — see apps/server/README.md
 ```
 
 ### State Management
@@ -124,7 +125,7 @@ Three NgRx Signal stores initialized at app startup:
 
 ### Services Pattern
 
-Domain services (in `core/services/`; services used by one feature live in that feature) call the App API (`/api/app/**`, session cookie + `X-Requested-With` header added by `apiInterceptor`). Live data uses `liveQueryWith(events, scope, fetch)`: the server publishes change events (`pg_notify` → SSE at `/api/app/events`) and the client refetches. The CDN API is served at `/api/v1/**` (`?token=`) and the Management API at `/api/manage/v1/**` (`Authorization: Bearer`), both with API tokens. Runtime config (login providers, etc.) comes from `GET /api/config`.
+Domain services (in `core/services/`; services used by one feature live in that feature) call the App API (`/api/app/**`, session cookie + `X-Requested-With` header added by `apiInterceptor`). Live data uses `liveQueryWith(events, scope, fetch)`: the server publishes change events (`pg_notify` → SSE at `/api/app/events`) and the client refetches. The CDN API is served at `/api/cdn/v1/**` (`?token=`) and the Management API at `/api/management/v1/**` (`Authorization: Bearer`), both with API tokens. Runtime config (login message, integrations, etc.) comes from `GET /api/config`.
 
 ## Angular Code Conventions
 
@@ -160,7 +161,7 @@ After every code change, always run the following in order:
 
 Two Angular build configurations: `development` and `production`. In development, `pnpm dev` (or `pnpm start` alone) proxies `/api` to the server on :3000 (`apps/web/proxy.conf.cjs`). Server configuration is environment variables only — every one is listed with its default in [apps/server/.env.example](apps/server/.env.example); see also [apps/server/README.md](apps/server/README.md) and [docs/deployment/configuration.md](docs/deployment/configuration.md).
 
-There is no in-app setup wizard. Start the server once with `LOCALESS_ADMIN_EMAIL` and `LOCALESS_ADMIN_PASSWORD` set to seed an admin (only when no users exist), or run `pnpm localess admin:create --email <email>`. Local data (embedded Postgres, uploaded files) lives in `.data` at the repo root (unless `LOCALESS_DATA_DIR` is set) and persists across restarts; delete it to start from scratch.
+There is no in-app setup wizard. The first start (only when no users exist) seeds an admin from `LOCALESS_ADMIN_EMAIL` / `LOCALESS_ADMIN_PASSWORD`, or `admin@localess.local` with a generated password printed in the log and written to `.data/initial-admin-password`; or run `pnpm localess admin:create --email <email>`. A password someone else chose (generated, from the environment, or typed by an admin in Add User, where it is optional) must be changed at the first sign-in: the server answers 403 `PASSWORD_CHANGE_REQUIRED` to everything but `PUT /api/app/me/password` until then (`AuthGuard`, `@AllowBeforePasswordChange`), and the web shows `/auth/password`. Local data (embedded Postgres, uploaded files) lives in `.data` at the repo root (unless `LOCALESS_DATA_DIR` is set) and persists across restarts; delete it to start from scratch.
 
 ## Project Knowledge Base
 
@@ -170,7 +171,7 @@ Detailed documentation lives in `docs/`. Read the relevant file when working on 
 |-------|------|----------------------|
 | Domain concepts (Space, Content, Schema, Translation, Asset), **how localised values are stored** | [docs/concepts.md](docs/concepts.md) | Any new feature, onboarding, anything reading/writing a localised field |
 | CDN caching, `cv` param, redirect logic, TTLs | [docs/cdn-caching.md](docs/cdn-caching.md) | `apps/server/src/modules/*/controllers/*.cdn.controller.ts`, `apps/server/src/infra/http/v1/` |
-| V1 API — CDN API (`/api/v1`) and Management API (`/api/manage/v1`), endpoints, token types | [docs/v1-api.md](docs/v1-api.md) | Any `*.cdn.controller.ts` / `*.management.controller.ts` or `apps/server/src/infra/http/v1/` |
+| V1 API — CDN API (`/api/cdn/v1`, legacy alias `/api/v1`) and Management API (`/api/management/v1`), endpoints, token types | [docs/v1-api.md](docs/v1-api.md) | Any `*.cdn.controller.ts` / `*.management.controller.ts` or `apps/server/src/infra/http/v1/` |
 | Publish flow & cache invalidation | [docs/publish-flow.md](docs/publish-flow.md) | Content/translation publish, tasks |
 | Webhooks — events, payload, HMAC signing, logging | [docs/webhooks.md](docs/webhooks.md) | `apps/server/src/modules/webhooks/`, webhook UI |
 | API token types (public, preview, management), values, guards | [docs/auth-tokens.md](docs/auth-tokens.md) | Middleware, token management, public API |
@@ -178,31 +179,40 @@ Detailed documentation lives in `docs/`. Read the relevant file when working on 
 | NgRx Signal stores, state patterns | [docs/frontend-state.md](docs/frontend-state.md) | Adding/editing stores or components |
 | User roles (Admin, Developer, Editor, Translator, Viewer), the role lists, `@RequireRole`, route guards, `hasRole` | [docs/frontend-permissions.md](docs/frontend-permissions.md) | Auth, guards, user management, any new route or button that changes data |
 | Spartan UI migration (checkbox, select, notifications) | [docs/spartan-ui-migration.md](docs/spartan-ui-migration.md) | Migrating Material → Spartan, dialogs, forms |
-| **Shared components** (`ll-table`, `ll-paginator`, `ll-tree`, `ll-filter-toolbar`) — index, required doc structure | [docs/components/README.md](docs/components/README.md) | Anything in `apps/web/src/app/shared/components/`; read before adding or changing one |
+| **Shared components** (`ll-table`, `ll-paginator`, `ll-tree`, `ll-filter-toolbar`, `ll-upload-queue`) — index, required doc structure | [docs/components/README.md](docs/components/README.md) | Anything in `apps/web/src/app/shared/components/`; read before adding or changing one |
 | **Firebase → NestJS/Postgres migration** — plan, phases, progress log | [docs/roadmap/firebase-to-nestjs-postgres.md](docs/roadmap/firebase-to-nestjs-postgres.md), [apps/server/README.md](apps/server/README.md) | Anything in `apps/server/`, or replacing a Firebase dependency |
 | Repository layout, workspaces, structure refactoring phases | [docs/roadmap/monorepo-structure.md](docs/roadmap/monorepo-structure.md) | Moving files between apps/packages, workspace scripts, Dockerfile |
 | Import / Export — Translations and Schemas only (`.localess.zip`: manifest + JSON Lines; one locale as key-value JSON is a direct download); why Contents and Assets move with the full export; the Tasks engine (one task per space, progress, result, all-or-nothing, roles by kind) | [docs/roadmap/import-export.md](docs/roadmap/import-export.md), [docs/features/spaces/tasks.md](docs/features/spaces/tasks.md) | Translations/Schemas import or export, Translate Locale, the Tasks page, `apps/server/src/modules/tasks/` |
 | **Server rules** — index of the normative server docs, how a rule is written, what checks them (`apps/server/test/architecture.test.ts`) | [docs/server/README.md](docs/server/README.md) | Before any server change |
-| **Pagination** — `Page<T>` / `Pageable` (`@localess/shared`), `zPageable` (default direction per endpoint), `zMultiValue` (`status=A&status=B`), repository `findAll` + `findAllCount`, web `PagedList`, the step-by-step for a new paged list (Tasks); decision records: round 1, round 2 specs | [docs/server/pagination.md](docs/server/pagination.md) | Any list endpoint or table that may grow: page it on the server the same way |
+| **Pagination** — `Page<T>` / `Pageable` (`@localess/shared`), `zPageable` (default direction per endpoint), `zMultiValue` (`status=A&status=B`), repository `findAll` + `findAllCount`, web `PagedList`, the step-by-step for a new paged list (Tasks) | [docs/server/pagination.md](docs/server/pagination.md) | Any list endpoint or table that may grow: page it on the server the same way |
 | **Server architecture** — modules and layers (controller, service, transformer, repository), auth, transactions, the shared module, data rules, database entities (`shared/entities/<entity>.entity.ts`: `<Entity>Entity`, `<Entity>InsertEntity`, `<Entity>Select` with the relations of `infra/database/relations.ts`; never sent to the web) | [docs/server/architecture.md](docs/server/architecture.md) | Any code in `apps/server/src/`; read before adding or moving server code |
 | **Controllers, services, repositories** — one set per entity and sub-entity (`space`, `space-locale`, `space-environment`), what each layer does, validation (`@Body({ schema: zX })`, the 400 body), request models defined once in `@localess/shared` (`<entity>.zod.ts`: `zX` + `X`, the web sends `X`), repositories that only query (`findAll` / `findAllCount` / `findOne`, relational first, writes answer nothing), `SpaceLookupRepository` for reading a space from any module | [docs/server/controllers-services-repositories.md](docs/server/controllers-services-repositories.md) | Adding or splitting a controller, service or repository |
 | **Naming** — singular files and classes (`space-locale.service.ts` / `SpaceLocaleService`), NestJS method names (`findAll`, `findOne`, `find<What>`, `create`, `update`, `remove`), repository names (`findPage`, `delete`), request models `zX` / `X` (`<Entity>Create`, `<Entity>Update`, `<Entity><Action>`, `<Entity>Pageable`), response models mirroring their entity with optional relations, declared return types (Spaces so far) | [docs/server/naming.md](docs/server/naming.md) | Naming any server file, class, method or model |
 | **Content and asset trees** — `parent_id` with cascade, slugs unique per parent, paths computed (`content-tree.query.ts`), the editor's folder map | [docs/roadmap/content-asset-tree.md](docs/roadmap/content-asset-tree.md) | Anything that creates, moves or deletes contents or assets, or needs a `fullSlug` |
 | Contents in `SpaceStore` patched from change events (TODO) — the light list of every folder and document is read again on each change today; patch it from the event when spaces grow | [docs/roadmap/content-store-patch.md](docs/roadmap/content-store-patch.md) | `SpaceStore` contents, breadcrumbs, Move dialog, Link / References fields, change events |
+| Live edits with resolved links, references and assets (done 2026-12) — `links`, `references` and `assets` in the Visual Editor's `input` / `change` events, `POST …/contents/resolve`, what the SDK does with them | [docs/roadmap/F28-live-edit-resolved-maps.md](docs/roadmap/F28-live-edit-resolved-maps.md) | Visual Editor live edits, `live-edit.service.ts`, `packages/visual-editor-sync` |
 | Asset name rules (TODO) — upload vs dialogs vs server: short names, duplicates, Edit Folder length | [docs/roadmap/asset-names.md](docs/roadmap/asset-names.md) | Asset upload, folder or file dialogs, asset name validation |
 | Space templates on the server (one create transaction), test templates (`LOCALESS_TEST_TEMPLATES`: "Translations (large)", 10,000 generated keys; "Contents (all fields)", every field kind, files, nested blocks; "Assets (large)", 1,000 files in one folder; "Contents (large)", 2,000 documents) for prepared e2e spaces | [docs/roadmap/space-templates.md](docs/roadmap/space-templates.md), [docs/roadmap/contents-template.md](docs/roadmap/contents-template.md), [docs/roadmap/assets-template.md](docs/roadmap/assets-template.md), [docs/roadmap/contents-large-template.md](docs/roadmap/contents-large-template.md) | Space creation, `apps/server/src/modules/spaces/templates/`, the Create Space dialog, e2e test data (`spaceTemplate` fixture option) |
 | Screen scenarios and recordings for the documentation (TODO) — a scenario and video per feature, doc screenshots, one realistic "Acme" space for every recording; kept apart from the e2e tests | [docs/roadmap/documentation-media.md](docs/roadmap/documentation-media.md) | The product videos (`apps/e2e/demos/`), docs media |
 | Space export and backups (TODO) — a whole space as one `.localess.zip` (entity state, no published versions) vs in-app backups with restore points; both on the Tasks engine, one task per space; what is decided and what is open | [docs/roadmap/space-export-backup.md](docs/roadmap/space-export-backup.md) | Exporting or importing a whole space, backups, restore |
-| Search for contents and assets (TODO) — none today; `?name=` stays a name prefix, search gets its own parameter; fields, matching, index, scope to decide | [docs/roadmap/search.md](docs/roadmap/search.md) | Contents or Assets lists, the pickers, the `?name=` filter of the App API |
-| Reference field Path setting (TODO) — stored but unused by the picker since 2024; options: filter, open in folder, remove | [docs/roadmap/reference-path-filter.md](docs/roadmap/reference-path-filter.md) | Reference / References fields, the references picker dialog |
+| Confirming a new email address (TODO) — a profile email change applies at once (current password, other sessions end, the old address told); no link to the new address yet, `email_verified` only shown; the SMTP and no-SMTP flows to decide | [docs/roadmap/email-confirmation.md](docs/roadmap/email-confirmation.md) | Me → email change, `PUT /api/app/me/email`, `email_verified`, password reset mails |
+| Management API, what is planned (TODO) — publish translations from the API and the CLI (`POST …/translations/publish`, `localess translation publish`); later items added one section each | [docs/roadmap/management-api.md](docs/roadmap/management-api.md) | `*.management.controller.ts`, management tokens, the CLI's commands |
+| Token types, the record (done 2026-10) — why three token types and two public APIs; what changed in the CLI and the SDKs (`localess-js`). The paths in the first are the ones decided at the time; today's are in docs/v1-api.md | [docs/roadmap/api-token-types.md](docs/roadmap/api-token-types.md), [docs/roadmap/cli-token-types.md](docs/roadmap/cli-token-types.md) | Background on tokens and the CDN / Management split |
+| Storage drivers — local disk by default; AWS S3, Google Cloud Storage, Cloudflare R2 named by one URL (`LOCALESS_STORAGE_URL`), files still served by Localess; the `StorageDriver` interface, the contract tests every driver passes (`apps/server/test/storage-driver-contract.ts`), the local stand-ins and the run against a real bucket | [docs/roadmap/storage-drivers.md](docs/roadmap/storage-drivers.md) | `apps/server/src/infra/storage/`, asset delivery, anything that reads or writes stored files |
+| Search for contents and assets (TODO) — `?search=` on the paged App API lists today (contains; name and slug for contents, name for assets; `?name=` is gone); ranking, accents, more fields, the index to decide | [docs/roadmap/search.md](docs/roadmap/search.md) | Contents or Assets lists, the pickers, the `?search=` filter of the App API |
+| Reference field Path setting (done 2026-12) — the picker opens in the path's folder and offers only its documents; a path naming no folder offers the space, with a hint | [docs/roadmap/reference-path-filter.md](docs/roadmap/reference-path-filter.md) | Reference / References fields, the references picker dialog |
+| A node schema's usage doesn't count its blocks in documents (TODO) — rename/delete checks fields and `contents.schema` only; count the blocks, or offer the cleanup | [docs/roadmap/schema-usage-in-blocks.md](docs/roadmap/schema-usage-in-blocks.md) | Schema rename/delete, `findUsage`, `isListedBlock` |
+| Earliest and latest dates (TODO) — `minDate`/`maxDate` for `date` and `datetime` fields, on every path | [docs/roadmap/date-min-max.md](docs/roadmap/date-min-max.md) | `date` / `datetime` fields |
+| Count limits for list fields (TODO) — `minValues`/`maxValues` on `references`, `assets` and `schemas`, as `options` has | [docs/roadmap/list-count-limits.md](docs/roadmap/list-count-limits.md) | `references` / `assets` / `schemas` fields |
+| Social login (Google, Microsoft) — removed from the community edition in 5.0.0: what went, users without a password, how to bring it back | [docs/roadmap/social-login.md](docs/roadmap/social-login.md) | Sign-in, `apps/server/src/auth/`, the login page, Admin → Users |
 | Database structure review — per-table decisions (locales, default locale, environments), open TODOs | [docs/roadmap/database-structure.md](docs/roadmap/database-structure.md) | `apps/server/src/infra/database/schema.ts`, new tables or columns, space locales/environments |
 | End-to-end tests (Playwright) — how a run works, fixtures, error guard, page objects, conventions; the test plan (what is covered, planned, bugs found); the product videos (`demos/`); the e2e skills (`writing-localess-e2e-tests`: one test or covering a whole feature; `playwright-best-practices`) and the Playwright Test Agents (`.claude/agents/`, drafts only) | [apps/e2e/README.md](apps/e2e/README.md), [apps/e2e/TEST-PLAN.md](apps/e2e/TEST-PLAN.md) | Any `apps/e2e/` test, or any UI change to a covered flow (labels, button names, dialogs, toasts are what the tests look for) |
 | Frontend testing — Vitest setup (`test.isolate: true`), HttpTestingController + ChangeEventsService stub pattern for services | [docs/testing.md](docs/testing.md) | Any new/edited `*.spec.ts`, `apps/web/src/test-setup.ts` |
 | UUIDv7 ids (`newUuid()`), `legacy_id` (assets only; a space's Firestore id is its `firebase_imports.source_space_id`, for old asset URLs), schema `name` / translation `key` / token `token` as references; the original migration plan, superseded by the space import | [docs/roadmap/firebase-migration-uuidv7.md](docs/roadmap/firebase-migration-uuidv7.md) | Any new table or id, schema/translation/token keys |
 | **Deployment & self-hosting** | | |
 | Deployment overview, requirements, ways to run, first admin, CLI | [docs/deployment/overview.md](docs/deployment/overview.md) | Any deployment/self-hosting question |
-| Docker image & Compose, the published image (`ghcr.io/localess/localess`: `edge` from main, `dev` from dev, version tags, amd64 + arm64), making a release (`v*` tag on main) or a pre-release (`v*-rc.N`, any branch, `pnpm version:set`) | [docs/deployment/docker.md](docs/deployment/docker.md) | `Dockerfile`, `docker-compose.yml`, the `image*` / `release` jobs of `.github/workflows/build.yml` |
-| Every environment variable, OAuth provider setup | [docs/deployment/configuration.md](docs/deployment/configuration.md) | `apps/server/src/infra/config/`, login providers, storage |
+| Docker image & Compose, the published image (`ghcr.io/localess/localess`: version tags, the test images `dev` + `5.0.0-dev.<date>` from dev, `edge` from main, no other branch; amd64 + arm64), making a release (`v*` tag on main) or a pre-release (`v*-rc.N`, any branch, `pnpm version:set`) | [docs/deployment/docker.md](docs/deployment/docker.md) | `Dockerfile`, `docker-compose.yml`, the `image*` / `release` jobs of `.github/workflows/build.yml` |
+| Every environment variable | [docs/deployment/configuration.md](docs/deployment/configuration.md) | `apps/server/src/infra/config/`, sign-in, storage |
 | Reverse proxy, CDN, backups, multiple instances | [docs/deployment/production.md](docs/deployment/production.md) | Production hardening, scaling |
 | Upgrades, migrations on boot, backup/restore, rollback | [docs/deployment/updates.md](docs/deployment/updates.md) | Releases, `apps/server/drizzle/` |
 | Health check CLI (`pnpm localess:check`) vs `/api/health` | [docs/deployment/check.md](docs/deployment/check.md) | `apps/server/src/cli/check.ts`, `apps/server/src/infra/health/`, diagnosing a broken install |

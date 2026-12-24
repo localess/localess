@@ -1,3 +1,5 @@
+import type { ContentData, ContentResolved } from '@localess/shared';
+
 import { BlockAction } from '../shared/block-actions';
 
 export interface SchemaPathItem {
@@ -33,6 +35,12 @@ export type EventToApp =
   | { type: 'pong' | 'leaveSchema' }
   // documentId is the edited document's id, so a page rendering several documents updates only this one.
   | { type: 'save' | 'publish' | 'unpublish'; documentId: string }
-  | { type: 'input' | 'change'; documentId: string; data: any }
+  | LiveEditEvent
   | { type: 'enterSchema'; id: string; schema: string; field?: string; root?: boolean }
   | { type: 'hoverSchema'; id: string; schema: string; field?: string };
+
+/**
+ * An edit of the document, for the page to show. `links`, `references` and `assets` are what `data` points to, by id, as
+ * the API resolves them for a draft; left out when they could not be read, so the page keeps those it has.
+ */
+export type LiveEditEvent = { type: 'input' | 'change'; documentId: string; data: ContentData } & Partial<ContentResolved>;

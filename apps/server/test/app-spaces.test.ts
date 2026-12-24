@@ -29,11 +29,11 @@ describe('app API: spaces, locales, instance label', () => {
 
   beforeAll(async () => {
     t = await createTestApp();
-    adminCookie = await userWithAccess(t, 'admin@example.com', { role: 'ADMIN' });
+    adminCookie = await userWithAccess(t, 'admin@example.com', { role: 'admin' });
     admin = api(t, adminCookie);
-    managerCookie = await userWithAccess(t, 'manager@example.com', { role: 'DEVELOPER' });
+    managerCookie = await userWithAccess(t, 'manager@example.com', { role: 'developer' });
     manager = api(t, managerCookie);
-    readerCookie = await userWithAccess(t, 'reader@example.com', { role: 'VIEWER' });
+    readerCookie = await userWithAccess(t, 'reader@example.com', { role: 'viewer' });
     reader = api(t, readerCookie);
     noRole = api(t, await userWithAccess(t, 'new@example.com', { role: null }));
   });
@@ -47,7 +47,7 @@ describe('app API: spaces, locales, instance label', () => {
       expect(list).toHaveLength(1);
       expect(list[0]).toMatchObject({ type: 'preview', name: 'Auto Generated Preview Token' });
       expect(list[0].token).toMatch(/^prv_/);
-      const draft = await t.request({ method: 'GET', url: `/api/v1/spaces/${space.id}/links?version=draft&token=${list[0].token}` });
+      const draft = await t.request({ method: 'GET', url: `/api/cdn/v1/spaces/${space.id}/links?version=draft&token=${list[0].token}` });
       expect(draft.statusCode).not.toBe(401);
       expect(draft.statusCode).not.toBe(403);
       await t.db.delete(spaces).where(eq(spaces.id, space.id)); // the listing tests below count spaces
@@ -125,7 +125,7 @@ describe('app API: spaces, locales, instance label', () => {
       expect(item).toMatchObject({
         id: S2,
         name: 'Imported',
-        firebaseImport: { sourceSpaceId: 'Firestore20charsId01', status: 'FINISHED' },
+        firebaseImport: { sourceSpaceId: 'Firestore20charsId01', status: 'finished' },
       });
       // Finished, so it is in the sidebar list.
       expect((await reader.get('/api/app/spaces/names')).json().map((s: { id: string }) => s.id)).toContain(S2);
@@ -141,12 +141,12 @@ describe('app API: spaces, locales, instance label', () => {
         defaultLocale: { id: 'en', name: 'English' },
       });
       const item = async () => (await admin.get('/api/app/spaces?search=Importing')).json().items[0];
-      await setImport(t.db, id, { legacyId: 'FirestoreImporting01', status: 'RUNNING' });
-      expect(await item()).toMatchObject({ firebaseImport: { status: 'RUNNING', sourceSpaceId: 'FirestoreImporting01' } });
+      await setImport(t.db, id, { legacyId: 'FirestoreImporting01', status: 'running' });
+      expect(await item()).toMatchObject({ firebaseImport: { status: 'running', sourceSpaceId: 'FirestoreImporting01' } });
       expect((await admin.get('/api/app/spaces/names')).json().map((s: { id: string }) => s.id)).not.toContain(id);
       expect((await admin.delete(`/api/app/spaces/${id}`)).statusCode).toBe(409);
-      await setImport(t.db, id, { legacyId: 'FirestoreImporting01', status: 'FAILED' });
-      expect(await item()).toMatchObject({ firebaseImport: { status: 'FAILED' } });
+      await setImport(t.db, id, { legacyId: 'FirestoreImporting01', status: 'failed' });
+      expect(await item()).toMatchObject({ firebaseImport: { status: 'failed' } });
       expect((await admin.get('/api/app/spaces/names')).json().map((s: { id: string }) => s.id)).not.toContain(id);
       expect((await admin.delete(`/api/app/spaces/${id}`)).statusCode).toBe(204);
       expect(await t.db.select().from(firebaseImports).where(eq(firebaseImports.sourceSpaceId, 'FirestoreImporting01'))).toEqual([]);
@@ -158,7 +158,7 @@ describe('app API: spaces, locales, instance label', () => {
       const item = async () => (await admin.get('/api/app/spaces?search=Done')).json().items[0];
       expect(await item()).not.toHaveProperty('firebaseImport');
       await setImport(t.db, id, { legacyId: 'FirestoreFinished001' });
-      expect(await item()).toMatchObject({ firebaseImport: { sourceSpaceId: 'FirestoreFinished001', status: 'FINISHED' } });
+      expect(await item()).toMatchObject({ firebaseImport: { sourceSpaceId: 'FirestoreFinished001', status: 'finished' } });
       await t.db.delete(spaces).where(eq(spaces.id, id));
     });
 
@@ -172,7 +172,7 @@ describe('app API: spaces, locales, instance label', () => {
         sourceSpaceId: 'FirestoreOnce0000002',
         sourceSpaceName: 'x',
         spaceId: id,
-        status: 'FINISHED',
+        status: 'finished',
         stages: [],
         startedBy: { name: 'Admin', email: 'admin@example.com' },
       });
@@ -438,17 +438,17 @@ describe('app API: spaces, locales, instance label', () => {
         { id: newUuid(), spaceId, key: 'later', locales: {} },
       ]);
       await t.db.insert(contents).values([
-        { spaceId, id: newUuid(), kind: 'DOCUMENT', name: 'Home', slug: 'home' },
-        { spaceId, id: newUuid(), kind: 'FOLDER', name: 'Blog', slug: 'blog' },
+        { spaceId, id: newUuid(), kind: 'document', name: 'Home', slug: 'home' },
+        { spaceId, id: newUuid(), kind: 'folder', name: 'Blog', slug: 'blog' },
       ]);
       await t.db.insert(assets).values([
-        { spaceId, id: newUuid(), kind: 'FILE', name: 'a', originalName: 'a', size: 1000 },
-        { spaceId, id: newUuid(), kind: 'FILE', name: 'b', originalName: 'b', size: 24 },
+        { spaceId, id: newUuid(), kind: 'file', name: 'a', originalName: 'a', size: 1000 },
+        { spaceId, id: newUuid(), kind: 'file', name: 'b', originalName: 'b', size: 24 },
         // Imported from Firebase without its file: counted, size unknown.
-        { spaceId, id: newUuid(), kind: 'FILE', name: 'c', originalName: 'c', size: null },
-        { spaceId, id: newUuid(), kind: 'FOLDER', name: 'f' },
+        { spaceId, id: newUuid(), kind: 'file', name: 'c', originalName: 'c', size: null },
+        { spaceId, id: newUuid(), kind: 'folder', name: 'f' },
       ]);
-      await t.db.insert(schemas).values({ id: newUuid(), spaceId, name: 'page', type: 'ROOT', fields: [] });
+      await t.db.insert(schemas).values({ id: newUuid(), spaceId, name: 'page', type: 'root', fields: [] });
       // Read from the table, not the storage folder.
       await t.app.get<StorageDriver>(STORAGE_DRIVER).put(`spaces/${spaceId}/assets/x/original`, Buffer.alloc(5000));
 

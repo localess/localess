@@ -187,7 +187,7 @@
         </ng-template>
 
         <li hlmSidebarMenuItem hlmTooltip="Sponsor Us">
-          <button hlmSidebarMenuButton (click)="openNewTab('https://localess.org/sponsoring')">
+          <button hlmSidebarMenuButton (click)="openNewTab('https://localess.app/sponsoring')">
             <ng-icon hlm name="lucideHeartHandshake" />
             Sponsor Us
           </button>
@@ -207,7 +207,7 @@
               (click)="openNewTab(release.html_url)">
               <ng-icon hlm name="lucideShieldAlert" class="text-destructive flash motion-safe:animate-pulse" />
               <div class="grid flex-1 text-left leading-tight">
-                <span class="truncate text-sm">Version: {{ version }}</span>
+                <span class="truncate text-sm">Version: {{ versionLabel() }}</span>
                 <span class="text-destructive truncate text-xs" data-testid="app-version-available">
                   {{ release.tag_name }} available
                   @if (daysBehind() > 0) {
@@ -247,7 +247,7 @@
             <!-- Nothing to open, so the row only states the version; the button keeps it visually in line with its neighbours. -->
             <button hlmSidebarMenuButton data-testid="app-version" class="cursor-default">
               <ng-icon hlm name="lucideShieldCheck" />
-              Version: {{ version }}
+              <span class="truncate">Version: {{ versionLabel() }}</span>
             </button>
           </li>
         }

@@ -2,8 +2,9 @@ import { randomUUID } from 'node:crypto';
 
 import { ContentsPage } from '../pages/contents.page';
 import { contentById, pageSchema } from '../support/contents';
+import { pngFile } from '../support/files';
 import { expect, test, uniqueId } from '../support/fixtures';
-import { PreviewSite, syncedBlocksPage, syncedPage } from '../support/preview-site';
+import { PreviewSite, syncedBlocksPage, syncedListsPage, syncedPage } from '../support/preview-site';
 
 // The Visual Editor previews the customer's site (an environment) next to the form. The site here is served by the
 // test on 127.0.0.1 and loads the app's sync script (/scripts/sync-v1.js) like a real site would.
@@ -62,6 +63,61 @@ test.describe('Contents → Visual Editor', () => {
     await expect(contents.field('Title')).toBeFocused();
   });
 
+  test('a link, a reference and an image picked in the form resolve on the page before anything is saved', async ({
+    page,
+    api,
+    space,
+    baseURL,
+  }) => {
+    const schema = await pageSchema(api, space, [
+      { name: 'title', kind: 'text', displayName: 'Title' },
+      { name: 'cta', kind: 'link', displayName: 'Button' },
+      { name: 'author', kind: 'reference', displayName: 'Author' },
+      { name: 'image', kind: 'asset', displayName: 'Image' },
+    ]);
+    // None of them published: the editor shows drafts.
+    await api.createDocument(space.id, { name: 'Pricing', slug: 'pricing', schema: schema.name });
+    const ann = await api.createDocument(space.id, { name: 'Ann', slug: 'ann', schema: schema.name });
+    await api.saveDocumentData(space.id, ann, { title: 'Ann Lee' });
+    const hero = await api.uploadAsset(space.id, pngFile('hero.png'));
+    await api.send('patch', `/api/app/spaces/${space.id}/assets/${hero.id}`, { alt: 'A mountain' });
+    const doc = await api.createDocument(space.id, { name: 'Home', slug: 'home', schema: schema.name });
+    await api.saveDocumentData(space.id, doc, { title: 'Home' });
+    await api.addEnvironment(space.id, { name: 'Local', url: site.url });
+    site.serve(syncedListsPage(new URL(baseURL!).origin, { id: doc.id, schema: schema.name }));
+    const resolved: unknown[] = [];
+    page.on('request', request => {
+      if (request.url().endsWith('/contents/resolve')) resolved.push(request.postDataJSON());
+    });
+    const contents = new ContentsPage(page);
+    const frame = contents.previewFrame;
+
+    // Pre-check: connected, nothing picked, so nothing was asked for.
+    await contents.gotoDocument(space.id, doc.id);
+    await contents.openVisualEditor();
+    for (const id of ['link', 'author', 'image']) await expect(frame.locator(`#${id}`)).toHaveText('none');
+    expect(resolved).toEqual([]);
+
+    // Action: pick each. Post-check: the page shows what it points to.
+    const button = contents.blockField('Button');
+    await button.getByRole('button', { name: 'Change link type' }).click();
+    await page.getByRole('menuitemradio', { name: 'Internal Reference' }).click();
+    await expect(page.getByRole('menu')).toHaveCount(0);
+    await button.getByRole('combobox').click();
+    await page.getByRole('option', { name: 'Pricing | pricing', exact: true }).click();
+    await expect(frame.locator('#link')).toHaveText('pricing');
+    await contents.pickDocuments('Add Reference', ['Ann']);
+    await expect(frame.locator('#author')).toHaveText('Ann Lee');
+    await contents.pickAssets('Add Asset', ['hero.png']);
+    await expect(frame.locator('#image')).toHaveText('A mountain');
+    await expect(frame.locator('#link')).toHaveText('pricing');
+
+    // Typing asks for nothing more: one request per pick.
+    await contents.field('Title').fill('Typed live');
+    expect(resolved).toHaveLength(3);
+    expect((await contentById(api, space.id, doc.id)).data).not.toHaveProperty('cta');
+  });
+
   test("the selected block's toolbar on the page moves, duplicates and deletes it; hovering highlights both sides", async ({
     page,
     api,
@@ -71,11 +127,11 @@ test.describe('Contents → Visual Editor', () => {
     const card = uniqueId('Card');
     await api.createSchema(space.id, {
       name: card,
-      type: 'NODE',
+      type: 'node',
       displayName: 'Card',
-      fields: [{ name: 'heading', kind: 'TEXT', displayName: 'Heading' }],
+      fields: [{ name: 'heading', kind: 'text', displayName: 'Heading' }],
     });
-    const schema = await pageSchema(api, space, [{ name: 'body', kind: 'SCHEMAS', displayName: 'Body', schemas: [card] }]);
+    const schema = await pageSchema(api, space, [{ name: 'body', kind: 'schemas', displayName: 'Body', schemas: [card] }]);
     const doc = await api.createDocument(space.id, { name: 'Landing', slug: 'landing', schema: schema.name });
     const body = ['First', 'Second', 'Third'].map(heading => ({ _id: randomUUID(), _schema: card, heading }));
     await api.saveDocumentData(space.id, doc, { body });
@@ -98,20 +154,11 @@ test.describe('Contents → Visual Editor', () => {
     // Hover a block in the form: the page highlights it. Hover it on the page: the form marks it.
     // The form's rows show the schema, not the heading: by position.
     const formBlock = (index: number) => contents.blocks(contents.blockField('Body')).nth(index);
-    // Highlights are only visual (no accessible state): checked by their classes. A hover that crosses into or out of
-    // the preview's frame can be missed by the frame under load, so the pointer is moved there again until it lands:
-    // first away (the corner of the editor page), as the page reports `mouseenter`, which a pointer already on the
-    // block never fires again.
-    await expect(async () => {
-      await page.mouse.move(0, 0);
-      await formBlock(1).hover();
-      await expect(sections.nth(1)).toHaveClass(/ll-hover-highlight/, { timeout: 2_000 });
-    }).toPass({ timeout: 15_000 });
-    await expect(async () => {
-      await page.mouse.move(0, 0);
-      await sections.nth(2).hover();
-      await expect(formBlock(2)).toHaveClass(/border-primary/, { timeout: 2_000 });
-    }).toPass({ timeout: 15_000 });
+    // Highlights are only visual (no accessible state): checked by their classes.
+    await formBlock(1).hover();
+    await expect(sections.nth(1)).toHaveClass(/ll-hover-highlight/);
+    await sections.nth(2).hover();
+    await expect(formBlock(2)).toHaveClass(/border-primary/);
 
     // Select the first block: no Move up for it.
     await sections.nth(0).click();

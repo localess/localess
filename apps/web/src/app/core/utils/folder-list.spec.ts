@@ -4,9 +4,9 @@ import { FOLDER_SCOPE_DEEP, FolderList } from './folder-list';
 
 describe('FolderList', () => {
   it('starts at the root with the fixed filters, 20 a page', () => {
-    const list = new FolderList(signal(null), 20, { fileType: 'IMAGE' });
+    const list = new FolderList(signal(null), 20, { fileType: 'image' });
 
-    expect(list.list.params().toString()).toBe('page=0&size=20&fileType=IMAGE');
+    expect(list.list.params().toString()).toBe('page=0&size=20&fileType=image');
     expect(list.deep()).toBe(false);
     expect(list.filtering()).toBe(false);
   });
@@ -26,20 +26,20 @@ describe('FolderList', () => {
 
   it('a search or the scope starts from the first page; the fixed filters and the folder stay', () => {
     const folder = signal<string | null>('f1');
-    const list = new FolderList(folder, 20, { fileType: 'IMAGE' });
+    const list = new FolderList(folder, 20, { fileType: 'image' });
     list.list.page.set(3);
 
     list.onFilterChange({ search: ' logo ', scope: FOLDER_SCOPE_DEEP });
-    expect(list.list.params().toString()).toBe('page=0&size=20&fileType=IMAGE&search=logo&deep=true&parentId=f1');
+    expect(list.list.params().toString()).toBe('page=0&size=20&fileType=image&search=logo&deep=true&parentId=f1');
     expect(list.deep()).toBe(true);
     expect(list.filtering()).toBe(true);
 
     list.list.page.set(2);
     folder.set(null);
-    expect(list.list.params().toString()).toBe('page=0&size=20&fileType=IMAGE&search=logo&deep=true');
+    expect(list.list.params().toString()).toBe('page=0&size=20&fileType=image&search=logo&deep=true');
 
     list.onFilterChange({ search: '', scope: 'folder' });
-    expect(list.list.params().toString()).toBe('page=0&size=20&fileType=IMAGE');
+    expect(list.list.params().toString()).toBe('page=0&size=20&fileType=image');
     expect(list.filtering()).toBe(false);
   });
 

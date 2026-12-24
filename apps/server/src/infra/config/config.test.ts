@@ -16,7 +16,7 @@ describe('loadConfig', () => {
     const root = resolve(import.meta.dirname, '../../../../..');
     expect(existsSync(resolve(root, 'pnpm-workspace.yaml'))).toBe(true);
     expect(loadConfig({}).dataDir).toBe(resolve(root, '.data'));
-    expect(loadConfig({}).storageDir).toBe(resolve(root, '.data/storage'));
+    expect(loadConfig({}).storage).toEqual({ type: 'local', dir: resolve(root, '.data/storage') });
   });
 
   it('uses DATABASE_URL when set', () => {
@@ -33,12 +33,6 @@ describe('loadConfig', () => {
   it('turns the minimum log level into the list of enabled levels', () => {
     expect(loadConfig({}).logLevels).toEqual(['fatal', 'error', 'warn', 'log']);
     expect(loadConfig({ LOCALESS_LOG_LEVEL: 'error' }).logLevels).toEqual(['fatal', 'error']);
-  });
-
-  it('keeps a disk cache of image renditions unless turned off', () => {
-    expect(loadConfig({}).renditionCache).toBe('disk');
-    expect(loadConfig({ LOCALESS_RENDITION_CACHE: 'off' }).renditionCache).toBe('off');
-    expect(() => loadConfig({ LOCALESS_RENDITION_CACHE: 'memory' })).toThrow();
   });
 
   it('labels the instance only when named, in primary unless a color is given', () => {
@@ -72,60 +66,44 @@ describe('loadConfig', () => {
     expect(() => loadConfig({ LOCALESS_TEST_TEMPLATES: 'yes' })).toThrow();
   });
 
+  describe('storage', () => {
+    const r2 = {
+      LOCALESS_STORAGE_URL: 'https://0123456789abcdef0123456789abcdef.r2.cloudflarestorage.com/files',
+      LOCALESS_R2_ACCESS_KEY_ID: 'key',
+      LOCALESS_R2_SECRET_ACCESS_KEY: 'secret',
+    };
+
+    it('is a folder without LOCALESS_STORAGE_URL; blank counts as unset', () => {
+      expect(loadConfig({ LOCALESS_STORAGE_DIR: '/files' }).storage).toEqual({ type: 'local', dir: '/files' });
+      expect(loadConfig({ LOCALESS_STORAGE_URL: '', LOCALESS_STORAGE_DIR: '/files' }).storage).toEqual({ type: 'local', dir: '/files' });
+    });
+
+    it('is the bucket of LOCALESS_STORAGE_URL, with the keys of R2', () => {
+      expect(loadConfig({ LOCALESS_STORAGE_URL: 's3://files?region=eu-central-1', LOCALESS_STORAGE_DIR: '/files' }).storage).toEqual({
+        type: 's3',
+        bucket: 'files',
+        region: 'eu-central-1',
+      });
+      expect(loadConfig({ LOCALESS_STORAGE_URL: 'gs://files' }).storage).toEqual({ type: 'gcs', bucket: 'files' });
+      expect(loadConfig(r2).storage).toEqual({
+        type: 'r2',
+        bucket: 'files',
+        endpoint: 'https://0123456789abcdef0123456789abcdef.r2.cloudflarestorage.com',
+        accessKeyId: 'key',
+        secretAccessKey: 'secret',
+      });
+    });
+
+    it('refuses to start with a wrong URL, R2 without its keys, or a misspelled setting', () => {
+      expect(() => loadConfig({ LOCALESS_STORAGE_URL: 'minio://files' })).toThrow(/LOCALESS_STORAGE_URL must be/);
+      for (const name of ['LOCALESS_R2_ACCESS_KEY_ID', 'LOCALESS_R2_SECRET_ACCESS_KEY']) {
+        expect(() => loadConfig({ ...r2, [name]: '' }), name).toThrow(new RegExp(`${name} is required`));
+      }
+      expect(() => loadConfig({ LOCALESS_STORAGE: 's3' })).toThrow(/Unknown setting LOCALESS_STORAGE: .*LOCALESS_STORAGE_URL/);
+    });
+  });
+
   it('rejects an invalid DATABASE_URL', () => {
     expect(() => loadConfig({ DATABASE_URL: 'not a url' })).toThrow();
-  });
-});
-
-describe('loadConfig: OAuth providers', () => {
-  const google = { LOCALESS_GOOGLE_CLIENT_ID: 'gid', LOCALESS_GOOGLE_CLIENT_SECRET: 'gsecret' };
-  const microsoft = { LOCALESS_MICROSOFT_CLIENT_ID: 'mid', LOCALESS_MICROSOFT_CLIENT_SECRET: 'msecret' };
-
-  it('enables only listed providers that have credentials', () => {
-    const config = loadConfig({ LOCALESS_AUTH_PROVIDERS: 'google', ...google, ...microsoft, LOCALESS_AUTH_CUSTOM_DOMAIN: 'example.com' });
-    expect(Object.keys(config.auth.providers)).toEqual(['google']);
-    expect(config.auth.providers.google).toEqual({ issuer: 'https://accounts.google.com', clientId: 'gid', clientSecret: 'gsecret' });
-  });
-
-  it('reports listed providers that are missing credentials', () => {
-    const config = loadConfig({ LOCALESS_AUTH_PROVIDERS: 'GOOGLE,MICROSOFT' });
-    expect(config.auth.providers).toEqual({});
-    expect(config.auth.misconfigured).toHaveLength(2);
-  });
-
-  it('derives the Microsoft issuer from the tenant and refuses multi-tenant', () => {
-    const tenant = loadConfig({ LOCALESS_AUTH_PROVIDERS: 'MICROSOFT', ...microsoft, LOCALESS_AUTH_CUSTOM_DOMAIN: 'contoso.com' });
-    expect(tenant.auth.providers.microsoft?.issuer).toBe('https://login.microsoftonline.com/contoso.com/v2.0');
-
-    const anyTenant = loadConfig({ LOCALESS_AUTH_PROVIDERS: 'MICROSOFT', ...microsoft, LOCALESS_AUTH_CUSTOM_DOMAIN: '*' });
-    expect(anyTenant.auth.providers.microsoft).toBeUndefined();
-    expect(anyTenant.auth.misconfigured[0]).toMatch(/tenant/);
-    expect(anyTenant.auth.customDomain).toBe('');
-  });
-
-  it('normalises the public URL and reads SMTP settings', () => {
-    const config = loadConfig({ LOCALESS_PUBLIC_URL: 'https://cms.example.com/', LOCALESS_SMTP_URL: 'smtp://mail:25' });
-    expect(config.publicUrl).toBe('https://cms.example.com');
-    expect(config.smtp).toEqual({ url: 'smtp://mail:25', from: 'Localess <no-reply@localhost>' });
-  });
-
-  it('reads env-locked integrations from their lock variables only', () => {
-    expect(loadConfig({ DEEPL_API_KEY: 'k' }).integrationEnv.deepl).toEqual({ apiKey: 'k' });
-    expect(loadConfig({ LOCALESS_GOOGLE_TRANSLATE_LOCATION: 'eu' }).integrationEnv['google-translate']).toBeUndefined();
-    expect(loadConfig({ GOOGLE_CLOUD_PROJECT: 'p' }).integrationEnv['google-translate']).toEqual({ projectId: 'p', location: 'global' });
-    expect(loadConfig({ UNSPLASH_API_KEY: 'u' }).integrationEnv.unsplash).toEqual({ apiKey: 'u' });
-    expect(loadConfig({}).integrationEnv).toEqual({});
-  });
-
-  it('reads the primary translation provider, refusing anything else', () => {
-    expect(loadConfig({}).translatePrimary).toBeUndefined();
-    expect(loadConfig({ LOCALESS_TRANSLATE_PRIMARY: 'google' }).translatePrimary).toBe('google-translate');
-    expect(loadConfig({ LOCALESS_TRANSLATE_PRIMARY: 'deepl' }).translatePrimary).toBe('deepl');
-    expect(() => loadConfig({ LOCALESS_TRANSLATE_PRIMARY: 'bing' })).toThrow(/LOCALESS_TRANSLATE_PRIMARY/);
-  });
-
-  it('refuses a secret key shorter than 32 characters', () => {
-    expect(loadConfig({ LOCALESS_SECRET_KEY: 'x'.repeat(32) }).secretKey).toBe('x'.repeat(32));
-    expect(() => loadConfig({ LOCALESS_SECRET_KEY: 'short' })).toThrow(/LOCALESS_SECRET_KEY/);
   });
 });

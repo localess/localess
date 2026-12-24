@@ -1,6 +1,6 @@
 # Test template "Contents (all fields)" (design)
 
-> Status: built (2026-10-17): [plan](../superpowers/plans/2026-10-17-contents-template.md). Builds on [Space templates](space-templates.md) (server templates,
+> Status: built (2026-10-17). Builds on [Space templates](space-templates.md) (server templates,
 > `LOCALESS_TEST_TEMPLATES`, the `spaceTemplate` e2e fixture option). Related: [Concepts](../concepts.md) (how
 > localised values are stored) · [Publish flow](../publish-flow.md) · [Contents](../features/spaces/contents.md) ·
 > [E2E test plan](../../apps/e2e/TEST-PLAN.md)
@@ -54,20 +54,20 @@ change one thing.
 
 **Schemas:**
 
-- `colour` (ENUM): `red`, `green`, `blue` (for OPTION / OPTIONS).
-- `cardplain` (NODE): `title` (TEXT, **not** translatable) — the block of the plain fields, so nothing in the plain
+- `colour` (enum): `red`, `green`, `blue` (for `option` / `options`).
+- `cardplain` (node): `title` (`text`, **not** translatable) — the block of the plain fields, so nothing in the plain
   document is translatable, inside blocks either.
-- `card` (NODE): `title` (TEXT, translatable) — the block of the translatable fields.
-- `fieldsplain` (ROOT): one field of each of the 18 kinds, **translatable off** everywhere. Field names are the
-  kind in lower case: `text`, `textarea`, `richtext`, `markdown`, `number`, `color`, `date`, `datetime`, `boolean`,
+- `card` (node): `title` (`text`, translatable) — the block of the translatable fields.
+- `fieldsplain` (root): one field of each of the 18 kinds, **translatable off** everywhere. Field names are the
+  kind: `text`, `textarea`, `richtext`, `markdown`, `number`, `color`, `date`, `datetime`, `boolean`,
   `option`, `options`, `link`, `reference`, `references`, `asset` (**images only**), `assets` (any file), `block`
-  (SCHEMA → `cardplain`), `blocks` (SCHEMAS → `cardplain`).
-- `fieldsi18n` (ROOT): the same 18 fields, **translatable on** for every kind that allows it (all but `reference`,
+  (`schema` → `cardplain`), `blocks` (`schemas` → `cardplain`).
+- `fieldsi18n` (root): the same 18 fields, **translatable on** for every kind that allows it (all but `reference`,
   `references`, `block`, `blocks`, which can never be translatable); `asset` and `assets` take any file; `block` /
   `blocks` → `card`, whose title is translatable.
-- `level1` … `level5` (NODE): each has `title` (TEXT, translatable); `level1`–`level4` also `child` (SCHEMA → the next
-  level). `nestedpage` (ROOT): `title` and `child` (SCHEMA → `level1`).
-- `target` (ROOT): `title` (TEXT, translatable) — the documents references and links point to.
+- `level1` … `level5` (node): each has `title` (`text`, translatable); `level1`–`level4` also `child` (`schema` → the next
+  level). `nestedpage` (root): `title` and `child` (`schema` → `level1`).
+- `target` (root): `title` (`text`, translatable) — the documents references and links point to.
 
 **Contents** (all drafts):
 
@@ -127,10 +127,10 @@ imported from the server.
 
 - Template id and name: `contents_fields`, "Contents (all fields)".
 - The three files (PNG, JPEG, text) and their sizes; a text file rather than a PDF as the non-image.
-- One ENUM `colour` shared by both field schemas; two block schemas, `cardplain` (title not translatable) and `card`
+- One enum `colour` shared by both field schemas; two block schemas, `cardplain` (title not translatable) and `card`
   (translatable), so the plain document has nothing translatable anywhere.
-- Nesting with SCHEMA (one block per level), not SCHEMAS.
-- Field names = the kind in lower case.
+- Nesting with `schema` (one block per level), not `schemas`.
+- Field names = the kind.
 - `fieldsplain.asset` accepts images only (the file-type filter is checked through it); every other asset field
   accepts any file.
 

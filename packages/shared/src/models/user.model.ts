@@ -1,18 +1,9 @@
 import type { Timestamp } from './timestamp.js';
 
-/** The OAuth providers a user may sign in with (`/api/auth/google`). */
-export const OAUTH_PROVIDERS = ['google', 'microsoft'] as const;
-export type OAuthProvider = (typeof OAUTH_PROVIDERS)[number];
-
-/** An OAuth login linked to a user (a `user_identities` row, without the provider's subject id). */
-export interface UserIdentity {
-  provider: OAuthProvider;
-  createdAt: Timestamp;
-}
-
 /**
- * A user as the App API answers it: the `users` row, with how they sign in. `identities` and `hasPassword` come with every
- * answer about a user; `hasPassword` stands for the `user_credentials` row, whose hash is never sent.
+ * A user as the App API answers it: the `users` row, with whether they have a password. `hasPassword` comes with every
+ * answer about a user and stands for the `user_credentials` row, whose hash is never sent; without one, the user can't
+ * sign in until a password reset link sets it.
  */
 export interface User {
   id: string;
@@ -23,8 +14,12 @@ export interface User {
   disabled: boolean;
   /** Absent: signed up or invited, no access yet. */
   role?: UserRole;
-  identities?: UserIdentity[];
   hasPassword?: boolean;
+  /**
+   * Present (`true`) while the password was chosen by someone else (generated on first boot, LOCALESS_ADMIN_PASSWORD,
+   * Add User): every App API route but `PUT /api/app/me/password` answers 403 until the user sets their own.
+   */
+  passwordChangeRequired?: boolean;
   createdAt: Timestamp;
   updatedAt: Timestamp;
 }
@@ -46,5 +41,5 @@ export type UserSortField = (typeof USER_SORT_FIELDS)[number];
  * A user's one role (what each may do: `roles.ts`, docs/frontend-permissions.md). No role (`null`): signed up or invited,
  * no access yet.
  */
-export const USER_ROLES = ['ADMIN', 'DEVELOPER', 'EDITOR', 'TRANSLATOR', 'VIEWER'] as const;
+export const USER_ROLES = ['admin', 'developer', 'editor', 'translator', 'viewer'] as const;
 export type UserRole = (typeof USER_ROLES)[number];

@@ -48,13 +48,13 @@ describe('nested delete: nothing is left behind', () => {
 
   beforeAll(async () => {
     t = await createTestApp();
-    cookie = await userWithAccess(t, 'admin@example.com', { role: 'ADMIN' });
+    cookie = await userWithAccess(t, 'admin@example.com', { role: 'admin' });
     admin = api(t, cookie);
     spaceId = (await admin.post('/api/app/spaces', { name: 'Nested' })).json().id;
     token = (await admin.get(`/api/app/spaces/${spaceId}/tokens`)).json().items[0].token;
     await t.db
       .insert(schemas)
-      .values({ id: newUuid(), spaceId, name: 'page', type: 'ROOT', fields: [{ name: 'title', kind: SchemaFieldKind.TEXT }] });
+      .values({ id: newUuid(), spaceId, name: 'page', type: 'root', fields: [{ name: 'title', kind: SchemaFieldKind.TEXT }] });
   });
 
   afterAll(() => t?.close());
@@ -65,7 +65,7 @@ describe('nested delete: nothing is left behind', () => {
     const gone = newUuid();
     await t.db.execute(sql`set session_replication_role = replica`); // let the planted rows skip their foreign keys
     try {
-      await t.db.insert(contents).values({ id: newUuid(), spaceId: other, kind: 'FOLDER', name: 'Lost', slug: 'lost', parentId: gone });
+      await t.db.insert(contents).values({ id: newUuid(), spaceId: other, kind: 'folder', name: 'Lost', slug: 'lost', parentId: gone });
       await t.db.insert(contentSnapshots).values({
         spaceId: other,
         contentId: gone,
@@ -74,7 +74,7 @@ describe('nested delete: nothing is left behind', () => {
         data: {} as never,
         builtAt: new Date(),
       });
-      await t.db.insert(assets).values({ id: newUuid(), spaceId: other, kind: 'FOLDER', name: 'Lost', parentId: gone } as never);
+      await t.db.insert(assets).values({ id: newUuid(), spaceId: other, kind: 'folder', name: 'Lost', parentId: gone } as never);
     } finally {
       await t.db.execute(sql`set session_replication_role = origin`);
     }
@@ -100,9 +100,9 @@ describe('nested delete: nothing is left behind', () => {
   it('contents: a folder three levels deep goes with its documents, snapshots and /links entries', async () => {
     const base = `/api/app/spaces/${spaceId}/contents`;
     const folder = async (name: string, parentId?: string) =>
-      (await admin.post(base, { kind: 'FOLDER', name, slug: name.toLowerCase(), parentId })).json().id as string;
+      (await admin.post(base, { kind: 'folder', name, slug: name.toLowerCase(), parentId })).json().id as string;
     const document = async (name: string, parentId?: string) =>
-      (await admin.post(base, { kind: 'DOCUMENT', name, slug: name.toLowerCase(), schema: 'page', parentId })).json().id as string;
+      (await admin.post(base, { kind: 'document', name, slug: name.toLowerCase(), schema: 'page', parentId })).json().id as string;
 
     // blog/2026/june/{post} with a document at every level; a sibling tree that must stay.
     const blog = await folder('Blog');
@@ -116,11 +116,11 @@ describe('nested delete: nothing is left behind', () => {
 
     // Pre-check: drafts, published versions and both /links lists built, every document delivered.
     for (const id of [...docs, team]) {
-      expect((await cdn(`/api/v1/spaces/${spaceId}/contents/${id}?token=${token}`)).statusCode).toBe(200);
-      expect((await cdn(`/api/v1/spaces/${spaceId}/contents/${id}?token=${token}&version=draft`)).statusCode).toBe(200);
+      expect((await cdn(`/api/cdn/v1/spaces/${spaceId}/contents/${id}?token=${token}`)).statusCode).toBe(200);
+      expect((await cdn(`/api/cdn/v1/spaces/${spaceId}/contents/${id}?token=${token}&version=draft`)).statusCode).toBe(200);
     }
     for (const version of ['', '&version=draft']) {
-      expect(Object.keys((await cdn(`/api/v1/spaces/${spaceId}/links?token=${token}${version}`)).json())).toEqual(
+      expect(Object.keys((await cdn(`/api/cdn/v1/spaces/${spaceId}/links?token=${token}${version}`)).json())).toEqual(
         expect.arrayContaining([...docs, team]),
       );
     }
@@ -135,15 +135,15 @@ describe('nested delete: nothing is left behind', () => {
     expect(await t.db.select().from(contents).where(inArray(contents.id, deleted))).toEqual([]);
     expect(await snapshots()).toEqual([]);
     for (const id of docs) {
-      expect((await cdn(`/api/v1/spaces/${spaceId}/contents/${id}?token=${token}`)).statusCode).toBe(404);
-      expect((await cdn(`/api/v1/spaces/${spaceId}/contents/${id}?token=${token}&version=draft`)).statusCode).toBe(404);
+      expect((await cdn(`/api/cdn/v1/spaces/${spaceId}/contents/${id}?token=${token}`)).statusCode).toBe(404);
+      expect((await cdn(`/api/cdn/v1/spaces/${spaceId}/contents/${id}?token=${token}&version=draft`)).statusCode).toBe(404);
     }
     for (const version of ['', '&version=draft']) {
-      const links = Object.keys((await cdn(`/api/v1/spaces/${spaceId}/links?token=${token}${version}`)).json());
+      const links = Object.keys((await cdn(`/api/cdn/v1/spaces/${spaceId}/links?token=${token}${version}`)).json());
       expect(links).toContain(team);
       for (const id of deleted) expect(links).not.toContain(id);
     }
-    expect((await cdn(`/api/v1/spaces/${spaceId}/contents/${team}?token=${token}&version=draft`)).statusCode).toBe(200);
+    expect((await cdn(`/api/cdn/v1/spaces/${spaceId}/contents/${team}?token=${token}&version=draft`)).statusCode).toBe(200);
     expect(await orphansOf(t, spaceId)).toEqual([]);
   });
 
@@ -174,9 +174,9 @@ describe('nested delete: nothing is left behind', () => {
     const logos = await folder('Logos');
     const logo = await upload('logo.jpg', logos);
 
-    // Pre-check: every file stored with a thumbnail rendition next to its original.
+    // Pre-check: every file stored with its platform thumbnail next to its original.
     for (const id of [...files, logo]) {
-      expect((await cdn(`/api/v1/spaces/${spaceId}/assets/${id}?w=40&thumbnail`)).statusCode).toBe(200);
+      expect((await admin.get(`${base}/${id}/thumbnail`)).statusCode).toBe(200);
     }
     await t.app.get(StorageSweeperService).whenIdle();
     expect((await storedAssetDirs(t, spaceId)).sort()).toEqual([...files, logo].sort());
@@ -197,8 +197,8 @@ describe('nested delete: nothing is left behind', () => {
         .where(and(eq(assets.spaceId, spaceId), inArray(assets.id, deleted))),
     ).toEqual([]);
     expect(await storedAssetDirs(t, spaceId)).toEqual([logo]);
-    for (const id of files) expect((await cdn(`/api/v1/spaces/${spaceId}/assets/${id}/original`)).statusCode).toBe(404);
-    expect((await cdn(`/api/v1/spaces/${spaceId}/assets/${logo}/original`)).statusCode).toBe(200);
+    for (const id of files) expect((await cdn(`/api/cdn/v1/spaces/${spaceId}/assets/${id}/original`)).statusCode).toBe(404);
+    expect((await cdn(`/api/cdn/v1/spaces/${spaceId}/assets/${logo}/original`)).statusCode).toBe(200);
     expect(await orphansOf(t, spaceId)).toEqual([]);
   });
 

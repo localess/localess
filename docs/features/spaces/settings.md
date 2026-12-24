@@ -30,8 +30,10 @@ apps/web/src/app/features/spaces/settings/
   locales/
     locale-dialog/
   visual-editor/
+    environment-dialog/
   tokens/
     token-dialog/
+    token-secret-dialog/
   danger-zone/
 ```
 
@@ -44,7 +46,7 @@ in `onTabActivated(tabLink)` when a tab is clicked; the tabs themselves are rout
 
 ## GeneralComponent
 
-Edit the space name and other top-level space metadata. Reads current data from `SpaceStore.selectedSpace()`.
+Shows the Space ID (with a copy button) and edits the space name. Reads current data from `SpaceStore.selectedSpace()`.
 
 **Services:** `SpaceService`, `NotificationService`, `SpaceStore`
 
@@ -90,9 +92,9 @@ and they are allowed to differ. Every locale we list is bidirectional today (`GC
 and `GCP_TARGET_ONLY_LOCALES` standing empty next to it; a language later observed to be one-way is a one-line move rather than a
 restructure.
 
-The lists are defined once, in `packages/shared/src/locales.ts`: the server validates requests against them when its provider is Google,
-and `LocaleService` uses the same sets to decide what the UI offers and when to enable the translate button. The DeepL lists live in the
-same file; the server validates against them when configured for DeepL, but the UI still offers the Google set.
+The lists are defined once, in `packages/shared/src/locales.ts` (Google's and, in the same file, DeepL's). The server answers what the
+connected providers support in `GET /api/config` (`translate.sourceLocales` / `targetLocales`: the union of their lists, empty when none
+is connected), and `LocaleService` uses that to decide what the UI offers and when to enable the translate button.
 
 ### Locale icons
 
@@ -183,7 +185,7 @@ Admin → Spaces → Create), one card per type with where to use it, and the Ca
 is chosen on create and shown locked on edit (it can't change).
 
 **Show-once dialog** (`token-secret-dialog/`): after a management token is created or regenerated, its value and the
-`localess login --origin … --space … --token …` command, each with a copy button, and "You won't see this token again".
+`npx @localess/cli@latest login --origin … --space … --token …` command, each with a copy button, and "You won't see this token again".
 It opens with `disableClose`, `closeOnOutsidePointerEvents: false` and no ✕: Escape or a stray click can't lose the value;
 only its "I've copied it" button closes it.
 
@@ -199,17 +201,16 @@ only its "I've copied it" button closes it.
 
 ### TokenDialogComponent
 
-Form fields (`token-dialog.component.ts:62-66`; helpers follow below it):
+Form fields (`form` in `token-dialog.component.ts`):
 
 - `name` — token name
-- `permissions[]` — rendered as checkboxes grouped by category (Translation, Content, Development), not a plain multiselect;
-  `isPermissionSelected()` / `togglePermission()` manage the underlying `string[]` form control. A computed `usageInfo` (via `getTokenUsageInfo()`) shows
-  a live usage-classification badge as permissions are toggled.
+- `type` — Public, Preview or Management (`TOKEN_TYPES`), as choice cards; chosen on create, disabled on edit. There are no
+  per-token permissions any more: the type says what a token may do.
 - `cacheTtl` — optional numeric override (in seconds) for how long the CDN caches this token's redirect responses; `resetCacheTtl()` clears
-  it back to the space/system default. See [CDN & Caching](../../cdn-caching.md) for how `cacheTtl` affects redirect `Cache-Control`
+  it back to the default (60 seconds); hidden and emptied for a management token. See [CDN & Caching](../../cdn-caching.md) for how `cacheTtl` affects redirect `Cache-Control`
   behaviour on the backend (including `cacheTtl: 0` disabling caching entirely).
 
-> See [Auth Tokens](../../auth-tokens.md) for the full token permission model and how tokens are validated on the CDN.
+> See [Auth Tokens](../../auth-tokens.md) for the token types and how tokens are validated on the CDN.
 
 ---
 
@@ -222,6 +223,11 @@ from the server, like Locales (`GET /api/app/spaces/:s/environments`, `Page<Spac
 [pagination](../../server/pagination.md)): in the space's order until the Name or URL header sorts it (cleared: the space's order
 again), searched by name or URL through an `<ll-filter-toolbar>` (`onFilterChange()`). It reloads on the space's `spaces` change
 event. `GET …/environments/names` answers every environment as `IdNameUrl[]` (`{ id, name, url }`), in its order.
+
+An environment's URL works in the Visual Editor when it is `https:`, or plain `http:` on `localhost` / `127.0.0.1`. The form
+and the server take any `http(s)` URL, but the app's CSP (`frame-src`) blocks other plain-`http:` addresses, and the
+Visual Editor then shows a blank frame (see
+[Security Headers](../../frontend-architecture.md#security-headers)).
 
 - `openAddDialog()` / `openEditDialog(environment)` — `EnvironmentDialogComponent` (name + URL, with the example URL under the field), then
   `SpaceEnvironmentService.create()` (`POST /api/app/spaces/:s/environments`, appended last) or `update()`
@@ -256,7 +262,7 @@ filled with `SAMPLE_PREVIEW_CONTEXT`, because `{locale}` may sit in the host. Ea
 (`exampleUrl()`). The preview resolves the URL for the open document and locale, checks the result with `isSafePreviewUrl`, and exchanges
 messages only with the resolved URL's origin (`ContentPreviewComponent.previewOrigin()`).
 
-**Services:** `SpaceEnvironmentService` (the page, add, update, delete, move), `NotificationService`, `PlatformService`, `SpaceStore`, `LocalSettingsStore`
+**Services:** `SpaceEnvironmentService` (the page, add, update, delete, move), `NotificationService`, `HlmDialogService`, `SpaceStore`
 
 ---
 
@@ -283,5 +289,5 @@ in this component.
 | `LocaleService`       | The locale catalog (`LocaleController`) and what the translation provider supports |
 | `SpaceTokenService`   | CRUD for API tokens                          |
 | `TranslationService`  | Delete all translations (Danger Zone)        |
-| `NotificationService` | Snackbar feedback                            |
+| `NotificationService` | Toast feedback                               |
 | `SpaceStore`          | Read selected space data                     |

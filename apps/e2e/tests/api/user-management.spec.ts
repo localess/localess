@@ -11,7 +11,7 @@ async function signedIn(playwright: Parameters<typeof anonymousRequest>[0], base
 }
 
 test.describe('App API → users, for admins only', () => {
-  for (const role of ['DEVELOPER', 'EDITOR', 'TRANSLATOR', 'VIEWER'] satisfies Role[]) {
+  for (const role of ['developer', 'editor', 'translator', 'viewer'] satisfies Role[]) {
     test(`a ${role.toLowerCase()} may not invite, change, disable, reset or delete anyone`, async ({
       api,
       createUser,
@@ -19,20 +19,20 @@ test.describe('App API → users, for admins only', () => {
       baseURL,
     }) => {
       const caller = await signedIn(playwright, baseURL, await createUser({ role }));
-      const target = await createUser({ role: 'VIEWER' });
+      const target = await createUser({ role: 'viewer' });
       const email = `${uniqueId('invited-')}@e2e.localess.test`;
       try {
         const responses = [
           await caller.get('/api/app/users'),
-          await caller.post('/api/app/users', { headers: CSRF, data: { email, password: 'invited-password', role: 'VIEWER' } }),
-          await caller.patch(`/api/app/users/${target.id}`, { headers: CSRF, data: { role: 'ADMIN' } }),
+          await caller.post('/api/app/users', { headers: CSRF, data: { email, password: 'invited-password', role: 'viewer' } }),
+          await caller.patch(`/api/app/users/${target.id}`, { headers: CSRF, data: { role: 'admin' } }),
           await caller.patch(`/api/app/users/${target.id}/status`, { headers: CSRF, data: { disabled: true } }),
           await caller.post(`/api/app/users/${target.id}/password-reset-link`, { headers: CSRF }),
           await caller.delete(`/api/app/users/${target.id}`, { headers: CSRF }),
         ];
         for (const response of responses) expect(response.status(), response.url()).toBe(403);
         expect(await api.findUserByEmail(email)).toBeUndefined();
-        expect(await api.findUserByEmail(target.email)).toMatchObject({ role: 'VIEWER', disabled: false });
+        expect(await api.findUserByEmail(target.email)).toMatchObject({ role: 'viewer', disabled: false });
       } finally {
         await caller.dispose();
       }

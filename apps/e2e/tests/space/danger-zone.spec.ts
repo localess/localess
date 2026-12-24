@@ -16,7 +16,7 @@ test.describe('Space settings → Danger Zone', () => {
     await api.publishTranslations(space.id);
     await api.createFolder(space.id, { name: 'Pages', slug: 'pages' });
     const { token } = await api.createToken(space.id, { name: 'Public', type: 'public' });
-    const cdn = async () => (await request.get(`/api/v1/spaces/${space.id}/translations/en?token=${token}`)).json();
+    const cdn = async () => (await request.get(`/api/cdn/v1/spaces/${space.id}/translations/en?token=${token}`)).json();
     expect((await translationsByKey(api, space.id)).size).toBe(2);
     const translations = new TranslationsPage(page);
     await translations.goto(space.id);

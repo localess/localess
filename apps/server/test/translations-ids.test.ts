@@ -14,7 +14,7 @@ describe('app API: translations check their space and ids', () => {
 
   beforeAll(async () => {
     t = await createTestApp();
-    admin = api(t, await userWithAccess(t, 'admin@example.com', { role: 'ADMIN' }));
+    admin = api(t, await userWithAccess(t, 'admin@example.com', { role: 'admin' }));
     base = `/api/app/spaces/${(await admin.post('/api/app/spaces', { name: 'One' })).json().id}/translations`;
     otherBase = `/api/app/spaces/${(await admin.post('/api/app/spaces', { name: 'Two' })).json().id}/translations`;
     translationId = (await admin.post(base, { key: 'hello', locales: { en: 'Hello' } })).json().id;

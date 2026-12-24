@@ -19,7 +19,6 @@ function baseForm(fb: FormBuilder): FormGroup {
     displayName: [''],
     required: [false],
     description: [''],
-    defaultValue: [''],
   });
 }
 
@@ -51,7 +50,6 @@ describe('EditFieldComponent', () => {
         displayName: [null],
         required: [false],
         description: [null],
-        defaultValue: [null],
       }),
     );
     fixture.detectChanges();

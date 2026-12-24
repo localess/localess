@@ -2,6 +2,9 @@
   <div hlmField class="gap-2">
     <label hlmFieldLabel [for]="'schema-field-' + field.name">
       {{ field.displayName || field.name }}
+      @if (required()) {
+        <span class="text-destructive" aria-hidden="true">*</span><span class="sr-only">(required)</span>
+      }
       @if (field.description) {
         <ng-icon hlm size="sm" name="lucideInfo" [hlmTooltip]="field.description" />
       }
@@ -30,13 +33,14 @@
           size="icon-xs"
           [disabled]="mode() === 'source' && lossy()"
           [hlmTooltip]="modeTooltip()"
+          [attr.aria-label]="modeTooltip()"
           (click)="toggleMode()">
           <ng-icon [name]="mode() === 'wysiwyg' ? 'lucideFileCode' : 'lucideEye'" />
         </button>
         <hlm-separator orientation="vertical" class="h-4!" />
         <!-- Rendered in source mode too, just inert, so the addon row keeps its height and the
              buttons do not shift around the mode toggle on every switch. -->
-        <ll-editor-toolbar [editor]="editor()" [disabled]="mode() === 'source' || form().disabled" />
+        <ll-editor-toolbar [editor]="editor()" [space]="space()" [disabled]="mode() === 'source' || form().disabled" />
         @if (field.translatable && !isDefaultLocale()) {
           <ll-translate-menu
             [selectedLocale]="selectedLocale()"

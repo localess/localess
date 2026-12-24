@@ -39,6 +39,24 @@ describe('ContentValidator', () => {
     });
   });
 
+  describe('safeUrl', () => {
+    const check = (value: unknown) => ContentValidator.safeUrl(new FormControl(value));
+
+    it('refuses a URL that runs script, however its scheme is written', () => {
+      expect(check('javascript:alert(1)')).toEqual({ unsafeUrl: { scheme: 'javascript' } });
+      expect(check(' JavaScript:alert(1)')).toEqual({ unsafeUrl: { scheme: 'javascript' } });
+      expect(check('java\tscript:alert(1)')).toEqual({ unsafeUrl: { scheme: 'javascript' } });
+      expect(check('data:text/html,<script>alert(1)</script>')).toEqual({ unsafeUrl: { scheme: 'data' } });
+      expect(check('vbscript:msgbox')).toEqual({ unsafeUrl: { scheme: 'vbscript' } });
+    });
+
+    it('takes web, mail and phone links, paths, anchors, a document id and no value', () => {
+      for (const value of ['https://localess.org', 'mailto:a@b.c', 'tel:+1', '/about', '#top', '?q=1', '0190a1b2-c3d4', '', null]) {
+        expect(check(value)).toBeNull();
+      }
+    });
+  });
+
   describe('SCHEMA', () => {
     it('is invalid when empty (required)', () => {
       expect(new FormControl('', ContentValidator.SCHEMA).hasError('required')).toBe(true);

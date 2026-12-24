@@ -3,7 +3,7 @@ import { expect, test } from '../support/fixtures';
 
 test.describe('App API roles', () => {
   test('a viewer reads, and changes nothing', async ({ space, createUser, newClient }) => {
-    const user = await createUser({ role: 'VIEWER' });
+    const user = await createUser({ role: 'viewer' });
     const client = await newClient();
     expect(
       (await client.post('/api/auth/login', { headers: CSRF, data: { email: user.email, password: user.password } })).ok(),
@@ -20,7 +20,7 @@ test.describe('App API roles', () => {
   });
 
   test('a disabled user can not sign in', async ({ api, createUser, newClient }) => {
-    const user = await createUser({ role: 'VIEWER' });
+    const user = await createUser({ role: 'viewer' });
     await api.send('patch', `/api/app/users/${user.id}/status`, { disabled: true });
     const client = await newClient();
     const login = await client.post('/api/auth/login', { headers: CSRF, data: { email: user.email, password: user.password } });

@@ -338,7 +338,7 @@ export class TranslationsComponent implements OnInit {
         filter(it => it !== undefined),
       )
       .subscribe(it => {
-        if (it.kind === 'LOCALE') {
+        if (it.kind === 'locale') {
           saveAs(this.translationService.exportLocaleUrl(this.spaceId(), it.locale), `${it.locale}.json`);
           return;
         }
@@ -407,7 +407,7 @@ export class TranslationsComponent implements OnInit {
   }
 
   openApiV1InNewTab(locale: string, token: string, version?: 'draft'): void {
-    const url = new URL(`${location.origin}/api/v1/spaces/${this.spaceId()}/translations/${locale}`);
+    const url = new URL(`${location.origin}/api/cdn/v1/spaces/${this.spaceId()}/translations/${locale}`);
     if (version) {
       url.searchParams.set('version', version);
     }

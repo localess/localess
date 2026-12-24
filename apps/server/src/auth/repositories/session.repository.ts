@@ -2,7 +2,7 @@ import { Inject, Injectable } from '@nestjs/common';
 import { and, eq, gt, lt, ne } from 'drizzle-orm';
 
 import { DATABASE, type Database } from '../../infra/database/database.module.js';
-import { sessions, users } from '../../infra/database/schema.js';
+import { sessions, userCredentials, users } from '../../infra/database/schema.js';
 import { type Transaction, transaction } from '../../infra/database/transaction.js';
 import type { SessionEntity } from '../../shared/entities/session.entity.js';
 import type { UserEntity } from '../../shared/entities/user.entity.js';
@@ -20,14 +20,18 @@ export class SessionRepository {
     });
   }
 
-  /** The session `id` not expired at `now`, with its user. */
-  async findActive(id: string, now: Date): Promise<{ session: SessionEntity; user: UserEntity } | undefined> {
+  /** The session `id` not expired at `now`, with its user and whether their password must be changed first. */
+  async findActive(
+    id: string,
+    now: Date,
+  ): Promise<{ session: SessionEntity; user: UserEntity; passwordChangeRequired: boolean } | undefined> {
     const [row] = await this.db
-      .select({ session: sessions, user: users })
+      .select({ session: sessions, user: users, passwordChangeRequired: userCredentials.passwordChangeRequired })
       .from(sessions)
       .innerJoin(users, eq(users.id, sessions.userId))
+      .leftJoin(userCredentials, eq(userCredentials.userId, sessions.userId))
       .where(and(eq(sessions.id, id), gt(sessions.expiresAt, now)));
-    return row;
+    return row && { ...row, passwordChangeRequired: row.passwordChangeRequired === true };
   }
 
   /** The sliding expiry: seen at `lastSeenAt`, valid until `expiresAt`. */

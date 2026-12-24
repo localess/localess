@@ -96,9 +96,9 @@ test.describe('Contents → 2,000 documents', () => {
   test('publishes and unpublishes a folder of 192 documents', async ({ page, api, space, request }) => {
     const contents = new ContentsPage(page);
     const cdn = new Cdn(request, api, space.id);
-    const published = async () => Object.keys(await cdn.links({ parentSlug: 'blog/2024', kind: 'DOCUMENT' })).length;
+    const published = async () => Object.keys(await cdn.links({ parentSlug: 'blog/2024', kind: 'document' })).length;
     // The published index lists every folder, published or not.
-    const months = async () => Object.keys(await cdn.links({ parentSlug: 'blog/2024', kind: 'FOLDER' })).length;
+    const months = async () => Object.keys(await cdn.links({ parentSlug: 'blog/2024', kind: 'folder' })).length;
 
     // Pre-check: nothing published; the 12 months listed.
     expect(await published()).toBe(0);
@@ -112,7 +112,7 @@ test.describe('Contents → 2,000 documents', () => {
     // Post-check: its 192 documents in the published index, one delivered.
     await expect.poll(published).toBe(LARGE_CONTENTS.year);
     expect(await months()).toBe(12);
-    const links = await cdn.links({ parentSlug: 'blog/2024/06', kind: 'DOCUMENT' });
+    const links = await cdn.links({ parentSlug: 'blog/2024/06', kind: 'document' });
     const post = Object.entries(links).find(([, it]) => it.name === postName(2024, 6, 3))![0];
     expect((await cdn.get({ id: post })).body?.data).toMatchObject({ title: postName(2024, 6, 3) });
 
@@ -127,7 +127,7 @@ test.describe('Contents → 2,000 documents', () => {
   test('/links lists 2,067 entries and filters them', async ({ api, space, request }) => {
     const cdn = new Cdn(request, api, space.id);
     expect(Object.keys(await cdn.links({ version: 'draft' }))).toHaveLength(LARGE_CONTENTS.documents + LARGE_CONTENTS.folders);
-    expect(Object.keys(await cdn.links({ version: 'draft', kind: 'DOCUMENT' }))).toHaveLength(LARGE_CONTENTS.documents);
+    expect(Object.keys(await cdn.links({ version: 'draft', kind: 'document' }))).toHaveLength(LARGE_CONTENTS.documents);
     const years = await cdn.links({ version: 'draft', parentSlug: 'blog', excludeChildren: 'true' });
     expect(
       Object.values(years)

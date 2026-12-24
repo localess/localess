@@ -15,21 +15,21 @@ describe('app API: tasks, one page at a time', () => {
 
   beforeAll(async () => {
     t = await createTestApp();
-    admin = api(t, await userWithAccess(t, 'admin@example.com', { role: 'ADMIN' }));
+    admin = api(t, await userWithAccess(t, 'admin@example.com', { role: 'admin' }));
     for (const id of [SPACE_A, SPACE_B]) await insertSpace(t.db, { id, name: id, locales: [{ id: 'en', name: 'English' }] });
     // 25 finished or failed tasks (none for the worker to pick up), two per minute (created at ties), three kinds; a
     // file names to search; one task in space B.
-    const kinds = ['TRANSLATION_EXPORT', 'SCHEMA_EXPORT', 'SCHEMA_IMPORT'] as const;
+    const kinds = ['translation_export', 'schema_export', 'schema_import'] as const;
     const rows = Array.from({ length: 25 }, (_, i) => ({
       id: newUuid(),
       spaceId: SPACE_A,
       kind: kinds[i % 3],
-      status: i % 4 === 0 ? ('ERROR' as const) : ('FINISHED' as const),
+      status: i % 4 === 0 ? ('error' as const) : ('finished' as const),
       file: i === 7 ? { name: 'Blog-Backup.zip', size: 10 } : i === 12 ? { name: 'the-backup-failed.json', size: 2 } : null,
       createdAt: new Date(Date.UTC(2026, 0, 1, 0, Math.floor(i / 2))),
     }));
     await t.db.insert(tasks).values(rows);
-    await t.db.insert(tasks).values({ id: newUuid(), spaceId: SPACE_B, kind: 'TRANSLATION_EXPORT', status: 'FINISHED' });
+    await t.db.insert(tasks).values({ id: newUuid(), spaceId: SPACE_B, kind: 'translation_export', status: 'finished' });
     newestFirst = [...rows].sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime() || (a.id < b.id ? 1 : -1)).map(it => it.id);
   });
 
@@ -70,19 +70,19 @@ describe('app API: tasks, one page at a time', () => {
   });
 
   it('filters by one kind or status, or several (the parameter repeated)', async () => {
-    expect((await list('?kind=SCHEMA_EXPORT')).total).toBe(8);
-    expect((await list('?kind=SCHEMA_EXPORT&kind=SCHEMA_IMPORT')).total).toBe(16);
-    expect((await list('?status=ERROR')).total).toBe(7);
-    expect((await list('?status=ERROR&status=FINISHED&kind=TRANSLATION_EXPORT')).items.every(it => it.kind === 'TRANSLATION_EXPORT')).toBe(
+    expect((await list('?kind=schema_export')).total).toBe(8);
+    expect((await list('?kind=schema_export&kind=schema_import')).total).toBe(16);
+    expect((await list('?status=error')).total).toBe(7);
+    expect((await list('?status=error&status=finished&kind=translation_export')).items.every(it => it.kind === 'translation_export')).toBe(
       true,
     );
-    expect((await list('?status=ERROR&kind=TRANSLATION_EXPORT')).items.map(it => [it.kind, it.status])).toEqual(
-      Array.from({ length: 3 }, () => ['TRANSLATION_EXPORT', 'ERROR']),
+    expect((await list('?status=error&kind=translation_export')).items.map(it => [it.kind, it.status])).toEqual(
+      Array.from({ length: 3 }, () => ['translation_export', 'error']),
     );
   });
 
   it('refuses an unknown sort, direction, kind or status, and a size over 100', async () => {
-    for (const query of ['?sort=kind', '?direction=up', '?kind=EXPORT', '?status=ERROR&status=DONE', '?size=101']) {
+    for (const query of ['?sort=kind', '?direction=up', '?kind=EXPORT', '?status=error&status=done', '?size=101']) {
       expect((await admin.get(`${base}${query}`)).statusCode, query).toBe(400);
     }
   });

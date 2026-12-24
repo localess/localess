@@ -20,7 +20,7 @@ export async function folderPaths(db: Pick<Database, 'select'>, spaceId: string)
   const rows = await db
     .select({ id: contents.id, parentId: contents.parentId, slug: contents.slug })
     .from(contents)
-    .where(and(eq(contents.spaceId, spaceId), eq(contents.kind, 'FOLDER')));
+    .where(and(eq(contents.spaceId, spaceId), eq(contents.kind, 'folder')));
   const byId = new Map(rows.map(it => [it.id, it]));
   const paths = new Map<string, string>();
   const resolve = (id: string, depth: number): string => {
@@ -73,14 +73,14 @@ export async function findIdByPath(db: Executor, spaceId: string, fullSlug: stri
 }
 
 /** The item and everything under it (`union`, not `union all`: a cycle, which only a broken import could make, ends). */
-export async function subtree(db: Executor, spaceId: string, id: string): Promise<{ id: string; kind: 'FOLDER' | 'DOCUMENT' }[]> {
+export async function subtree(db: Executor, spaceId: string, id: string): Promise<{ id: string; kind: 'folder' | 'document' }[]> {
   const { rows } = (await db.execute(sql`
     with recursive down(id, kind) as (
       select id, kind from ${contents} where space_id = ${spaceId} and id = ${id}
       union
       select c.id, c.kind from down d join ${contents} c on c.space_id = ${spaceId} and c.parent_id = d.id
     )
-    select id, kind from down`)) as unknown as { rows: { id: string; kind: 'FOLDER' | 'DOCUMENT' }[] };
+    select id, kind from down`)) as unknown as { rows: { id: string; kind: 'folder' | 'document' }[] };
   return rows;
 }
 

@@ -3,7 +3,8 @@
 > Related: [`ll-table`](components/table.md)
 
 > **Status: complete.** No `MatDialog` usage remains — every dialog opens through `HlmDialogService`. The only Angular Material residue is
-> in `apps/web/src/app/app.config.ts` (`provideNativeDateAdapter()` and `MAT_PAGINATOR_DEFAULT_OPTIONS`, the latter with no consumer).
+> in `apps/web/src/app/app.config.ts` (`provideNativeDateAdapter()` and `MAT_PAGINATOR_DEFAULT_OPTIONS`, the latter with no consumer) and in `apps/web/src/styles.scss`
+> (the Material theme, `mat.theme`, and the `styles/_mat-*.scss` partials).
 
 > This document is now a reference for the Spartan/Helm patterns (`packages/ui/`) the migration settled on, and the traps found along the way.
 > Read it before touching any dialog, form, or notification code. The Material → Spartan mappings are kept to explain why the code looks
@@ -166,7 +167,7 @@ providers: [provideIcons({ lucideCircleX })],
 
 ## `mat-checkbox` (boolean toggle) → `hlm-switch`
 
-For a simple boolean form control (e.g. `autoTranslate`, `lock`), use `hlm-switch` with `formControlName` directly. Reserve `hlm-checkbox`
+For a simple boolean form control (e.g. `autoTranslate`), use `hlm-switch` with `formControlName` directly. Reserve `hlm-checkbox`
 for multi-select lists managed manually via `[checked]` + `(checkedChange)`.
 
 ```html
@@ -294,7 +295,7 @@ this.dialog
 this.hlmDialog
   .open<LocaleDialogResult, LocaleDialogContext>(LocaleDialogComponent, {
     context: { locales },
-    contentClass: 'w-xl! max-w-xl!',
+    contentClass: 'w-lg! max-w-lg!', // new dialogs: the constant, DIALOG_WIDTH_LG
   })
   .closed$.pipe(
     take(1),
@@ -417,51 +418,11 @@ Reserve space for the message if the resize matters.
 
 ---
 
-## Table Filter Input — Spartan `hlmInputGroup` Pattern
+## Table Filter Input
 
-Replace `<mat-form-field>` + `(keyup)` event-based filtering with a reactive form + `hlmInputGroup`:
-
-**Template:**
-
-```html
-<form [formGroup]="filterForm">
-  <fieldset hlmFieldSet>
-    <div hlmFieldGroup class="mb-3">
-      <div hlmInputGroup>
-        <input hlmInputGroupInput placeholder="Search..." formControlName="search" type="search" />
-        <div hlmInputGroupAddon>
-          <ng-icon hlm size="sm" name="lucideSearch" />
-        </div>
-      </div>
-    </div>
-  </fieldset>
-</form>
-```
-
-**Component class:**
-
-```typescript
-filterForm = this.fb.group({
-  search: this.fb.control<string>('', []),
-});
-
-ngOnInit(): void {
-  this.filterForm.valueChanges.pipe(debounceTime(300)).subscribe({
-    next: value => {
-      this.dataSource.filter = (value.search ?? '').toLowerCase();
-    },
-  });
-}
-```
-
-**Imports required:**
-
-```typescript
-imports: [..., ReactiveFormsModule, HlmFieldImports, HlmInputGroupImports, HlmIconImports],
-providers: [provideIcons({ lucideSearch })],
-```
-
-Remove `MatFormFieldModule` and `MatInputModule`. The `(keyup)` handler and `applyFilter(event: KeyboardEvent)` method are no longer needed.
+Use [`<ll-filter-toolbar>`](components/filter-toolbar.md): it replaced the search form each list page had (a `filterForm` with a debounced
+`search` control). It holds the search box, applied on Enter or with the Search button, and the filters, and emits one
+`FilterToolbarValue`.
 
 ---
 
@@ -615,7 +576,7 @@ permission checkboxes until users got one role (2026-10-20); its options now liv
 `apps/web/src/app/shared/models/user-role.model.ts`:
 
 ```typescript
-export interface UserRoleOption { id: UserRole; label: string; desc: string; }
+export interface UserRoleOption { id: UserRole; label: string; icon: string; desc: string; }
 export const USER_ROLE_OPTIONS: readonly UserRoleOption[] = [ ... ];
 ```
 
@@ -787,10 +748,9 @@ directly.
 
 ## `MatAutocompleteModule` → `HlmComboboxImports`
 
-> ⚠️ **`HlmAutocompleteImports` is broken** in the current install. `HlmAutocompleteInput` references `BrnAutocompleteInputWrapper` which
-> does not exist in the installed `@spartan-ng/brain` v0.0.1-alpha.692. **Do not use `HlmAutocompleteImports`.**
-
-Use `HlmComboboxImports` instead. The combobox supports an inline search input (no trigger button) with server-side or client-side
+Use `HlmComboboxImports`, as every field of this kind in the app does. `HlmAutocompleteImports` did not work with the
+`@spartan-ng/brain` alpha of the migration; the versions installed since have what it imports, but nothing in the app uses or tests
+it. The combobox supports an inline search input (no trigger button) with server-side or client-side
 filtering.
 
 ### Template structure
@@ -871,7 +831,7 @@ item's `kind` discriminant:
 
 ```html
 <hlm-combobox-item [value]="item">
-  <ng-icon hlm size="sm" [name]="item.kind === 'FOLDER' ? 'lucideFolder' : 'lucideFileText'" />
+  <ng-icon hlm size="sm" [name]="item.kind === 'folder' ? 'lucideFolder' : 'lucideFileText'" />
   {{ item.name }}
 </hlm-combobox-item>
 ```
@@ -1176,7 +1136,7 @@ Place it inside the scrolling element (in a dialog, the scrolling middle `div` �
 13. **Checkbox with description?** → Use `div.grid.gap-1.5` + sibling `<p>`, not nested spans in `<label>`
 14. **Field error?** → Use `<hlm-field-error>`, not `[hlmFieldError]` directive
 15. **`matTextSuffix`?** → Combine with counter in one `hlm-input-group-addon align="inline-end"` (e.g. `.jpg • 12/250`)
-16. **Autocomplete?** → Use `HlmComboboxImports` — **never** `HlmAutocompleteImports` (broken). Portal must be
+16. **Autocomplete?** → Use `HlmComboboxImports`, not `HlmAutocompleteImports` (unused in the app). Portal must be
     `<hlm-combobox-content *hlmComboboxPortal>`, not `<div *hlmComboboxPortal hlmComboboxContent>`.
 17. **File upload?** → `hlmBtn variant="outline"` + `lucideUpload` + hidden `<input type="file">` + `@if (fileWrong)` error paragraph
 18. **Export with no filter?** → Strip all form logic, return `{}` from confirm button; caller's `it?.path` resolves to `undefined` (full

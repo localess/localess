@@ -28,11 +28,11 @@ Displays one page of spaces (`ll-table`, `ll-paginator`), paged, sorted and sear
 **Injected services:** `SpaceService`, `HlmDialogService`, `NotificationService`, `Injector`
 
 **Key behaviour:**
-- `loadData()` — fetches all spaces via `SpaceService`
+- `loadData()` — fetches the current page of spaces via `SpaceService`, again whenever the query changes
 - `onFilterChange(value: FilterToolbarValue)` — sends the toolbar's search to the server, from the first page; `onSortChange()` sends the sorted column and direction
 - `openEditDialog(space)` — opens `SpaceEditDialogComponent`
 - `openDeleteDialog(space)` — confirmation dialog then deletes space and all its content
-- `copied()` — shows snackbar when space ID is copied to clipboard
+- `copied()` — shows a toast when space ID is copied to clipboard
 
 - `openAddDialog()` — opens the create dialog; see [Creating a space](#creating-a-space)
 
@@ -53,7 +53,7 @@ its status and warning badges, the Firebase host and who started it, when and ho
 finished run, **Cancel** for a running one (followed by polling while the list is open). A row opens the same run view. A space being
 imported or whose import failed shows a badge, is left out of `SpaceStore` (so it cannot be opened), and a failed one
 can be deleted to import again. The table reads both from each space's `firebaseImport` (the list loads that
-relation): the badge from its `status` (`RUNNING` "Importing", `FAILED` "Import failed"), and, after the name,
+relation): the badge from its `status` (`running` "Importing", `failed` "Import failed"), and, after the name,
 "Imported from Firebase: `<sourceSpaceId>`" (the Firestore id; Space Settings no longer shows it). Server side: `apps/server/src/modules/firebase-import/`; design:
 [firebase-space-import.md](../../roadmap/firebase-space-import.md).
 
@@ -151,9 +151,9 @@ inverted.
 | Service | Purpose |
 |---------|---------|
 | `SpaceService` | Fetch (live), create (with a template), update, delete spaces via `/api/app/spaces`; the templates offered (`GET /api/app/spaces/templates`) |
-| `NotificationService` | Snackbar feedback |
+| `NotificationService` | Toast feedback |
 
-> **Warning:** Deleting a space is irreversible and removes all content, translations, schemas, assets, and tokens under it. The `spaces` row delete cascades to every child table, and the server then deletes the space's storage prefix (`spaces/{spaceId}/` under `$LOCALESS_STORAGE_DIR`).
+> **Warning:** Deleting a space is irreversible and removes all content, translations, schemas, assets, and tokens under it. The `spaces` row delete cascades to every child table, and the server then deletes the space's storage prefix (`spaces/{spaceId}/`, in the storage folder or bucket).
 
 ## Space templates
 
@@ -169,18 +169,18 @@ request (`POST /api/app/spaces` `{ name, template? }`; an id outside the union i
 | Template | Writes |
 |----------|--------|
 | **Empty** (no `template`) | nothing — the space alone: its default locale and preview token |
-| **Blog** | schemas `author`, `category`, `blogtag` (ENUM), `blogpost` |
-| **E-Commerce** | schemas `size` (ENUM), `variant` (NODE), `category`, `product` |
-| **Marketing Site** | schemas `cta`, `hero`, `feature`, `featuregrid`, `testimonial` (all NODE), `page` |
+| **Blog** | schemas `author`, `category`, `blogtag` (enum), `blogpost` |
+| **E-Commerce** | schemas `size` (enum), `variant` (node), `category`, `product` |
+| **Marketing Site** | schemas `cta`, `hero`, `feature`, `featuregrid`, `testimonial` (all node), `page` |
 | **Translations (large)** — test only | locales German and French; 10,000 generated translations (nothing published) |
 | **Contents (large)** — test only | 2,000 documents and 67 folders: `Archive` (1,000), `Blog/<year>/<month>` (16 posts each), 40 pages at the root; English only — [design](../../roadmap/contents-large-template.md) |
 | **Assets (large)** — test only | 1,000 generated files in `Bulk` (every 10th a PNG, text file N is N bytes), `Nested/Deep`, `Empty`, a `Gallery` document for the picker — [design](../../roadmap/assets-template.md) |
 | **Contents (all fields)** — test only | locales German and French; schemas with all 18 field kinds (translatable and not, 5 nested levels); three generated files in `Media`; reference targets and three prefilled documents (nothing published) — [design](../../roadmap/contents-template.md) |
 
 Blog and E-Commerce are both lists of records that reference each other. **Marketing Site is a
-composed page**: `page.sections` is a single `SCHEMAS` field accepting *several* node types, so an
+composed page**: `page.sections` is a single `schemas` field accepting *several* node types, so an
 editor assembles a page from interchangeable blocks rather than filling a fixed form. `hero.action`
-shows the other half of the pair — `SCHEMA`, one nested node rather than many.
+shows the other half of the pair — `schema`, one nested node rather than many.
 
 **Empty is not a template**: it is the dialog's first card, selected by default, and sends no `template`; the
 server then creates the space alone. No template publishes anything or creates tokens (every space gets its Auto Generated
@@ -188,7 +188,7 @@ Preview Token).
 
 Schemas are typed as `SpaceTemplateSchema[]` (the export format) so the compiler validates every field
 shape; `templates.test.ts` checks what types cannot: that cross-references resolve —
-`SCHEMA`/`SCHEMAS` targets, `OPTION`/`OPTIONS` enum sources — and the id rules the import path
+`schema`/`schemas` targets, `option`/`options` enum sources — and the id rules the import path
 enforces.
 
 ### Test templates

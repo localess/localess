@@ -1,41 +1,41 @@
 import { describe, expect, it } from 'vitest';
 
-import { isFlagSet } from './query-flag.js';
+import { parseQueryFlag, readQueryFlags } from './query-flag.js';
+import { V1Error } from './v1-error.js';
 
-describe('isFlagSet', () => {
-  it('treats a bare flag (?x) as set', () => {
-    expect(isFlagSet('')).toBe(true);
+describe('parseQueryFlag', () => {
+  it('is off when absent or false', () => {
+    expect(parseQueryFlag(undefined)).toBe(false);
+    expect(parseQueryFlag('false')).toBe(false);
   });
 
-  it('treats an explicit truthy value as set', () => {
-    expect(isFlagSet('true')).toBe(true);
-    expect(isFlagSet('1')).toBe(true);
-    expect(isFlagSet('yes')).toBe(true);
+  it('is on for a bare flag (?x, parsed to the empty string) or true', () => {
+    expect(parseQueryFlag('')).toBe(true);
+    expect(parseQueryFlag('true')).toBe(true);
   });
 
-  it('treats an absent param as not set', () => {
-    expect(isFlagSet(undefined)).toBe(false);
+  it('rejects any other spelling, and a repeated parameter', () => {
+    for (const value of ['1', '0', 'yes', 'TRUE', 'False', ['true'], ['', '']]) expect(parseQueryFlag(value)).toBeUndefined();
+  });
+});
+
+describe('readQueryFlags', () => {
+  it('reads every named flag', () => {
+    expect(readQueryFlags({ a: '', b: 'false', other: 'x' }, ['a', 'b', 'c'])).toEqual({ a: true, b: false, c: false });
   });
 
-  it('treats a repeated param (array) as set', () => {
-    expect(isFlagSet(['true'])).toBe(true);
-    expect(isFlagSet([''])).toBe(true);
-  });
-
-  it('treats any present value as set, matching the existing `download` semantics', () => {
-    // `download` has always used `!== undefined`, so `?download=false` enables it.
-    // `thumbnail` must behave identically rather than introduce a second convention.
-    expect(isFlagSet('false')).toBe(true);
-    expect(isFlagSet('0')).toBe(true);
-  });
-
-  it('supports the bare-flag URLs the app itself builds — do not require a value', () => {
-    // The Localess UI links to assets with a valueless flag, e.g.
-    //   /api/v1/spaces/{spaceId}/assets/{assetId}?download
-    // (see `onDownload` in the assets feature). Both Express 5 query parsers, `simple`
-    // (node:querystring) and `extended` (qs), parse `?download` to the empty string, so
-    // presence — never truthiness, never a literal 'true' — is the contract for these params.
-    const parsedByExpress = { download: '' };
-    expect(isFlagSet(parsedByExpress.download)).toBe(true);
+  it('throws a cached 400 naming the invalid flag', () => {
+    let error: unknown;
+    try {
+      readQueryFlags({ resolveLink: '1' }, ['resolveLink']);
+    } catch (e) {
+      error = e;
+    }
+    expect(error).toBeInstanceOf(V1Error);
+    expect(error).toMatchObject({
+      httpStatus: 400,
+      message: "Invalid 'resolveLink'.",
+      options: { details: 'resolveLink must be true or false, or no value', cacheControl: 'public, max-age=3600, s-maxage=3600' },
+    });
   });
 });

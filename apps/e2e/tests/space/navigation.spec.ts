@@ -10,8 +10,8 @@ test.describe('Navigation', () => {
     await api.createTranslation(space.id, { key: 'k1', locales: { en: 'v' } });
     const schema = await api.createSchema(space.id, {
       name: uniqueId('page'),
-      type: 'ROOT',
-      fields: [{ name: 'title', kind: 'TEXT' }],
+      type: 'root',
+      fields: [{ name: 'title', kind: 'text' }],
     });
     await api.createDocument(space.id, { name: 'Home', slug: 'home', schema: schema.name });
     await api.uploadAsset(space.id, pngFile());

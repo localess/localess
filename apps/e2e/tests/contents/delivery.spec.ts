@@ -16,11 +16,11 @@ test.describe('Contents → delivery', () => {
 
     const links = await cdn.links();
     expect(Object.keys(links).sort()).toEqual([blog.id, published.id, other.id].sort());
-    expect(links[published.id]).toMatchObject({ fullSlug: 'blog/live', kind: 'DOCUMENT' });
-    expect(links[blog.id]).toMatchObject({ kind: 'FOLDER' });
+    expect(links[published.id]).toMatchObject({ fullSlug: 'blog/live', kind: 'document' });
+    expect(links[blog.id]).toMatchObject({ kind: 'folder' });
 
     expect(Object.keys(await cdn.links({ version: 'draft' }))).toContain(draft.id);
-    const inBlog = await cdn.links({ parentSlug: 'blog', kind: 'DOCUMENT' });
+    const inBlog = await cdn.links({ parentSlug: 'blog', kind: 'document' });
     expect(Object.keys(inBlog)).toEqual([published.id]);
   });
 
@@ -84,7 +84,7 @@ test.describe('Contents → delivery', () => {
       const json = await popup;
       await json.waitForLoadState();
       const url = new URL(json.url());
-      expect(url.pathname).toBe(`/api/v1/spaces/${space.id}/contents/${doc.id}`);
+      expect(url.pathname).toBe(`/api/cdn/v1/spaces/${space.id}/contents/${doc.id}`);
       expect(url.searchParams.get('version') ?? undefined).toBe(version);
       expect(url.searchParams.get('token')).toMatch(version ? /^prv_/ : /^pub_/);
       expect(await json.textContent('body')).toContain(title);

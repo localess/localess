@@ -5,10 +5,10 @@ import { ADMINS, ANY_ROLE, CONTENT_WRITERS, DEVELOPERS, hasRole, TRANSLATORS } f
 
 describe('hasRole', () => {
   it('takes one role or a list', () => {
-    expect(hasRole({ role: 'EDITOR' }, 'EDITOR')).toBe(true);
-    expect(hasRole({ role: 'EDITOR' }, 'ADMIN')).toBe(false);
-    expect(hasRole({ role: 'EDITOR' }, CONTENT_WRITERS)).toBe(true);
-    expect(hasRole({ role: 'TRANSLATOR' }, CONTENT_WRITERS)).toBe(false);
+    expect(hasRole({ role: 'editor' }, 'editor')).toBe(true);
+    expect(hasRole({ role: 'editor' }, 'admin')).toBe(false);
+    expect(hasRole({ role: 'editor' }, CONTENT_WRITERS)).toBe(true);
+    expect(hasRole({ role: 'translator' }, CONTENT_WRITERS)).toBe(false);
   });
 
   it('never lets in a user without a role, or no user', () => {
@@ -18,7 +18,7 @@ describe('hasRole', () => {
   });
 
   it('lets an admin in only where a list names it (every list does)', () => {
-    for (const list of [ANY_ROLE, TRANSLATORS, CONTENT_WRITERS, DEVELOPERS, ADMINS]) expect(hasRole({ role: 'ADMIN' }, list)).toBe(true);
+    for (const list of [ANY_ROLE, TRANSLATORS, CONTENT_WRITERS, DEVELOPERS, ADMINS]) expect(hasRole({ role: 'admin' }, list)).toBe(true);
   });
 });
 

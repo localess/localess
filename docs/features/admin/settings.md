@@ -1,6 +1,6 @@
 # Admin — Settings Module
 
-> Parent: [Admin Overview](overview.md) · Related: [Configuration](../../deployment/configuration.md#integrations-environment-or-admin--settings) · Design: [2026-10-29 integrations settings](../../superpowers/specs/2026-10-29-integrations-settings-design.md)
+> Parent: [Admin Overview](overview.md) · Related: [Configuration](../../deployment/configuration.md#integrations-environment-or-admin--settings)
 
 ## Purpose
 
@@ -26,7 +26,8 @@ packages/shared/src/models/integration.model.ts  ← INTEGRATIONS: one definitio
 apps/server/src/shared/services/integration.service.ts       ← env → saved in the UI → off, cached, events
 apps/server/src/shared/integrations/                         ← per provider: validate, test call, error classification
 apps/server/src/modules/integrations/                        ← the admin API
-apps/server/src/infra/secrets/secret-box.ts                  ← AES-256-GCM, LOCALESS_SECRET_KEY or secret.key
+apps/server/src/infra/secrets/secret-box.ts                  ← AES-256-GCM, LOCALESS_SECRET_KEY or secret.key; previous keys open
+apps/server/src/shared/repositories/sealed-value.repository.ts ← every sealed value (moved at boot and by secret:reseal, counted by check)
 ```
 
 ## How an integration's state is decided
@@ -35,6 +36,10 @@ apps/server/src/infra/secrets/secret-box.ts                  ← AES-256-GCM, LO
    come from env; the card shows **Server configuration** and the variable, with only **Test connection**. The API
    answers `409` to any change.
 2. **Saved in the UI:** an `integration_settings` row (values sealed in `secrets`, `hints` for display, `status`).
+   A sealed value names its key (`v1.<keyId>.…`); after a key rotation it still opens with the previous key until
+   `SecretResealService` moves it at boot, or `localess secret:reseal` by hand ([Rotating the secret
+   key](../../deployment/updates.md#rotating-the-secret-key)). A new kind of sealed value is added to
+   `SealedValueRepository` so all three see it.
 3. **Off.**
 
 ## Card states
@@ -44,6 +49,7 @@ apps/server/src/infra/secrets/secret-box.ts                  ← AES-256-GCM, LO
 | Not connected | No env, no row | Connect → the form generated from the definition's fields, **Test & enable** |
 | Server configuration | Env-locked | Test connection |
 | Connected | Saved, `verified` | Switch, Test, Replace, Disconnect |
+| Switched off | Saved, `verified`, switched off | As Connected |
 | Not verified | Saved with **Save without testing** (provider unreachable) | As Connected; clears on the first successful call |
 | Key rejected / Quota reached | A real call failed on the key or the quota | As Connected; the integration stays on, clears on the next success |
 | Key unreadable | The row can't be decrypted on this server | Enter again, Disconnect |

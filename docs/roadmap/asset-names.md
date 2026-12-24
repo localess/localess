@@ -6,11 +6,11 @@
 The rules for an asset's name differ between upload, the dialogs and the server. Kept as they are for now; each item
 below says what happens today, where, and which e2e test pins it, so a fix updates that test too.
 
-| | Upload (file picker, drop, paste, link), Move | Create Folder / Edit File / Edit Folder | Server (`asset.controller.ts`) |
+| | Upload (file picker, drop, paste, link), Move | Create Folder / Edit File / Edit Folder | Server (`zAssetName`, `asset.zod.ts`) |
 |---|---|---|---|
 | Length | any (from the file name) | 3–250 (`AssetValidator.NAME`); the Edit Folder input stops at 100 | 1–500 (`name`, trimmed) |
 | Spaces around | kept as uploaded | refused (`noSpaceAround`) | trimmed |
-| Name already in the folder | allowed, even the exact same name and extension | refused if **any** asset in the folder has it, file or folder, whatever the extension | allowed: "Names may repeat in a folder" (`schema.ts`, `assets_parent_idx`) |
+| Name already in the folder | allowed, even the exact same name and extension | allowed since 2026-10-22 (N2); before: refused if **any** asset in the folder had it, file or folder, whatever the extension | allowed: "Names may repeat in a folder" (`schema.ts`, `assets_parent_idx`) |
 
 ## N1. A file with a short name can't be edited without renaming it
 
@@ -31,7 +31,7 @@ Save stays disabled until the file is renamed, even to change only its alt text.
 - Creating a folder, or renaming a file or folder, to a name the folder has is allowed too (done 2026-10-22, with the
   paged Assets list): the dialogs' client-side `reservedNames` check is gone (`assets/rename.spec.ts` › "accepts a name
   another asset in the folder has", `assets/folders.spec.ts` › "accepts a name the folder already has").
-- **Decided for now (2026-10-19, the user, with [pagination round 2](../superpowers/specs/2026-10-19-pagination-round-2-design.md)):
+- **Decided for now (2026-10-19, the user, with pagination round 2, see [Pagination](../server/pagination.md)):
   duplicates are allowed everywhere.** Once the folder list is paged, the dialogs only hold one page, so their
   `reservedNames` check is dropped: Create Folder, Edit File and Edit Folder accept a name the folder has, as upload and
   Move do. The two e2e tests above pin the duplicate being accepted.

@@ -50,8 +50,7 @@ function hintOf(field: IntegrationField, value: string): string {
 }
 
 /**
- * The single answer to "is this integration on, and with what values?" (docs/superpowers/specs/2026-10-29-integrations-
- * settings-design.md): env first (locked, all values from env), then the row saved in the UI, then off. Answers are
+ * The single answer to "is this integration on, and with what values?" (docs/features/admin/settings.md): env first (locked, all values from env), then the row saved in the UI, then off. Answers are
  * cached per instance and dropped on every `integrations` event, so a change on any instance applies everywhere.
  */
 @Injectable()
@@ -216,7 +215,9 @@ export class IntegrationService implements OnModuleInit, OnModuleDestroy {
     try {
       return JSON.parse(this.secretBox.open(row.secrets, row.id)) as Record<string, string>;
     } catch {
-      this.logger.warn(`The saved key of ${row.id} can't be read on this server (LOCALESS_SECRET_KEY or secret.key changed?)`);
+      this.logger.warn(
+        `The saved key of ${row.id} can't be read on this server (LOCALESS_SECRET_KEY or secret.key changed, or a rotated key missing from LOCALESS_SECRET_KEY_PREVIOUS?)`,
+      );
       return undefined;
     }
   }

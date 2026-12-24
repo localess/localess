@@ -4,6 +4,8 @@
 **Scope:** replace every Firebase dependency (Functions, Firestore, Storage, Auth, Hosting, Remote Config,
 Analytics, Performance) with one self-hosted Node process.
 
+> **Superseded in places:** sections 1–9 are the plan as written, the progress log what each phase built at the time. Since then: UUIDv7 ids, snapshots in place of `*_published` and the version counters, the tree by `parent_id` ([Database structure](database-structure.md)); one role per user in place of permissions ([User roles](../frontend-permissions.md)); `/api/cdn/v1` and `/api/management/v1` with typed tokens ([V1 API](../v1-api.md), [Auth Tokens](../auth-tokens.md)); no Google / Microsoft sign-in ([Social login](social-login.md)); the pnpm workspace paths (`apps/server`, `packages/shared`: [Repository structure](monorepo-structure.md)); image transforms are not stored (no rendition cache); migrations are `0000_init` plus the `0001_locales` seed. Current rules: [Server architecture](../server/architecture.md).
+
 ## Target
 
 ```
@@ -60,7 +62,7 @@ and the server so the 10 duplicated model files collapse into one set.
 
 | Table | Key columns | Replaces |
 |---|---|---|
-| `users` | `id`, `email` (unique, citext), `email_verified`, `display_name`, `photo_url`, `role` (`admin`/`custom`/null), `permissions text[]`, `lock`, `disabled`, timestamps | `users/{uid}` **and** Auth custom claims (one source of truth — no more sync trigger) |
+| `users` | `id`, `email` (unique, citext), `email_verified`, `display_name`, `photo_url`, `role` (`admin`/`custom`/null), `permissions text[]`, `lock`, `disabled`, timestamps (as built: one `role`, no `permissions`, no `lock`, see [Database structure](database-structure.md#users-and-sign-in)) | `users/{uid}` **and** Auth custom claims (one source of truth — no more sync trigger) |
 | `user_credentials` | `user_id`, `password_hash`, `hash_algo` (`argon2id` / `firebase-scrypt`) | Firebase Auth password store |
 | `user_identities` | `user_id`, `provider` (`google`/`microsoft`), `provider_subject`, unique(provider, subject) | Auth `providerData` |
 | `sessions` | `id` (hash of cookie), `user_id`, `expires_at`, `last_seen_at`, `user_agent`, `ip` | ID tokens |
@@ -113,7 +115,7 @@ code, called inside the same transaction as the write that used to fire the trig
 
 | Today | Kind | New home |
 |---|---|---|
-| `publicv1` | Express app | `PublicApiModule` — identical routes under `/api/v1`, Fastify controllers. Express `cors`/`compression`/`json` → `@fastify/cors`, `@fastify/compress`, built-in body parser (5 MB limit). |
+| `publicv1` | Express app | `PublicApiModule` — identical routes under `/api/v1`, Fastify controllers. Express `cors`/`compression`/`json` → `@fastify/cors` (replaced in 5.0.0 by `Access-Control-Allow-Origin: *`, `infra/http/v1/cdn-cors.ts`), `@fastify/compress`, built-in body parser (5 MB limit). |
 | `content-publish` / `content-unpublish` | callable | `POST /api/app/spaces/:s/contents/:id/publish` / `…/unpublish` → upsert/delete `content_published` rows, set `published_at`, bump `content_version`, enqueue webhook. |
 | `content-onupdate` (draft JSON + folder slug cascade) | trigger | Drafts: **computed on read** for `?version=draft` (locale extraction from `contents.data`, now a DB read rather than a Storage file). Slug cascade: in `ContentService.update/move`. `content.changed` webhook from the service. |
 | `content-ondelete` | trigger | `ContentService.delete`: cascade by `parent_slug`, FK cascade on `content_published`, webhook. |
@@ -166,7 +168,7 @@ Cross-cutting replacements: Remote Config server template → env vars; `FIREBAS
 ## 3. Authentication: Firebase Auth → NestJS auth
 
 **Session cookies, not bearer JWTs.** The SPA is served from the same origin, `<img>` asset URLs and
-`EventSource` can't send headers, and a DB session can be revoked immediately (role change, lock,
+`EventSource` can't send headers, and a DB session can be revoked immediately (role change, disable,
 delete). Concretely:
 
 - `AuthModule` with plain Nest guards (no Passport needed for local login):
@@ -177,7 +179,7 @@ delete). Concretely:
     stored in `sessions`. Sliding expiry.
   - CSRF: `SameSite=Lax` + require `X-Requested-With`/custom header on non-GET `/api/app/**` (Angular
     interceptor adds it).
-- **Google / Microsoft**: OIDC authorization-code + PKCE via `openid-client`:
+- **Google / Microsoft** (removed from the community edition in 5.0.0, [Social login](social-login.md)): OIDC authorization-code + PKCE via `openid-client`:
   `GET /api/auth/oauth/:provider` → redirect → `/api/auth/oauth/:provider/callback`. `hd` (Google) and
   `tenant` (Microsoft) come from `LOCALESS_AUTH_CUSTOM_DOMAIN`, and the server **verifies** the `hd`/`tid`
   claim (Firebase only passed it as a hint). Redirect flow replaces `signInWithPopup`.
@@ -190,7 +192,7 @@ delete). Concretely:
   `admin` passes everything, `custom` needs the permission — the same helpers as
   `functions/src/utils/user-auth-utils.ts`. `firestore.rules` / `storage.rules` are translated rule by
   rule (the inventory is in the appendix); the non-trivial ones become service checks:
-  - task create/delete: caller must hold the permission named by `kind`; `ASSET_REGEN_METADATA` admin-only;
+  - task create/delete: caller must hold the permission named by `kind`; `asset_regen_metadata` admin-only;
   - user update/delete: `canGrant` + "outrank" check (can't edit self, admins, or users with permissions
     you lack);
   - webhook URL validation (https, ≤ 2048 chars, localhost exception) moves into the zod DTO.
@@ -239,7 +241,7 @@ the `POST …/tasks` multipart request, which removes the `tmpPath` validation e
 **Job worker** (replaces `task-oncreate`, using what we already have — Postgres — no Redis):
 
 ```sql
-update tasks set status = 'IN_PROGRESS', locked_by = $worker, locked_at = now()
+update tasks set status = 'in_progress', locked_by = $worker, locked_at = now()
 where id = (select id from tasks where status = 'INITIATED'
             order by created_at for update skip locked limit 1)
 returning *;
@@ -320,7 +322,7 @@ One-shot, idempotent `localess import:firebase` using `firebase-admin` (read-onl
    Store as `hash_algo = 'firebase-scrypt'`; verify with a Firebase-scrypt implementation on login and
    **re-hash to argon2id on first successful login**. Users keep their passwords. Google/Microsoft
    identities map from `providerUserInfo` (`providerId`, `rawId`). Role/permissions/lock from custom
-   claims (fall back to the `users/{uid}` doc).
+   claims (fall back to the `users/{uid}` doc). *(Not done: users are not imported, and `lock` was dropped.)*
 4. Bump every space's `content_version`/`translation_version` once.
 
 Cutover: freeze edits → final delta import → switch DNS → keep the Firebase project read-only for a
@@ -360,7 +362,8 @@ phases 3–5 land together.
   delete with `canGrant` + outrank), own profile (`/api/app/me`), password reset (email via SMTP, or
   admin-created links), Google / Microsoft OIDC (`openid-client`, PKCE + state + nonce),
   `GET /api/config`, first admin via `admin:create` CLI or `LOCALESS_ADMIN_*` on boot. Tests run the
-  OAuth flow against a real local OIDC issuer (`oauth2-mock-server`).
+  OAuth flow against a real local OIDC issuer (`oauth2-mock-server`). (Google / Microsoft sign-in was removed
+  from the community edition in 5.0.0: [Social login](social-login.md).)
   Decisions taken: Microsoft sign-in requires a tenant (`LOCALESS_AUTH_CUSTOM_DOMAIN`); multi-tenant
   would mean linking accounts by emails no tenant admin vouches for. OAuth never creates accounts
   unless `LOCALESS_AUTH_AUTO_REGISTER=true`. Importing Firebase password hashes (`firebase-scrypt`)
@@ -378,6 +381,10 @@ phases 3–5 land together.
   Behaviour changes, all deliberate:
   - `GET /links?parentSlug=blog` no longer includes sibling folders sharing the prefix
     (`blog-archive`); the Firestore range query matched them.
+  - `GET /links` lists every folder and the **published** documents only; `version=draft` (a preview
+    token) lists every document. Firebase listed every document whatever `version` said. The SDK's
+    `getLinks()` sends `version=draft` for a client created with `version: 'draft'` (`@localess/client`
+    after 4.x; earlier SDKs never ask for drafts, so their preview sites list published documents only).
   - Drafts always exist and reflect the current schemas (they were snapshots written on save, absent
     for never-edited documents). Translation and schema pushes bump the space version accordingly.
   - The "Publish first" 404s keyed on a missing `cache.json` can't happen; unpublished content now
@@ -402,7 +409,7 @@ phases 3–5 land together.
 
 - **Phase 4 — done.** Task worker (`src/tasks/`): all nine task kinds, archive layouts and file names
   unchanged (a hand-built Firebase-era archive with string `data` imports in the tests), queue claimed
-  with `FOR UPDATE SKIP LOCKED`, stale IN_PROGRESS tasks failed rather than re-run, exports streamed
+  with `FOR UPDATE SKIP LOCKED`, stale in_progress tasks failed rather than re-run, exports streamed
   into storage, imports read entry by entry from the stored zip with size caps (no extraction to disk,
   so no zip-slip; caps stop zip bombs). Imports are transactional and bump versions / emit events /
   fire webhooks like the triggers did. Round-trip tests export each kind from one space and import it
@@ -455,8 +462,10 @@ phases 3–5 land together.
 
 ## Open decisions
 
-1. **Storage default** — local FS (proposed) vs. S3-first. FS limits you to one instance unless the
-   volume is shared.
+As built: 1 local FS by default, or a bucket ([Storage drivers](storage-drivers.md)); 2 no, Firebase was removed (Phase 7); 3 kept, DeepL and Google are both integrations ([Settings](../features/admin/settings.md)); 4 SMTP optional (`LOCALESS_SMTP_URL`), admins copy a reset link without it; 5 single container by default, several instances supported.
+
+1. **Storage default** — decided: the local filesystem; AWS S3, Google Cloud Storage or Cloudflare R2 when chosen
+   ([storage-drivers.md](storage-drivers.md)).
 2. **Keep Firebase as an optional deploy target?** Proposed: no. Supporting both doubles every data path.
 3. **Google Cloud Translation** — keep as an optional provider (needs GCP credentials) or DeepL-only.
 4. **Email** — SMTP required for password reset, or admin reset links only.

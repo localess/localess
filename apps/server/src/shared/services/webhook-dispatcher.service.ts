@@ -14,11 +14,13 @@ import { Inject, Injectable, Logger, OnApplicationShutdown } from '@nestjs/commo
 
 import { APP_CONFIG, type AppConfig } from '../../infra/config/config.js';
 import { newUuid } from '../../infra/database/id.js';
+import { SECRET_BOX, type SecretBox } from '../../infra/secrets/secret-box.js';
 import type { WebhookEntity } from '../entities/webhook.entity.js';
 import type { WebhookLogInsertEntity } from '../entities/webhook-log.entity.js';
 import { WebhookDeliveryRepository } from '../repositories/webhook-delivery.repository.js';
 import { errorMessage } from '../utils/error-message.js';
 import { checkWebhookUrl, postWebhook, sanitizeWebhookHeaders } from '../utils/webhook-request.js';
+import { openWebhookHeaders, openWebhookSecret } from '../utils/webhook-secrets.js';
 import { signWebhook } from '../utils/webhook-signature.js';
 import { maskWebhookUrl } from '../utils/webhook-url.js';
 
@@ -30,7 +32,8 @@ const TIMEOUT_MS = 30_000;
  * webhook subscribed to the event, signed when it has a secret (Standard Webhooks: `webhook-id`,
  * `webhook-timestamp`, `webhook-signature`), SSRF-checked, logged to
  * `webhook_logs`. Deliveries run after the request that caused them has answered; shutdown waits for
- * the ones in flight.
+ * the ones in flight. The secret and header values are opened just before the request; when this server can't open
+ * them (the secret key changed), nothing is sent and the log says why (`secret`).
  */
 @Injectable()
 export class WebhookDispatcher implements OnApplicationShutdown {
@@ -40,6 +43,7 @@ export class WebhookDispatcher implements OnApplicationShutdown {
   constructor(
     @Inject(APP_CONFIG) private readonly config: AppConfig,
     private readonly webhookDeliveryRepository: WebhookDeliveryRepository,
+    @Inject(SECRET_BOX) private readonly secretBox: SecretBox,
   ) {}
 
   /** Fire-and-forget: never throws, never delays the caller. A content event carries the content's id and full slug. */
@@ -75,15 +79,6 @@ export class WebhookDispatcher implements OnApplicationShutdown {
     const payloadJson = JSON.stringify(payload);
     const requestSize = Buffer.byteLength(payloadJson, 'utf8');
     const timestamp = Math.floor(startTime / 1000);
-    const headers: Record<string, string> = {
-      ...sanitizeWebhookHeaders(webhook.headers ?? undefined),
-      'Content-Type': 'application/json',
-      'User-Agent': 'Localess-Webhook/1.0',
-      'webhook-id': deliveryId,
-      'webhook-timestamp': String(timestamp),
-      'X-Webhook-Event': payload.event,
-    };
-    if (webhook.secret) headers['webhook-signature'] = signWebhook(webhook.secret, deliveryId, timestamp, payloadJson);
     const base = {
       id: newUuid(),
       webhookId: webhook.id,
@@ -94,6 +89,33 @@ export class WebhookDispatcher implements OnApplicationShutdown {
       deliveryId,
       data: payload.data,
     };
+
+    let secret: string | undefined;
+    let custom: Record<string, string>;
+    try {
+      secret = openWebhookSecret(this.secretBox, webhook);
+      custom = openWebhookHeaders(this.secretBox, webhook);
+    } catch {
+      // Without its signature or credentials the request would be wrong: none is sent.
+      await this.saveLog(payload.spaceId, {
+        ...base,
+        status: WebhookStatus.FAILURE,
+        errorType: WebhookErrorType.SECRET,
+        errorMessage:
+          "The webhook's signing secret or a header value can't be decrypted on this server (the secret key changed): create a new secret, or enter the headers again",
+        duration: Date.now() - startTime,
+      });
+      return;
+    }
+    const headers: Record<string, string> = {
+      ...sanitizeWebhookHeaders(custom),
+      'Content-Type': 'application/json',
+      'User-Agent': 'Localess-Webhook/1.0',
+      'webhook-id': deliveryId,
+      'webhook-timestamp': String(timestamp),
+      'X-Webhook-Event': payload.event,
+    };
+    if (secret) headers['webhook-signature'] = signWebhook(secret, deliveryId, timestamp, payloadJson);
 
     let log: WebhookLogInsertEntity;
     try {
@@ -128,10 +150,14 @@ export class WebhookDispatcher implements OnApplicationShutdown {
         duration: Date.now() - startTime,
       };
     }
+    await this.saveLog(payload.spaceId, log);
+  }
+
+  private async saveLog(spaceId: string, log: WebhookLogInsertEntity): Promise<void> {
     try {
-      await this.webhookDeliveryRepository.saveLog(payload.spaceId, log);
+      await this.webhookDeliveryRepository.saveLog(spaceId, log);
     } catch (error) {
-      this.logger.error(`Could not log webhook delivery ${deliveryId}: ${errorMessage(error)}`);
+      this.logger.error(`Could not log webhook delivery ${log.deliveryId}: ${errorMessage(error)}`);
     }
   }
 }

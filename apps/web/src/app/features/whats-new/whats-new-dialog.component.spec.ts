@@ -1,3 +1,4 @@
+import { formatDate } from '@angular/common';
 import { TestBed } from '@angular/core/testing';
 import { BrnDialogRef } from '@spartan-ng/brain/dialog';
 import { vi } from 'vitest';
@@ -59,9 +60,10 @@ describe('WhatsNewDialogComponent', () => {
     const fixture = setup();
 
     const text = fixture.nativeElement.textContent;
+    const { date } = WHATS_NEW[0];
 
-    expect(text).toContain('Sep 18, 2026');
-    expect(text).not.toContain('2026-09-18');
+    expect(text).toContain(formatDate(date, 'mediumDate', 'en-US'));
+    expect(text).not.toContain(date);
   });
 });
 

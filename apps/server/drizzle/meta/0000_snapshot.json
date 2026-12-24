@@ -1,5 +1,5 @@
 {
-  "id": "63a0e3e2-7421-4d6c-9008-009f18a934a6",
+  "id": "45192914-89ab-4e3c-9448-c41e89597403",
   "prevId": "00000000-0000-0000-0000-000000000000",
   "version": "7",
   "dialect": "postgresql",
@@ -293,11 +293,11 @@
       "checkConstraints": {
         "assets_kind_check": {
           "name": "assets_kind_check",
-          "value": "\"assets\".\"kind\" in ('FOLDER', 'FILE')"
+          "value": "\"assets\".\"kind\" in ('folder', 'file')"
         },
         "assets_original_name_check": {
           "name": "assets_original_name_check",
-          "value": "(\"assets\".\"kind\" = 'FILE') = (\"assets\".\"original_name\" is not null)"
+          "value": "(\"assets\".\"kind\" = 'file') = (\"assets\".\"original_name\" is not null)"
         }
       },
       "isRLSEnabled": false
@@ -653,7 +653,7 @@
       "checkConstraints": {
         "contents_kind_check": {
           "name": "contents_kind_check",
-          "value": "\"contents\".\"kind\" in ('FOLDER', 'DOCUMENT')"
+          "value": "\"contents\".\"kind\" in ('folder', 'document')"
         }
       },
       "isRLSEnabled": false
@@ -743,7 +743,7 @@
             }
           ],
           "isUnique": true,
-          "where": "\"firebase_imports\".\"status\" = 'RUNNING'",
+          "where": "\"firebase_imports\".\"status\" = 'running'",
           "concurrently": false,
           "method": "btree",
           "with": {}
@@ -801,7 +801,7 @@
       "checkConstraints": {
         "firebase_imports_status_check": {
           "name": "firebase_imports_status_check",
-          "value": "\"firebase_imports\".\"status\" in ('RUNNING', 'FINISHED', 'FAILED')"
+          "value": "\"firebase_imports\".\"status\" in ('running', 'finished', 'failed')"
         }
       },
       "isRLSEnabled": false
@@ -1107,7 +1107,7 @@
       "checkConstraints": {
         "schemas_type_check": {
           "name": "schemas_type_check",
-          "value": "\"schemas\".\"type\" in ('ROOT', 'NODE', 'ENUM')"
+          "value": "\"schemas\".\"type\" in ('root', 'node', 'enum')"
         }
       },
       "isRLSEnabled": false
@@ -1584,7 +1584,7 @@
       "checkConstraints": {
         "task_logs_level_check": {
           "name": "task_logs_level_check",
-          "value": "\"task_logs\".\"level\" in ('INFO', 'WARN', 'ERROR')"
+          "value": "\"task_logs\".\"level\" in ('info', 'warn', 'error')"
         }
       },
       "isRLSEnabled": false
@@ -1707,7 +1707,7 @@
             }
           ],
           "isUnique": false,
-          "where": "\"tasks\".\"status\" = 'QUEUED'",
+          "where": "\"tasks\".\"status\" = 'queued'",
           "concurrently": false,
           "method": "btree",
           "with": {}
@@ -1723,7 +1723,7 @@
             }
           ],
           "isUnique": true,
-          "where": "\"tasks\".\"status\" = 'IN_PROGRESS'",
+          "where": "\"tasks\".\"status\" = 'in_progress'",
           "concurrently": false,
           "method": "btree",
           "with": {}
@@ -1763,11 +1763,11 @@
       "checkConstraints": {
         "tasks_kind_check": {
           "name": "tasks_kind_check",
-          "value": "\"tasks\".\"kind\" in ('ASSET_REGEN_METADATA', 'SCHEMA_EXPORT', 'SCHEMA_IMPORT', 'TRANSLATION_EXPORT', 'TRANSLATION_IMPORT', 'TRANSLATION_TRANSLATE')"
+          "value": "\"tasks\".\"kind\" in ('asset_regen_metadata', 'schema_export', 'schema_import', 'translation_export', 'translation_import', 'translation_translate')"
         },
         "tasks_status_check": {
           "name": "tasks_status_check",
-          "value": "\"tasks\".\"status\" in ('QUEUED', 'IN_PROGRESS', 'ERROR', 'FINISHED')"
+          "value": "\"tasks\".\"status\" in ('queued', 'in_progress', 'error', 'finished')"
         }
       },
       "isRLSEnabled": false
@@ -2118,6 +2118,13 @@
           "primaryKey": false,
           "notNull": true
         },
+        "password_change_required": {
+          "name": "password_change_required",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
         "updated_at": {
           "name": "updated_at",
           "type": "timestamp with time zone",
@@ -2149,87 +2156,6 @@
         "user_credentials_hash_algo_check": {
           "name": "user_credentials_hash_algo_check",
           "value": "\"user_credentials\".\"hash_algo\" in ('argon2id')"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "public.user_identities": {
-      "name": "user_identities",
-      "schema": "",
-      "columns": {
-        "user_id": {
-          "name": "user_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "provider": {
-          "name": "provider",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "provider_subject": {
-          "name": "provider_subject",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "user_identities_user_idx": {
-          "name": "user_identities_user_idx",
-          "columns": [
-            {
-              "expression": "user_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "user_identities_user_id_users_id_fk": {
-          "name": "user_identities_user_id_users_id_fk",
-          "tableFrom": "user_identities",
-          "tableTo": "users",
-          "columnsFrom": [
-            "user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {
-        "user_identities_provider_provider_subject_pk": {
-          "name": "user_identities_provider_provider_subject_pk",
-          "columns": [
-            "provider",
-            "provider_subject"
-          ]
-        }
-      },
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "user_identities_provider_check": {
-          "name": "user_identities_provider_check",
-          "value": "\"user_identities\".\"provider\" in ('google', 'microsoft')"
         }
       },
       "isRLSEnabled": false
@@ -2321,7 +2247,7 @@
       "checkConstraints": {
         "users_role_check": {
           "name": "users_role_check",
-          "value": "\"users\".\"role\" in ('ADMIN', 'DEVELOPER', 'EDITOR', 'TRANSLATOR', 'VIEWER')"
+          "value": "\"users\".\"role\" in ('admin', 'developer', 'editor', 'translator', 'viewer')"
         }
       },
       "isRLSEnabled": false
@@ -2476,11 +2402,11 @@
         },
         "webhook_logs_status_check": {
           "name": "webhook_logs_status_check",
-          "value": "\"webhook_logs\".\"status\" in ('SUCCESS', 'FAILURE')"
+          "value": "\"webhook_logs\".\"status\" in ('success', 'failure')"
         },
         "webhook_logs_error_type_check": {
           "name": "webhook_logs_error_type_check",
-          "value": "\"webhook_logs\".\"error_type\" in ('TIMEOUT', 'NETWORK', 'HTTP')"
+          "value": "\"webhook_logs\".\"error_type\" in ('timeout', 'network', 'http', 'secret')"
         }
       },
       "isRLSEnabled": false

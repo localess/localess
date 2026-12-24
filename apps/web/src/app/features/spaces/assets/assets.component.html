@@ -106,10 +106,10 @@
             <th llHeaderCell *llHeaderCellDef>Icon</th>
             <td llCell *llCellDef="let element">
               @switch (element.kind) {
-                @case ('FILE') {
+                @case ('file') {
                   <ng-icon hlm [name]="fileIcon(element.type)" />
                 }
-                @case ('FOLDER') {
+                @case ('folder') {
                   <ng-icon hlm name="lucideFolder" />
                 }
               }
@@ -119,7 +119,7 @@
           <ng-container llColumnDef="preview" llColumnDefClass="hidden @lg/table:table-cell">
             <th llHeaderCell *llHeaderCellDef>Preview</th>
             <td llCell *llCellDef="let element">
-              @if (element.kind === 'FILE' && element.missingFile) {
+              @if (element.kind === 'file' && element.missingFile) {
                 <!-- Imported from Firebase without its file: nothing to show until one is uploaded to it. -->
                 <div
                   class="text-muted-foreground flex size-[115px] flex-col items-center justify-center gap-1 rounded-sm border text-xs"
@@ -128,7 +128,7 @@
                   <ng-icon hlm size="lg" name="lucideFileX" />
                   File missing
                 </div>
-              } @else if (element.kind === 'FILE' && filePreview(element.type)) {
+              } @else if (element.kind === 'file' && filePreview(element.type)) {
                 <img
                   class="image-bg rounded-sm border object-contain"
                   width="200"
@@ -172,7 +172,7 @@
           <ng-container llColumnDef="type" llColumnDefClass="hidden @md/table:table-cell">
             <th llHeaderCell *llHeaderCellDef llTableSortHeader="type">Type</th>
             <td llCell *llCellDef="let element">
-              @if (element.kind === 'FILE') {
+              @if (element.kind === 'file') {
                 @if (element.type) {
                   {{ element.type }}
                 } @else {
@@ -209,7 +209,7 @@
               </button>
               <ng-template #actionsMenu>
                 <hlm-dropdown-menu>
-                  @if (element.kind === 'FILE' && element.missingFile && ('CONTENT_WRITERS' | hasRole | async)) {
+                  @if (element.kind === 'file' && element.missingFile && ('CONTENT_WRITERS' | hasRole | async)) {
                     <hlm-dropdown-menu-group>
                       <button hlmDropdownMenuItem (click)="chooseMissingFile(element, missingFileInput)">
                         <ng-icon hlm size="sm" name="lucideFileUp" />
@@ -218,7 +218,7 @@
                     </hlm-dropdown-menu-group>
                     <hlm-dropdown-menu-separator />
                   }
-                  @if (element.kind === 'FILE' && !element.missingFile) {
+                  @if (element.kind === 'file' && !element.missingFile) {
                     <hlm-dropdown-menu-group>
                       <button hlmDropdownMenuItem (click)="onDownload(element)">
                         <ng-icon hlm size="sm" name="lucideDownload" />
@@ -279,13 +279,13 @@
         @for (item of dataSource.renderedData(); track item.id) {
           <ll-asset-card
             role="listitem"
-            [attr.aria-label]="item.kind === 'FILE' ? item.name + item.extension : item.name"
+            [attr.aria-label]="item.kind === 'file' ? item.name + item.extension : item.name"
             [item]="item"
             [spaceId]="spaceId()"
             [path]="location()(item)"
             [zoomCursor]="true"
             (assetSelect)="onAssetSelect($event)">
-            @if (item.kind === 'FILE' && item.missingFile && ('CONTENT_WRITERS' | hasRole | async)) {
+            @if (item.kind === 'file' && item.missingFile && ('CONTENT_WRITERS' | hasRole | async)) {
               <button
                 hlmBtn
                 size="icon"
@@ -296,7 +296,7 @@
                 <ng-icon hlm size="sm" name="lucideFileUp" />
               </button>
             }
-            @if (item.kind === 'FILE' && !item.missingFile) {
+            @if (item.kind === 'file' && !item.missingFile) {
               <button hlmBtn size="icon" variant="ghost" (click)="onDownload(item)" hlmTooltip="Download" aria-label="Download">
                 <ng-icon hlm size="sm" name="lucideDownload" />
               </button>

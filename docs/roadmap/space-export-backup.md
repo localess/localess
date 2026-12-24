@@ -5,8 +5,8 @@
 > [Import from Firebase](firebase-space-import.md) · [Updates & Backups](../deployment/updates.md#backups)
 
 Two features that look alike and are kept apart on purpose: a **space export** moves a whole space somewhere else, a
-**backup** gets a space back to how it was. Neither exists today; the per-module imports and exports (Translations,
-Schemas, Contents, Assets) are designed separately.
+**backup** gets a space back to how it was. Neither exists today; the per-module imports and exports (Translations and
+Schemas only, see Decided) are built separately.
 
 ## Decided
 
@@ -14,7 +14,7 @@ Schemas, Contents, Assets) are designed separately.
   generated ids (contents from other contents, assets from contents and from external sites through CDN URLs), so a
   per-module import into another space cannot keep its references. The per-module Import/Export covers Translations and
   Schemas only, whose identity is a name (`key`, `name`)
-  ([design](../superpowers/specs/2026-10-23-tasks-import-export-design.md)). If syncing contents between environments
+  ([Import / Export](import-export.md)). If syncing contents between environments
   (staging → production) becomes a need, the option to trust is "keep the ids, remap only on a collision, remember the
   map per target space".
 - **A space export holds the current state of every entity as stored in the database** (the user's decision,

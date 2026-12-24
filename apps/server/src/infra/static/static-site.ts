@@ -1,3 +1,7 @@
+import { createHash } from 'node:crypto';
+import { readFile } from 'node:fs/promises';
+import { join } from 'node:path';
+
 import fastifyStatic from '@fastify/static';
 import type { FastifyInstance } from 'fastify';
 
@@ -7,31 +11,69 @@ import type { FastifyInstance } from 'fastify';
  * The SPA fallback to index.html lives in `SpaFallbackFilter`.
  */
 
-const CONTENT_SECURITY_POLICY = [
-  "default-src 'self'",
-  "script-src 'self' 'unsafe-hashes' 'sha256-MhtPZXr7+LpJUY5qtMutB+qWfQtMaPccfe7QXtCcEYc='",
-  "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
-  "font-src 'self' data: https://fonts.gstatic.com",
-  "img-src 'self' data: blob: https:",
-  "media-src 'self' blob: https:",
-  // The SPA checks GitHub for new releases.
-  "connect-src 'self' https://api.github.com",
-  "frame-src 'self' https: http://localhost:* http://127.0.0.1:*",
-  "worker-src 'self' blob:",
-  "manifest-src 'self'",
-  "object-src 'none'",
-  "base-uri 'self'",
-  "form-action 'self'",
-  "frame-ancestors 'self'",
-].join('; ');
+/**
+ * `script-src` allows the bundles ('self') and, by hash, the inline scripts of the built index.html (the build's
+ * stylesheet loader turns `media="print"` into `all` from one). The hashes are read from the build at startup, so a new
+ * Angular release that changes that script needs no change here. No 'unsafe-inline' for scripts.
+ */
+export function contentSecurityPolicy(scriptHashes: readonly string[]): string {
+  return [
+    "default-src 'self'",
+    ["script-src 'self'", ...scriptHashes.map(hash => `'${hash}'`)].join(' '),
+    // Angular puts component styles in <style> elements and `style` attributes: they need 'unsafe-inline'.
+    "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+    "font-src 'self' data: https://fonts.gstatic.com",
+    "img-src 'self' data: blob: https:",
+    "media-src 'self' blob: https:",
+    // Uploads from a link and Unsplash imports are downloaded by the browser, from any https site (the release check
+    // on api.github.com included).
+    "connect-src 'self' https:",
+    // The Visual Editor shows the customer's site, local development servers included.
+    "frame-src 'self' https: http://localhost:* http://127.0.0.1:*",
+    "worker-src 'self' blob:",
+    "manifest-src 'self'",
+    "object-src 'none'",
+    "base-uri 'self'",
+    "form-action 'self'",
+    "frame-ancestors 'self'",
+  ].join('; ');
+}
 
-const SECURITY_HEADERS: Record<string, string> = {
-  'content-security-policy-report-only': CONTENT_SECURITY_POLICY,
-  'x-frame-options': 'SAMEORIGIN',
-  'x-content-type-options': 'nosniff',
-  'referrer-policy': 'strict-origin-when-cross-origin',
-  'permissions-policy': 'camera=(), microphone=(), geolocation=()',
-};
+const INLINE_SCRIPT = /<script\b([^>]*)>([\s\S]*?)<\/script>/gi;
+const SRC_ATTRIBUTE = /\ssrc\s*=/i;
+// The types a browser runs, or checks against script-src (an import map); any other (JSON data) needs no hash.
+const TYPE_ATTRIBUTE = /\stype\s*=\s*["']?([^"'\s>]+)/i;
+const SCRIPT_TYPES = new Set(['', 'module', 'importmap', 'text/javascript', 'application/javascript']);
+
+/** `sha256-<base64>` of each inline script in an HTML page, as a browser computes it (the text between the tags). */
+export function inlineScriptHashes(html: string): string[] {
+  const hashes = new Set<string>();
+  for (const [, attributes, body] of html.matchAll(INLINE_SCRIPT)) {
+    if (SRC_ATTRIBUTE.test(attributes) || !body) continue;
+    const type = TYPE_ATTRIBUTE.exec(attributes)?.[1]?.toLowerCase() ?? '';
+    if (!SCRIPT_TYPES.has(type)) continue;
+    hashes.add(`sha256-${createHash('sha256').update(body, 'utf8').digest('base64')}`);
+  }
+  return [...hashes];
+}
+
+async function readIndexHtml(root: string): Promise<string> {
+  try {
+    return await readFile(join(root, 'index.html'), 'utf8');
+  } catch {
+    return '';
+  }
+}
+
+function securityHeaders(csp: string): Record<string, string> {
+  return {
+    'content-security-policy': csp,
+    'x-frame-options': 'SAMEORIGIN',
+    'x-content-type-options': 'nosniff',
+    'referrer-policy': 'strict-origin-when-cross-origin',
+    'permissions-policy': 'camera=(), microphone=(), geolocation=()',
+  };
+}
 
 // Angular output hashing: `main.<16+ hex>.js`, `styles.<hex>.css`, `chunk-<HASH>.js`.
 const HASHED_ASSET = /[.-][0-9A-Za-z]{8,}\.(css|js)$/;
@@ -48,9 +90,10 @@ function cacheControlFor(pathname: string): string | undefined {
 }
 
 export async function registerStaticSite(fastify: FastifyInstance, root: string): Promise<void> {
+  const headers = securityHeaders(contentSecurityPolicy(inlineScriptHashes(await readIndexHtml(root))));
   fastify.addHook('onSend', async (request, reply) => {
     if (isApiPath(request.url)) return;
-    for (const [name, value] of Object.entries(SECURITY_HEADERS)) {
+    for (const [name, value] of Object.entries(headers)) {
       reply.header(name, value);
     }
   });

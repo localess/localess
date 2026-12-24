@@ -30,7 +30,7 @@ export class TranslationTranslateService {
     const { sourceLocale, targetLocale, overwrite } = task.params as TranslationTranslateParams;
     const rows = await this.translationTransferRepository.findAll(task.spaceId);
     const candidates = rows.filter(row => row.locales[sourceLocale] && (overwrite || !row.locales[targetLocale]));
-    await this.taskLogService.log(task, 'INFO', `translating ${candidates.length} keys from ${sourceLocale} to ${targetLocale}`);
+    await this.taskLogService.log(task, 'info', `translating ${candidates.length} keys from ${sourceLocale} to ${targetLocale}`);
     const keyOf = new Map(rows.map(row => [row.id, row.key]));
     const values: { id: string; value: string }[] = [];
     const problems: TaskProblem[] = [];
@@ -61,9 +61,9 @@ export class TranslationTranslateService {
     await progress.flush();
     // Keys the provider failed on: WARN lines (`key: reason`, at most 100), the task still FINISHED.
     await this.taskLogService.logMany(task, [
-      { level: 'INFO', message: formatCounts({ created: 0, updated: values.length, unchanged: 0, skipped: failed }) },
-      ...problems.map(problem => ({ level: 'WARN' as const, message: `${problem.path}: ${problem.message}` })),
+      { level: 'info', message: formatCounts({ created: 0, updated: values.length, unchanged: 0, skipped: failed }) },
+      ...problems.map(problem => ({ level: 'warn' as const, message: `${problem.path}: ${problem.message}` })),
     ]);
-    return { status: 'FINISHED' };
+    return { status: 'finished' };
   }
 }

@@ -49,7 +49,7 @@ export class TaskRepository {
 
   /** The space's queued and running tasks (of `kinds` when given), oldest first, with who started each. */
   findActive(spaceId: string, kinds?: TaskKind[]): Promise<TaskSelect[]> {
-    const conditions: SQL[] = [eq(tasks.spaceId, spaceId), inArray(tasks.status, ['QUEUED', 'IN_PROGRESS'])];
+    const conditions: SQL[] = [eq(tasks.spaceId, spaceId), inArray(tasks.status, ['queued', 'in_progress'])];
     if (kinds) conditions.push(inArray(tasks.kind, kinds));
     return this.db.query.tasks.findMany({
       where: and(...conditions),
@@ -61,7 +61,7 @@ export class TaskRepository {
   /** A new QUEUED task, for the worker to pick up; the space is checked by the service. */
   create(spaceId: string, values: NewTask, tx?: Transaction): Promise<void> {
     return transaction(this.db, tx, async t => {
-      await t.insert(tasks).values({ ...values, spaceId, status: 'QUEUED' });
+      await t.insert(tasks).values({ ...values, spaceId, status: 'queued' });
       await this.eventService.publish({ spaceId, entity: 'tasks', id: values.id, op: 'created', kind: values.kind }, t);
     });
   }
@@ -74,7 +74,7 @@ export class TaskRepository {
     return transaction(this.db, tx, async t => {
       const deleted = await t
         .delete(tasks)
-        .where(and(this.byId(spaceId, id), inArray(tasks.status, ['FINISHED', 'ERROR'])))
+        .where(and(this.byId(spaceId, id), inArray(tasks.status, ['finished', 'error'])))
         .returning({ id: tasks.id, kind: tasks.kind });
       if (deleted.length) await this.eventService.publish({ spaceId, entity: 'tasks', id, op: 'deleted', kind: deleted[0].kind }, t);
       return deleted.length > 0;
@@ -100,11 +100,11 @@ export class TaskRepository {
     return transaction(this.db, tx, async t => {
       // The relational API has no lock: `for update skip locked` in a raw update.
       const { rows } = (await t.execute(sql`
-        update ${tasks} set status = 'IN_PROGRESS', locked_by = ${workerId}, heartbeat_at = now(), started_at = now(), updated_at = now()
+        update ${tasks} set status = 'in_progress', locked_by = ${workerId}, heartbeat_at = now(), started_at = now(), updated_at = now()
         where id = (
           select q.id from ${tasks} q
-          where q.status = 'QUEUED'
-            and not exists (select 1 from ${tasks} r where r.space_id = q.space_id and r.status = 'IN_PROGRESS')
+          where q.status = 'queued'
+            and not exists (select 1 from ${tasks} r where r.space_id = q.space_id and r.status = 'in_progress')
           order by q.created_at, q.id for update skip locked limit 1
         )
         returning id`)) as unknown as { rows: { id: string }[] };
@@ -144,7 +144,7 @@ export class TaskRepository {
     await this.db
       .update(tasks)
       .set({ heartbeatAt: sql`now()` })
-      .where(and(eq(tasks.lockedBy, workerId), eq(tasks.status, 'IN_PROGRESS')));
+      .where(and(eq(tasks.lockedBy, workerId), eq(tasks.status, 'in_progress')));
   }
 
   /** Ends as ERROR every task IN_PROGRESS whose heartbeat is older than `heartbeatBefore` (its instance stopped); answers them. */
@@ -152,8 +152,8 @@ export class TaskRepository {
     return transaction(this.db, tx, async t => {
       const stale = await t
         .update(tasks)
-        .set({ status: 'ERROR', finishedAt: sql`now()`, lockedBy: null, heartbeatAt: null })
-        .where(and(eq(tasks.status, 'IN_PROGRESS'), lt(tasks.heartbeatAt, heartbeatBefore)))
+        .set({ status: 'error', finishedAt: sql`now()`, lockedBy: null, heartbeatAt: null })
+        .where(and(eq(tasks.status, 'in_progress'), lt(tasks.heartbeatAt, heartbeatBefore)))
         .returning({ id: tasks.id, spaceId: tasks.spaceId, kind: tasks.kind });
       for (const task of stale) {
         await this.eventService.publish({ spaceId: task.spaceId, entity: 'tasks', id: task.id, op: 'updated', kind: task.kind }, t);

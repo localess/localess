@@ -17,8 +17,8 @@ test.describe('Contents → form: choices and relations', () => {
       { name: 'Large', value: 'l' },
     ]);
     const schema = await pageSchema(api, space, [
-      { name: 'size', kind: 'OPTION', displayName: 'Size', source: sizes },
-      { name: 'available', kind: 'OPTIONS', displayName: 'Available', source: sizes },
+      { name: 'size', kind: 'option', displayName: 'Size', source: sizes },
+      { name: 'available', kind: 'options', displayName: 'Available', source: sizes },
     ]);
     const doc = await api.createDocument(space.id, { name: 'Shirt', slug: 'shirt', schema: schema.name });
     const contents = new ContentsPage(page);
@@ -49,8 +49,8 @@ test.describe('Contents → form: choices and relations', () => {
 
   test('Link to a URL (new tab) and to a document; the CDN resolves the document link', async ({ page, api, space, request }) => {
     const schema = await pageSchema(api, space, [
-      { name: 'external', kind: 'LINK', displayName: 'External' },
-      { name: 'internal', kind: 'LINK', displayName: 'Internal' },
+      { name: 'external', kind: 'link', displayName: 'External' },
+      { name: 'internal', kind: 'link', displayName: 'Internal' },
     ]);
     const target = await api.createDocument(space.id, { name: 'Contact', slug: 'contact', schema: schema.name });
     await api.publishContent(space.id, target.id);
@@ -78,12 +78,12 @@ test.describe('Contents → form: choices and relations', () => {
 
     // Post-check: stored shapes; the CDN delivers both and resolves the document link; the editor after a reload.
     const data = (await contentById(api, space.id, doc.id)).data!;
-    const url = { kind: 'LINK', type: 'url', target: '_blank', uri: 'https://example.com/docs' };
+    const url = { kind: 'link', type: 'url', target: '_blank', uri: 'https://example.com/docs' };
     expect(data.external).toEqual(url);
-    expect(data.internal).toMatchObject({ kind: 'LINK', type: 'content', uri: target.id });
+    expect(data.internal).toMatchObject({ kind: 'link', type: 'content', uri: target.id });
     const cdn = (await new Cdn(request, api, space.id).get({ id: doc.id }, { resolveLink: 'true' })).body;
     expect(cdn?.data.external).toEqual(url);
-    expect(cdn?.data.internal).toMatchObject({ kind: 'LINK', type: 'content', uri: target.id });
+    expect(cdn?.data.internal).toMatchObject({ kind: 'link', type: 'content', uri: target.id });
     expect(cdn?.links?.[target.id]).toMatchObject({ fullSlug: 'contact' });
     await page.reload();
     await expect(external.getByRole('textbox')).toHaveValue('https://example.com/docs');
@@ -93,8 +93,8 @@ test.describe('Contents → form: choices and relations', () => {
 
   test('Reference and References pick documents in a dialog; the CDN resolves them', async ({ page, api, space, request }) => {
     const schema = await pageSchema(api, space, [
-      { name: 'author', kind: 'REFERENCE', displayName: 'Author' },
-      { name: 'related', kind: 'REFERENCES', displayName: 'Related' },
+      { name: 'author', kind: 'reference', displayName: 'Author' },
+      { name: 'related', kind: 'references', displayName: 'Related' },
     ]);
     const ids: Record<string, string> = {};
     for (const name of ['Ann', 'Post A', 'Post B']) {
@@ -118,7 +118,7 @@ test.describe('Contents → form: choices and relations', () => {
 
     // Post-check
     const data = (await contentById(api, space.id, doc.id)).data!;
-    expect(data.author).toEqual({ kind: 'REFERENCE', uri: ids['Ann'] });
+    expect(data.author).toEqual({ kind: 'reference', uri: ids['Ann'] });
     expect((data.related as { uri: string }[]).map(it => it.uri).sort()).toEqual([ids['Post A'], ids['Post B']].sort());
     const cdn = (await new Cdn(request, api, space.id).get({ id: doc.id }, { resolveReference: 'true' })).body;
     expect(Object.keys(cdn?.references ?? {}).sort()).toEqual([ids['Ann'], ids['Post A'], ids['Post B']].sort());
@@ -141,11 +141,11 @@ test.describe('Contents → form: choices and relations', () => {
   test('saves a document whose Reference, References, Asset and Link fields are left empty', async ({ page, api, space }) => {
     // Was refused (400): the empty fields were sent as `null` ids. Fixed in content.utils.ts `extractReferences`.
     const schema = await pageSchema(api, space, [
-      { name: 'title', kind: 'TEXT', displayName: 'Title' },
-      { name: 'author', kind: 'REFERENCE', displayName: 'Author' },
-      { name: 'related', kind: 'REFERENCES', displayName: 'Related' },
-      { name: 'cover', kind: 'ASSET', displayName: 'Cover' },
-      { name: 'site', kind: 'LINK', displayName: 'Site' },
+      { name: 'title', kind: 'text', displayName: 'Title' },
+      { name: 'author', kind: 'reference', displayName: 'Author' },
+      { name: 'related', kind: 'references', displayName: 'Related' },
+      { name: 'cover', kind: 'asset', displayName: 'Cover' },
+      { name: 'site', kind: 'link', displayName: 'Site' },
     ]);
     const doc = await api.createDocument(space.id, { name: 'Home', slug: 'home', schema: schema.name });
     const contents = new ContentsPage(page);
@@ -172,8 +172,8 @@ test.describe('Contents → form: choices and relations', () => {
     const one = await api.uploadAsset(space.id, pngFile('one.png'));
     const two = await api.uploadAsset(space.id, pngFile('two.png'));
     const schema = await pageSchema(api, space, [
-      { name: 'image', kind: 'ASSET', displayName: 'Image' },
-      { name: 'gallery', kind: 'ASSETS', displayName: 'Gallery' },
+      { name: 'image', kind: 'asset', displayName: 'Image' },
+      { name: 'gallery', kind: 'assets', displayName: 'Gallery' },
     ]);
     const doc = await api.createDocument(space.id, { name: 'Gallery', slug: 'gallery', schema: schema.name });
     const contents = new ContentsPage(page);
@@ -192,7 +192,7 @@ test.describe('Contents → form: choices and relations', () => {
 
     // Post-check
     const data = (await contentById(api, space.id, doc.id)).data!;
-    expect(data.image).toEqual({ kind: 'ASSET', uri: hero.id });
+    expect(data.image).toEqual({ kind: 'asset', uri: hero.id });
     expect((data.gallery as { uri: string }[]).map(it => it.uri).sort()).toEqual([one.id, two.id].sort());
     const cdn = (await new Cdn(request, api, space.id).get({ id: doc.id }, { resolveAsset: 'true' })).body;
     expect(Object.keys(cdn?.assets ?? {}).sort()).toEqual([hero.id, one.id, two.id].sort());
@@ -205,12 +205,12 @@ test.describe('Contents → form: choices and relations', () => {
     const hero = await api.uploadAsset(space.id, pngFile('hero.png'));
     const one = await api.uploadAsset(space.id, pngFile('one.png'));
     const schema = await pageSchema(api, space, [
-      { name: 'image', kind: 'ASSET', displayName: 'Image' },
-      { name: 'gallery', kind: 'ASSETS', displayName: 'Gallery' },
+      { name: 'image', kind: 'asset', displayName: 'Image' },
+      { name: 'gallery', kind: 'assets', displayName: 'Gallery' },
     ]);
     const doc = await api.createDocument(space.id, { name: 'Gallery', slug: 'gallery', schema: schema.name });
     await api.send('put', `/api/app/spaces/${space.id}/contents/${doc.id}/data`, {
-      data: { _id: doc.id, _schema: schema.name, image: { kind: 'ASSET', uri: hero.id }, gallery: [{ kind: 'ASSET', uri: one.id }] },
+      data: { _id: doc.id, _schema: schema.name, image: { kind: 'asset', uri: hero.id }, gallery: [{ kind: 'asset', uri: one.id }] },
     });
     const contents = new ContentsPage(page);
 
@@ -229,12 +229,11 @@ test.describe('Contents → form: choices and relations', () => {
     await expect(contents.pickedAsset('hero.png')).toHaveCount(0);
   });
 
-  // The file type set in the schema editor (stored as `fileType`) and the one templates and older schemas carry
-  // (`fileTypes`) both narrow the picker; editing such a schema keeps its filter.
+  // The file type set in the schema editor (stored as `fileType`) narrows the picker.
   test('an Asset field with a file type offers only those files in the picker', async ({ page, api, space }) => {
     await api.uploadAsset(space.id, pngFile('photo.png'));
     await api.uploadAsset(space.id, pdfFile('terms.pdf'));
-    const schema = await pageSchema(api, space, [{ name: 'image', kind: 'ASSET', displayName: 'Image' }]);
+    const schema = await pageSchema(api, space, [{ name: 'image', kind: 'asset', displayName: 'Image' }]);
     const doc = await api.createDocument(space.id, { name: 'Home', slug: 'home', schema: schema.name });
     const schemas = new SchemasPage(page);
     const contents = new ContentsPage(page);
@@ -260,28 +259,7 @@ test.describe('Contents → form: choices and relations', () => {
     await schemas.save();
 
     // Post-check: stored, and the picker offers the picture only.
-    expect((await schemaNamed(api, space.id, schema.name))?.fields?.[0]).toMatchObject({ fileType: 'IMAGE' });
+    expect((await schemaNamed(api, space.id, schema.name))?.fields?.[0]).toMatchObject({ fileType: 'image' });
     expect(await pickerRows()).toEqual(['photo.png']);
-  });
-
-  test('a schema whose Asset field carries `fileTypes` (templates) keeps its filter when edited', async ({ page, api, space }) => {
-    await api.uploadAsset(space.id, pngFile('photo.png'));
-    await api.uploadAsset(space.id, pdfFile('terms.pdf'));
-    const schema = await pageSchema(api, space, [{ name: 'image', kind: 'ASSET', displayName: 'Image', fileTypes: ['IMAGE'] } as never]);
-    const doc = await api.createDocument(space.id, { name: 'Home', slug: 'home', schema: schema.name });
-    const schemas = new SchemasPage(page);
-
-    // Action: an unrelated edit, saved.
-    await schemas.gotoEditor(space.id, schema);
-    await schemas.editField('image', { displayName: 'Hero image' });
-    await schemas.save();
-
-    // Post-check: the filter is now stored as `fileType`, and the picker still offers the picture only.
-    expect((await schemaNamed(api, space.id, schema.name))?.fields?.[0]).toMatchObject({ displayName: 'Hero image', fileType: 'IMAGE' });
-    await new ContentsPage(page).gotoDocument(space.id, doc.id);
-    await page.getByRole('button', { name: 'Add Asset', exact: true }).click();
-    const picker = await dialog(page, 'Assets');
-    await expect(picker.getByRole('cell').filter({ hasText: 'photo.png' })).toBeVisible();
-    await expect(picker.getByRole('cell').filter({ hasText: 'terms.pdf' })).toHaveCount(0);
   });
 });

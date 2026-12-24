@@ -73,10 +73,10 @@
       <!-- The dialog box grows with its content and nothing scrolls it: long lists scroll on their own. -->
       <ll-firebase-import-progress class="block max-h-[50vh] overflow-y-auto" [run]="current" />
       <div class="flex justify-end gap-2">
-        @if (current.status === 'RUNNING') {
+        @if (current.status === 'running') {
           <button hlmBtn variant="outline" (click)="cancel()">Cancel import</button>
         } @else {
-          @if (current.status === 'FINISHED' && current.spaceId) {
+          @if (current.status === 'finished' && current.spaceId) {
             <button hlmBtn variant="outline" (click)="openSpace()">Open space</button>
           }
           <button hlmBtn (click)="close()">Close</button>

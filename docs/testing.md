@@ -11,7 +11,7 @@ pnpm test                                                                       
 pnpm --filter @localess/web exec ng test --watch=false --include="src/app/path/to/*.spec.ts"  # a subset
 ```
 
-A root `vitest-base.config.ts` sets **`test.isolate: true`**. The Angular builder auto-discovers this file (`angular.json`'s unit-test `runnerConfig: true` triggers `@angular/build`'s `findVitestBaseConfig` lookup) and merges it on top of its own internal default of `isolate: false`, so the external file wins — each spec file gets its own fresh module registry.
+`apps/web/vitest-base.config.ts` sets **`test.isolate: true`**. The Angular builder auto-discovers this file (`angular.json`'s unit-test `runnerConfig: true` triggers `@angular/build`'s `findVitestBaseConfig` lookup) and merges it on top of its own internal default of `isolate: false`, so the external file wins — each spec file gets its own fresh module registry.
 
 The server (`apps/server/`) has its own suite: `pnpm server:test` (Vitest against a real embedded Postgres; see [apps/server/README.md](../apps/server/README.md)).
 

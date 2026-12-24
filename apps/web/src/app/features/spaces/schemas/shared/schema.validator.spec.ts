@@ -12,16 +12,74 @@ describe('SchemaValidator', () => {
       expect(new FormControl('My Schema', SchemaValidator.ID).hasError('noSpace')).toBe(true);
     });
 
-    it('is invalid when it is a reserved name (case-insensitive)', () => {
-      expect(new FormControl('translations', SchemaValidator.ID).hasError('reservedName')).toBe(true);
-    });
-
     it('is invalid when shorter than 2 characters', () => {
       expect(new FormControl('A', SchemaValidator.ID).hasError('minlength')).toBe(true);
     });
 
     it('is valid for a well-formed id', () => {
       expect(new FormControl('MySchema', SchemaValidator.ID).valid).toBe(true);
+    });
+
+    it('takes the names the server takes: -, _ and . inside, a letter first, a letter or digit last', () => {
+      for (const name of ['hero-banner', 'hero_banner', 'blog.post', 'h1']) {
+        expect(new FormControl(name, SchemaValidator.ID).valid, name).toBe(true);
+      }
+      for (const name of ['1card', 'card-', '-card', 'card!']) {
+        expect(new FormControl(name, SchemaValidator.ID).hasError('pattern'), name).toBe(true);
+      }
+      expect(new FormControl('x'.repeat(51), SchemaValidator.ID).hasError('maxlength')).toBe(true);
+    });
+  });
+
+  describe('typeNameFree', () => {
+    it('refuses a name that takes the type name of another schema', () => {
+      const control = new FormControl('hero-banner', SchemaValidator.typeNameFree(['HeroBanner', 'Page']));
+      expect(control.getError('typeNameTaken')).toEqual({ typeName: 'HeroBanner', other: 'HeroBanner', otherTypeName: 'HeroBanner' });
+      const otherCase = new FormControl('herobanner', SchemaValidator.typeNameFree(['hero-banner']));
+      expect(otherCase.getError('typeNameTaken')).toEqual({ typeName: 'Herobanner', other: 'hero-banner', otherTypeName: 'HeroBanner' });
+    });
+
+    it('takes a type name no other schema takes, and the renamed schema its own', () => {
+      expect(new FormControl('hero-banner', SchemaValidator.typeNameFree(['Page'])).valid).toBe(true);
+      expect(new FormControl('HeroBanner', SchemaValidator.typeNameFree(['heroBanner', 'Page'], 'heroBanner')).valid).toBe(true);
+    });
+  });
+
+  describe('fieldRange', () => {
+    it('refuses a minimum above its maximum, leaving signs to each input', () => {
+      const range = (value: object) => SchemaValidator.fieldRange(new FormControl(value));
+      expect(range({ minLength: 5, maxLength: 3 })).toEqual({
+        fieldRange: { message: 'Field minLength (5) is greater than maxLength (3): no value can satisfy both' },
+      });
+      expect(range({ minValues: 1, maxValues: 3 })).toBeNull();
+      expect(range({ minLength: -1 })).toBeNull();
+    });
+
+    it('takes only whole numbers as lengths and counts', () => {
+      for (const validators of [
+        SchemaValidator.FIELD_MIN_LENGTH,
+        SchemaValidator.FIELD_MAX_LENGTH,
+        SchemaValidator.FIELD_MIN_VALUES,
+        SchemaValidator.FIELD_MAX_VALUES,
+      ]) {
+        expect(new FormControl(1.5, validators).hasError('wholeNumber')).toBe(true);
+        expect(new FormControl(2, validators).valid).toBe(true);
+        expect(new FormControl(null, validators).valid).toBe(true);
+      }
+    });
+
+    it('takes a negative maximum on neither length nor count input', () => {
+      expect(new FormControl(-1, SchemaValidator.FIELD_MAX_LENGTH).hasError('min')).toBe(true);
+      expect(new FormControl(-1, SchemaValidator.FIELD_MAX_VALUES).hasError('min')).toBe(true);
+    });
+  });
+
+  describe('ID (reserved type names)', () => {
+    it('refuses a name whose type name is reserved', () => {
+      for (const name of ['localess', 'localess-hero', 'LocalessContent'])
+        expect(new FormControl(name, SchemaValidator.ID).errors, name).toEqual({ reservedPrefix: { prefix: 'Localess' } });
+      for (const name of ['content-data', 'translations', 'locales-switcher'])
+        expect(new FormControl(name, SchemaValidator.ID).errors, name).toBeNull();
     });
   });
 
@@ -105,7 +163,7 @@ describe('SchemaValidator', () => {
     });
 
     it('is valid when set', () => {
-      expect(new FormControl('TEXT', SchemaValidator.FIELD_KIND).valid).toBe(true);
+      expect(new FormControl('text', SchemaValidator.FIELD_KIND).valid).toBe(true);
     });
   });
 
@@ -148,6 +206,21 @@ describe('SchemaValidator', () => {
 
     it('is valid for a well-formed enum value', () => {
       expect(new FormControl('red', SchemaValidator.FIELD_ENUM_VALUE).valid).toBe(true);
+    });
+
+    it('takes a single letter and hyphens, as the server and the SDK do, but not a digit or hyphen at either end', () => {
+      for (const value of ['s', 'XL', 'extra-large_2']) expect(new FormControl(value, SchemaValidator.FIELD_ENUM_VALUE).valid).toBe(true);
+      for (const value of ['1st', 'last-', '_x'])
+        expect(new FormControl(value, SchemaValidator.FIELD_ENUM_VALUE).hasError('pattern')).toBe(true);
+    });
+  });
+
+  describe('uniqueEnumValues', () => {
+    it('refuses the first value used twice, as the server does', () => {
+      const values = (...list: string[]) => SchemaValidator.uniqueEnumValues(new FormControl(list.map(value => ({ name: value, value }))));
+      expect(values('s', 'm', 's', 'm')).toEqual({ duplicateEnumValue: { value: 's' } });
+      expect(values('s', 'm', 'l')).toBeNull();
+      expect(values('', '')).toBeNull();
     });
   });
 

@@ -33,7 +33,7 @@ describe('SchemaService', () => {
     expect(await all).toEqual([{ id: 's1' }]);
 
     const roots = firstValueFrom(service.findAll('space-1', SchemaType.ROOT));
-    http.expectOne('/api/app/spaces/space-1/schemas?type=ROOT').flush([]);
+    http.expectOne('/api/app/spaces/space-1/schemas?type=root').flush([]);
     expect(await roots).toEqual([]);
   });
 
@@ -66,7 +66,7 @@ describe('SchemaService', () => {
     const service = setup();
     const done = firstValueFrom(service.create('space-1', { name: 'page', type: SchemaType.ROOT, displayName: 'Page' }));
     const request = http.expectOne({ method: 'POST', url: '/api/app/spaces/space-1/schemas' });
-    expect(request.request.body).toEqual({ name: 'page', type: 'ROOT', displayName: 'Page' });
+    expect(request.request.body).toEqual({ name: 'page', type: 'root', displayName: 'Page' });
     request.flush({});
     await done;
   });
@@ -94,12 +94,12 @@ describe('SchemaService', () => {
       displayName: 'Page',
       description: undefined,
       previewField: null,
-      fields: [{ name: 'title', kind: 'TEXT', minLength: null }],
+      fields: [{ name: 'title', kind: 'text', minLength: null }],
     } as unknown as SchemaUpdate;
     const before = structuredClone(body);
     const done = firstValueFrom(service.update('space-1', 'page', body));
     const request = http.expectOne({ method: 'PUT', url: '/api/app/spaces/space-1/schemas/page' });
-    expect(request.request.body).toEqual({ displayName: 'Page', fields: [{ name: 'title', kind: 'TEXT' }] });
+    expect(request.request.body).toEqual({ displayName: 'Page', fields: [{ name: 'title', kind: 'text' }] });
     request.flush({ id: 'page' });
     expect(await done).toEqual({ id: 'page' });
     expect(body).toEqual(before);

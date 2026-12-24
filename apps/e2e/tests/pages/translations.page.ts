@@ -37,10 +37,10 @@ export class TranslationsPage {
     await expect(this.page.getByRole('button', { name: 'Publish' })).toBeVisible();
   }
 
-  /** As `goto`, for a role that may not publish (a translator): waits for the More menu instead. */
+  /** As `goto`, for a role that may not publish (a translator, a viewer): waits for the search field, every role's. */
   async gotoWithoutPublish(spaceId: string): Promise<void> {
     await this.page.goto(`/features/spaces/${spaceId}/translations`);
-    await expect(this.page.getByRole('button', { name: 'More' })).toBeVisible();
+    await expect(this.page.getByPlaceholder('Search...')).toBeVisible();
   }
 
   // --- List and tree -----------------------------------------------------------------------------------------------

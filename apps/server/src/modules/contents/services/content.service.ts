@@ -4,12 +4,12 @@ import {
   type ContentDocumentSummary,
   type ContentFolderSummary,
   type ContentPageable,
+  contentRefs,
   type Page,
   WebhookEvent,
 } from '@localess/shared';
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 
-import { contentRefs } from '../../../shared/data-rules/content-refs.js';
 import type { SpaceWithLocales } from '../../../shared/entities/space.entity.js';
 import { SpaceLookupRepository } from '../../../shared/repositories/space-lookup.repository.js';
 import { WebhookDispatcher } from '../../../shared/services/webhook-dispatcher.service.js';
@@ -48,7 +48,7 @@ export class ContentService {
     return toPage(rows, total, query, toContent);
   }
 
-  async count(spaceId: string, kind?: 'FOLDER' | 'DOCUMENT'): Promise<number> {
+  async count(spaceId: string, kind?: 'folder' | 'document'): Promise<number> {
     await this.requireSpace(spaceId);
     return this.contentRepository.count(spaceId, kind);
   }
@@ -73,18 +73,21 @@ export class ContentService {
    * The parent must be a folder of the space (absent: the root), the slug free among its siblings, and a document's
    * schema a ROOT schema of the space (the repository checks them under the contents lock).
    */
-  async create(spaceId: string, input: NewContent): Promise<Content> {
+  async create(spaceId: string, input: Omit<NewContent, 'data'> & { data?: ContentData }): Promise<Content> {
     await this.requireSpace(spaceId);
-    return toContent(await this.findContent(spaceId, await this.contentRepository.create(spaceId, input)));
+    const { data, ...values } = input;
+    // Data comes with the ids it points to, worked out here (`contentRefs`): the CDN resolves them.
+    const id = await this.contentRepository.create(spaceId, { ...values, ...(data ? { data: { data, ...contentRefs(data) } } : {}) });
+    return toContent(await this.findContent(spaceId, id));
   }
 
-  /** A copy next to the original with a random suffix, never published. */
+  /** A copy next to the original with a random suffix, never published; its asset, link and reference ids worked out again. */
   async clone(spaceId: string, contentId: string): Promise<Content> {
     const source = await this.requireContent(spaceId, contentId);
-    if (source.kind !== 'DOCUMENT') throw new BadRequestException(contentErrors.cloneNotDocument);
+    if (source.kind !== 'document') throw new BadRequestException(contentErrors.cloneNotDocument);
     const suffix = randomSuffix();
     return this.create(spaceId, {
-      kind: 'DOCUMENT',
+      kind: 'document',
       parentId: source.parentId,
       name: `${source.name} ${suffix}`,
       slug: `${source.slug}-${suffix}`,
@@ -98,17 +101,17 @@ export class ContentService {
     const current = await this.requireContent(spaceId, contentId);
     await this.contentRepository.update(spaceId, contentId, input);
     const content = await this.findContent(spaceId, contentId);
-    // As before: a document edit that keeps its path is a `content.changed`; a move is not.
-    const moved =
-      (input.parentId !== undefined && input.parentId !== current.parentId) || (input.slug !== undefined && input.slug !== current.slug);
-    if (!moved && content.kind === 'DOCUMENT') this.changed(spaceId, content);
+    // A new path is a `content.changed` with the old one: one for a folder, whose documents move with it. An edit that
+    // keeps the path is one for a document only: a folder's name is not served.
+    if (content.fullSlug !== current.fullSlug) this.changed(spaceId, content, current.fullSlug);
+    else if (content.kind === 'document') this.changed(spaceId, content);
     return toContent(content);
   }
 
   /** Saves the editor's data, with the ids it points to worked out here (`contentRefs`), not taken from the client. */
   async updateData(spaceId: string, contentId: string, data: ContentData): Promise<Content> {
     const current = await this.requireContent(spaceId, contentId);
-    if (current.kind !== 'DOCUMENT') throw new BadRequestException(contentErrors.notDocument);
+    if (current.kind !== 'document') throw new BadRequestException(contentErrors.notDocument);
     await this.contentRepository.updateData(spaceId, contentId, { data, ...contentRefs(data) });
     const content = await this.findContent(spaceId, contentId);
     this.changed(spaceId, content);
@@ -162,7 +165,11 @@ export class ContentService {
     return found(await this.contentRepository.findOne(spaceId, contentId));
   }
 
-  private changed(spaceId: string, content: Pick<ContentWithPath, 'id' | 'fullSlug'>): void {
-    this.webhookDispatcher.dispatch(spaceId, WebhookEvent.CONTENT_CHANGED, { id: content.id, fullSlug: content.fullSlug });
+  private changed(spaceId: string, content: Pick<ContentWithPath, 'id' | 'fullSlug'>, previousFullSlug?: string): void {
+    this.webhookDispatcher.dispatch(spaceId, WebhookEvent.CONTENT_CHANGED, {
+      id: content.id,
+      fullSlug: content.fullSlug,
+      ...(previousFullSlug !== undefined ? { previousFullSlug } : {}),
+    });
   }
 }

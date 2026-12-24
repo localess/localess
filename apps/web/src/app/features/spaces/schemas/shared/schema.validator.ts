@@ -1,29 +1,59 @@
-import { ValidatorFn, Validators } from '@angular/forms';
+import { AbstractControl, ValidationErrors, ValidatorFn, Validators } from '@angular/forms';
+import {
+  isReservedSchemaName,
+  RESERVED_SCHEMA_PREFIX,
+  SCHEMA_NAME_MAX_LENGTH,
+  SCHEMA_NAME_PATTERN,
+  schemaFieldRangeProblems,
+  schemaTypeName,
+  schemaTypeNameClash,
+} from '@localess/shared';
 import { CommonPattern, CommonValidator } from '@shared/validators/common.validator';
-
-const SCHEMA_RESERVED_IDS = [
-  'Translations',
-  'Links',
-  'ContentMetadata',
-  'ContentReference',
-  'ContentRichText',
-  'ContentLink',
-  'ContentData',
-  'ContentAsset',
-  'Content',
-];
 
 const SCHEMA_RESERVED_FIELD_NAMES = ['_id', '_schema'];
 
 export class SchemaValidator {
+  /** A schema's name: the rule the server checks (`zSchemaName`, @localess/shared). */
   public static ID: ValidatorFn[] = [
     Validators.required,
     CommonValidator.noSpace,
-    Validators.pattern(CommonPattern.SCHEMA_ID),
-    CommonValidator.reservedName(SCHEMA_RESERVED_IDS),
+    Validators.pattern(SCHEMA_NAME_PATTERN),
+    (control: AbstractControl): ValidationErrors | null =>
+      typeof control.value === 'string' && control.value && isReservedSchemaName(control.value)
+        ? { reservedPrefix: { prefix: RESERVED_SCHEMA_PREFIX } }
+        : null,
     Validators.minLength(2),
-    Validators.maxLength(50),
+    Validators.maxLength(SCHEMA_NAME_MAX_LENGTH),
   ];
+
+  /**
+   * A schema's name takes a type name (`schemaTypeName`) none of `names` takes, as the server checks: `hero-banner` and
+   * `HeroBanner` both take `HeroBanner`, and `herobanner` differs only in case. `own` is the renamed schema's current
+   * name, which may share it.
+   */
+  public static typeNameFree(names: string[], own?: string): ValidatorFn {
+    return (control: AbstractControl): ValidationErrors | null => {
+      if (typeof control.value !== 'string' || !control.value) return null;
+      const other = schemaTypeNameClash(
+        control.value,
+        names.filter(it => it !== own),
+      );
+      return other ? { typeNameTaken: { typeName: schemaTypeName(control.value), other, otherTypeName: schemaTypeName(other) } } : null;
+    };
+  }
+
+  /** On an enum's values (a FormArray of `{ name, value }` groups): the first `value` used twice, as the server refuses it. */
+  public static uniqueEnumValues: ValidatorFn = (control: AbstractControl): ValidationErrors | null => {
+    const values: unknown[] = Array.isArray(control.value) ? control.value.map((it: { value?: unknown } | null) => it?.value) : [];
+    const repeated = values.find((value, index) => typeof value === 'string' && value !== '' && values.indexOf(value) !== index);
+    return repeated === undefined ? null : { duplicateEnumValue: { value: repeated } };
+  };
+
+  /** On a field's form: a minimum above its maximum (`schemaFieldRangeProblems`); each input checks its own sign. */
+  public static fieldRange: ValidatorFn = (control: AbstractControl): ValidationErrors | null => {
+    const order = schemaFieldRangeProblems(control.value ?? {}).find(it => it.kind === 'order');
+    return order ? { fieldRange: { message: order.message } } : null;
+  };
 
   public static TYPE: ValidatorFn[] = [Validators.required];
 
@@ -54,19 +84,21 @@ export class SchemaValidator {
 
   public static FIELD_DESCRIPTION: ValidatorFn[] = [Validators.maxLength(250)];
 
-  public static FIELD_DEFAULT_VALUE: ValidatorFn[] = [Validators.maxLength(250)];
-
   public static FIELD_MIN_VALUE: ValidatorFn[] = [];
 
   public static FIELD_MAX_VALUE: ValidatorFn[] = [];
 
-  public static FIELD_MIN_VALUES: ValidatorFn[] = [Validators.min(0)];
+  /** A length or a count: a whole number (`schemaFieldRangeProblems`, `fraction`). */
+  public static wholeNumber: ValidatorFn = (control: AbstractControl): ValidationErrors | null =>
+    typeof control.value === 'number' && !Number.isInteger(control.value) ? { wholeNumber: true } : null;
 
-  public static FIELD_MAX_VALUES: ValidatorFn[] = [];
+  public static FIELD_MIN_VALUES: ValidatorFn[] = [Validators.min(0), SchemaValidator.wholeNumber];
 
-  public static FIELD_MIN_LENGTH: ValidatorFn[] = [Validators.min(0)];
+  public static FIELD_MAX_VALUES: ValidatorFn[] = [Validators.min(0), SchemaValidator.wholeNumber];
 
-  public static FIELD_MAX_LENGTH: ValidatorFn[] = [];
+  public static FIELD_MIN_LENGTH: ValidatorFn[] = [Validators.min(0), SchemaValidator.wholeNumber];
+
+  public static FIELD_MAX_LENGTH: ValidatorFn[] = [Validators.min(0), SchemaValidator.wholeNumber];
 
   public static FIELD_OPTIONS: ValidatorFn[] = [];
 

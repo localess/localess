@@ -1,6 +1,6 @@
 # Test template "Assets (large)" (design)
 
-> Status: built (2026-10-17): [plan](../superpowers/plans/2026-10-17-assets-template.md). Builds on [Space templates](space-templates.md) and
+> Status: built (2026-10-17). Builds on [Space templates](space-templates.md) and
 > [Contents (all fields)](contents-template.md) (template files stored before the create transaction, keyed items).
 > Related: [Assets](../features/spaces/assets.md) · [E2E test plan](../../apps/e2e/TEST-PLAN.md)
 
@@ -10,6 +10,8 @@ The Assets page and the asset picker load the whole open folder in one request a
 (`assets.component.ts`, `assets-select-dialog`; 20 per page by default, 10/20/50/100 to choose). Every asset test today
 works with a handful of files, so nothing checks paging, sorting or the picker's file-type filter with a folder of real
 size, or that the page stays usable with 1,000 files.
+
+Superseded (2026-10-22): the Assets page and the picker are paged, sorted and searched on the server (`GET …/assets`, [Pagination](../server/pagination.md), [Search](search.md)); what "Non-goals" and "Seen while designing" say about it is as designed.
 
 ## Goals
 
@@ -46,7 +48,7 @@ size, or that the page stays usable with 1,000 files.
     text file has its own size: `file-0001` is the smallest file (1 byte), `file-0999` the largest (999 bytes); the
     PNGs share one size between them;
   - names zero-padded so that name order equals number order.
-- **A schema and a document for the picker**: `gallery` (ROOT) with `images` (ASSETS, images only) and `files` (ASSETS,
+- **A schema and a document for the picker**: `gallery` (root) with `images` (`assets`, images only) and `files` (`assets`,
   any file); one document `Gallery` (draft, no values).
 
 ### How it is created

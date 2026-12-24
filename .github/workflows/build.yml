@@ -8,6 +8,7 @@ on:
   pull_request:
     branches: [main, dev]
   # By hand on any branch (`gh workflow run build.yml --ref <branch>`), e.g. one whose PR targets another feature branch.
+  # Tests only: no image is published.
   workflow_dispatch:
 
 jobs:
@@ -290,7 +291,7 @@ jobs:
         run: |
           docker run -d --name localess --network host \
             -e PORT=3100 -e HOST=127.0.0.1 -e LOCALESS_EMBEDDED_PG_PORT=5544 \
-            -e LOCALESS_ADMIN_EMAIL=admin@e2e.localess.test -e LOCALESS_ADMIN_PASSWORD=e2e-admin-password \
+            -e LOCALESS_ADMIN_EMAIL=admin@e2e.localess.test -e LOCALESS_ADMIN_PASSWORD=e2e-admin-initial-password \
             -e LOCALESS_LOGIN_RATE_LIMIT=10000 -e LOCALESS_WEBHOOK_ALLOW_INTERNAL=true \
             localess:e2e
           for i in $(seq 1 90); do
@@ -327,7 +328,7 @@ jobs:
   # --- Publishing --------------------------------------------------------------------------------------------------
   # The image ghcr.io/localess/localess, only once every job above passed for the commit (docs/deployment/docker.md):
   #   push to main                       → `edge`
-  #   push to dev                        → `dev`
+  #   push to dev                        → `1.2.3-dev.<date>` (never moves) and `dev`
   #   tag v1.2.3 on a commit of main     → `1.2.3`, `1.2`, `1`, `latest`, then a GitHub release (the app's update check)
   #   tag v1.2.3-rc.1 on any commit      → `1.2.3-rc.1` only, then a GitHub pre-release (never "latest")
   # One native runner per platform (no QEMU), each pushing its image by digest; `image` joins them under the tags.
@@ -366,12 +367,39 @@ jobs:
               echo "Release $GITHUB_REF_NAME from main." ;;
           esac
 
-  image-platform:
-    name: Image (${{ matrix.platform }})
+  # The version the image says it is, and the branch tags it gets (tools/scripts/image-version.mjs). Once, for every
+  # platform: it holds the date.
+  image-version:
+    name: Image version
     if: >-
       ${{ !cancelled() && !failure() && github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/dev' ||
       startsWith(github.ref, 'refs/tags/v')) }}
     needs: [test, build, e2e, e2e-postgres, e2e-docker, release-tag]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      tags: ${{ steps.version.outputs.tags }}
+    steps:
+      - name: Check out
+        uses: actions/checkout@v7
+
+      - name: Version and tags
+        id: version
+        run: |
+          BRANCH_HEAD="$(git ls-remote origin "$GITHUB_REF" | cut -f1)"
+          export BRANCH_HEAD
+          node tools/scripts/image-version.mjs >> "$GITHUB_OUTPUT"
+          cat "$GITHUB_OUTPUT"
+
+  # Not for a commit of main that a newer one replaced meanwhile: it would get no tag.
+  image-platform:
+    name: Image (${{ matrix.platform }})
+    if: >-
+      ${{ !cancelled() && !failure() && needs.image-version.result == 'success' && (needs.image-version.outputs.tags != '' ||
+      startsWith(github.ref, 'refs/tags/v')) }}
+    needs: image-version
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 30
     permissions:
@@ -398,6 +426,7 @@ jobs:
         uses: docker/metadata-action@v6
         with:
           images: ghcr.io/${{ github.repository_owner }}/localess
+          labels: org.opencontainers.image.version=${{ needs.image-version.outputs.version }}
 
       - name: Setup Docker Buildx
         uses: docker/setup-buildx-action@v4
@@ -419,7 +448,9 @@ jobs:
           platforms: ${{ matrix.platform }}
           provenance: false
           labels: ${{ steps.meta.outputs.labels }}
-          build-args: COMMIT_SHA=${{ github.sha }}
+          build-args: |
+            COMMIT_SHA=${{ github.sha }}
+            BUILD_VERSION=${{ needs.image-version.outputs.version }}
           outputs: type=image,name=ghcr.io/${{ github.repository_owner }}/localess,push-by-digest=true,name-canonical=true,push=true
           cache-from: type=gha,scope=image-${{ env.PLATFORM_PAIR }}
           cache-to: type=gha,scope=image-${{ env.PLATFORM_PAIR }},mode=max
@@ -442,7 +473,7 @@ jobs:
   image:
     name: Image
     if: ${{ !cancelled() && !failure() && needs.image-platform.result == 'success' }}
-    needs: image-platform
+    needs: [image-version, image-platform]
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -455,6 +486,18 @@ jobs:
           pattern: digests-*
           merge-multiple: true
 
+      # A branch's tags come from `image-version`, one `type=raw` line each.
+      - name: Branch tags
+        id: branch
+        run: |
+          {
+            echo 'tags<<EOF'
+            tr ',' '\n' <<< "$TAGS" | sed -n 's/^..*$/type=raw,value=&/p'
+            echo EOF
+          } >> "$GITHUB_OUTPUT"
+        env:
+          TAGS: ${{ needs.image-version.outputs.tags }}
+
       # A pre-release tag gets its exact version only: metadata-action skips the major/minor tags and `latest` for it.
       - name: Docker meta
         id: meta
@@ -462,8 +505,7 @@ jobs:
         with:
           images: ghcr.io/${{ github.repository_owner }}/localess
           tags: |
-            type=edge,branch=main
-            type=raw,value=dev,enable=${{ github.ref == 'refs/heads/dev' }}
+            ${{ steps.branch.outputs.tags }}
             type=semver,pattern={{version}}
             type=semver,pattern={{major}}.{{minor}}
             type=semver,pattern={{major}}
@@ -488,12 +530,34 @@ jobs:
             --annotation "index:org.opencontainers.image.description=Localess: translation and content management, self-hosted" \
             --annotation "index:org.opencontainers.image.licenses=MIT" \
             --annotation "index:org.opencontainers.image.revision=$GITHUB_SHA" \
+            --annotation "index:org.opencontainers.image.version=$VERSION" \
             $(printf "$IMAGE@sha256:%s " *)
         env:
           IMAGE: ghcr.io/${{ github.repository_owner }}/localess
+          VERSION: ${{ needs.image-version.outputs.version }}
 
       - name: Inspect the image
         run: docker buildx imagetools inspect "ghcr.io/${{ github.repository_owner }}/localess:${{ steps.meta.outputs.version }}"
+
+  # Old test images: dated dev images past the newest 20, and what `edge` left behind when it moved. Never a release
+  # (tools/scripts/prune-images.mjs).
+  image-cleanup:
+    name: Delete old test images
+    if: ${{ !cancelled() && !failure() && needs.image.result == 'success' && !startsWith(github.ref, 'refs/tags/') }}
+    needs: image
+    runs-on: ubuntu-latest
+    concurrency: image-cleanup
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - name: Check out
+        uses: actions/checkout@v7
+
+      - name: Delete old test images
+        run: node tools/scripts/prune-images.mjs
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
 
   # A release made in the GitHub UI ("Draft a new release" with a new tag) already exists: it is left as it is.
   release:

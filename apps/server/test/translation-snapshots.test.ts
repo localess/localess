@@ -26,8 +26,8 @@ describe('translation snapshots', () => {
   afterAll(() => t?.close());
 
   const get = (url: string) => t.request({ method: 'GET', url });
-  const draftUrl = (locale: string) => `/api/v1/spaces/${S1}/translations/${locale}?version=draft&token=${TOKEN_DRAFT}`;
-  const publishedUrl = (locale: string) => `/api/v1/spaces/${S1}/translations/${locale}?token=${TOKEN_READ}`;
+  const draftUrl = (locale: string) => `/api/cdn/v1/spaces/${S1}/translations/${locale}?version=draft&token=${TOKEN_DRAFT}`;
+  const publishedUrl = (locale: string) => `/api/cdn/v1/spaces/${S1}/translations/${locale}?token=${TOKEN_READ}`;
   /** The `cv` the redirect names. */
   const cvOf = async (url: string): Promise<string> => {
     const response = await get(url);
@@ -49,8 +49,8 @@ describe('translation snapshots', () => {
   const push = (values: Record<string, string>, locale = 'de') =>
     t.request({
       method: 'POST',
-      url: `/api/manage/v1/spaces/${S1}/translations/${locale}`,
-      payload: { type: 'update-existing', values },
+      url: `/api/management/v1/spaces/${S1}/translations/${locale}/update`,
+      payload: { values },
       headers: { authorization: `Bearer ${TOKEN_MANAGEMENT}` },
     });
 

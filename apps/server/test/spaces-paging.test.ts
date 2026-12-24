@@ -11,7 +11,7 @@ describe('app API: spaces, one page at a time', () => {
 
   beforeAll(async () => {
     t = await createTestApp();
-    admin = api(t, await userWithAccess(t, 'admin@example.com', { role: 'ADMIN' }));
+    admin = api(t, await userWithAccess(t, 'admin@example.com', { role: 'admin' }));
     // 25 spaces: names in mixed case, two named alike (ties), two imported from Firebase (one running, one failed).
     for (let i = 0; i < 23; i++) {
       const name = `${i % 2 ? 'space' : 'Space'} ${String(i).padStart(2, '0')}`;
@@ -19,8 +19,8 @@ describe('app API: spaces, one page at a time', () => {
     }
     created.push((await admin.post('/api/app/spaces', { name: 'Twin' })).json());
     created.push((await admin.post('/api/app/spaces', { name: 'Twin' })).json());
-    await setImport(t.db, created[3].id, { legacyId: 'fb-running', status: 'RUNNING' });
-    await setImport(t.db, created[4].id, { legacyId: 'fb-failed', status: 'FAILED' });
+    await setImport(t.db, created[3].id, { legacyId: 'fb-running', status: 'running' });
+    await setImport(t.db, created[4].id, { legacyId: 'fb-failed', status: 'failed' });
   });
 
   afterAll(() => t?.close());
@@ -107,9 +107,9 @@ describe('app API: spaces, one page at a time', () => {
     expect(running).toMatchObject({
       name: created[3].name,
       defaultLocaleId: 'en',
-      firebaseImport: { status: 'RUNNING', sourceSpaceId: 'fb-running' },
+      firebaseImport: { status: 'running', sourceSpaceId: 'fb-running' },
     });
-    expect(items.find(it => it.id === created[4].id)).toMatchObject({ firebaseImport: { status: 'FAILED' } });
+    expect(items.find(it => it.id === created[4].id)).toMatchObject({ firebaseImport: { status: 'failed' } });
     const plain = items.find(it => it.id === created[0].id)!;
     expect(Object.keys(plain).sort()).toEqual(['createdAt', 'defaultLocaleId', 'id', 'name', 'updatedAt']);
   });

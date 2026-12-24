@@ -56,7 +56,9 @@ describe('released migrations', () => {
     it('db:release records every migration of the journal, which the check then accepts', () => {
       const at = copy();
       release(at);
-      expect(Object.keys(released(at))).toEqual(['0000_init', '0001_locales']);
+      const journal = JSON.parse(readFileSync(join(at, 'meta', '_journal.json'), 'utf8')) as { entries: { tag: string }[] };
+      expect(Object.keys(released(at))).toEqual(journal.entries.map(it => it.tag));
+      expect(Object.keys(released(at)).slice(0, 2)).toEqual(['0000_init', '0001_locales']);
       expect(releasedProblems(at)).toEqual([]);
     });
 
@@ -82,7 +84,8 @@ describe('released migrations', () => {
       release(at);
       const journalFile = join(at, 'meta', '_journal.json');
       const journal = JSON.parse(readFileSync(journalFile, 'utf8')) as { entries: { tag: string }[] };
-      writeFileSync(journalFile, JSON.stringify({ ...journal, entries: [...journal.entries].reverse() }));
+      const [first, second, ...rest] = journal.entries;
+      writeFileSync(journalFile, JSON.stringify({ ...journal, entries: [second, first, ...rest] }));
       expect(releasedProblems(at)).toEqual(['0000_init: released as migration 1, now 2', '0001_locales: released as migration 2, now 1']);
       writeFileSync(journalFile, JSON.stringify({ ...journal, entries: journal.entries.slice(1) }));
       expect(releasedProblems(at)).toContain('0000_init: released, but no longer in meta/_journal.json');

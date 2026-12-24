@@ -3,8 +3,6 @@ import { json } from 'node:stream/consumers';
 
 import unzipper from 'unzipper';
 
-import type { StorageDriver } from '../../../infra/storage/storage.driver.js';
-
 /** Thrown when an entry inflates past its cap (zip bomb, or simply too large). */
 export class EntryTooLargeError extends Error {}
 
@@ -40,20 +38,11 @@ export interface ZipReader {
 }
 
 /**
- * Opens a stored zip without copying it to disk (random access through the storage driver). Only
- * entries asked for by exact name are ever read, so paths like `../../x` inside the archive are inert.
+ * Opens the zip at `path`, without extracting it: entries are read from it on demand. Only entries asked for by exact
+ * name are ever read, so paths like `../../x` inside the archive are inert.
  */
-export async function openZip(storage: StorageDriver, key: string): Promise<ZipReader> {
-  const stat = await storage.stat(key);
-  if (!stat) throw new Error('The task file is missing');
-  const directory = await unzipper.Open.custom({
-    size: async () => stat.size,
-    stream: (offset: number, length?: number) =>
-      storage.createReadStream(key, {
-        start: offset,
-        end: length === undefined ? stat.size - 1 : Math.min(stat.size - 1, offset + length - 1),
-      }),
-  });
+export async function openZip(path: string): Promise<ZipReader> {
+  const directory = await unzipper.Open.file(path);
   const files = new Map(directory.files.filter(file => file.type === 'File').map(file => [file.path, file]));
   const open = (name: string, maxBytes: number): Readable | undefined => {
     const file = files.get(name);

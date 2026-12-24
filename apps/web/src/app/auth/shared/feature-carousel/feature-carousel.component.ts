@@ -31,7 +31,7 @@ export class FeatureCarouselComponent {
       alt: 'Translation Management',
       title: 'Translation Management Tool',
       description:
-        'Stop managing spreadsheets and email threads. Localess centralizes your entire translation workflow — from assigning translators to reviewing final copy — so your team ships multilingual content faster, with less back-and-forth.',
+        'Stop managing spreadsheets and email threads. Localess keeps every key and locale in one place — translators get their own role, machine translation fills the gaps, and nothing goes live until you publish — so your team ships multilingual content faster, with less back-and-forth.',
       loading: 'eager',
     },
     {
@@ -39,7 +39,7 @@ export class FeatureCarouselComponent {
       alt: 'Content Management',
       title: 'Content Management',
       description:
-        "Your marketing team shouldn't need a developer to fix a typo. Localess gives non-technical editors full control over content — publish, update, and schedule across every channel without touching code.",
+        "Your marketing team shouldn't need a developer to fix a typo. Localess gives non-technical editors full control over content — edit, preview, and publish to every channel without touching code.",
       loading: 'lazy',
     },
     {

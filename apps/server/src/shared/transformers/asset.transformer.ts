@@ -16,7 +16,7 @@ export function toAsset(entity: AssetEntity): Asset {
     createdAt: entity.createdAt.toISOString(),
     updatedAt: entity.updatedAt.toISOString(),
   };
-  if (entity.kind === 'FOLDER') return { ...base, kind: AssetKind.FOLDER };
+  if (entity.kind === 'folder') return { ...base, kind: AssetKind.FOLDER };
   return {
     ...base,
     kind: AssetKind.FILE,

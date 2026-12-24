@@ -2,11 +2,12 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
+import exitHook from 'async-exit-hook';
 import pg from 'pg';
 import { afterAll, describe, expect, it } from 'vitest';
 
 import { freePort } from '../../../test/free-port.js';
-import { startEmbeddedPostgres } from './embedded-postgres.js';
+import { releaseShutdownSignals, SHUTDOWN_SIGNALS, startEmbeddedPostgres } from './embedded-postgres.js';
 
 describe('startEmbeddedPostgres', () => {
   let dir: string | undefined;
@@ -58,5 +59,23 @@ describe('startEmbeddedPostgres', () => {
       await owner.stop();
       await rm(attachDir, { recursive: true, force: true });
     }
+  });
+});
+
+describe('releaseShutdownSignals', () => {
+  it('removes the signal handler embedded-postgres registered, so Nest alone shuts the server down', () => {
+    // The same async-exit-hook instance as embedded-postgres': importing it hooked the signals here. If embedded-postgres
+    // ever uses another version, this fails instead of the release doing nothing.
+    expect(exitHook.hookedEvents()).toEqual(expect.arrayContaining([...SHUTDOWN_SIGNALS]));
+    const before = SHUTDOWN_SIGNALS.map(signal => process.listenerCount(signal));
+
+    releaseShutdownSignals();
+    // A second app in the same process.
+    releaseShutdownSignals();
+
+    expect(SHUTDOWN_SIGNALS.map(signal => process.listenerCount(signal))).toEqual(before.map(count => count - 1));
+    expect(exitHook.hookedEvents()).not.toEqual(expect.arrayContaining([...SHUTDOWN_SIGNALS]));
+    // The rest stays: a CLI run that ends on its own still stops a cluster it started.
+    expect(exitHook.hookedEvents()).toContain('beforeExit');
   });
 });

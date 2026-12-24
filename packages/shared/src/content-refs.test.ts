@@ -7,22 +7,22 @@ describe('contentRefs', () => {
     const refs = contentRefs({
       _id: 'doc',
       _schema: 'page',
-      image: { kind: 'ASSET', uri: 'a2' },
-      image_i18n_de: { kind: 'ASSET', uri: 'a1' },
-      author: { kind: 'REFERENCE', uri: 'r1' },
+      image: { kind: 'asset', uri: 'a2' },
+      image_i18n_de: { kind: 'asset', uri: 'a1' },
+      author: { kind: 'reference', uri: 'r1' },
       related: [
-        { kind: 'REFERENCE', uri: 'r2' },
-        { kind: 'REFERENCE', uri: 'r1' },
+        { kind: 'reference', uri: 'r2' },
+        { kind: 'reference', uri: 'r1' },
       ],
-      site: { kind: 'LINK', type: 'url', target: '_blank', uri: 'https://example.com' },
-      site_i18n_fr: { kind: 'LINK', type: 'content', target: '_self', uri: 'c1' },
+      site: { kind: 'link', type: 'url', target: '_blank', uri: 'https://example.com' },
+      site_i18n_fr: { kind: 'link', type: 'content', target: '_self', uri: 'c1' },
       blocks: [
         {
           _id: 'b1',
           _schema: 'card',
           gallery: [
-            { kind: 'ASSET', uri: 'a3' },
-            { kind: 'ASSET', uri: 'a2' },
+            { kind: 'asset', uri: 'a3' },
+            { kind: 'asset', uri: 'a2' },
           ],
         },
       ],
@@ -35,9 +35,9 @@ describe('contentRefs', () => {
     const refs = contentRefs({
       _id: 'doc',
       _schema: 'page',
-      image: { kind: 'ASSET', uri: '' },
-      author: { kind: 'REFERENCE' },
-      site: { kind: 'LINK', type: 'content', target: '_self', uri: '' },
+      image: { kind: 'asset', uri: '' },
+      author: { kind: 'reference' },
+      site: { kind: 'link', type: 'content', target: '_self', uri: '' },
     } as never);
     expect(refs).toEqual({ assets: [], references: [], links: [] });
   });

@@ -7,10 +7,10 @@ import { largeTranslations } from './translations-large.template.js';
 const LOCALES = ['en', 'de', 'fr'];
 
 /** The Translations page's rule (translation.model.ts `identifyTranslationStatus`). */
-function status(locales: Record<string, string>): 'TRANSLATED' | 'PARTIALLY_TRANSLATED' | 'UNTRANSLATED' {
+function status(locales: Record<string, string>): 'translated' | 'partially_translated' | 'untranslated' {
   const filled = LOCALES.filter(locale => locales[locale]).length;
-  if (filled === LOCALES.length) return 'TRANSLATED';
-  return filled === 0 ? 'UNTRANSLATED' : 'PARTIALLY_TRANSLATED';
+  if (filled === LOCALES.length) return 'translated';
+  return filled === 0 ? 'untranslated' : 'partially_translated';
 }
 
 describe('largeTranslations', () => {
@@ -55,9 +55,9 @@ describe('largeTranslations', () => {
       de: 'Title of section 1, page 50 (de)',
     });
     expect(byKey.get('section05.page49.hint')?.locales).toEqual({});
-    const counts = { TRANSLATED: 0, PARTIALLY_TRANSLATED: 0, UNTRANSLATED: 0 };
+    const counts = { translated: 0, partially_translated: 0, untranslated: 0 };
     for (const it of all) counts[status(it.locales)]++;
-    expect(counts).toEqual({ TRANSLATED: 9_780, PARTIALLY_TRANSLATED: 200, UNTRANSLATED: 20 });
+    expect(counts).toEqual({ translated: 9_780, partially_translated: 200, untranslated: 20 });
     expect(all.filter(it => it.labels?.includes('legal'))).toHaveLength(2_500);
     expect(all.filter(it => it.labels?.includes('cta'))).toHaveLength(1_000);
     expect(all.filter(it => it.description)).toHaveLength(1_000);

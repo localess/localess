@@ -1,6 +1,6 @@
 # Repository structure: pnpm workspace monorepo
 
-**Status:** In progress (branch `refactor/monorepo-structure`, stacked on `feat/self-hosted-nestjs-postgres`)
+**Status:** Done — phases A–E complete (branch `refactor/monorepo-structure`, stacked on `feat/self-hosted-nestjs-postgres`); Turborepo deferred
 · **Recorded:** 2026-10-09
 
 ## Why
@@ -30,8 +30,8 @@ localess/
 │       ├── drizzle/
 │       └── src/
 │           ├── infra/          # config, database, storage, mail, events, static, health, http (+ v1 plumbing)
-│           ├── auth/           # sessions, OAuth, guards, users, api-tokens
-│           ├── modules/<feature>/   # module + service + /api/app controller + /api/v1 controller + feature logic
+│           ├── auth/           # sessions, guards, users, api-tokens
+│           ├── modules/<feature>/   # module + service + /api/app controller + /api/cdn/v1 controller + feature logic
 │           └── cli/            # commands, check, firebase-import
 ├── packages/
 │   ├── shared/                 # @localess/shared — types, zod schemas, enums, permissions, locales
@@ -42,6 +42,8 @@ localess/
 ├── package.json                # scripts only; packageManager pins pnpm
 └── pnpm-workspace.yaml         # workspaces (apps/*, packages/*), catalog, overrides, allowBuilds
 ```
+
+Since then: `apps/e2e` (`@localess/e2e`, Playwright) was added; `apps/server/src/shared/` holds what several modules use; `infra/` has `secrets` and no `mail`; users are `modules/users`, the Firebase import is `modules/firebase-import` (not `cli/`); `packages/shared` has `roles.ts` in place of permissions; a feature also has its `/api/management/v1` controller. See [Server architecture](../server/architecture.md).
 
 Rules:
 
@@ -171,7 +173,7 @@ Turborepo and Nx were compared; Turborepo is deferred, Nx rejected for this size
   redirect, `sendJson`, `isDraft`, `identifySpaceLocale`, `requireV1Space`) is in `infra/http/v1/v1-request.ts`;
   the two DEV_TOOLS checks (`?token=` and `X-API-KEY`) are `TokenAuthService.authorizeDevTools/authorizeApiKey`
   instead of a private copy per controller (later replaced by the token guards `@CdnToken` / `@ManagementToken`, the
-  `*.cdn.controller.ts` / `*.management.controller.ts` split and `/api/manage/v1`, see [Auth Tokens](../auth-tokens.md)).
+  `*.cdn.controller.ts` / `*.management.controller.ts` split and `/api/management/v1`, see [Auth Tokens](../auth-tokens.md)).
   `PublicContentService` split into `ContentDeliveryService`,
   `TranslationDeliveryService` and `SpaceService.findSpace`. `domain/` is gone: its helpers live with the feature
   that uses them; `row-mappers` became `schema-row.ts` / `translation-row.ts` over `infra/database/without-nulls.ts`.

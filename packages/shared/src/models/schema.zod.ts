@@ -1,36 +1,47 @@
 import { z } from 'zod';
 
-import { zLabels } from './common.zod.js';
-import { AssetFileType, SchemaFieldKind, SchemaType } from './schema.model.js';
+import {
+  AssetFileType,
+  isReservedSchemaName,
+  RESERVED_SCHEMA_PREFIX,
+  SCHEMA_NAME_MAX_LENGTH,
+  SCHEMA_NAME_PATTERN,
+  SchemaFieldKind,
+  schemaFieldRangeProblems,
+  SchemaType,
+} from './schema.model.js';
 
 const FIELD_NAME_PATTERN = /^[a-z]+[a-zA-Z0-9_]*[a-zA-Z0-9]+$/;
-const ID_PATTERN = /^[a-zA-Z]+[a-zA-Z0-9-_.]*[a-zA-Z0-9]+$/;
-// Reserved ids collide with the fixed component names in the generated OpenAPI spec.
-const RESERVED_SCHEMA_IDS = [
-  'Translations',
-  'Links',
-  'ContentMetadata',
-  'ContentReference',
-  'ContentRichText',
-  'ContentLink',
-  'ContentData',
-  'ContentAsset',
-  'Content',
-];
 const RESERVED_FIELD_NAMES = ['_id', '_schema'];
+
+/**
+ * A schema's name, one rule for every way one is made (App API create and rename, the push, the `.localess.zip`
+ * import): an export always imports again. `SCHEMA_NAME_PATTERN` (`schema.model.ts`) says what it is.
+ */
+export const zSchemaName = z
+  .string()
+  .min(2)
+  .max(SCHEMA_NAME_MAX_LENGTH)
+  .regex(SCHEMA_NAME_PATTERN, 'Schema names start with a letter, then letters, digits, -, _ and ., and end with a letter or digit')
+  .refine(name => !isReservedSchemaName(name), {
+    message: `Schema names starting with ${RESERVED_SCHEMA_PREFIX} are reserved`,
+  });
 
 export const schemaTypeSchema = z.enum(SchemaType);
 
+/** A schema's display name: the push, the imports, the App API, the editor and `validate()` take the same. */
+export const zSchemaDisplayName = z.string().max(50);
+/** A schema's description, as `zSchemaDisplayName`. */
+export const zSchemaDescription = z.string().max(250);
+/** A schema label, as `zSchemaDisplayName`; the imports alone also take one with spaces (see `schemaBaseSchema`). */
+export const zSchemaLabel = z.string().min(2).max(50).regex(/^\S+$/, 'Labels have no spaces');
+
 export const schemaBaseSchema = z.object({
-  id: z
-    .string()
-    .min(2)
-    .max(50)
-    .regex(ID_PATTERN)
-    .refine(id => !RESERVED_SCHEMA_IDS.some(it => it.toLowerCase() === id.toLowerCase()), { message: 'Reserved schema id' }),
+  id: zSchemaName,
   type: schemaTypeSchema,
-  displayName: z.string().max(50).optional(),
-  description: z.string().max(250).optional(),
+  displayName: zSchemaDisplayName.optional(),
+  description: zSchemaDescription.optional(),
+  // Spaces stay allowed here, so an export made before `zSchemaLabel` imports again; the push refuses them.
   labels: z.array(z.string().min(2).max(50)).optional(),
 });
 
@@ -38,6 +49,44 @@ export const schemaEnumValueSchema = z.object({
   name: z.string(),
   value: z.string(),
 });
+
+/** What content stores for an enum value: a letter first, then letters, digits, `-` or `_`, a letter or digit last. */
+export const SCHEMA_ENUM_VALUE_PATTERN = /^[a-zA-Z]([a-zA-Z0-9-_]*[a-zA-Z0-9])?$/;
+
+/**
+ * An enum value as the App API and the push take it: `name` (what editors see) 1-50 characters without spaces around,
+ * `value` (what content stores) 1-50 characters of `SCHEMA_ENUM_VALUE_PATTERN`. Imports take any strings
+ * (`schemaEnumValueSchema`), so an export made before these rules imports again.
+ */
+export const zSchemaEnumValue = z.object({
+  name: z
+    .string()
+    .min(1)
+    .max(50)
+    .refine(it => it.trim() === it, 'Enum value names have no spaces around'),
+  value: z
+    .string()
+    .min(1)
+    .max(50)
+    .regex(SCHEMA_ENUM_VALUE_PATTERN, 'Enum values start with a letter, hold letters, digits, - or _, and end with a letter or digit'),
+});
+
+/** The issues of an enum's values under `path`: each one against `zSchemaEnumValue`, and a `value` used twice. */
+function addEnumValueIssues(ctx: z.RefinementCtx, values: { name: string; value: string }[] | undefined, path: (string | number)[]): void {
+  const seen = new Set<string>();
+  values?.forEach((it, index) => {
+    for (const issue of zSchemaEnumValue.safeParse(it).error?.issues ?? []) {
+      ctx.addIssue({
+        code: 'custom',
+        path: [...path, index, ...issue.path.map(key => (typeof key === 'symbol' ? String(key) : key))],
+        message: issue.message,
+      });
+    }
+    if (seen.has(it.value))
+      ctx.addIssue({ code: 'custom', path: [...path, index, 'value'], message: `Enum value '${it.value}' is used twice` });
+    seen.add(it.value);
+  });
+}
 
 export const schemaFieldKindSchema = z.enum(SchemaFieldKind);
 
@@ -53,7 +102,6 @@ export const schemaFieldBaseSchema = z.object({
   displayName: z.string().max(30).optional(),
   required: z.boolean().optional(),
   description: z.string().max(250).optional(),
-  defaultValue: z.string().max(250).optional(),
 });
 
 // Mirrors SchemaFieldTranslatable: only these kinds carry `translatable`. On REFERENCE/REFERENCES/SCHEMA/SCHEMAS
@@ -153,57 +201,79 @@ export const schemaEnumSchema = schemaBaseSchema.extend({
 
 export const schemaFieldAssetSchema = schemaFieldTranslatableBaseSchema.extend({
   kind: z.literal(SchemaFieldKind.ASSET),
-  fileTypes: z.array(assetFileTypeSchema).optional(),
   fileType: assetFileTypeSchema.optional(),
 });
 
 export const schemaFieldAssetsSchema = schemaFieldTranslatableBaseSchema.extend({
   kind: z.literal(SchemaFieldKind.ASSETS),
-  fileTypes: z.array(assetFileTypeSchema).optional(),
   fileType: assetFileTypeSchema.optional(),
 });
 
-export const schemaFieldSchema = z.union([
-  schemaFieldTextSchema,
-  schemaFieldTextareaSchema,
-  schemaFieldRichTextSchema,
-  schemaFieldMarkdownSchema,
-  schemaFieldNumberSchema,
-  schemaFieldColorSchema,
-  schemaFieldDateSchema,
-  schemaFieldDateTimeSchema,
-  schemaFieldBooleanSchema,
-  schemaFieldSchemaSchema,
-  schemaFieldSchemasSchema,
-  schemaFieldOptionSchema,
-  schemaFieldOptionsSchema,
-  schemaFieldLinkSchema,
-  schemaFieldReferenceSchema,
-  schemaFieldReferencesSchema,
-  schemaFieldAssetSchema,
-  schemaFieldAssetsSchema,
-]);
+/** Told apart by `kind`, so that a refused field answers the rule of its kind it breaks, not that no kind fits. */
+export const schemaFieldSchema = z.discriminatedUnion(
+  'kind',
+  [
+    schemaFieldTextSchema,
+    schemaFieldTextareaSchema,
+    schemaFieldRichTextSchema,
+    schemaFieldMarkdownSchema,
+    schemaFieldNumberSchema,
+    schemaFieldColorSchema,
+    schemaFieldDateSchema,
+    schemaFieldDateTimeSchema,
+    schemaFieldBooleanSchema,
+    schemaFieldSchemaSchema,
+    schemaFieldSchemasSchema,
+    schemaFieldOptionSchema,
+    schemaFieldOptionsSchema,
+    schemaFieldLinkSchema,
+    schemaFieldReferenceSchema,
+    schemaFieldReferencesSchema,
+    schemaFieldAssetSchema,
+    schemaFieldAssetsSchema,
+  ],
+  { error: `Field kind must be one of: ${Object.values(SchemaFieldKind).join(', ')}` },
+);
 
 export const schemaComponentSchema = schemaBaseSchema.extend({
-  type: z.union([z.literal(SchemaType.ROOT), z.literal(SchemaType.NODE)]),
+  type: z.literal([SchemaType.ROOT, SchemaType.NODE]),
   previewField: z.string().optional(),
   fields: z.array(schemaFieldSchema).optional(),
 });
 
-export const schemaSchema = z.union([schemaComponentSchema, schemaEnumSchema]);
+/** Told apart by `type`, as {@link schemaFieldSchema} by `kind`. */
+export const schemaSchema = z.discriminatedUnion('type', [schemaComponentSchema, schemaEnumSchema], {
+  error: `Schema type must be one of: ${Object.values(SchemaType).join(', ')}`,
+});
 
 export const zSchemaExportArraySchema = z.array(schemaSchema);
 
-// Push only: a SCHEMA/SCHEMAS field must allow at least one schema, or the editor can add no block.
-// Imports keep accepting such fields, since existing spaces and their exports may already hold them.
-export const zSchemaPushSchema = z
-  .object({
-    dryRun: z.boolean().optional(),
-    type: z.enum(['upsert', 'sync']),
+function addRangeIssues(ctx: z.RefinementCtx, field: object, path: (string | number)[]): void {
+  for (const problem of schemaFieldRangeProblems(field)) {
+    ctx.addIssue({ code: 'custom', path: [...path, problem.key], message: problem.message });
+  }
+}
+
+/**
+ * `POST /api/management/v1/spaces/:spaceId/schemas`: creates and updates only (schemas left out are kept). Strict, so
+ * the pre-5.0.0 `type` and `dryRun` keys are refused rather than ignored: an older CLI's dry run must never write.
+ * Push only: a SCHEMA/SCHEMAS field must allow at least one schema, or the editor can add no block; and a field's
+ * range must be one a value can satisfy (`schemaFieldRangeProblems`); a label has no spaces (`zSchemaLabel`); and an
+ * enum's values are valid (`zSchemaEnumValue`), none twice. Imports keep accepting such fields, labels and values, since
+ * existing spaces and their exports may already hold them.
+ */
+export const zSchemaPush = z
+  .strictObject({
     schemas: zSchemaExportArraySchema,
   })
   .superRefine((push, ctx) => {
     push.schemas.forEach((schema, schemaIndex) => {
+      schema.labels?.forEach((label, labelIndex) => {
+        if (!zSchemaLabel.safeParse(label).success) {
+          ctx.addIssue({ code: 'custom', path: ['schemas', schemaIndex, 'labels', labelIndex], message: `Label '${label}' has spaces` });
+        }
+      });
+      if (schema.type === SchemaType.ENUM) addEnumValueIssues(ctx, schema.values, ['schemas', schemaIndex, 'values']);
       if (!('fields' in schema)) return;
       schema.fields?.forEach((field, fieldIndex) => {
         if ((field.kind === SchemaFieldKind.SCHEMA || field.kind === SchemaFieldKind.SCHEMAS) && !field.schemas?.length) {
@@ -213,13 +283,13 @@ export const zSchemaPushSchema = z
             message: `${field.kind} field '${field.name}' must allow at least one schema`,
           });
         }
+        addRangeIssues(ctx, field, ['schemas', schemaIndex, 'fields', fieldIndex]);
       });
     });
   });
+export type SchemaPush = z.infer<typeof zSchemaPush>;
 
 // App API requests.
-
-const zSchemaName = z.string().regex(/^[A-Za-z0-9_-]{1,120}$/, 'Schema names are letters, digits, - and _');
 
 /** `GET /api/app/spaces/:spaceId/schemas?type=`. */
 export const zSchemaTypeFilter = z.enum(SchemaType).optional();
@@ -229,20 +299,27 @@ export type SchemaTypeFilter = z.infer<typeof zSchemaTypeFilter>;
 export const zSchemaCreate = z.strictObject({
   name: zSchemaName,
   type: z.enum(SchemaType),
-  displayName: z.string().max(200).optional(),
+  displayName: zSchemaDisplayName.optional(),
 });
 export type SchemaCreate = z.infer<typeof zSchemaCreate>;
 
 /** `PUT …/schemas/:schemaId`: a component's or an enum's settings. */
-export const zSchemaUpdate = z.strictObject({
-  displayName: z.string().max(200).optional(),
-  description: z.string().max(2000).optional(),
-  labels: zLabels.optional(),
-  previewField: z.string().max(200).optional(),
-  // The shapes the push and the imports check too; keys a field kind does not have are dropped.
-  fields: z.array(schemaFieldSchema).optional(),
-  values: z.array(schemaEnumValueSchema).optional(),
-});
+export const zSchemaUpdate = z
+  .strictObject({
+    displayName: zSchemaDisplayName.optional(),
+    description: zSchemaDescription.optional(),
+    labels: z.array(zSchemaLabel).optional(),
+    previewField: z.string().max(200).optional(),
+    // The shapes the push and the imports check too; keys a field kind does not have are dropped.
+    fields: z.array(schemaFieldSchema).optional(),
+    values: z.array(schemaEnumValueSchema).optional(),
+  })
+  // Ranges no value can satisfy, and invalid or repeated enum values, are refused here and in the push, not in imports
+  // (see zSchemaPush).
+  .superRefine((update, ctx) => {
+    update.fields?.forEach((field, index) => addRangeIssues(ctx, field, ['fields', index]));
+    addEnumValueIssues(ctx, update.values, ['values']);
+  });
 export type SchemaUpdate = z.infer<typeof zSchemaUpdate>;
 
 /** `PUT …/schemas/:schemaId/name`. */

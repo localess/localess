@@ -39,7 +39,7 @@ export class FirebaseImportService {
   poll(id: string): Observable<FirebaseImport> {
     return timer(0, POLL_MS).pipe(
       switchMap(() => this.findOne(id)),
-      takeWhile(run => run.status === 'RUNNING', true),
+      takeWhile(run => run.status === 'running', true),
     );
   }
 }

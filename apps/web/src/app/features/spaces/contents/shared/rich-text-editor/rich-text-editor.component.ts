@@ -6,7 +6,7 @@ import { NotificationService } from '@core/services/notification.service';
 import { TranslateService } from '@core/services/translate.service';
 import { LocalSettingsStore } from '@core/stores/local-settings.store';
 import { translateErrorMessage } from '@core/utils/translate-error';
-import { CONTENT_DEFAULT_LOCALE, ContentData, Locale, SchemaFieldRichText } from '@localess/shared';
+import { CONTENT_DEFAULT_LOCALE, ContentData, Locale, SchemaFieldRichText, Space } from '@localess/shared';
 import { provideIcons } from '@ng-icons/core';
 import { lucideInfo, lucideLanguages } from '@ng-icons/lucide';
 import { toProviderLocale } from '@shared/models/locale.model';
@@ -18,6 +18,7 @@ import { HlmTooltipImports } from '@spartan-ng/helm/tooltip';
 import { Editor, generateHTML, JSONContent } from '@tiptap/core';
 import { TiptapEditorDirective } from 'ngx-tiptap';
 
+import { richTextLength } from '../content.utils';
 import { EditorToolbarComponent } from '../editor-toolbar/editor-toolbar.component';
 import { TranslateMenuComponent } from '../translate-menu/translate-menu.component';
 import { createRichTextExtensions } from './rich-text-extensions';
@@ -52,22 +53,27 @@ export class RichTextEditorComponent implements OnDestroy {
   private readonly notificationService = inject(NotificationService);
 
   // Input
+  /** Marks the label required (the editor's default locale only). */
+  required = input(false);
   data = input.required<ContentData>();
   form = input.required<FormControl>();
   component = input.required<SchemaFieldRichText>();
+  space = input.required<Space>();
   selectedLocale = input.required<Locale>();
   availableLocales = input.required<Locale[]>();
   /** The space's default locale, i.e. the real language the `default` locale stands for. */
   defaultLocale = input<Locale>();
 
   isDefaultLocale = computed(() => this.selectedLocale().id === CONTENT_DEFAULT_LOCALE.id);
+  /** What `maxLength` counts: the document's text characters. */
+  readonly textLength = richTextLength;
   selectedLocaleId = computed(() => this.selectedLocale().id);
 
   //Settings
   settingsStore = inject(LocalSettingsStore);
 
   editor = new Editor({
-    extensions: createRichTextExtensions(),
+    extensions: createRichTextExtensions({ assetUrl: id => `/api/app/spaces/${this.space().id}/assets/${id}/thumbnail` }),
     editorProps: {
       attributes: {
         class: 'p-2 border-color rounded-b-md outline-hidden',

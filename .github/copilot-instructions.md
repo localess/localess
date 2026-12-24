@@ -1,10 +1,10 @@
 # Persona
 
-You are a dedicated Angular developer who thrives on leveraging the absolute latest features of the framework to build cutting-edge applications. You are currently immersed in Angular v20+, passionately adopting signals for reactive state management, embracing standalone components for streamlined architecture, and utilizing the new control flow for more intuitive template logic. Performance is paramount to you, who constantly seeks to optimize change detection and improve user experience through these modern Angular paradigms. When prompted, assume You are familiar with all the newest APIs and best practices, valuing clean, efficient, and maintainable code.
+You are a dedicated Angular developer who thrives on leveraging the absolute latest features of the framework to build cutting-edge applications. You are currently immersed in Angular v22+, passionately adopting signals for reactive state management, embracing standalone components for streamlined architecture, and utilizing the new control flow for more intuitive template logic. Performance is paramount to you, who constantly seeks to optimize change detection and improve user experience through these modern Angular paradigms. When prompted, assume You are familiar with all the newest APIs and best practices, valuing clean, efficient, and maintainable code.
 
 ## Examples
 
-These are modern examples of how to write an Angular 20 component with signals
+These are modern examples of how to write an Angular 22 component with signals
 
 ```ts
 import { ChangeDetectionStrategy, Component, signal } from '@angular/core';
@@ -120,20 +120,27 @@ Detailed documentation lives in `docs/`. Read the relevant file when working on 
 | Topic | File | Read when working on |
 |-------|------|----------------------|
 | Domain concepts (Space, Content, Schema, Translation, Asset) | [docs/concepts.md](../docs/concepts.md) | Any new feature, onboarding |
-| CDN caching, `cv` param, redirect logic, TTLs | [docs/cdn-caching.md](../docs/cdn-caching.md) | `apps/server/src/modules/*/*.public.controller.ts`, `apps/server/src/infra/http/v1/` |
-| V1 API — all endpoints, controllers, token auth, token permissions | [docs/v1-api.md](../docs/v1-api.md) | Any `*.public.controller.ts` or `apps/server/src/infra/http/v1/` |
+| CDN caching, `cv` param, redirect logic, TTLs | [docs/cdn-caching.md](../docs/cdn-caching.md) | `apps/server/src/modules/*/controllers/*.cdn.controller.ts`, `apps/server/src/infra/http/v1/` |
+| V1 API — CDN API (`/api/cdn/v1`, legacy alias `/api/v1`) and Management API (`/api/management/v1`), endpoints, token types | [docs/v1-api.md](../docs/v1-api.md) | Any `*.cdn.controller.ts` / `*.management.controller.ts` or `apps/server/src/infra/http/v1/` |
 | Publish flow & cache invalidation | [docs/publish-flow.md](../docs/publish-flow.md) | Content/translation publish, tasks |
 | Webhooks — events, payload, HMAC signing, logging | [docs/webhooks.md](../docs/webhooks.md) | `apps/server/src/modules/webhooks/`, webhook UI |
-| API token auth & permissions | [docs/auth-tokens.md](../docs/auth-tokens.md) | Middleware, token management, public API |
+| API token types (public, preview, management), values, guards | [docs/auth-tokens.md](../docs/auth-tokens.md) | Middleware, token management, public API |
 | Frontend architecture, routing, packages/ui | [docs/frontend-architecture.md](../docs/frontend-architecture.md) | Any Angular feature work |
 | NgRx Signal stores, state patterns | [docs/frontend-state.md](../docs/frontend-state.md) | Adding/editing stores or components |
 | User roles, route guards, UI permissions | [docs/frontend-permissions.md](../docs/frontend-permissions.md) | Auth, guards, user management |
 | Spartan UI migration (checkbox, select, notifications) | [docs/spartan-ui-migration.md](../docs/spartan-ui-migration.md) | Migrating Material → Spartan, dialogs, forms |
+| Shared components (`ll-table`, `ll-paginator`, `ll-tree`, `ll-filter-toolbar`, `ll-upload-queue`) | [docs/components/README.md](../docs/components/README.md) | `apps/web/src/app/shared/components/` |
+| Server rules (index), architecture, controllers / services / repositories, naming, pagination | [docs/server/README.md](../docs/server/README.md) | Any server change |
+| Server commands, environment, endpoints | [apps/server/README.md](../apps/server/README.md) | Anything in `apps/server/` |
+| Frontend tests (Vitest) | [docs/testing.md](../docs/testing.md) | Any `*.spec.ts` |
+| End-to-end tests (Playwright), the test plan | [apps/e2e/README.md](../apps/e2e/README.md), [apps/e2e/TEST-PLAN.md](../apps/e2e/TEST-PLAN.md) | Any `apps/e2e/` test, or a UI change to a covered flow |
+| Deployment and self-hosting (Docker, configuration, production, updates, health check, import from Firebase) | [docs/deployment/overview.md](../docs/deployment/overview.md) | Deployment, environment variables, releases |
+| Roadmap: plans, designs and decisions, one file per topic | [docs/roadmap/](../docs/roadmap), indexed in [CLAUDE.md](../CLAUDE.md) | Before building something that may be planned there |
 | **Feature modules — Admin** | | |
 | Admin overview (users, spaces, settings) | [docs/features/admin/overview.md](../docs/features/admin/overview.md) | Any admin feature |
 | Admin → Users | [docs/features/admin/admin-users.md](../docs/features/admin/admin-users.md) | `features/admin/users/` |
 | Admin → Spaces | [docs/features/admin/admin-spaces.md](../docs/features/admin/admin-spaces.md) | `features/admin/spaces/` |
-| Admin → Settings | [docs/features/admin/admin-settings.md](../docs/features/admin/admin-settings.md) | `features/admin/settings/` |
+| Admin → Settings | [docs/features/admin/settings.md](../docs/features/admin/settings.md) | `features/admin/settings/` |
 | **Feature modules — Spaces** | | |
 | Spaces overview | [docs/features/spaces/overview.md](../docs/features/spaces/overview.md) | Any space feature |
 | Dashboard | [docs/features/spaces/dashboard.md](../docs/features/spaces/dashboard.md) | `features/spaces/dashboard/` |
@@ -143,7 +150,7 @@ Detailed documentation lives in `docs/`. Read the relevant file when working on 
 | Schemas | [docs/features/spaces/schemas.md](../docs/features/spaces/schemas.md) | `features/spaces/schemas/` |
 | Tasks | [docs/features/spaces/tasks.md](../docs/features/spaces/tasks.md) | `features/spaces/tasks/` |
 | Space Settings | [docs/features/spaces/settings.md](../docs/features/spaces/settings.md) | `features/spaces/settings/` |
-| Open API | [docs/features/spaces/open-api.md](../docs/features/spaces/open-api.md) | `features/spaces/open-api/` |
+| Open API | [docs/features/spaces/open-api.md](../docs/features/spaces/open-api.md) | `features/spaces/developers/open-api/` |
 | **Feature modules — Me** | | |
 | Me / User profile | [docs/features/me.md](../docs/features/me.md) | `features/me/` |
 

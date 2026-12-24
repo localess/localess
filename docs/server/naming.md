@@ -17,7 +17,7 @@
 Module folders stay plural (`modules/spaces/`): a folder is the feature area, not one entity.
 
 Other files: `<name>.transformer.ts` with `to<Model>(entity)` functions (`toSpace`); utils by what they do
-(`translation.utils.ts`, `chunk-by-size.ts`, `permutation.ts`); workers `<name>.service.ts` or `<name>.runner.ts` in
+(`translation.utils.ts`, `chunk-by-size.ts`); workers `<name>.service.ts` or `<name>.runner.ts` in
 `workers/`.
 
 ## Controller and service methods
@@ -31,9 +31,9 @@ Other files: `<name>.transformer.ts` with `to<Model>(entity)` functions (`toSpac
   | One item | `findOne` | `GET /spaces/:spaceId` → `findOne` |
   | Another read | `find<What>` | `findFolders`, `findUsage`, `findTemplates`, `findOverview`, `findSourceSpaces` |
   | Create | `create` | `SpaceLocaleController.create` (`POST /spaces/:spaceId/locales`) |
-  | Change | `update`, `update<What>` | `updateData`, `updateAccess` |
+  | Change | `update`, `update<What>` | `updateData`, `updateStatus` |
   | Delete | `remove`, `remove<What>` | `removeAll` |
-  | A domain action | its verb | `publish`, `rename`, `move`, `setDefaultLocale`, `cancel`, `regenerate`, `invite` |
+  | A domain action | its verb | `publish`, `rename`, `move`, `setDefaultLocale`, `cancel`, `regenerate` |
   | A count | `count` | `GET /contents/count` |
 
   The web's service for the controller (`AssetController` → `AssetService`, a sub-entity's own: `TaskLogController` →
@@ -46,15 +46,15 @@ Other files: `<name>.transformer.ts` with `to<Model>(entity)` functions (`toSpac
   parent's.
 
 **Exceptions**, named after what they serve, not CRUD: the CDN and Management (v1) controllers (`contentBySlug`,
-`translationValues`, `pushSchemas`), auth (`login`, `logout`, `me`, `callback`), infra (`check`, `stream`), and plugins
+`translationValues`, `pushSchemas`), auth (`login`, `logout`, `me`, `requestPasswordReset`), infra (`check`), and plugins
 (`search`, `random`). A service method used only by other services (not a route) is named by what it does
-(`createFromTemplate`, `findPublic`, `findOneRow`).
+(`createFromTemplate`, `findPublic`).
 
 ## Injected dependencies
 
 - **Rule:** a service, repository, runner or dispatcher injected in a constructor is named after its class, in
   camelCase: `private readonly spaceRepository: SpaceRepository`, `private readonly spaceLocaleService:
-  SpaceLocaleService` (an acronym stays lowercase: `oauthService: OAuthService`). An injection token keeps its short
+  SpaceLocaleService`. An injection token keeps its short
   name: `@Inject(DATABASE) db`, `@Inject(APP_CONFIG) config`, `@Inject(STORAGE_DRIVER) storage`.
 - **Why:** where a class uses several repositories or services (`SpaceLocaleService` reads the space through
   `spaceRepository` and writes through `spaceLocaleRepository`), each call says which one it goes through.
@@ -115,13 +115,13 @@ Other files: `<name>.transformer.ts` with `to<Model>(entity)` functions (`toSpac
   `export type X = z.infer<typeof zX>`: `zSpaceCreate` / `SpaceCreate`, `zSpacePageable` / `SpacePageable`. The
   server validates with `zX` (`@localess/shared/zod`); the web types its body with `X` (`@localess/shared`, type only,
   so it never loads zod). The constants both sides need (`SPACE_SORT_FIELDS`, `PASSWORD_MIN_LENGTH`) live in the
-  entity's `.model.ts`, and a name that is already a domain model is never reused (`TaskImport` is the import task,
-  so its request is `TaskImportCreate`).
+  entity's `.model.ts`, and a name that is already a domain model is never reused (`TaskSchemaImport` / `TaskTranslationImport` are the import tasks,
+  so the import request is `TaskImportCreate`).
 - **Rule, unknown fields:** a body schema is `z.strictObject` (an unknown field is a 400 that names it, not a field
   dropped in silence); a query schema is `z.object` (a link may carry parameters of its own: a cache-buster, a
   tracking tag). A field kept for clients of an older build is listed in the schema, as `content.zod.ts` does with
   `assets` / `links` / `references`, never let through by loose parsing. Every App API body; the files an import
-  reads (`zTranslationFileEntry`) and the v1 Management API (`zTranslationPush`) keep their own.
+  reads (`zTranslationFileEntry`) and the v1 Management API (`zTranslationValuesCreate`, …) keep their own.
 - **Rule, by what the route does** (the entity is the controller's, a sub-entity included):
 
   | Route | Model | Example |
@@ -163,4 +163,4 @@ Other files: `<name>.transformer.ts` with `to<Model>(entity)` functions (`toSpac
   `defaultLocale` and `spaceLocales`; the sidebar `IdName[]` (`GET /spaces/names`); the Visual Editor `IdNameUrl[]`
   (`GET /spaces/:spaceId/environments/names`).
 - **Don't:** a computed field for the web's convenience (`importStatus`, `legacyId`, a flattened `locales`).
-- **Reworked so far:** spaces, webhooks (`Webhook` answers `hasSecret`, never the secret), users (`User` with its `identities` and `hasPassword`, never the credential), translations, plugins (`UnsplashSearchResult` / `UnsplashRandomResult`: Unsplash's bodies, the rate limit as numbers), tasks (`Task`: `params` typed per kind, `file`, `startedAt` / `finishedAt`, `createdBy` the user who started it; never the worker's lock or heartbeat; progress travels in events, errors in the logs). The other models keep their shapes until their module is reworked.
+- **Reworked so far:** spaces, webhooks (`Webhook` answers `hasSecret`, never the secret), users (`User` with `hasPassword`, never the credential), translations, plugins (`UnsplashSearchResult` / `UnsplashRandomResult`: Unsplash's bodies, the rate limit as numbers), tasks (`Task`: `params` typed per kind, `file`, `startedAt` / `finishedAt`, `createdBy` the user who started it; never the worker's lock or heartbeat; progress travels in events, errors in the logs). The other models keep their shapes until their module is reworked.

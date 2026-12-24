@@ -1,12 +1,51 @@
 import type { Timestamp } from './timestamp.js';
 
 export enum SchemaType {
-  ROOT = 'ROOT',
-  NODE = 'NODE',
-  ENUM = 'ENUM',
+  ROOT = 'root',
+  NODE = 'node',
+  ENUM = 'enum',
 }
 
 export type Schema = SchemaComponent | SchemaEnum;
+
+/**
+ * A schema's name (the App API, the push, the `.localess.zip` import and the web dialog check the same rule): a letter
+ * first, then letters, digits, `-`, `_` and `.`, a letter or digit last; 2 to {@link SCHEMA_NAME_MAX_LENGTH} characters;
+ * and taking a type name ({@link schemaTypeName}) that no other schema of the space takes, in any case, and that does
+ * not start with {@link RESERVED_SCHEMA_PREFIX}.
+ */
+export const SCHEMA_NAME_PATTERN = /^[a-zA-Z][a-zA-Z0-9_.-]*[a-zA-Z0-9]$/;
+export const SCHEMA_NAME_MAX_LENGTH = 50;
+/**
+ * The start of every type name Localess gives its own types: the fixed components of the generated OpenAPI spec
+ * (`LocalessContent`) and the types the CLI's `type generate` declares (`LocalessContentAsset`). No schema can take one, so
+ * Localess can add a type without a clash.
+ */
+export const RESERVED_SCHEMA_PREFIX = 'Localess';
+
+/**
+ * The name a schema's types and components take (the CLI's `type generate` and `schema pull`, the SDKs' component
+ * names): `-`, `_` and `.` separate words, and every word starts upper case, as the name does. `hero-banner`,
+ * `hero_banner`, `heroBanner` and `HeroBanner` all take `HeroBanner`.
+ */
+export const schemaTypeName = (name: string): string =>
+  name.replace(/[-_.]+([a-zA-Z0-9])/g, (_, c: string) => c.toUpperCase()).replace(/^[a-z]/, c => c.toUpperCase());
+
+/**
+ * Of `names`, the first other than `name` that takes the same type name ({@link schemaTypeName}), in any case: macOS and
+ * Windows take `HeroCard.tsx` and `Herocard.tsx` for one file.
+ */
+export const schemaTypeNameClash = (name: string, names: Iterable<string>): string | undefined => {
+  const typeName = schemaTypeName(name).toLowerCase();
+  for (const it of names) if (it !== name && schemaTypeName(it).toLowerCase() === typeName) return it;
+  return undefined;
+};
+
+/**
+ * Whether the name's type name ({@link schemaTypeName}) starts with {@link RESERVED_SCHEMA_PREFIX}. Compared as written:
+ * `localess-hero` is reserved, `locales-switcher` (`LocalesSwitcher`) is not.
+ */
+export const isReservedSchemaName = (name: string): boolean => schemaTypeName(name).startsWith(RESERVED_SCHEMA_PREFIX);
 
 export interface SchemaBase {
   /** Row id (UUIDv7), used by the App API only. */
@@ -62,24 +101,24 @@ export type SchemaField =
   | SchemaFieldAssets;
 
 export enum SchemaFieldKind {
-  TEXT = 'TEXT',
-  TEXTAREA = 'TEXTAREA',
-  RICH_TEXT = 'RICH_TEXT',
-  MARKDOWN = 'MARKDOWN',
-  NUMBER = 'NUMBER',
-  COLOR = 'COLOR',
-  DATE = 'DATE',
-  DATETIME = 'DATETIME',
-  BOOLEAN = 'BOOLEAN',
-  OPTION = 'OPTION',
-  OPTIONS = 'OPTIONS',
-  LINK = 'LINK',
-  REFERENCE = 'REFERENCE',
-  REFERENCES = 'REFERENCES',
-  ASSET = 'ASSET',
-  ASSETS = 'ASSETS',
-  SCHEMA = 'SCHEMA',
-  SCHEMAS = 'SCHEMAS',
+  TEXT = 'text',
+  TEXTAREA = 'textarea',
+  RICH_TEXT = 'richtext',
+  MARKDOWN = 'markdown',
+  NUMBER = 'number',
+  COLOR = 'color',
+  DATE = 'date',
+  DATETIME = 'datetime',
+  BOOLEAN = 'boolean',
+  OPTION = 'option',
+  OPTIONS = 'options',
+  LINK = 'link',
+  REFERENCE = 'reference',
+  REFERENCES = 'references',
+  ASSET = 'asset',
+  ASSETS = 'assets',
+  SCHEMA = 'schema',
+  SCHEMAS = 'schemas',
 }
 
 export interface SchemaFieldBase {
@@ -88,7 +127,6 @@ export interface SchemaFieldBase {
   displayName?: string;
   required?: boolean;
   description?: string;
-  defaultValue?: string;
 }
 
 /**
@@ -201,28 +239,33 @@ export interface SchemaFieldReferences extends SchemaFieldBase {
 
 export interface SchemaFieldAsset extends SchemaFieldBase, SchemaFieldTranslatable {
   kind: SchemaFieldKind.ASSET;
-  fileTypes?: AssetFileType[];
   fileType?: AssetFileType;
 }
 
 export interface SchemaFieldAssets extends SchemaFieldBase, SchemaFieldTranslatable {
   kind: SchemaFieldKind.ASSETS;
-  fileTypes?: AssetFileType[];
   fileType?: AssetFileType;
 }
 
 export enum AssetFileType {
-  ANY = 'ANY',
-  IMAGE = 'IMAGE',
-  VIDEO = 'VIDEO',
-  TEXT = 'TEXT',
-  AUDIO = 'AUDIO',
-  APPLICATION = 'APPLICATION',
+  ANY = 'any',
+  IMAGE = 'image',
+  VIDEO = 'video',
+  TEXT = 'text',
+  AUDIO = 'audio',
+  APPLICATION = 'application',
 }
 
 // Export and Import (files, the public API, the SDK and Code as Source): a schema is identified by its name,
 // carried as `id`; the row UUID never leaves the App API.
 export type SchemaExport = SchemaComponentExport | SchemaEnumExport;
+
+/** Answer of `POST /api/management/v1/spaces/:spaceId/schemas`: schema names, in the order of the push. */
+export interface SchemaPushResponse {
+  message: string;
+  counts: { created: number; updated: number; unchanged: number };
+  ids: { created: string[]; updated: string[] };
+}
 export type SchemaComponentExport = Omit<SchemaComponent, 'id' | 'name' | 'createdAt' | 'updatedAt'> & { /** The name. */ id: string };
 
 export type SchemaEnumExport = Omit<SchemaEnum, 'id' | 'name' | 'createdAt' | 'updatedAt'> & { /** The name. */ id: string };
@@ -250,6 +293,60 @@ export function isSchemaInUse(usage: SchemaUsage): boolean {
   return usage.fields.length > 0 || usage.contents.count > 0;
 }
 
+const SCHEMA_FIELD_RANGES = [
+  ['minLength', 'maxLength', true],
+  ['minValue', 'maxValue', false],
+  ['minValues', 'maxValues', true],
+] as const;
+
+/**
+ * A range no value can satisfy: `order`, a minimum above its maximum; `negative`, a length or a count below 0;
+ * `fraction`, a length or a count that is not a whole number.
+ */
+export interface SchemaFieldRangeProblem {
+  kind: 'order' | 'negative' | 'fraction';
+  /** The property it is on: the minimum, for `order`. */
+  key: string;
+  message: string;
+}
+
+/**
+ * A field's impossible ranges, one rule for the push, the App API and the schema editor (and @localess/schema's
+ * `validate()`, `field/invalid-range`): a minimum is at most its maximum, and `minLength`, `maxLength`,
+ * `minValues` and `maxValues` are whole numbers, not negative. Takes any object, as the editor's form values are untyped.
+ */
+export function schemaFieldRangeProblems(field: object): SchemaFieldRangeProblem[] {
+  const problems: SchemaFieldRangeProblem[] = [];
+  const valueOf = (key: string): number | undefined => {
+    const value = (field as Record<string, unknown>)[key];
+    return typeof value === 'number' ? value : undefined;
+  };
+  for (const [minKey, maxKey, count] of SCHEMA_FIELD_RANGES) {
+    const min = valueOf(minKey);
+    const max = valueOf(maxKey);
+    if (count) {
+      if (min !== undefined && min < 0) problems.push({ kind: 'negative', key: minKey, message: `Field ${minKey} (${min}) is negative` });
+      if (max !== undefined && max < 0) problems.push({ kind: 'negative', key: maxKey, message: `Field ${maxKey} (${max}) is negative` });
+      for (const [key, value] of [
+        [minKey, min],
+        [maxKey, max],
+      ] as const) {
+        if (value !== undefined && !Number.isInteger(value)) {
+          problems.push({ kind: 'fraction', key, message: `Field ${key} (${value}) is not a whole number` });
+        }
+      }
+    }
+    if (min !== undefined && max !== undefined && min > max) {
+      problems.push({
+        kind: 'order',
+        key: minKey,
+        message: `Field ${minKey} (${min}) is greater than ${maxKey} (${max}): no value can satisfy both`,
+      });
+    }
+  }
+  return problems;
+}
+
 /** Field kinds whose value can be a schema's preview (`previewField`): one short value. */
 export const SCHEMA_PREVIEW_FIELD_KINDS: readonly SchemaFieldKind[] = [
   SchemaFieldKind.TEXT,
@@ -273,10 +370,7 @@ export function isSchemaArray(schema: SchemaField): boolean {
   );
 }
 
-/**
- * The file type an Asset or Assets field accepts: `fileType` (what the schema editor saves), else the first of
- * `fileTypes` (older schemas and the space templates), else ANY.
- */
+/** The file type an Asset or Assets field accepts: its `fileType`, else ANY. */
 export function assetFieldFileType(field: SchemaFieldAsset | SchemaFieldAssets): AssetFileType {
-  return field.fileType ?? field.fileTypes?.[0] ?? AssetFileType.ANY;
+  return field.fileType ?? AssetFileType.ANY;
 }

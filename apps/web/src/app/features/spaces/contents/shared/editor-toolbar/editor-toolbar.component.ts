@@ -1,7 +1,12 @@
-import { ChangeDetectionStrategy, Component, computed, effect, input, signal } from '@angular/core';
+import '../editor-extensions/asset-image';
+
+import { ChangeDetectionStrategy, Component, computed, effect, inject, input, signal } from '@angular/core';
+import { AssetFile, AssetFileType, Space } from '@localess/shared';
 import { provideIcons } from '@ng-icons/core';
 import {
   lucideBold,
+  lucideCaptions,
+  lucideCheck,
   lucideCode,
   lucideCodeSquare,
   lucideHeading1,
@@ -10,6 +15,7 @@ import {
   lucideHeading4,
   lucideHeading5,
   lucideHeading6,
+  lucideImage,
   lucideItalic,
   lucideLink,
   lucideList,
@@ -18,13 +24,21 @@ import {
   lucidePilcrow,
   lucideQuote,
   lucideStrikethrough,
+  lucideTable,
   lucideUnderline,
 } from '@ng-icons/lucide';
+import { DIALOG_WIDTH_FULL_SCREEN } from '@shared/components/dialog/dialog-width';
+import { HlmDialogService } from '@spartan-ng/helm/dialog';
+import { HlmDropdownMenuImports } from '@spartan-ng/helm/dropdown-menu';
 import { HlmIconImports } from '@spartan-ng/helm/icon';
 import { HlmInputGroupImports } from '@spartan-ng/helm/input-group';
 import { HlmSeparatorImports } from '@spartan-ng/helm/separator';
 import { HlmTooltipImports } from '@spartan-ng/helm/tooltip';
 import { Editor } from '@tiptap/core';
+import { take } from 'rxjs/operators';
+
+import { AssetsSelectDialogComponent, AssetsSelectDialogContext } from '../assets-select-dialog';
+import { ColumnAlign, readTableState, TableState } from '../editor-extensions/editor-table';
 
 /** Which marks and nodes are active at the cursor. Keys match the toolbar's buttons. */
 export type EditorActiveState = Record<string, boolean>;
@@ -46,6 +60,11 @@ export const TOOLBAR_REQUIRED_NODES = [
   'blockquote',
   'codeBlock',
   'horizontalRule',
+  'image',
+  'table',
+  'tableRow',
+  'tableHeader',
+  'tableCell',
 ];
 
 /** Reads every state the toolbar renders in one pass, so a transaction costs a single refresh. */
@@ -68,6 +87,8 @@ export function readActiveState(editor: Editor): EditorActiveState {
     bulletList: editor.isActive('bulletList'),
     blockquote: editor.isActive('blockquote'),
     codeBlock: editor.isActive('codeBlock'),
+    image: editor.isActive('image'),
+    table: editor.isActive('table'),
   };
 }
 
@@ -87,7 +108,7 @@ export function readActiveState(editor: Editor): EditorActiveState {
   templateUrl: './editor-toolbar.component.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'contents' },
-  imports: [HlmTooltipImports, HlmIconImports, HlmInputGroupImports, HlmSeparatorImports],
+  imports: [HlmTooltipImports, HlmIconImports, HlmInputGroupImports, HlmSeparatorImports, HlmDropdownMenuImports],
   providers: [
     provideIcons({
       lucidePilcrow,
@@ -108,16 +129,25 @@ export function readActiveState(editor: Editor): EditorActiveState {
       lucideQuote,
       lucideCodeSquare,
       lucideMinus,
+      lucideImage,
+      lucideCaptions,
+      lucideTable,
+      lucideCheck,
     }),
   ],
 })
 export class EditorToolbarComponent {
+  private readonly dialog = inject(HlmDialogService);
+
   /**
    * Null when there is nothing to format yet. The markdown editor renders the toolbar in source
    * mode too - so the row keeps its height instead of the buttons popping in and out on every mode
    * switch - and in that mode the TipTap instance has not been built.
    */
   editor = input.required<Editor | null>();
+
+  /** The space whose asset library the image button offers. */
+  space = input.required<Space>();
 
   /** Set by the host when the buttons should be visible but inactive, e.g. markdown source mode. */
   disabled = input(false);
@@ -137,14 +167,30 @@ export class EditorToolbarComponent {
    */
   active = signal<EditorActiveState>({});
 
+  /** The table around the cursor, or `null`: what the table menu offers. */
+  table = signal<TableState | null>(null);
+
+  readonly columnAligns: { value: ColumnAlign; label: string }[] = [
+    { value: 'left', label: 'Align column left' },
+    { value: 'center', label: 'Align column center' },
+    { value: 'right', label: 'Align column right' },
+  ];
+
+  /** A markdown table always has a header row, so there is nothing to toggle. */
+  headerOptional = computed(() => !this.editor()?.markdown);
+
   constructor() {
     effect(onCleanup => {
       const editor = this.editor();
       if (!editor) {
         this.active.set({});
+        this.table.set(null);
         return;
       }
-      const refresh = () => this.active.set(readActiveState(editor));
+      const refresh = () => {
+        this.active.set(readActiveState(editor));
+        this.table.set(readTableState(editor));
+      };
       refresh();
       editor.on('transaction', refresh);
       onCleanup(() => editor.off('transaction', refresh));
@@ -167,5 +213,53 @@ export class EditorToolbarComponent {
     }
     // update link
     editor.chain().focus().setLink({ href: url, target: '_blank' }).run();
+  }
+
+  /** Puts an image of the asset library at the cursor, or in place of the selected one. */
+  pickImage(): void {
+    const editor = this.editor();
+    if (!editor) return;
+    this.dialog
+      .open<AssetFile[], AssetsSelectDialogContext>(AssetsSelectDialogComponent, {
+        context: { spaceId: this.space().id, multiple: false, fileType: AssetFileType.IMAGE },
+        contentClass: DIALOG_WIDTH_FULL_SCREEN,
+        // Not to the button, where the next Enter would open the dialog again.
+        restoreFocus: editor.view.dom,
+      })
+      .closed$.pipe(take(1))
+      .subscribe(assets => {
+        const asset = assets?.[0];
+        if (asset) editor.chain().focus().setAssetImage({ id: asset.id, alt: asset.alt }).run();
+      });
+  }
+
+  /** Changes what the selected image says to those who don't see it. */
+  editImageAlt(): void {
+    const editor = this.editor();
+    if (!editor?.isActive('image')) return;
+    const alt = window.prompt('Alternative text', editor.getAttributes('image')['alt'] ?? '');
+    if (alt === null) return;
+    editor
+      .chain()
+      .focus()
+      .updateAttributes('image', { alt: alt.trim() || null })
+      // Changing an inline node drops its selection.
+      .setNodeSelection(editor.state.selection.from)
+      .run();
+  }
+
+  /** Inserts a table after what is selected, which TipTap would replace with it. */
+  insertTable(): void {
+    const editor = this.editor();
+    editor?.chain().focus().setTextSelection(editor.state.selection.to).insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run();
+  }
+
+  /** Aligns the cursor's column; the alignment it already has is cleared. */
+  alignColumn(align: ColumnAlign): void {
+    this.editor()
+      ?.chain()
+      .focus()
+      .setColumnAlign(this.table()?.align === align ? null : align)
+      .run();
   }
 }

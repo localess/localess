@@ -2,7 +2,7 @@ import type { MeEmailUpdate, MePasswordUpdate, MeUpdate, User } from '@localess/
 import { zMeEmailUpdate, zMePasswordUpdate, zMeUpdate } from '@localess/shared/zod';
 import { Body, Controller, HttpCode, Patch, Put } from '@nestjs/common';
 
-import { SignedIn } from '../../../auth/decorators.js';
+import { AllowBeforePasswordChange, SignedIn } from '../../../auth/decorators.js';
 import { CurrentSessionId, CurrentUser } from '../../../auth/request-context.js';
 import type { UserEntity } from '../../../shared/entities/user.entity.js';
 import { MeService } from '../services/me.service.js';
@@ -18,13 +18,19 @@ export class MeController {
     return this.meService.updateProfile(user, body);
   }
 
+  /** Needs the current password (403 otherwise: a borrowed session can't move the account); signs out every other session. */
   @Put('email')
-  async updateEmail(@CurrentUser() user: UserEntity, @Body({ schema: zMeEmailUpdate }) body: MeEmailUpdate): Promise<User> {
-    return this.meService.updateEmail(user, body);
+  async updateEmail(
+    @CurrentUser() user: UserEntity,
+    @CurrentSessionId() sessionId: string,
+    @Body({ schema: zMeEmailUpdate }) body: MeEmailUpdate,
+  ): Promise<User> {
+    return this.meService.updateEmail(user, sessionId, body);
   }
 
-  /** Changing the password signs out every other session. */
+  /** Changing the password signs out every other session; the one route open while it must be changed. */
   @Put('password')
+  @AllowBeforePasswordChange()
   @HttpCode(204)
   async updatePassword(
     @CurrentUser() user: UserEntity,

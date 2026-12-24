@@ -5,7 +5,7 @@ import type { Page } from '@localess/shared';
 /** A sort direction as the table's sort header gives it: `''` is no sort (the server's default order). */
 export type PagedListDirection = 'asc' | 'desc' | '';
 
-/** A filter's value: several values are sent as the parameter repeated (`status=FAILED&status=FINISHED`). */
+/** A filter's value: several values are sent as the parameter repeated (`status=failed&status=finished`). */
 export type PagedListFilter = string | string[] | undefined;
 
 /**

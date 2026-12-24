@@ -8,7 +8,7 @@ export const LOCALESS_FILE_VERSION = 1;
 export const LOCALESS_FILE_EXTENSION = '.localess.zip';
 
 /** What a `.localess.zip` holds. */
-export type LocalessFileKind = 'TRANSLATION' | 'SCHEMA';
+export type LocalessFileKind = 'translation' | 'schema';
 
 export interface LocalessManifest {
   format: typeof LOCALESS_FILE_FORMAT;

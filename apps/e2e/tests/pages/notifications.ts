@@ -1,8 +1,16 @@
 import { expect, type Page } from '@playwright/test';
 
-/** Waits for a toast (ngx-sonner) with this text. */
+/** Set on a toast `expectToast` has matched: the next call needs a new one. */
+const SEEN = 'data-e2e-seen';
+
+/**
+ * Waits for a new toast (ngx-sonner) with this text, one no earlier call matched: after two saves in a row, the second
+ * waits for its own toast, not the first one still on screen.
+ */
 export async function expectToast(page: Page, text: string | RegExp): Promise<void> {
-  await expect(page.locator('[data-sonner-toast]').filter({ hasText: text }).first()).toBeVisible();
+  const toast = page.locator(`[data-sonner-toast]:not([${SEEN}])`).filter({ hasText: text }).first();
+  await expect(toast).toBeVisible();
+  await toast.evaluate((element, seen) => element.setAttribute(seen, ''), SEEN);
 }
 
 /** Confirms the open ConfirmationDialogComponent. */
