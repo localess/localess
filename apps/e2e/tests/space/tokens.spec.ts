@@ -34,7 +34,7 @@ test.describe('Space settings → Access Tokens', () => {
     const shown = secret.getByText(/^mgt_/);
     await expect(shown).toBeVisible();
     const value = (await shown.innerText()).trim();
-    await expect(secret.getByText(/localess login/)).toBeVisible();
+    await expect(secret.getByText(/npx @localess\/cli@latest login/)).toBeVisible();
     await page.keyboard.press('Escape');
     await expect(secret).toBeVisible();
     await secret.getByRole('button', { name: "I've copied it" }).click();

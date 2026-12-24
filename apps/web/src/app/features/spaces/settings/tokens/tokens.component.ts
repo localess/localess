@@ -244,7 +244,7 @@ export class TokensComponent {
       context: {
         name: token.name,
         token: token.token,
-        cliLogin: `localess login --origin ${this.document.location.origin} --space ${spaceId} --token ${token.token}`,
+        cliLogin: `npx @localess/cli@latest login --origin ${this.document.location.origin} --space ${spaceId} --token ${token.token}`,
       },
       contentClass: DIALOG_WIDTH_SM,
       // The value is never shown again: only the dialog's own button closes it, not Escape, a stray click or the ✕.

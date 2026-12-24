@@ -10,7 +10,7 @@ describe('TokenSecretDialogComponent', () => {
   const context: TokenSecretDialogContext = {
     name: 'CI',
     token: 'mgt_secretvalue',
-    cliLogin: 'localess login --origin https://cms.example --space s1 --token mgt_secretvalue',
+    cliLogin: 'npx @localess/cli@latest login --origin https://cms.example --space s1 --token mgt_secretvalue',
   };
 
   function setup() {
