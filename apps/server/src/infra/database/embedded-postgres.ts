@@ -35,6 +35,13 @@ const PASSWORD = 'localess';
 const DATABASE = 'localess';
 
 /**
+ * UTF-8 on every platform. Left to itself initdb takes the system's encoding, WIN1252 on a Windows machine, which can't
+ * store `Māori` nor any Chinese, Arabic or Cyrillic text (`migrateDatabase` refuses such a database). The builtin
+ * `C.UTF-8` locale (Postgres 17+) needs nothing from the system and still lower-cases every script, for `ILIKE`.
+ */
+export const INITDB_FLAGS = ['--encoding=UTF8', '--locale=C', '--locale-provider=builtin', '--builtin-locale=C.UTF-8'];
+
+/**
  * Starts (and on first run initialises) a Postgres cluster in `dataDir`.
  * Used when no DATABASE_URL is configured: local development and single-box installs.
  *
@@ -56,6 +63,7 @@ export async function startEmbeddedPostgres(dataDir: string, port: number): Prom
     user: USER,
     password: PASSWORD,
     persistent: true,
+    initdbFlags: INITDB_FLAGS,
     postgresFlags: ['-c', 'listen_addresses=127.0.0.1'],
     onLog: message => logger.debug(message.trim()),
     onError: error => logger.error(error),

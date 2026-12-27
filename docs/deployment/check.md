@@ -27,7 +27,7 @@ One line per check, marked `✓` (ok), `!` (warning — optional feature off or 
 (failure — the install is not usable):
 
 ```
-✓ database: reachable, migrations applied
+✓ database: Postgres 18.4, reachable, migrations applied
 ✓ admin user: 1 admin(s)
 ✓ storage: writable (the folder /data/storage)
 ✓ ffmpeg: available (video thumbnails)

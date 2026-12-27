@@ -2,7 +2,7 @@ import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 
 import { INTEGRATIONS } from '@localess/shared';
-import { count, eq } from 'drizzle-orm';
+import { count, eq, sql } from 'drizzle-orm';
 
 import type { AppConfig } from '../infra/config/config.js';
 import type { Database } from '../infra/database/database.module.js';
@@ -29,12 +29,17 @@ export async function runChecks(config: AppConfig, db: Database, storage: Storag
   const results: CheckResult[] = [];
   const add = (name: string, status: CheckStatus, detail: string) => results.push({ name, status, detail });
 
+  // Booting refused an older server already (`migrateDatabase`), so this only names the version.
+  const { rows } = (await db.execute(sql`select current_setting('server_version') as version`)) as unknown as {
+    rows: { version: string }[];
+  };
+  const version = rows[0].version.split(' ')[0];
   add(
     'database',
     'ok',
     'url' in config.database
-      ? 'reachable, migrations applied'
-      : `embedded Postgres in ${config.database.embedded.dataDir}, migrations applied`,
+      ? `Postgres ${version}, reachable, migrations applied`
+      : `embedded Postgres ${version} in ${config.database.embedded.dataDir}, migrations applied`,
   );
 
   const [{ admins }] = await db.select({ admins: count() }).from(users).where(eq(users.role, 'admin'));

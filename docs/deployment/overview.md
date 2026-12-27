@@ -38,7 +38,7 @@ start-up (see [Configuration](configuration.md)), so one build serves every inst
 | — or Node.js 24 + pnpm | For a bare-Node install (`engines.node: 24`; install pnpm with `npm install -g pnpm`; Corepack can't launch pnpm 12) |
 | `ffmpeg` | Video thumbnails. Without it, video assets upload but get no thumbnail |
 | `perl` | Used by ExifTool for asset metadata extraction on Linux |
-| Postgres | Optional. Any reachable Postgres via `DATABASE_URL`; otherwise the embedded one is used (the Compose file ships Postgres 18) |
+| Postgres | Optional. Postgres 18 or later via `DATABASE_URL`, a database in UTF8 (anything else is refused at boot); otherwise the embedded one, also 18, is used (the Compose file ships Postgres 18) |
 | Persistent disk | For `$LOCALESS_DATA_DIR` (files, and the embedded database if used). [Not needed](production.md#without-a-persistent-disk) with an external Postgres, a bucket and `LOCALESS_SECRET_KEY` |
 
 ---

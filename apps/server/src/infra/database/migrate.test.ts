@@ -2,7 +2,7 @@ import pg from 'pg';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { createTestDatabase, MIGRATION_COUNT, TestDatabase } from '../../../test/database.js';
-import { migrateDatabase } from './migrate.js';
+import { databaseEncodingProblem, migrateDatabase, postgresVersion, postgresVersionProblem } from './migrate.js';
 
 const A = '00000000-0000-7000-8000-00000000000a';
 const B = '00000000-0000-7000-8000-00000000000b';
@@ -167,6 +167,76 @@ describe('migrateDatabase', () => {
     for (const table of ['space_locales', 'contents', 'content_snapshots', 'tasks', 'task_logs']) {
       const { rows } = await pool.query(`select count(*)::int as n from ${table}`);
       expect(rows[0].n, table).toBe(0);
+    }
+  });
+});
+
+describe('the Postgres version', () => {
+  it('accepts Postgres 18 and later', () => {
+    expect(postgresVersionProblem(180000, '18.0')).toBeUndefined();
+    expect(postgresVersionProblem(180004, '18.4')).toBeUndefined();
+    expect(postgresVersionProblem(190001, '19.1')).toBeUndefined();
+  });
+
+  it('refuses anything older, naming the version found', () => {
+    expect(postgresVersionProblem(170006, '17.6')).toMatch(/needs Postgres 18 or later; the server at DATABASE_URL runs 17\.6/);
+    expect(postgresVersionProblem(150013, '15.13')).toMatch(/runs 15\.13/);
+  });
+
+  it('stops the boot before the migration lock is taken', async () => {
+    const queries: string[] = [];
+    const client = {
+      query: (text: string) => {
+        queries.push(text);
+        return Promise.resolve({ rows: [{ num: '160004', version: '16.4 (Debian 16.4-1.pgdg120+1)', encoding: 'UTF8' }] });
+      },
+      release: () => undefined,
+    };
+    const pool = { connect: () => Promise.resolve(client) } as unknown as pg.Pool;
+    await expect(migrateDatabase(pool)).rejects.toThrow(/needs Postgres 18 or later; the server at DATABASE_URL runs 16\.4\./);
+    expect(queries).toHaveLength(1);
+    expect(queries.join()).not.toMatch(/advisory/);
+  });
+});
+
+describe('the database encoding', () => {
+  it('accepts UTF8 only, telling how to recreate the database', () => {
+    expect(databaseEncodingProblem('UTF8')).toBeUndefined();
+    expect(databaseEncodingProblem('WIN1252')).toMatch(/needs a database in the UTF8 encoding; this one uses WIN1252\. Create it again/);
+    expect(databaseEncodingProblem('SQL_ASCII')).toMatch(/uses SQL_ASCII.*delete its folder/);
+  });
+
+  it('stops the boot before the migration lock is taken', async () => {
+    const queries: string[] = [];
+    const client = {
+      query: (text: string) => {
+        queries.push(text);
+        return Promise.resolve({ rows: [{ num: '180004', version: '18.4', encoding: 'WIN1252' }] });
+      },
+      release: () => undefined,
+    };
+    const pool = { connect: () => Promise.resolve(client) } as unknown as pg.Pool;
+    await expect(migrateDatabase(pool)).rejects.toThrow(/uses WIN1252/);
+    expect(queries).toHaveLength(1);
+  });
+
+  it('is UTF8 in the test cluster, which keeps text of every script', async () => {
+    const db = await createTestDatabase();
+    const pool = new pg.Pool({ connectionString: db.url });
+    try {
+      const client = await pool.connect();
+      try {
+        expect((await postgresVersion(client)).encoding).toBe('UTF8');
+        const { rows } = await client.query<{ text: string; lower: string }>('select $1::text as text, lower($1) as lower', [
+          'Māori 日本語 Русский',
+        ]);
+        expect(rows[0]).toEqual({ text: 'Māori 日本語 Русский', lower: 'māori 日本語 русский' });
+      } finally {
+        client.release();
+      }
+    } finally {
+      await pool.end();
+      await db.drop();
     }
   });
 });

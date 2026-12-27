@@ -69,7 +69,7 @@ is read with its own query); infrastructure modules (database, storage, events) 
 | Variable | Default | Purpose |
 |---|---|---|
 | `PORT` / `HOST` | `3000` / `0.0.0.0` | Listen address |
-| `DATABASE_URL` | – | External Postgres. Unset → embedded Postgres |
+| `DATABASE_URL` | – | External Postgres, 18 or later, database in UTF8 (refused at boot otherwise). Unset → embedded Postgres |
 | `LOCALESS_DATA_DIR` | `.data` in the repo root | Root of local state: embedded Postgres (`pgdata`) and default file storage (`storage`) |
 | `LOCALESS_EMBEDDED_PG_PORT` | `5433` | Port of the embedded Postgres (127.0.0.1 only) |
 | `LOCALESS_STORAGE_URL` | – | Bucket for uploaded files, their platform thumbnails and previews: `s3://…`, `gs://…` or an R2 URL ([Configuration](../../docs/deployment/configuration.md#storage)). Unset → a folder |

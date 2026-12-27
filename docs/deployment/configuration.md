@@ -40,7 +40,7 @@ keeps its own label.
 
 | Variable | Default | Purpose |
 |----------|---------|---------|
-| `DATABASE_URL` | – | External Postgres, e.g. `postgres://user:pass@host:5432/localess`. Unset → embedded Postgres |
+| `DATABASE_URL` | – | External Postgres, 18 or later, database in UTF8 (anything else is refused at boot; Postgres images default to UTF8), e.g. `postgres://user:pass@host:5432/localess`. Unset → embedded Postgres |
 | `LOCALESS_DATA_DIR` | `.data` in the repo root (`/data` in the image) | Root of local state. The embedded cluster lives in `$LOCALESS_DATA_DIR/pgdata` |
 | `LOCALESS_EMBEDDED_PG_PORT` | `5433` | Port of the embedded Postgres; it binds to `127.0.0.1` only |
 

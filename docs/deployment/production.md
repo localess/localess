@@ -84,7 +84,7 @@ One instance is the default and is enough for most installs. The design allows m
 On a platform whose containers have no lasting disk (Cloud Run, ECS on Fargate), nothing in `LOCALESS_DATA_DIR` needs
 to survive a restart once these three are set:
 
-- `DATABASE_URL`: an external Postgres,
+- `DATABASE_URL`: an external Postgres (18 or later, a database in UTF8),
 - `LOCALESS_STORAGE_URL`: a [bucket](configuration.md#storage),
 - `LOCALESS_SECRET_KEY`: otherwise a new key is generated at each start, and the keys saved in the app can't be read.
 

@@ -53,7 +53,9 @@ Derived requirements (needed for R1–R6 to be safe):
 ### Generation
 
 - `newUuid()` in `apps/server/src/infra/database/id.ts` returns a UUIDv7 (RFC 9562, `uuid` package). It's
-  generated in Node, not with Postgres 18's `uuidv7()`, because `DATABASE_URL` may point at Postgres < 18.
+  generated in Node, not with Postgres 18's `uuidv7()`: `newUuid(at)` backdates an imported row's id to its Firebase
+  creation time, and a repository knows the id before it inserts the rows that point to it, in one transaction.
+  (Localess needs Postgres 18 or later since 5.0.0, so the older reason, a `DATABASE_URL` on Postgres < 18, is gone.)
 - `newUuid(at?: Date)` takes an optional timestamp. The migration passes the Firebase creation time, so migrated
   rows sort by their real creation time instead of by migration time. The 74 random bits still make it unique.
 - Column type becomes native `uuid` for every generated id (16 bytes, time-ordered B-tree inserts). Postgres

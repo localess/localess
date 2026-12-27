@@ -58,7 +58,7 @@ pnpm --filter @localess/web add <pkg>         # add to one workspace; versions u
 - **Frontend**: Angular 22 (standalone components, signals, OnPush), TypeScript 6.0 (Angular 22 requires it; the catalog pins it for every workspace)
 - **State**: NgRx Signals (`@ngrx/signals`)
 - **Backend**: NestJS 12 on Fastify (`apps/server/`, ESM), serving the API and the built SPA from one port
-- **Database**: Postgres via Drizzle ORM; migrations in `apps/server/drizzle` run on every boot; `embedded-postgres` starts a local one when `DATABASE_URL` is unset
+- **Database**: Postgres 18 or later, database in UTF8 (refused at boot otherwise; the embedded one is created in UTF8 on every platform) via Drizzle ORM; migrations in `apps/server/drizzle` run on every boot; `embedded-postgres` starts a local one when `DATABASE_URL` is unset
 - **Auth**: Session cookies + argon2id passwords (`apps/server/src/auth`); Google/Microsoft sign-in was removed in 5.0.0 ([docs/roadmap/social-login.md](docs/roadmap/social-login.md))
 - **Storage**: local disk by default, or a bucket on AWS S3, Google Cloud Storage or Cloudflare R2 (`LOCALESS_STORAGE_URL`, `apps/server/src/infra/storage`)
 - **UI**: Spartan/Helm component library (`packages/ui/`); Angular Material remains only as residue: providers in `app.config.ts`, the theme and `styles/_mat-*.scss` in `styles.scss`
