@@ -19,6 +19,9 @@ import { buildAssetQuery, findTransformParam } from '../utils/asset-query.js';
 import { parseAssetTransformQuery } from '../utils/image-transform.js';
 import { sendStoredObject, type StoredObjectResponse } from '../utils/send-stored-object.js';
 
+/** `Retry-After` of a transform refused because too many run at once. */
+const TRANSFORM_RETRY_AFTER_SECONDS = 5;
+
 /**
  * Asset delivery on the CDN API (no token): transformed images, the original file and downloads. A Firestore asset
  * id (imported from Firebase) redirects to the UUID URL.
@@ -125,6 +128,12 @@ export class AssetCdnController {
     }
     if (rendition.kind === 'bad-request') {
       this.sendBadRequest(reply, rendition.message);
+      return;
+    }
+    if (rendition.kind === 'busy') {
+      // Never cached: the same URL works once the transforms ahead of it are done.
+      void reply.removeHeader('etag').header('retry-after', String(TRANSFORM_RETRY_AFTER_SECONDS));
+      sendV1Error(reply, 503, 'unavailable', 'Too many transforms at once: try again in a few seconds.', { cacheControl: 'no-store' });
       return;
     }
     const policy = assetResponsePolicy(rendition.contentType, false);

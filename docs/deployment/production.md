@@ -43,7 +43,9 @@ response and does not vary on `Origin`, so the CDN needs no rule for `Origin` or
 
 Image transforms (`?w=`, `?f=`, …) run in the request and are not stored on the server: every combination of
 parameters is its own URL, and storing them would let anyone who sees one image URL fill the disk. The CDN is what keeps
-a transform from running twice; without one, each browser's first request for a URL runs sharp.
+a transform from running twice; without one, each browser's first request for a URL runs sharp. Each instance runs as
+many transforms at once as it has CPUs (at least 2) and lets 64 more wait; beyond that a request answers `503` with
+`Retry-After: 5` and `Cache-Control: no-store`, so the CDN asks again instead of keeping the refusal.
 
 ## Telling environments apart
 

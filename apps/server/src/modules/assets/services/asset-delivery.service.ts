@@ -1,5 +1,5 @@
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { availableParallelism, tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import { Inject, Injectable, Logger } from '@nestjs/common';
@@ -12,6 +12,7 @@ import { withLocalFile } from '../../../infra/storage/local-file.js';
 import { type ByteRange, STORAGE_DRIVER, type StorageDriver, type StoredObject } from '../../../infra/storage/storage.driver.js';
 import { assetFilesPrefix } from '../../../shared/data-rules/storage-deletions.js';
 import { isAnimatedPages } from '../../../shared/utils/media-pages.js';
+import { WorkLimiter, WorkLimiterFullError } from '../../../shared/utils/work-limiter.js';
 import { AssetRepository } from '../repositories/asset.repository.js';
 import {
   applySharpTransforms,
@@ -120,7 +121,27 @@ export interface TransformPlan {
 export type Rendition =
   | MissingAsset
   | { kind: 'bad-request'; message: string }
+  /** Every transform slot is busy and the queue is full: try again shortly. */
+  | { kind: 'busy' }
   | { kind: 'rendition'; output: Buffer | undefined; contentType: string; filename: string };
+
+/**
+ * Transforms run in the request on a public route, from the whole original (a video's copied to a temporary file
+ * first), and nothing is stored. So that a loop over `?w=1…8192` can't take all memory and CPU, at most this many run at
+ * once per instance (sharp spreads each over its own threads), and {@link TRANSFORM_QUEUE} more wait.
+ */
+const TRANSFORM_SLOTS = Math.max(2, availableParallelism());
+/** Transforms that wait for a slot; beyond them, the request is answered `503` at once. */
+const TRANSFORM_QUEUE = 64;
+
+/** Whether {@link AssetDeliveryService.render} reads and re-encodes the file, rather than serving it as stored. */
+function transformsInRequest(plan: TransformPlan): boolean {
+  const explicit = plan.width !== undefined || plan.height !== undefined || plan.format !== undefined || plan.thumbnail;
+  if (plan.assetType.startsWith('image/')) {
+    return plan.assetType !== 'image/svg+xml' && (explicit || sourceEncoderFormat(plan.assetType) !== undefined);
+  }
+  return plan.assetType.startsWith('video/') && plan.width !== undefined && plan.thumbnail;
+}
 
 /**
  * A frame of a video at `time`, as a file in `dir`. PNG: its encoder is built into every ffmpeg, where WebP needs
@@ -149,6 +170,7 @@ export class AssetDeliveryService {
   private readonly logger = new Logger(AssetDeliveryService.name);
   /** Platform images being read or generated, by key: a request arriving meanwhile shares the work and the one write. */
   private readonly platformImages = new Map<string, Promise<Buffer | undefined>>();
+  private readonly transforms = new WorkLimiter(TRANSFORM_SLOTS, TRANSFORM_QUEUE);
 
   constructor(
     private readonly assetRepository: AssetRepository,
@@ -275,9 +297,19 @@ export class AssetDeliveryService {
    * The bytes of a planned transform, generated in the request from the original (`output` undefined: serve the
    * original; `missing`: the original is not in storage). Nothing is stored: the 365-day responses are cached by the CDN
    * in front and by browsers. Every combination of parameters is a new URL, so storing them would let anyone with one
-   * image URL fill the disk.
+   * image URL fill the disk. At most {@link TRANSFORM_SLOTS} at once; `busy` when the queue behind them is full too.
    */
   async render(plan: TransformPlan): Promise<Rendition> {
+    if (!transformsInRequest(plan)) return this.renderNow(plan);
+    try {
+      return await this.transforms.run(() => this.renderNow(plan));
+    } catch (error) {
+      if (error instanceof WorkLimiterFullError) return { kind: 'busy' };
+      throw error;
+    }
+  }
+
+  private async renderNow(plan: TransformPlan): Promise<Rendition> {
     const { key, name, assetType, metadata, width, height, quality, fit, thumbnail, format, encodeAs, suffix } = plan;
     const outputType: string | undefined = format ? FORMAT_MIME[format] : undefined;
     const outputExt: string = format ? FORMAT_EXT[format] : plan.extension;
