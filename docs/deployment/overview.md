@@ -1,6 +1,6 @@
 # Deployment Overview
 
-> Related: [Docker](docker.md) · [Configuration](configuration.md) · [Production](production.md) · [Updates & Backups](updates.md) · [Health Check](check.md) · [Migrating from Firebase](migrate-from-firebase.md)
+> Related: [Docker](docker.md) · [Running in the Cloud](cloud.md) · [Configuration](configuration.md) · [Production](production.md) · [Updates & Backups](updates.md) · [Health Check](check.md) · [Migrating from Firebase](migrate-from-firebase.md)
 
 ## What you deploy
 
@@ -50,6 +50,9 @@ start-up (see [Configuration](configuration.md)), so one build serves every inst
 | [Docker Compose](docker.md#docker-compose) | Separate `postgres` container | The recommended production setup |
 | [Single container](docker.md#single-container) | Embedded Postgres in the `/data` volume | Small installs, trials, one-box setups |
 | [Bare Node](#bare-node) | Embedded, or any Postgres via `DATABASE_URL` | Hosts without Docker, local development |
+
+On a cloud's container service instead (Google Cloud Run, AWS ECS, Cloudflare Containers), always running or started on
+request: [Running in the Cloud](cloud.md).
 
 Whichever you pick, put a TLS-terminating reverse proxy in front of it for anything public, and
 ideally a CDN in front of `/api/cdn/v1` — see [Production](production.md).

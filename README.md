@@ -127,6 +127,7 @@ A pnpm workspace; every command runs from the root (see `package.json` scripts).
 3. Self-hosting:
    - [Deployment overview](docs/deployment/overview.md)
    - [Docker & Docker Compose](docs/deployment/docker.md)
+   - [Running in the cloud](docs/deployment/cloud.md): [Google Cloud](docs/deployment/google-cloud.md), [AWS](docs/deployment/aws.md), [Cloudflare](docs/deployment/cloudflare.md)
    - [Configuration](docs/deployment/configuration.md) (all environment variables)
    - [Running in production](docs/deployment/production.md) (TLS, CDN, scaling)
    - [Updates, backups and rollback](docs/deployment/updates.md)
