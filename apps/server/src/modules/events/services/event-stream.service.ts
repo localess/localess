@@ -1,6 +1,6 @@
 import { ANY_ROLE, hasRole } from '@localess/shared';
 import { Injectable, Logger, MessageEvent } from '@nestjs/common';
-import { filter, from, interval, map, merge, Observable, share, switchMap, take, takeUntil } from 'rxjs';
+import { endWith, filter, from, ignoreElements, interval, map, merge, Observable, share, switchMap, take, takeUntil } from 'rxjs';
 
 import { SessionService } from '../../../auth/services/session.service.js';
 import { type ChangeEvent, EventService } from '../../../infra/events/event.service.js';
@@ -16,7 +16,7 @@ const HEARTBEAT_MS = 25_000;
  * change of that access: it checks its session on every heartbeat and at once on an event about its own user, and ends
  * when the session is gone (signed out, revoked, expired), the user is disabled or deleted, or the role changed. The
  * browser's EventSource then reconnects: with the new role (and resyncs), or gets 401 and stops. The heartbeat also keeps
- * proxies from closing idle streams.
+ * proxies from closing idle streams. On shutdown every stream ends; the browser then connects to the next instance.
  */
 @Injectable()
 export class EventStreamService {
@@ -50,13 +50,15 @@ export class EventStreamService {
       filter(allowed => !allowed),
       take(1),
     );
+    // The events end when the server shuts down. The heartbeat would not: it would hold the connection, and the shutdown.
+    const shutdown = events.pipe(ignoreElements(), endWith(true));
     return merge(
       events.pipe(
         filter(event => scope(event) && canReceive(listener, event)),
         map(event => ({ type: 'change', data: event }) satisfies MessageEvent),
       ),
       heartbeat.pipe(map(() => ({ type: 'heartbeat', data: {} }) satisfies MessageEvent)),
-    ).pipe(takeUntil(accessChanged));
+    ).pipe(takeUntil(merge(accessChanged, shutdown)));
   }
 
   /**

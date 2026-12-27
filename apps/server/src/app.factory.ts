@@ -10,6 +10,7 @@ import { AppModule } from './app.module.js';
 import { AppConfig } from './infra/config/config.js';
 import { DATABASE, type Database } from './infra/database/database.module.js';
 import { releaseShutdownSignals } from './infra/database/embedded-postgres.js';
+import { registerIdleClose } from './infra/http/idle-close.js';
 import { registerResponseHeaders } from './infra/http/response-headers.js';
 import { registerCdnCors } from './infra/http/v1/cdn-cors.js';
 import { SpaFallbackFilter } from './infra/static/spa-fallback.filter.js';
@@ -44,6 +45,7 @@ export async function createApp(config: AppConfig): Promise<NestFastifyApplicati
     if (body === '') return done(null, undefined);
     return parseJson(request, body as string, done);
   });
+  registerIdleClose(fastify);
   await app.register(fastifyCookie);
   registerSpaceIdResolution(fastify, new SpaceIdResolver(app.get<Database>(DATABASE)));
   // `Access-Control-Allow-Origin: *` on the CDN API, the same for every origin (see registerCdnCors); no CORS elsewhere.
