@@ -3,6 +3,8 @@ import { TRANSLATION_VALUE_MAX_LENGTH } from '@localess/shared';
 import { SafeHtmlPipe } from '@shared/pipes/safe-html.pipe';
 import { HlmInputGroupImports } from '@spartan-ng/helm/input-group';
 
+import { highlightPlaceholders } from '../../highlight-placeholders';
+
 @Component({
   selector: 'll-translation-string-edit',
   standalone: true,
@@ -18,18 +20,7 @@ export class TranslationStringEditComponent {
 
   readonly $backdrop = viewChild.required<ElementRef<HTMLDivElement>>('backdrop');
   readonly $textarea = viewChild.required<ElementRef<HTMLTextAreaElement>>('textarea');
-  readonly highlightedText = computed(() => this.applyHighlights(this.value()));
-
-  private applyHighlights(text: string): string {
-    if (!text) {
-      return '';
-    }
-    // Add extra newline at end for proper display
-    let result = text.replace(/\n$/g, '\n\n');
-    // Highlight text between {{ and }} including the brackets
-    result = result.replace(/{{[^}]*}}/g, '<mark class="bg-yellow-100 dark:bg-yellow-300">$&</mark>');
-    return result;
-  }
+  readonly highlightedText = computed(() => highlightPlaceholders(this.value()));
 
   protected handleScroll(): void {
     const textarea = this.$textarea().nativeElement;
