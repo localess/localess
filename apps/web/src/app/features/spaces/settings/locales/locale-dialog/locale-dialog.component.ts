@@ -3,6 +3,7 @@ import { toSignal } from '@angular/core/rxjs-interop';
 import { FormBuilder, FormGroup, ReactiveFormsModule } from '@angular/forms';
 import { FormErrorHandlerService } from '@core/error-handler/form-error-handler.service';
 import { LocaleService } from '@core/services/locale.service';
+import { searchMatcher } from '@core/utils/search-matcher';
 import { Locale } from '@localess/shared';
 import { LocaleIconComponent } from '@shared/components/locale-icon';
 import { BrnDialogRef, injectBrnDialogContext } from '@spartan-ng/brain/dialog';
@@ -55,12 +56,10 @@ export class LocaleDialogComponent implements OnInit {
    */
   selectedLocale = toSignal<Locale | undefined>(this.form.controls['locale'].valueChanges);
   search = signal('');
+  /** Ignores case and diacritics: `maori` finds Māori, `bokmal` Norwegian Bokmål. */
   filteredOptions = computed(() => {
-    const search = this.search().trim().toLowerCase();
-    if (search) {
-      return this.locales().filter(option => option.name.toLowerCase().includes(search));
-    }
-    return this.locales();
+    const matches = searchMatcher(this.search());
+    return matches ? this.locales().filter(option => matches(option.name)) : this.locales();
   });
 
   ngOnInit(): void {

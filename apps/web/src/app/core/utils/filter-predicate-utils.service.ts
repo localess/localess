@@ -1,3 +1,5 @@
+import { searchMatcher } from './search-matcher';
+
 export interface FilterPredicateConfig<T> {
   searchFields: (row: T) => (string | undefined)[];
   filterFields?: { key: string; accessor: (row: T) => string[] | string | undefined }[];
@@ -20,9 +22,9 @@ export class FilterPredicateUtils {
         const rowValues = toArray(field.accessor(row));
         if (!selected.some(v => rowValues.includes(v))) return false;
       }
-      const search = (value['search'] as string | undefined)?.trim().toLowerCase();
-      if (!search) return true;
-      return config.searchFields(row).some(f => f?.toLowerCase().includes(search));
+      // Ignores case and diacritics (searchMatcher).
+      const matches = searchMatcher((value['search'] as string | undefined) ?? '');
+      return !matches || matches(...config.searchFields(row));
     };
   }
 }

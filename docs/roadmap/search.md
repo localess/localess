@@ -36,7 +36,9 @@ fields and the index.
 - **Assets, as proposed in round 2:** a "Search names..." box on the Assets page and in the assets picker, a
   case-insensitive contains on the name (alt text open), within the open folder, cleared when the folder changes, on top
   of the paged list (`search` next to `Pageable`).
-- **How it matches:** contains or word start; case and accents (`unaccent`); ranking (Postgres full text or trigram
+- **How it matches:** contains or word start; case and accents (`unaccent`; the lists filtered in the browser already
+  ignore accents on Latin and Greek letters, `searchText` in `@localess/shared`, so the server's
+  `?search=` should match the same way); ranking (Postgres full text or trigram
   similarity, `pg_trgm`), and the index it needs.
 - **Scope:** the whole space, or the open folder and below; how results show their folder (the path).
 - **Paging:** search results paged on the server, unlike today's folder lists.

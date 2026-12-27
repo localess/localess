@@ -1,6 +1,7 @@
 import { DataSource } from '@angular/cdk/collections';
 import { computed, Injector, isSignal, Signal, signal } from '@angular/core';
 import { toObservable } from '@angular/core/rxjs-interop';
+import { searchMatcher } from '@core/utils/search-matcher';
 import { Observable } from 'rxjs';
 
 import { SortDirection } from './table-sort.directive';
@@ -35,8 +36,9 @@ function defaultSortingDataAccessor<T>(row: T, columnId: string): string | numbe
   return (value ?? '') as string | number;
 }
 
+/** The filter anywhere in the row's JSON, ignoring case and diacritics; a blank filter keeps every row. */
 function defaultFilterPredicate<T>(row: T, filter: string): boolean {
-  return JSON.stringify(row).toLowerCase().includes(filter.toLowerCase());
+  return searchMatcher(filter)?.(JSON.stringify(row)) ?? true;
 }
 
 /**

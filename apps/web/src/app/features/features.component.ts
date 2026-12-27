@@ -24,6 +24,7 @@ import { VersionService } from '@core/services/version.service';
 import { LocalSettingsStore } from '@core/stores/local-settings.store';
 import { SpaceStore } from '@core/stores/space.store';
 import { UserStore } from '@core/stores/user.store';
+import { searchMatcher } from '@core/utils/search-matcher';
 import { IdName, RoleListName } from '@localess/shared';
 import { IconType, provideIcons } from '@ng-icons/core';
 import {
@@ -437,11 +438,11 @@ export class FeaturesComponent implements OnInit {
   /** What is typed in the space switcher's search box (shown past 10 spaces). */
   readonly spaceSearch = signal('');
   readonly showSpaceSearch = computed(() => this.spaceStore.spaces().length > 10);
-  /** The switcher's spaces: those whose name holds the search, case-insensitive; all of them without one. */
+  /** The switcher's spaces: those whose name holds the search, ignoring case and diacritics; all of them without one. */
   readonly filteredSpaces = computed(() => {
-    const search = this.spaceSearch().trim().toLowerCase();
+    const matches = searchMatcher(this.spaceSearch());
     const spaces = this.spaceStore.spaces();
-    return search ? spaces.filter(it => it.name.toLowerCase().includes(search)) : spaces;
+    return matches ? spaces.filter(it => matches(it.name)) : spaces;
   });
 
   onSpaceMenuClosed(): void {

@@ -6,6 +6,7 @@ import { FormErrorHandlerService } from '@core/error-handler/form-error-handler.
 import { LocalSettingsStore } from '@core/stores/local-settings.store';
 import { SpaceStore } from '@core/stores/space.store';
 import { ContentSummaryWithPath } from '@core/utils/content-summaries';
+import { searchMatcher } from '@core/utils/search-matcher';
 import { ContentLink, LinkContentType, SchemaFieldKind, SchemaFieldLink } from '@localess/shared';
 import { provideIcons } from '@ng-icons/core';
 import { lucideFileSymlink, lucideInfo, lucideLanguages, lucideLink, lucideTrash } from '@ng-icons/lucide';
@@ -96,9 +97,9 @@ export class LinkSelectComponent implements OnInit {
   // Search
   search = signal('');
   filteredOptions = computed(() => {
-    const search = this.search().toLowerCase();
-    if (search) {
-      return this.documents().filter(it => it.name.toLowerCase().includes(search) || it.fullSlug.toLowerCase().includes(search));
+    const matches = searchMatcher(this.search());
+    if (matches) {
+      return this.documents().filter(it => matches(it.name, it.fullSlug));
     }
     return this.documents();
   });
