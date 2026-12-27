@@ -1,7 +1,8 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { ChangeEvent, ChangeEventsService } from '@core/api/change-events.service';
+import { ChangeEvent, ChangeEventsService, RESYNC_EVENT } from '@core/api/change-events.service';
+import { TabPresenceService } from '@core/api/tab-presence.service';
 import { NotificationService } from '@core/services/notification.service';
 import { TaskService } from '@core/services/task.service';
 import { SpaceStore } from '@core/stores/space.store';
@@ -48,9 +49,11 @@ describe('TaskNotifierService', () => {
     const success = vi.fn();
     const error = vi.fn();
     const info = vi.fn();
+    const setBusy = vi.fn();
     TestBed.configureTestingModule({
       providers: [
         { provide: ChangeEventsService, useValue: { changes } },
+        { provide: TabPresenceService, useValue: { setBusy } },
         { provide: TaskService, useValue: { findOne, downloadUrl: () => of('/url') } },
         { provide: NotificationService, useValue: { success, error, info } },
         { provide: UserStore, useValue: { id: signal('me') } },
@@ -60,7 +63,7 @@ describe('TaskNotifierService', () => {
     const notifier = TestBed.inject(TaskNotifierService);
     notifier.start();
     TestBed.tick();
-    return { notifier, findOne, success, error, info };
+    return { notifier, findOne, success, error, info, setBusy };
   }
 
   const update = (id = 't1', spaceId = 's1') => streams.get(spaceId)?.next({ spaceId, entity: 'tasks', id, op: 'updated' });
@@ -145,6 +148,29 @@ describe('TaskNotifierService', () => {
     current = task({ id: 't2' });
     update('t2');
     expect(notifier.active()).toBeUndefined();
+  });
+
+  it("keeps a hidden tab connected while the user's task runs, until it ends", () => {
+    const { notifier, setBusy } = setup();
+    expect(setBusy).toHaveBeenLastCalledWith(false);
+    notifier.watch('s1', task());
+    TestBed.tick();
+    expect(setBusy).toHaveBeenLastCalledWith(true);
+    current = task();
+    update();
+    TestBed.tick();
+    expect(setBusy).toHaveBeenLastCalledWith(false);
+  });
+
+  it("reads the user's running tasks again after a reconnect: one may have ended unheard", () => {
+    const { notifier, findOne, error } = setup();
+    streams.get('s1')!.next(RESYNC_EVENT);
+    expect(findOne).not.toHaveBeenCalled();
+    notifier.watch('s1', task());
+    current = task({ status: TaskStatus.ERROR });
+    streams.get('s1')!.next(RESYNC_EVENT);
+    expect(findOne).toHaveBeenCalledTimes(1);
+    expect(error.mock.calls[0][0]).toBe('Translation Import failed');
   });
 
   it('keeps listening to the space of a task the user started until it ends, after they moved to another space', () => {

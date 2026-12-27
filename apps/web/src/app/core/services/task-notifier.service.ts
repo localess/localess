@@ -1,6 +1,7 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { computed, effect, inject, Injectable, Injector, signal } from '@angular/core';
-import { ChangeEventsService } from '@core/api/change-events.service';
+import { ChangeEvent, ChangeEventsService } from '@core/api/change-events.service';
+import { TabPresenceService } from '@core/api/tab-presence.service';
 import { NotificationService } from '@core/services/notification.service';
 import { TaskService } from '@core/services/task.service';
 import { SpaceStore } from '@core/stores/space.store';
@@ -8,7 +9,7 @@ import { UserStore } from '@core/stores/user.store';
 import { isTaskExport, Task, TaskKind, TaskProgress, TaskStatus } from '@localess/shared';
 import { TASK_KIND_LABELS } from '@shared/models/task.model';
 import { saveAs } from 'file-saver-es';
-import { catchError, EMPTY, filter, map, mergeMap, share, Subscription, take } from 'rxjs';
+import { catchError, EMPTY, filter, from, map, mergeMap, Observable, of, share, Subscription, take } from 'rxjs';
 
 /**
  * Tells the user about the tasks they start: "<kind> started" when a screen creates one (`watch`; the screen's
@@ -31,6 +32,7 @@ export interface ActiveTasksSummary {
 @Injectable({ providedIn: 'root' })
 export class TaskNotifierService {
   private readonly events = inject(ChangeEventsService);
+  private readonly presence = inject(TabPresenceService);
   private readonly taskService = inject(TaskService);
   private readonly notificationService = inject(NotificationService);
   private readonly userStore = inject(UserStore);
@@ -70,6 +72,8 @@ export class TaskNotifierService {
   start(): void {
     if (this.listeningStarted) return;
     this.listeningStarted = true;
+    // Hidden or not, the tab stays connected until the user's tasks end.
+    effect(() => this.presence.setBusy(this.running().size > 0), { injector: this.injector });
     effect(
       () => {
         const spaceIds = this.spaceIds();
@@ -102,14 +106,14 @@ export class TaskNotifierService {
       });
     const updates = changes
       .pipe(
-        filter(event => event.entity === 'tasks' && event.op === 'updated' && !!event.id && event.spaceId === spaceId),
-        filter(event => !this.done.has(event.id!)),
-        mergeMap(event =>
-          this.taskService.findOne(spaceId, event.id!).pipe(
+        mergeMap(event => this.updatedTasks(spaceId, event)),
+        filter(id => !this.done.has(id)),
+        mergeMap(id =>
+          this.taskService.findOne(spaceId, id).pipe(
             take(1),
             catchError((error: unknown) => {
               // A kind the user may not read (404), or a task deleted meanwhile: not theirs to hear about.
-              if (error instanceof HttpErrorResponse && error.status === 404) this.end(event.id!);
+              if (error instanceof HttpErrorResponse && error.status === 404) this.end(id);
               return EMPTY;
             }),
           ),
@@ -119,6 +123,12 @@ export class TaskNotifierService {
       .subscribe(({ task }) => this.check(spaceId, task));
     updates.add(progress);
     return updates;
+  }
+
+  /** The task an event is about; after a reconnect, the user's running ones: they may have ended unheard. */
+  private updatedTasks(spaceId: string, event: ChangeEvent): Observable<string> {
+    if (event.entity === '*') return from([...this.running()].filter(([, it]) => it.spaceId === spaceId).map(([id]) => id));
+    return event.entity === 'tasks' && event.op === 'updated' && !!event.id && event.spaceId === spaceId ? of(event.id) : EMPTY;
   }
 
   /** Never read again, and its space no longer listened to for it. */

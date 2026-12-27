@@ -16,6 +16,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ReactiveFormsModule } from '@angular/forms';
 import { ActivatedRoute, NavigationEnd, Router, RouterModule } from '@angular/router';
 import { AppConfigService } from '@core/api/app-config.service';
+import { TabPresenceService } from '@core/api/tab-presence.service';
 import { AuthApiService } from '@core/services/auth-api.service';
 import { NotificationService } from '@core/services/notification.service';
 import { TabActivityService } from '@core/services/tab-activity.service';
@@ -83,7 +84,7 @@ import { HlmSheetImports } from '@spartan-ng/helm/sheet';
 import { HlmSidebarImports, HlmSidebarService } from '@spartan-ng/helm/sidebar';
 import { HlmSwitchImports } from '@spartan-ng/helm/switch';
 import { HlmTooltipImports } from '@spartan-ng/helm/tooltip';
-import { filter, mergeMap, timer } from 'rxjs';
+import { catchError, EMPTY, filter, mergeMap, switchMap, timer } from 'rxjs';
 
 import { environment } from '../../environments/environment';
 import { WHATS_NEW } from './whats-new/whats-new.data';
@@ -185,6 +186,7 @@ export class FeaturesComponent implements OnInit {
   private readonly authApi = inject(AuthApiService);
   private route = inject(ActivatedRoute);
   private readonly versionService = inject(VersionService);
+  private readonly tabPresence = inject(TabPresenceService);
   private readonly notificationService = inject(NotificationService);
   private readonly hlmDialog = inject(HlmDialogService);
   public readonly sidebarService = inject(HlmSidebarService);
@@ -407,10 +409,12 @@ export class FeaturesComponent implements OnInit {
 
   ngOnInit(): void {
     // Emits immediately, then every 5 minutes: without the leading 0 the build date is unknown for
-    // the first five minutes of every session, and anything keyed on it renders blank.
-    timer(0, 300000)
+    // the first five minutes of every session, and anything keyed on it renders blank. Not while the tab is away; at
+    // once when it is shown again. A failed check (the server is starting) waits for the next one.
+    this.tabPresence.away$
       .pipe(
-        mergeMap(() => this.versionService.checkRemoteVersion()),
+        switchMap(away => (away ? EMPTY : timer(0, 300000))),
+        mergeMap(() => this.versionService.checkRemoteVersion().pipe(catchError(() => EMPTY))),
         takeUntilDestroyed(this.destroyRef),
       )
       .subscribe(remoteVersion => {

@@ -5,13 +5,14 @@ import { TestBed } from '@angular/core/testing';
 import { ActivatedRoute, Router } from '@angular/router';
 import { Release } from '@shared/generated/github/models/release';
 import { ReposService } from '@shared/generated/github/services/repos.service';
+import { TabPresenceService } from '@core/api/tab-presence.service';
 import { NotificationService } from '@core/services/notification.service';
 import { VersionService } from '@core/services/version.service';
 import { LocalSettingsStore } from '@core/stores/local-settings.store';
 import { SpaceStore } from '@core/stores/space.store';
 import { UserStore } from '@core/stores/user.store';
 import { HlmDialogService } from '@spartan-ng/helm/dialog';
-import { of, EMPTY } from 'rxjs';
+import { BehaviorSubject, EMPTY, of, throwError } from 'rxjs';
 import { vi } from 'vitest';
 
 import { environment } from '../../environments/environment';
@@ -130,6 +131,27 @@ describe('FeaturesComponent', () => {
     fixture.componentInstance.openWhatsNew();
 
     expect(open).toHaveBeenCalledWith(WhatsNewDialogComponent, expect.objectContaining({ contentClass: expect.any(String) }));
+  });
+
+  it('checks for a new version every five minutes, not while the tab is away, and at once when it is back', () => {
+    vi.useFakeTimers();
+    const fixture = configureModule({ notifyError: vi.fn() });
+    const away = new BehaviorSubject(false);
+    Object.defineProperty(TestBed.inject(TabPresenceService), 'away$', { value: away });
+    const check = vi.mocked(TestBed.inject(VersionService).checkRemoteVersion);
+    // A server that is just starting: the next check still comes.
+    check.mockReturnValueOnce(throwError(() => new Error('starting')));
+    fixture.detectChanges();
+    vi.advanceTimersByTime(0);
+    expect(check).toHaveBeenCalledTimes(1);
+    vi.advanceTimersByTime(300_000);
+    expect(check).toHaveBeenCalledTimes(2);
+    away.next(true);
+    vi.advanceTimersByTime(3_600_000);
+    expect(check).toHaveBeenCalledTimes(2);
+    away.next(false);
+    vi.advanceTimersByTime(0);
+    expect(check).toHaveBeenCalledTimes(3);
   });
 
   const whatsNewDefaults = {
