@@ -49,6 +49,9 @@
                 </div>
               </div>
             </div>
+            @if (values.errors; as errors) {
+              <hlm-field-error forceShow>{{ fe.errors(errors) }}</hlm-field-error>
+            }
             <div hlmItemGroup role="list" class="gap-2 overflow-y-auto" cdkDropList (cdkDropListDropped)="fieldDropDrop($event)">
               @for (field of values.controls; track field.value.name; let index = $index) {
                 <div
@@ -60,7 +63,7 @@
                   cdkDragPreviewContainer="parent"
                   (click)="selectComponent(index)"
                   (keyup.enter)="selectComponent(index)"
-                  [class.border-destructive]="field.invalid">
+                  [class.border-destructive]="field.invalid || field.value.value === values.errors?.['duplicateEnumValue']?.value">
                   <div hlmItemContent>
                     <div hlmItemTitle class="line-clamp-1">
                       {{ field.value.name }}

@@ -3,12 +3,12 @@ import type { Timestamp } from './timestamp.js';
 import type { UserRole } from './user.model.js';
 
 export enum TaskKind {
-  ASSET_REGEN_METADATA = 'ASSET_REGEN_METADATA',
-  SCHEMA_EXPORT = 'SCHEMA_EXPORT',
-  SCHEMA_IMPORT = 'SCHEMA_IMPORT',
-  TRANSLATION_EXPORT = 'TRANSLATION_EXPORT',
-  TRANSLATION_IMPORT = 'TRANSLATION_IMPORT',
-  TRANSLATION_TRANSLATE = 'TRANSLATION_TRANSLATE',
+  ASSET_REGEN_METADATA = 'asset_regen_metadata',
+  SCHEMA_EXPORT = 'schema_export',
+  SCHEMA_IMPORT = 'schema_import',
+  TRANSLATION_EXPORT = 'translation_export',
+  TRANSLATION_IMPORT = 'translation_import',
+  TRANSLATION_TRANSLATE = 'translation_translate',
 }
 
 /** Who may start, read and delete a task of each kind (the server checks it; the web shows only these kinds). */
@@ -30,10 +30,10 @@ export function taskKindsFor(user: { role?: UserRole | null } | null | undefined
 
 export enum TaskStatus {
   /** Waiting in the queue: no instance has picked it up yet. */
-  QUEUED = 'QUEUED',
-  IN_PROGRESS = 'IN_PROGRESS',
-  ERROR = 'ERROR',
-  FINISHED = 'FINISHED',
+  QUEUED = 'queued',
+  IN_PROGRESS = 'in_progress',
+  ERROR = 'error',
+  FINISHED = 'finished',
 }
 
 /** The field the Tasks page may sort by: newest first by default. Request schemas: `task.zod.ts`. */
@@ -41,9 +41,9 @@ export const TASK_SORT_FIELDS = ['createdAt'] as const;
 export type TaskSortField = (typeof TASK_SORT_FIELDS)[number];
 
 export enum TaskLogLevel {
-  INFO = 'INFO',
-  WARN = 'WARN',
-  ERROR = 'ERROR',
+  INFO = 'info',
+  WARN = 'warn',
+  ERROR = 'error',
 }
 
 export interface TaskLog {

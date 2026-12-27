@@ -11,4 +11,4 @@ Key locations:
 - App-wide API services: `apps/web/src/app/core/services/` (single-feature services live in their feature)
 - Reusable UI (components, pipes, directives, validators): `apps/web/src/app/shared/`
 - UI components: `packages/ui/`
-- Models: `apps/web/src/app/shared/models/`
+- Models: domain types in `packages/shared/src/models/` (`@localess/shared`); UI-only model helpers in `apps/web/src/app/shared/models/`

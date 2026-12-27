@@ -328,8 +328,8 @@ export class EditCompComponent implements OnInit, DirtyFormGuardComponent {
       displayName: this.fb.control<string | undefined>(element?.displayName, SchemaValidator.FIELD_DISPLAY_NAME),
       required: this.fb.control<boolean | undefined>(element?.required, SchemaValidator.FIELD_REQUIRED),
       description: this.fb.control<string | undefined>(element?.description, SchemaValidator.FIELD_DESCRIPTION),
-      defaultValue: this.fb.control<string | undefined>(element?.defaultValue, SchemaValidator.FIELD_DEFAULT_VALUE),
     });
+    fieldForm.addValidators(SchemaValidator.fieldRange);
 
     switch (element?.kind) {
       case SchemaFieldKind.TEXT:
@@ -409,7 +409,6 @@ export class EditCompComponent implements OnInit, DirtyFormGuardComponent {
           'translatable',
           this.fb.control<boolean | undefined>(element.translatable, SchemaValidator.FIELD_TRANSLATABLE),
         );
-        // `fileType`, else the first of `fileTypes` (older schemas, templates): the same rule as the content editor.
         fieldForm.addControl(
           'fileType',
           this.fb.control<AssetFileType | undefined>(assetFieldFileType(element), SchemaValidator.FIELD_FILE_TYPES),
@@ -421,7 +420,6 @@ export class EditCompComponent implements OnInit, DirtyFormGuardComponent {
           'translatable',
           this.fb.control<boolean | undefined>(element.translatable, SchemaValidator.FIELD_TRANSLATABLE),
         );
-        // `fileType`, else the first of `fileTypes` (older schemas, templates): the same rule as the content editor.
         fieldForm.addControl(
           'fileType',
           this.fb.control<AssetFileType | undefined>(assetFieldFileType(element), SchemaValidator.FIELD_FILE_TYPES),

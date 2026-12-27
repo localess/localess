@@ -1,5 +1,5 @@
 import { type SchemaExport, type SchemaField, SchemaType } from '@localess/shared';
-import { and, eq, inArray } from 'drizzle-orm';
+import { and, eq, inArray, sql } from 'drizzle-orm';
 
 import { newUuid } from '../../infra/database/id.js';
 import { schemas } from '../../infra/database/schema.js';
@@ -24,7 +24,7 @@ function schemaColumns(schema: SchemaExport) {
     : { ...base, previewField: schema.previewField || null, fields: schema.fields ?? null, values: null };
 }
 
-/** Writes a `planSchemaPush` result (CLI schema push, schema import task). */
+/** Writes a `planSchemaPush` result, its creates and updates (CLI schema push, schema import task). */
 export async function applySchemaPushPlan(tx: Transaction, spaceId: string, plan: SchemaPushPlan): Promise<void> {
   if (plan.creates.length) {
     // Exports carry the name as `id`.
@@ -36,9 +36,16 @@ export async function applySchemaPushPlan(tx: Transaction, spaceId: string, plan
       .set({ ...schemaColumns(schema) })
       .where(and(eq(schemas.spaceId, spaceId), eq(schemas.name, schema.id)));
   }
-  if (plan.deletes.length) {
-    await tx.delete(schemas).where(and(eq(schemas.spaceId, spaceId), inArray(schemas.name, plan.deletes)));
-  }
+}
+
+/**
+ * The names of the space's schemas, locked: another create, rename, push or import of the space waits for the commit, so
+ * a new name is checked against every name there is. No unique index can do it: a space may hold names that clash,
+ * stored before 5.0.0 or imported from Firebase. Taken before any row lock, so that two writes never wait on each other.
+ */
+export async function lockSchemaNames(tx: Transaction, spaceId: string): Promise<string[]> {
+  await tx.execute(sql`select pg_advisory_xact_lock(hashtext('schemas'), hashtext(${spaceId}))`);
+  return (await tx.select({ name: schemas.name }).from(schemas).where(eq(schemas.spaceId, spaceId))).map(it => it.name);
 }
 
 /**

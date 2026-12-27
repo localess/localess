@@ -26,8 +26,8 @@ export const apiInterceptor: HttpInterceptorFn = (request, next) => {
         (request.url.startsWith('/api/app/') || request.url === '/api/auth/me')
       ) {
         injector.get(UserStore).signedOut();
-        // Not from a sign-in page: the login page's own session check answers 401, and navigating would drop the
-        // `?error=` an OAuth sign-in came back with (the reason was never shown).
+        // Not from a sign-in page (login, reset, password change): their own session check answers 401 and they are
+        // already where a signed-out user belongs; navigating would drop the reset link's token.
         if (!injector.get(Location).path().startsWith('/auth/')) void injector.get(Router).navigate(['/auth/login']);
       }
       return throwError(() => error);

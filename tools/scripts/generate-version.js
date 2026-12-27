@@ -13,7 +13,8 @@ const packageJson = JSON.parse(readFileSync(join(__dirname, '../../package.json'
 const gitCommitSha = process.env.COMMIT_SHA || process.env.GITHUB_SHA || 'local-build';
 
 const versionInfo = {
-  version: packageJson.version,
+  // A test image is `5.0.0-dev.<date>` (tools/scripts/image-version.mjs, passed by CI); a release is package.json's version.
+  version: process.env.BUILD_VERSION || packageJson.version,
   gitCommitSha: gitCommitSha,
   buildDate: new Date().toISOString(),
 };

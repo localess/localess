@@ -1,6 +1,7 @@
 // @localess/shared — the domain contract of Localess, used by both apps/server and apps/web.
 // Types, enums and pure functions only; zod validators live in '@localess/shared/zod'.
 export * from './content.js';
+export * from './content-refs.js';
 export * from './locales.js';
 export * from './models/app-config.model.js';
 export * from './models/asset.model.js';
@@ -23,6 +24,7 @@ export * from './models/unsplash.model.js';
 export * from './models/user.model.js';
 export * from './models/webhook.model.js';
 export * from './roles.js';
+export * from './search-text.js';
 
 // The types of the App API requests, inferred from their schemas in '@localess/shared/zod' (one definition for the
 // server's validation and the web's bodies). Type-only, so the web app never loads zod.
@@ -35,6 +37,7 @@ export type {
   ContentDocumentCreate,
   ContentFolderCreate,
   ContentPageable,
+  ContentResolve,
   ContentUpdate,
 } from './models/content.zod.js';
 export type { FirebaseImportConnection, FirebaseImportStart } from './models/firebase-import.zod.js';
@@ -59,12 +62,14 @@ export type {
 export type { TaskActiveQuery, TaskCreate, TaskImportCreate, TaskPageable } from './models/task.zod.js';
 export type {
   TranslationCreate,
+  TranslationKeysDelete,
   TranslationLocaleUpdate,
   TranslationNodePageable,
   TranslationPageable,
-  TranslationPush,
   TranslationRename,
   TranslationUpdate,
+  TranslationValuesCreate,
+  TranslationValuesUpdate,
 } from './models/translation.zod.js';
 export type { UnsplashSearch } from './models/unsplash.zod.js';
 export type { MeEmailUpdate, MePasswordUpdate, MeUpdate, UserAdd, UserPageable, UserStatusUpdate, UserUpdate } from './models/user.zod.js';

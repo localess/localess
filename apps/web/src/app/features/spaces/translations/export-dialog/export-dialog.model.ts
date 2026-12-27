@@ -5,4 +5,4 @@ export interface ExportDialogContext {
 }
 
 /** Every translation as a `.localess.zip` (a task), or one locale as key-value JSON (a direct download). */
-export type ExportDialogResult = { kind: 'FULL' } | { kind: 'LOCALE'; locale: string };
+export type ExportDialogResult = { kind: 'full' } | { kind: 'locale'; locale: string };

@@ -30,8 +30,10 @@ apps/web/src/app/features/spaces/translations/
     translation-list/                    ← flat/tree list rendering (renders `<ll-tree>`)
     translation-filter/                  ← search/filter bar
     translation-status/                  ← visual status badge
+    translation-info/                    ← info panel: key, status, labels, dates, actions
+  shared/models/                         ← the paged list, the key tree, the status
 
-apps/web/src/app/shared/models/
+packages/shared/src/models/
   translation.model.ts                   ← Translation, the key rule and value limit, etc.
 
 apps/web/src/app/shared/components/
@@ -43,7 +45,7 @@ apps/web/src/app/shared/components/
 The main component is one of the most complex in the app. It renders a hierarchical tree (or flat list) of translation keys across all
 locales of the selected space.
 
-**Injected services:** `TranslationService`, `TaskService`, `SpaceTokenService`, `TranslateService`, `NotificationService`, `HlmDialogService`, `LocalSettingsStore`, `SpaceStore`
+**Injected services:** `TranslationService`, `TaskService`, `TaskNotifierService`, `SpaceTokenService`, `TranslateService`, `NotificationService`, `HlmDialogService`, `LocalSettingsStore`, `SpaceStore`
 
 **Key behaviour:**
 
@@ -56,9 +58,9 @@ locales of the selected space.
 - Add and rename dialogs ask the server whether a key is taken (`isKeyTaken`: `?key=` in any letter case), so they work in a space of any size
 - Inline editing — clicking a row opens `TranslationDetailComponent` (see below) for the key
 - `publish()` — publishes all translations (`POST /api/app/spaces/:s/translations/publish`), which writes one published `translation_snapshots` row per locale (see [Publish Flow](../../publish-flow.md))
-- `openImportDialog()` — content writers: the file only (a key-value `.json` also asks its locale, preselected from the file name, `de.json` → German) → a `TRANSLATION_IMPORT` task, shown in the action bar (`ll-active-tasks`) while it runs, a toast when it ends ([Tasks](tasks.md)). Missing keys are added, existing ones updated; nothing is deleted; all or nothing
-- `openExportDialog()` — content writers: **All translations** → a `TRANSLATION_EXPORT` task (`.localess.zip`), shown in the action bar (`ll-active-tasks`) while it runs, a toast when it ends ([Tasks](tasks.md)), its toast offering **Download**; **One locale** → downloads `{ key: value }` of the draft values at once (`TranslationService.exportLocaleUrl()`, `GET …/translations/export/:locale`), no task
-- `openTranslateLocaleDialog()` — opens the shared `TranslateLocaleDialogComponent` in `save` mode (it says every key is translated and saved at once, the button reads **Translate and Save**, and ticking Overwrite warns that it cannot be undone; source preselected as the space default locale, target as the locale the list shows) → a `TRANSLATION_TRANSLATE` task (`TaskService.createTranslationTranslate()`), shown in the action bar (`ll-active-tasks`) while it runs, a toast when it ends ([Tasks](tasks.md)); translators may start it
+- `openImportDialog()` — content writers: the file only (a key-value `.json` also asks its locale, preselected from the file name, `de.json` → German) → a `translation_import` task, shown in the action bar (`ll-active-tasks`) while it runs, a toast when it ends ([Tasks](tasks.md)). Missing keys are added, existing ones updated; nothing is deleted; all or nothing
+- `openExportDialog()` — content writers: **All translations** → a `translation_export` task (`.localess.zip`), shown in the action bar (`ll-active-tasks`) while it runs, a toast when it ends ([Tasks](tasks.md)), its toast offering **Download**; **One locale** → downloads `{ key: value }` of the draft values at once (`TranslationService.exportLocaleUrl()`, `GET …/translations/export/:locale`), no task
+- `openTranslateLocaleDialog()` — opens the shared `TranslateLocaleDialogComponent` in `save` mode (it says every key is translated and saved at once, the button reads **Translate and Save**, and ticking Overwrite warns that it cannot be undone; source preselected as the space default locale, target as the locale the list shows) → a `translation_translate` task (`TaskService.createTranslationTranslate()`), shown in the action bar (`ll-active-tasks`) while it runs, a toast when it ends ([Tasks](tasks.md)); translators may start it
 - Layout toggle: **list** (flat) ↔ **tree** (hierarchical), persisted in `LocalSettingsStore.translationLayout`
 
 The page fills the window below the header; its columns follow the width the page has (container queries): list,
@@ -72,7 +74,7 @@ dialog opened from it can collide.
 `TranslationDetailComponent` (`shared/components/translation-detail/`) owns per-key editing: it injects `PlatformService`, `LocaleService`,
 `TranslateService`, `TranslationService`, `NotificationService`, `HlmDialogService`, handles keyboard shortcuts via a `(window:keydown)` host listener
 (`captureKeyboard()`), and runs AI-assisted translation in `translate()`, which goes through `TranslateService.translate()` → `POST /api/app/translate`
-(the provider — DeepL, Google Cloud Translation, or a development stub — is chosen server-side from env). It also opens the per-key dialogs: `openEditDialog()`, `openEditIdDialog()` and
+(the provider — DeepL, Google Cloud Translation, or a development stub — is chosen server-side: the integrations connected in the environment or in [Admin → Settings](../admin/settings.md)). It also opens the per-key dialogs: `openEditDialog()`, `openEditIdDialog()` and
 `openDeleteDialog()` (`EditDialogComponent`, `EditIdDialogComponent`, `ConfirmationDialogComponent`).
 
 **Only the translate button is gated by provider support here**, not the two selects. Those selects also choose which locale is displayed
@@ -91,9 +93,9 @@ A translation is plain text: one string per locale (the former `PLURAL` and `ARR
 users, are gone; the Firebase import keeps such a value as the text it was stored as).
 
 - **Key rule** (`TRANSLATION_KEY_PATTERN`, `isTranslationKey` in `@localess/shared`): a letter first, then letters,
-  digits, `-`, `_` or `.`, ending in a letter or digit, at most 150 characters. The add and rename dialogs use it, and
-  the server checks it wherever a key is created or renamed: the App API (400), the CLI push `add-missing` (400 naming
-  the keys, dry run too) and the import tasks (ERROR naming the keys, nothing written). Existing keys are updated
+  digits, `-`, `_` or `.`, ending in a letter or digit, 2 to 150 characters. The add and rename dialogs use it, and
+  the server checks it wherever a key is created or renamed: the App API (400), the Management API's
+  `translations/:locale/create` (400 naming the keys) and the import tasks (error naming the keys, nothing written). Existing keys are updated
   whatever their form, so keys imported from Firebase keep working.
 - **Value limit** (`TRANSLATION_VALUE_MAX_LENGTH`): 10,000 characters per locale, on every write (App API, CLI push,
   import files) and in the editor.
@@ -116,9 +118,9 @@ users, are gone; the Firebase import keeps such a value as the text it was store
 | --------------------- | -------------------------------------------------------------------------------------------------------- |
 | `TranslationService`  | CRUD + publish + the key-value export URL via `/api/app/spaces/:s/translations` (reads are live)                 |
 | `TaskService`         | Create import, export and translate-locale tasks                                                                               |
-| `SpaceTokenService`   | Retrieve API token for CDN preview links                                                                 |
+| `SpaceTokenService`   | Retrieve API token for CDN preview links (the More menu's Draft / Published JSON items: developers only) |
 | `TranslateService`    | AI translation via `POST /api/app/translate` (`translate()` single, `translateBatch()` batch)            |
-| `NotificationService` | Snackbar feedback                                                                                        |
+| `NotificationService` | Toast feedback                                                                                           |
 | `LocaleService`       | Load space locales (used by `TranslationDetailComponent`, not the main component)                        |
 | `PlatformService`     | Platform detection for keyboard shortcuts (used by `TranslationDetailComponent`, not the main component) |
 
@@ -138,7 +140,7 @@ locale the space does not have.
 
 ## Auto-Translate on Create
 
-`AddDialogComponent` has an "auto-translate" switch for `STRING` keys. Rather than a server-side hook on create,
+`AddDialogComponent` has an "auto-translate" switch (**Translate other locales**). Rather than a server-side hook on create,
 `TranslationsComponent.openAddDialog()` resolves every locale value client-side **before** writing anything:
 
 1. If auto-translate is checked, it calls the generic `POST /api/app/translate` endpoint (`TranslateService.translate()`, also used for

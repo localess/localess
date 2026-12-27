@@ -156,7 +156,7 @@ describe('TranslationTree', () => {
 describe('isFiltering', () => {
   it('ignores the locale and empty values', () => {
     expect(isFiltering({ locale: 'en', search: undefined, label: [] })).toBe(false);
-    expect(isFiltering({ locale: 'en', status: ['TRANSLATED'] })).toBe(true);
+    expect(isFiltering({ locale: 'en', status: ['translated'] })).toBe(true);
   });
 });
 

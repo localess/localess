@@ -6,7 +6,6 @@ import {
   E2E_BASE_URL,
   E2E_DATA_DIR,
   E2E_DATABASE_URL,
-  E2E_IDP_PORT,
   E2E_MAIL_PORT,
   E2E_PG_PORT,
   E2E_PORT,
@@ -71,7 +70,6 @@ export default defineConfig({
     : [
         server({
           port: E2E_PORT,
-          idpPort: E2E_IDP_PORT,
           mailPort: E2E_MAIL_PORT,
           pgPort: E2E_PG_PORT,
           dataDir: E2E_DATA_DIR,
@@ -91,7 +89,6 @@ function workersFrom(value: string | undefined): number | string | undefined {
 
 interface ServerOptions {
   port: number;
-  idpPort: number;
   mailPort: number;
   pgPort: number;
   dataDir: string;
@@ -100,7 +97,7 @@ interface ServerOptions {
   uploadMaxMb?: number;
 }
 
-/** A built server started by scripts/start-server.mjs (with its mock OpenID provider and mail catcher). */
+/** A built server started by scripts/start-server.mjs (with its mail catcher). */
 function server(options: ServerOptions) {
   const url = `http://localhost:${options.port}`;
   return {
@@ -114,12 +111,15 @@ function server(options: ServerOptions) {
     env: {
       PORT: String(options.port),
       HOST: '127.0.0.1',
+      // Required with the mail catcher's LOCALESS_SMTP_URL (scripts/start-server.mjs): reset emails link to it.
+      LOCALESS_PUBLIC_URL: url,
       LOCALESS_DATA_DIR: options.dataDir,
       LOCALESS_EMBEDDED_PG_PORT: String(options.pgPort),
       // Always set, so a value in the shell never reaches the script (it empties this database).
       E2E_SERVER_DATABASE_URL: options.databaseUrl ?? '',
       LOCALESS_ADMIN_EMAIL: ADMIN.email,
-      LOCALESS_ADMIN_PASSWORD: ADMIN.password,
+      // To be changed at first sign-in (auth.setup.ts), to ADMIN.password.
+      LOCALESS_ADMIN_PASSWORD: ADMIN.initialPassword,
       LOCALESS_LOGIN_RATE_LIMIT: String(options.loginRateLimit),
       ...(options.uploadMaxMb ? { LOCALESS_UPLOAD_MAX_MB: String(options.uploadMaxMb) } : {}),
       // Machine translation without a provider account: the stub echoes the text back.
@@ -132,16 +132,8 @@ function server(options: ServerOptions) {
       // behind each other (one space still runs one task at a time).
       LOCALESS_TASK_CONCURRENCY: '4',
       LOCALESS_LOG_LEVEL: 'warn',
-      // Google and Microsoft sign-in against a mock OpenID provider (scripts/start-server.mjs starts it and sets the
-      // issuers; tests/support/oauth.ts picks who signs in).
-      E2E_IDP_PORT: String(options.idpPort),
       // "Forgot password" emails go to a mail catcher (scripts/start-server.mjs; tests/support/mail.ts reads them).
       E2E_MAIL_PORT: String(options.mailPort),
-      LOCALESS_AUTH_PROVIDERS: 'GOOGLE,MICROSOFT',
-      LOCALESS_GOOGLE_CLIENT_ID: 'e2e-google',
-      LOCALESS_GOOGLE_CLIENT_SECRET: 'e2e-google-secret',
-      LOCALESS_MICROSOFT_CLIENT_ID: 'e2e-microsoft',
-      LOCALESS_MICROSOFT_CLIENT_SECRET: 'e2e-microsoft-secret',
     },
   };
 }

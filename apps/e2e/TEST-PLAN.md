@@ -5,14 +5,15 @@ fixtures, conventions) is described in [README.md](README.md).
 
 **Status:** ✅ automated (spec file in brackets) · ⬜ planned · ➖ out of scope for e2e (covered elsewhere or not
 worth it). **Smoke:** tests tagged `@smoke` (`pnpm e2e:smoke`, ~30 s) cover the critical path; the full suite
-(`pnpm e2e`, ~1–2 min) runs in CI on every push and pull request.
+(`pnpm e2e`, about 7 minutes with CI's settings, split over two jobs there) runs in CI on every push and pull request to
+`main` and `dev`.
 
 ## How each kind of test works
 
 | Layer | Use it for | How |
 |---|---|---|
 | **UI** (`ui` project, Chromium) | What a user does: forms, dialogs, lists, navigation, permissions in the shell | Page objects in `tests/pages`; locate by role and label; set up data through the App API (`api` fixture), check the result through the UI *and* the API/CDN |
-| **API** (`api` project, no browser) | Contracts other systems depend on: CDN API, Management API, auth and CSRF rules, permissions | `request` / `anonymousRequest()`; tokens created through the App API |
+| **API** (`api` project, no browser) | Contracts other systems depend on: CDN API, Management API, auth and CSRF rules, permissions | `request` / `newClient()` (`anonymousRequest()`); tokens created through the App API |
 | **Every UI test** | The app does not break silently | The `page` fixture fails a test on any uncaught error or anything reported to Angular's `ErrorHandler` (the "An error occurred." toast); all traffic except the server under test is blocked (offline install) |
 | Unit (`pnpm test`, `pnpm server:test`) | Logic, edge cases, error branches | ➖ not this suite; when an e2e test finds a bug, the fix gets a unit test too |
 
@@ -27,11 +28,13 @@ the API, not only by the toast.
 | Scenario | How | Status |
 |---|---|---|
 | `/api/health` answers `{status: ok}` | API | ✅ `api/platform` @smoke |
-| `/api/config` is public; no OAuth providers configured | API | ✅ `api/platform` |
+| `/api/config` is public; email and password sign-in only (no `providers`) | API | ✅ `api/platform` |
 | SPA served at `/` and on deep links (server-side fallback) | API | ✅ `api/platform` @smoke |
 | App API needs a session (401) | API | ✅ `api/platform` |
 | CSRF: state-changing calls need `X-Requested-With` (403) | API | ✅ `api/platform` |
 | Fresh install: migrations on boot, first admin and "Hello World" seeded | UI, every run starts on an empty database | ✅ `auth/login` |
+| Seeded admin (`LOCALESS_ADMIN_PASSWORD`) must choose a new password at first sign-in, through the form | UI (`auth.setup.ts`, every run; the `limits` server's admin through the API) | ✅ `auth.setup` |
+| First admin with a **generated** password: logged, in `$LOCALESS_DATA_DIR/initial-admin-password` (0600), deleted once changed | Server test (the e2e servers seed a known password) | ➖ `apps/server/test/first-admin.test.ts` |
 | Works without internet access (no GitHub, no fonts) | All external requests aborted in every UI test | ✅ (fixture) |
 | CLI `check`, `admin:create` (password from the environment; the new admin signs in), usage | `node apps/server/dist/cli.js` next to the running server (it attaches to the same embedded Postgres) | ✅ `api/cli` |
 | Docker image boots and serves the app | CI job `e2e-docker`: builds the image, runs it (embedded Postgres), then the smoke suite against it (`E2E_BASE_URL`) | ✅ CI |
@@ -46,13 +49,15 @@ the API, not only by the toast.
 | Anonymous visit goes to the login page | UI | ✅ `auth/login` |
 | Wrong password is rejected | UI | ✅ `auth/login` |
 | Seeded admin signs in, session survives a reload | UI | ✅ `auth/login` |
+| A password someone else chose (Add User): signing in opens only "Choose a new password", the app (also a deep link) sends back to it, the API refuses everything (403) even for an admin; the new password opens everything, the old one stops working | UI + API + the user's session | ✅ `auth/password-change` |
+| "Choose a new password" refuses a wrong current password and the same password again (nothing changes), and Sign out leaves | UI + API | ✅ `auth/password-change` |
 | Deep link opens in a browser that only has the session cookie | UI | ✅ `auth/deep-link` |
+| A page opened while the server restarts (the session check answers 503) waits, says so on the loading screen, then opens signed in on the page asked for | UI | ✅ `auth/deep-link` |
 | Logout ends the session | UI + API | ✅ `auth/logout` |
 | Reset link from an admin sets a new password; old one stops working | UI | ✅ `auth/password-reset` |
 | Invalid or used reset link is refused | UI | ✅ `auth/password-reset` |
 | Without SMTP the reset page points to an administrator | Unit test (the e2e server has SMTP) | ➖ `reset.component.spec.ts` |
 | Reset by email: the mail's link sets a new password, once; an unknown address gets the same answer and no mail | A mail catcher next to the server (`scripts/start-server.mjs`) | ✅ `auth/password-reset` |
-| Google / Microsoft sign-in of an invited user (identity linked, shown in Admin → Users); no account, unverified email, disabled account refused with the reason | `oauth2-mock-server` as both issuers, next to the server | ✅ `auth/oauth` |
 | Login rate limit: too many attempts are refused as such ("Too many sign-in attempts"), also with the right password, not as a wrong password | UI on the `limits` server (3 attempts a minute) | ✅ `limits/limits` |
 | Disabled user can not sign in | API | ✅ `api/permissions`, `admin/users` |
 | Disabling a signed-in user signs them out at once | UI: user's page gets sent to login after an admin disables them | ✅ `admin/users` |
@@ -64,6 +69,7 @@ the UI, then the table (also after a reload), the API, and what the user can now
 
 | Scenario | How | Status |
 |---|---|---|
+| Add with **Change password at first sign-in** left ticked (the default): the user signs in but may do nothing until they choose their own | UI + API + the user's session | ✅ `admin/users` |
 | Add as **Admin**: full access, admin area visible | UI + API + the user's session | ✅ `admin/users` |
 | Add as **Translator**: edits translations, no admin area | UI + API + the user's session | ✅ `admin/users` |
 | The role cards offer None and the five roles, each with what it lets the user do; None chosen at first | UI | ✅ `admin/users` |
@@ -78,6 +84,7 @@ the UI, then the table (also after a reload), the API, and what the user can now
 | Email, display name and password of another user | Not a feature: the admin sets them when inviting; later only a reset link (the user changes their own in Me) | ➖ |
 | Users are for admins only: a developer has no Users link and the route sends them back; every other role gets 403 on every user route, nothing changed | UI + API | ✅ `admin/users`, `api/user-management` |
 | Translator sees translations only; guards redirect elsewhere | UI | ✅ `auth/permissions` |
+| Draft / Published JSON and Links (they need an API token) for developers only; a More menu left empty is hidden (viewer, translator, editor, developer) | UI | ✅ `auth/permissions` |
 | User without a role is asked to contact an administrator | UI | ✅ `auth/permissions` |
 | A viewer reads, and the API refuses their writes | API | ✅ `api/permissions` |
 | Role matrix: every App API route × each role, no role, no session (401 / 403 / let through, never a 5xx) | API, routes and their lists read from the server's `@RequireRole` | ✅ `api/role-matrix` |
@@ -98,7 +105,6 @@ whether the account can sign in).
 | Email change refused: wrong current password, email of another user | UI + API + sign-in | ✅ `me/profile` |
 | Password change: old one stops working, other sessions end, this one stays | UI + a second session + sign-in | ✅ `me/profile` @smoke |
 | Password change refused: wrong current password; under 6 characters can't be submitted | UI + sign-in | ✅ `me/profile` |
-| Google / Microsoft account without a password: email and password can't be changed here | Such accounts come only from auto-register (off in e2e, so unknown accounts stay refused) or an import; needs a second server, or a component test of the Me template | ⬜ |
 
 ### 5. Spaces (admin) and space settings
 
@@ -111,7 +117,7 @@ the CDN where a setting changes what it serves).
 | Create: cancelling creates nothing; a name under 3 characters is refused | UI + API | ✅ `admin/spaces` |
 | Rename a space (same id); cancelling keeps the name | UI + API | ✅ `admin/spaces` |
 | Delete a space with its content; cancelling keeps it | UI + API | ✅ `admin/spaces` |
-| Create a space from each template (Empty, E-Commerce, Blog, Marketing Site): its schemas, complete; Space Management alone is enough to choose one | UI + API | ✅ `admin/space-templates` |
+| Create a space from each template (Empty, E-Commerce, Blog, Marketing Site): its schemas, complete; creating a space is an admin's: a developer is sent back (the templates route answers 403) | UI + API | ✅ `admin/space-templates` |
 | Users and Spaces page, sort and search on the server: 25 rows → 20 + 5, sort by Email descending from page 1, a case-insensitive search, an invited user found by the search at once (live) | UI + API | ✅ `admin/paging` |
 | More than 100 spaces: a link to the 101st opens it (the store loads every page); past 10 the switcher has a search box (part of a name, "No spaces found") | UI + API | ✅ `admin/paging` |
 | Admin → Settings → Integrations: connect Unsplash — a wrong key is refused with what to fix (nothing saved), the right one shows Connected with its hint only (UI, reload, API), and an editor's open Upload menu offers "From Unsplash" without a reload | UI + API + a second session (fake Unsplash in `scripts/start-server.mjs`) | ✅ `admin/integrations` @smoke (skipped against a running server, `E2E_BASE_URL`: no fake Unsplash there) |
@@ -191,7 +197,8 @@ schema's effect shows). Specs in `tests/schemas/`.
 | **Create** a Root, a Node and an Enum schema; each opens its editor | UI + API | ✅ `schemas/create` @smoke |
 | The ID follows the display name until edited; Normalize ID | UI + API | ✅ `schemas/create` |
 | An existing ID refused | UI + API | ✅ `schemas/create` |
-| Reserved (`Content`, `Translations`) and invalid IDs refused; cancel creates nothing | UI + API | ✅ `schemas/create` |
+| An ID taking the type name of another schema refused, in any case (`HeroCard`, `herocard` next to `hero-card`) | UI + API | ✅ `schemas/create` |
+| Reserved (names starting with `Localess`) and invalid IDs refused; cancel creates nothing | UI + API | ✅ `schemas/create` |
 | **Fields**: added as Text, in order, stored only on Save | UI + API | ✅ `schemas/fields` @smoke |
 | Edit a field (kind, display name, required, translatable, description): the content editor shows the label, a number input, the required rule, German only for the translatable field | UI + API + content editor | ✅ `schemas/fields` |
 | Invalid field names refused (uppercase start, 1 character, `_id`, a duplicate, `_i18n_`, leading digit) | UI | ✅ `schemas/fields` |
@@ -245,6 +252,7 @@ receives). Specs in `tests/contents/`.
 | Ctrl+S; leaving with unsaved changes asks; a reload shows what was saved | UI + API | ✅ `contents/documents` |
 | **Form**: Text, Text Area, Number, Color, Date, Date and Time, Boolean (input types, stored types, CDN) | UI + API + CDN | ✅ `contents/fields-basic` @smoke |
 | Rich Text (bold, a list: TipTap JSON) and Markdown (source) | UI + API + CDN | ✅ `contents/fields-basic` |
+| Images of the asset library, tables and line breaks in the Rich Text and the visual Markdown editor | UI + API + CDN | ✅ `contents/fields-editors` |
 | Option (one value) and Options (a list) from an Enum | UI + API + CDN | ✅ `contents/fields-relations` |
 | Link to a URL (new tab) and to a document; `resolveLink` | UI + API + CDN | ✅ `contents/fields-relations` |
 | Reference and References in the picker; `resolveReference`; removing one | UI + API + CDN | ✅ `contents/fields-relations` |
@@ -263,9 +271,11 @@ receives). Specs in `tests/contents/`.
 | Draft / Published JSON open the CDN with a preview / public token | UI (popup) | ✅ `contents/delivery` |
 | **Visual Editor**: the environment URL per document and locale | UI + a local site | ✅ `contents/visual-editor` |
 | A synced page follows typing live; a click on it focuses the field | UI + a local site with `sync-v1.js` | ✅ `contents/visual-editor` @smoke |
+| A link, a reference and an image picked in the form resolve on the page before a save; one request per pick, none for typing | UI + a local site showing the lists sent with each edit | ✅ `contents/visual-editor` |
 | Visual Editor: block toolbar on the page (move, duplicate, delete with a second click), hover highlight both ways | UI + a local site rendering the blocks | ✅ `contents/visual-editor` |
-| Asset / Assets file type: set in the schema editor, the picker offers only those files; a schema carrying `fileTypes` (templates) keeps its filter when edited | UI (schema editor → content editor picker), API | ✅ `contents/fields-relations` |
-| Reference / References Path filter | UI | ⬜ (no effect today: roadmap to-do [reference-path-filter.md](../../docs/roadmap/reference-path-filter.md)) |
+| Asset / Assets file type: set in the schema editor, the picker offers only those files | UI (schema editor → content editor picker), API | ✅ `contents/fields-relations` |
+| Reference / References Path filter | UI | ⬜ to write (unit tests cover the dialog: [reference-path-filter.md](../../docs/roadmap/reference-path-filter.md)) |
+| Stale values: a reference, link or asset to something deleted, a block of an unlisted or deleted schema, a removed option value — flagged with Remove, kept on Save with a warning, a required one blocks Save; a deleted schema's block opens read-only | UI + API + CDN | ✅ `contents/stale-values` |
 
 **At scale** (`contents/template-large`): the test template "Contents (large)", 2,000 documents and 67 folders —
 `Archive` (1,000), `Blog/<year>/<month>` (16 posts each), 40 pages at the root; English only, nothing published
@@ -364,7 +374,7 @@ text file N is N bytes), `Nested/Deep`, `Empty`, a `Gallery` document (`support/
 | Webhooks: a webhook's logs a page at a time (25 deliveries), the Status filter and the id search on the server | UI + receiver | ✅ `developers/webhooks` |
 | Webhooks: content events carry id and full slug | API + receiver | ✅ `contents/delivery` |
 | **Tasks page**: a finished export listed (kind, status by name, file), downloaded again from its row (the same file), its page with the logs; deleted (also after a reload, 404 in the API) | UI + download + API | ✅ `tasks/tasks` |
-| Tasks page: each role lists the kinds it may start (admin all four, developer three, editor two, translator Translate Locale); a viewer has no Tasks link and the route sends them away | UI (four sessions) | ✅ `tasks/tasks` |
+| Tasks page: each role lists the exports it may start (admin and developer both, editor Translation Export); a translator and a viewer have no Tasks link, and the route sends a viewer away | UI (five sessions) | ✅ `tasks/tasks` |
 | **Active tasks** in the action bar: another user's running Translate Locale (10,000 keys, `translations_large`) shows on a viewer's Translations page without a reload, with its input and the "may overwrite" warning; View task only for who may open it; gone when it ends | UI (two sessions) + API | ✅ `tasks/tasks` |
 | Active tasks: a second task of the same space waits ("+1 queued"); the running one shows its step and progress ("Writing 0 / 9,980"); the popover lists both, running first, each with its warning; the second starts only after the first finished | UI + API (`translations_large`) | ✅ `tasks/tasks` |
 | Tasks page: search (part of a file name in any letter case, an id), Kind (one, then two), Reset, Status, Status and Kind together (no match) | UI + API | ✅ `tasks/tasks` |
@@ -378,6 +388,7 @@ text file N is N bytes), `Nested/Deep`, `Empty`, a `Gallery` document (`support/
 | Missing, wrong, management or foreign token refused | API | ✅ `api/cdn-translations` |
 | Contents by id and full slug; unpublished 404 | API | ✅ `api/cdn-contents` @smoke |
 | Contents draft only for preview tokens | API | ✅ `api/cdn-contents` |
+| Assets: an uploaded file's original bytes, as a download, and a transformed image; an unknown asset 404 | API | ✅ `api/cdn-assets` @smoke |
 | `cv` redirect and cache headers (per-token TTL) | API (`maxRedirects: 0`) | ✅ `space/tokens` |
 | A publish moves `cv` (translations, contents by id and slug); an edit alone doesn't; the old `cv` is redirected, never served; the versioned 200 is cached a week, without ETag | API (`maxRedirects: 0`) | ✅ `api/cdn-caching` @smoke |
 | Drafts: an edit moves the draft `cv` only; drafts are cached like published versions; a TTL-0 token's redirects are `no-cache`, drafts too | API | ✅ `api/cdn-caching` |
@@ -386,8 +397,8 @@ text file N is N bytes), `Nested/Deep`, `Empty`, a `Gallery` document (`support/
 | `/links`, `resolveReference`, `resolveLink` | API | ✅ `contents/delivery`, `contents/fields-relations` |
 | Management: read space, push translations | API | ✅ `api/management` @smoke |
 | Management: missing, public or foreign token refused | API | ✅ `api/management` |
-| Management: schema export; push dry run, upsert (created / updated / unchanged), sync (deletes, but not a schema contents use) | API + App API | ✅ `api/management-schemas` |
-| Management: an invalid push is refused and stores nothing; OpenAPI document of the space's schemas | API | ✅ `api/management-schemas` |
+| Management: schema export; push creates and updates (created / updated / unchanged), keeps the schemas it leaves out | API + App API | ✅ `api/management-schemas` |
+| Management: an invalid push (the pre-5.0.0 `type` / `dryRun` body included) is refused and stores nothing; OpenAPI document of the space's schemas | API | ✅ `api/management-schemas` |
 
 ### 12. Cross-cutting
 
@@ -416,7 +427,9 @@ regression test.
 | A space name being typed in Settings → General was overwritten by live updates (and Save sent the old name) | Only an untouched form follows live updates |
 | A never-saved document opened by deep link showed an editor without fields | New document data takes its schema from the document, not the (maybe not yet loaded) schema list |
 | Deep links in a browser with only the session cookie landed on the welcome page | `authGuard` waits for the session check instead of a flag cached in localStorage |
+| A page opened or reloaded while the server restarted (no answer, a proxy's 502/503) landed on the login page, as if signed out | Only a 401 signs out; other failures of the session check are retried, with a message on the loading screen |
 | Translators got "Lost connection…" toasts and endless 403 retries for documents and schemas | `SpaceStore` only listens to what the user may read |
+| Every role but developers saw Draft / Published JSON and Links items that always failed ("Tokens could not be loaded": the tokens endpoint is for developers) | The items are shown to developers only; an empty More menu is hidden |
 | An install without internet access (or a GitHub rate limit) threw an uncaught error on every page | The release check handles its error |
 | The webhook detail page threw NG0951 and never paginated its logs | The paginator query is optional and wired when it appears |
 | Translation labels: the label rules were applied to the list, not each label: a single label made Save disabled (no message), while duplicates, labels with spaces and 1-character labels were accepted | Each label is checked when it is entered, with the reason shown; the list only keeps the server's limit (Add and Edit dialogs) |
@@ -434,9 +447,10 @@ regression test.
 | Document status was an icon with a tooltip only (no text for assistive technology) | The status as the icon's accessible name; also names for the field's translate button and the editor's root breadcrumb |
 | Image preview: on a window under ~980 px high the caption and Close were below the screen (a fixed `min-h-[800px]` beat the maximum) | The minimum size is capped by the window |
 | Admin → Users offered "Regenerate Metadata" as a permission: it is an admin-only task kind, and the server refused the whole invite or save with it ticked | Not offered; a unit test checks the dialog offers exactly the server's permissions |
-| Google / Microsoft sign-in refused (no account, unverified email, disabled): the reason was never shown — the login page's session check (401) made the API interceptor navigate to `/auth/login`, dropping `?error=` | No redirect while on a sign-in page |
+| Google / Microsoft sign-in refused (no account, unverified email, disabled): the reason was never shown — the login page's session check (401) made the API interceptor navigate to `/auth/login`, dropping `?error=` | No redirect while on a sign-in page (social login removed in 5.0.0) |
 | Accessibility scan: the sidebar's collapsible menu sat between `<ul>` and `<li>`; list items without a list (item groups, the translation list); unnamed page-size select, help link, progress bars and provider icons; a focusable button hidden from assistive technology; Settings tabs pointing at no panel | Fixed (item groups are lists, as in shadcn; labels; the routed page is the tab panel) |
-| Google / Microsoft sign-in of a disabled account was refused, but the provider identity was linked to the account first | Disabled is checked before linking (`oauth.service.ts`, server test in `oauth.test.ts`) |
+| Google / Microsoft sign-in of a disabled account was refused, but the provider identity was linked to the account first | Disabled is checked before linking (social login removed in 5.0.0) |
+| A user added with a password (required in Add User) who signed in with Google or Microsoft was held on "Choose a new password", which asks for the password the admin typed | The provider sign-in deletes a password still to be changed; the password in Add User is optional (social login removed in 5.0.0; the password stays optional, a reset link sets it) |
 | The space switcher, the editor's locale menu and the Link field's type menu stayed open after a pick (Spartan's radio menu items keep the menu open by default) | `[keepOpen]="false"` on those items, from the app; the e2e helpers (`switchSpace`, `editorLocale`) and `contents/fields-relations` require the menu to close by itself |
 | Image preview dialog had no accessible name (its `aria-labelledby` pointed at no element; the picture was "thumbnail") | A visually hidden title and the picture's alt are the file name (unit test; `assets/views` finds the dialog by name) |
 | Asset card picture (grid layout) was hidden from assistive technology yet clickable, and opened on any key press | A button "Open <file>" that opens with Enter or Space only (unit test) |
@@ -444,14 +458,17 @@ regression test.
 | Choice cards (token type, space template): axe found the radios unlabelled (the label wraps the radio with its title and description) | Each radio is named by its title (`aria-labelledby`) and described by its description (unit test on the real template) |
 | The remove button of a chip (webhook events, allowed schemas) had no name | "Remove <value>" (`llChipRemoveLabel`, an app directive on `hlm-combobox-chip`) |
 | The Visual Editor's resize handle (a focusable separator) had no value (`aria-valuenow`, required for a window splitter) | The size of the panel before it, in % (`llSplitterValue`, an app directive: `packages/ui` stays as Spartan ships it) |
-| Asset / Assets file type was ignored by the picker when set in the schema editor (it saves `fileType`, the picker read only `fileTypes`), and editing a template's schema dropped its filter | One rule, `assetFieldFileType` (`fileType`, else the first of `fileTypes`), in both pickers and the schema editor (unit tests) |
+| Asset / Assets file type was ignored by the picker when set in the schema editor (it saves `fileType`, the picker read only `fileTypes`), and editing a template's schema dropped its filter | `fileType` is the only file type of a field: `fileTypes` is gone from the model, the templates use `fileType`, and the Firebase import turns `fileTypes` into `fileType` (unit tests, `firebase-import`) |
 | Schema editors: a live refetch that started before Save and answered after it put the old schema back into the (just saved, so pristine) form; a label removed then removed every label (found as a flake of `schemas/settings` under load) | An answer older than the version just saved, or than the form's, is ignored (unit tests, Root/Node and Enum editors) |
 | A rate-limited sign-in (429) said "User or password is wrong", also to someone typing the right password | "Too many sign-in attempts. Try again in a minute." (unit test; `limits/limits`) |
 | Icon-only buttons had no accessible name (screen readers, tests) | `aria-label` from the tooltip text; labels for the translation locale selects and the space name |
-| Tasks page: the status column was an icon with a tooltip only (no name for assistive technology), the tooltip the raw value (`FINISHED`) | The status in words as the icon's accessible name and tooltip (`statusLabel`) |
+| Tasks page: the status column was an icon with a tooltip only (no name for assistive technology), the tooltip the raw value (`finished`) | The status in words as the icon's accessible name and tooltip (`statusLabel`) |
 | Translations Export and Import dialogs: the Type and Locale labels pointed at the select's wrapper, not its button, so the selects had no name | The labels point at the trigger (`buttonId`), as in the other dialogs |
 | After a failed request some buttons kept spinning (the loading flag was reset only on `complete`, which an error never reaches): the schema editors' Save, Translations' Publish and value save, the detail panel's Translate | Reset on error too, as the document editor already did; unit tests per button, and `translations/edit` makes a Publish fail once (answered with a 400) and publishes again |
 | Translate Locale reported no step while it saved: "Translating 9,980 / 9,980" for the whole save (about 7 s for 10,000 values in e2e) | A `Writing` step around the save, as in the imports (server test `app-translations`); `tasks/tasks` waits for it |
+| The Content Security Policy (report-only) allowed one script hash, but the build's inline critical-CSS loader (`data-beasties-media`) has another: enforced, the policy would have blocked it | The hashes of the built `index.html`'s inline scripts are read at startup and the policy is enforced (`apps/server/src/infra/static/static-site.ts`); the error guard fails a test on a violation |
+| Enum values were sorted by name in the content editor, whatever their order in the enum (which the enum editor lets you change by drag), and the sort mutated the shared schema objects | The enum's own order, unchanged (`schemas/references`) |
+| Reference / References: the field's Path ("Path to be filtered by") was stored but never used: the picker offered every document | The picker opens in the path's folder and offers only its documents ([reference-path-filter.md](../../docs/roadmap/reference-path-filter.md)); e2e still to write |
 
 The suite also caught bugs that were being fixed at the same time on `refactor/monorepo-structure`; their tests now
 guard those fixes: new tokens locked to Public and "Add Webhook" titled "Edit Webhook" (`b7dfc4ec`), inviting a Custom
@@ -463,16 +480,11 @@ including for a user without a role (`b2e0382d`), and "NaN characters left" in t
 | Finding | Where |
 |---|---|
 | Lists that update live re-render their rows and close an open row menu | Page objects retry opening (`rowMenu`, `expectRowMenu`) |
-| Machine translation of a single value (and "Translate other locales" on add) needs TRANSLATION_UPDATE **and** CONTENT_UPDATE (kept from the Firebase callable, pinned by a server test), while "Translate Locale" needs only TRANSLATION_UPDATE; a translator without CONTENT_UPDATE sees the Translate button and gets "Could not be translated." | Product decision; not asserted |
 | Tree view: a key that is also the prefix of other keys (`home` next to `home.title`) is a group node and can't be selected, so that translation can't be opened in the tree | Product decision; not asserted |
 | Key uniqueness: the UI refuses a key in any letter case, the server only the exact key (via the API `Home.Title` and `home.title` can both exist) | Not asserted |
-| A field's Default Value is stored on the schema but nothing in the content editor uses it | `contents/fields-basic` pins today's behaviour |
 | Content rules (required, lengths, limits) are checked in the browser only: the API stores content that breaks them | `contents/validation` pins today's behaviour |
-| The Errors list on Save doesn't jump to the field; Rich Text min/max length has no effect (the value is JSON); a Schemas field's blocks aren't validated | Not asserted |
-| Enum values are sorted by name in the content editor, whatever their order in the enum (which the enum editor lets you change by drag); the sort also mutates the shared schema objects | Product decision; `schemas/references` asserts today's order |
-| Color contrast: keyboard hints (`kbd`: the theme's muted text on muted, 4.34:1), the inactive Danger Zone tab (destructive at 60 %, 3.06:1), a choice card's description on the selected card (token type, space template, user role: 4.27:1) and destructive buttons (a confirmation's OK) are under WCAG AA's 4.5:1 | Theme decision; `a11y/pages` skips only these two |
-| The Content Security Policy (report-only) allows one script hash, but the build's inline critical-CSS loader (`data-beasties-media`) has another: enforced, the policy would block it | `apps/server/src/infra/static/static-site.ts`; not asserted |
-| Admin → Users: an admin's own row offers Delete, and the server allows it (only disabling oneself is refused): the last admin can delete their account and leave the install without one | `apps/server/src/modules/users/services/users.service.ts` `delete`; `admin/users` asserts only that Disable is not offered |
+| The Errors list on Save doesn't jump to the field | Not asserted (a Schemas field's blocks are validated: `content-helper.service.spec.ts`) |
+| Color contrast: keyboard hints (`kbd`: the theme's muted text on muted, 4.34:1), the inactive Danger Zone tab (destructive at 60 %, 3.06:1), a choice card's description on the selected card (token type, space template, user role: 4.27:1) and destructive buttons (a confirmation's OK) are under WCAG AA's 4.5:1 | Theme decision; `a11y/pages` skips only their contrast |
+| Admin → Users: an admin's own row offers Delete but not Disable. The server deletes them while another active admin remains, and refuses the last one (409) | Product decision; `apps/server/test/users.test.ts` ("the last active admin") pins the refusal, `admin/users` asserts only that Disable is not offered |
 | Deleting a locale keeps its stored values (translations, content): the CDN no longer serves them, but adding the locale again brings the old values back | Product decision; `space/locales` pins today's behaviour |
-| Reference / References: the field's Path ("Path to be filtered by") is stored but never used: the picker offers every document | Roadmap to-do [reference-path-filter.md](../../docs/roadmap/reference-path-filter.md) |
 | Asset names: a short file name blocks Edit; duplicates allowed on upload and move but refused (more broadly) in the dialogs; Edit Folder stops at 100 characters | Roadmap to-do [asset-names.md](../../docs/roadmap/asset-names.md); "roadmap check" tests pin today's behaviour |

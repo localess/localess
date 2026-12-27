@@ -17,7 +17,7 @@ describe('app API: asset writes', () => {
 
   beforeAll(async () => {
     t = await createTestApp();
-    admin = api(t, await userWithAccess(t, 'admin@example.com', { role: 'ADMIN' }));
+    admin = api(t, await userWithAccess(t, 'admin@example.com', { role: 'admin' }));
     spaceId = (await admin.post('/api/app/spaces', { name: 'One' })).json().id;
     base = `/api/app/spaces/${spaceId}/assets`;
   });
@@ -43,7 +43,7 @@ describe('app API: asset writes', () => {
       const response = await admin.post(`${base}/folders`, { name: 'Photos', parentId: images });
       photos = response.json().id;
       expect(response.json()).toEqual((await admin.get(`${base}/${photos}`)).json());
-      expect(response.json()).toMatchObject({ kind: 'FOLDER', name: 'Photos', parentId: images });
+      expect(response.json()).toMatchObject({ kind: 'folder', name: 'Photos', parentId: images });
     });
     expect(created).toEqual([`created ${images}`, `created ${photos}`]);
 

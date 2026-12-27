@@ -21,8 +21,8 @@ describe('CONTENTS_LARGE_TEMPLATE', () => {
   });
 
   it('has 2,000 documents and 67 folders, parents declared first', () => {
-    expect(contents.filter(it => it.kind === 'DOCUMENT')).toHaveLength(2_000);
-    expect(contents.filter(it => it.kind === 'FOLDER')).toHaveLength(67);
+    expect(contents.filter(it => it.kind === 'document')).toHaveLength(2_000);
+    expect(contents.filter(it => it.kind === 'folder')).toHaveLength(67);
     expect(byKey.size).toBe(contents.length);
     const seen = new Set<string>();
     for (const item of contents) {
@@ -33,7 +33,7 @@ describe('CONTENTS_LARGE_TEMPLATE', () => {
     expect(contents.filter(it => it.parent === 'blog/2024/06').map(it => it.name)).toEqual(
       Array.from({ length: 16 }, (_, i) => `Post 2024-06-${String(i + 1).padStart(2, '0')}`),
     );
-    expect(contents.filter(it => !it.parent && it.kind === 'DOCUMENT')).toHaveLength(40);
+    expect(contents.filter(it => !it.parent && it.kind === 'document')).toHaveLength(40);
     expect(byKey.get('archive/doc-0001')).toMatchObject({ name: 'Doc 0001', slug: 'doc-0001', schema: 'article' });
   });
 
@@ -41,12 +41,12 @@ describe('CONTENTS_LARGE_TEMPLATE', () => {
     expect(data('blog/2024/06/post-03')).toMatchObject({
       title: 'Post 2024-06-03',
       body: 'Body of Post 2024-06-03',
-      related: { kind: 'REFERENCE', uri: 'id-blog/2024/06/post-02' },
-      link: { kind: 'LINK', type: 'url', target: '_blank', uri: 'https://example.com/blog/2024/06/post-03' },
+      related: { kind: 'reference', uri: 'id-blog/2024/06/post-02' },
+      link: { kind: 'link', type: 'url', target: '_blank', uri: 'https://example.com/blog/2024/06/post-03' },
     });
     expect(data('archive/doc-0001')).not.toHaveProperty('related');
-    expect(data('archive/doc-1000').related).toEqual({ kind: 'REFERENCE', uri: 'id-archive/doc-0999' });
-    for (const item of contents.filter(it => it.kind === 'DOCUMENT')) {
+    expect(data('archive/doc-1000').related).toEqual({ kind: 'reference', uri: 'id-archive/doc-0999' });
+    for (const item of contents.filter(it => it.kind === 'document')) {
       expect(zContentData.safeParse(data(item.key)).success, item.key).toBe(true);
     }
   });
@@ -55,7 +55,7 @@ describe('CONTENTS_LARGE_TEMPLATE', () => {
     // The whole tree and every document's data, hashed: a change to either changes the hash.
     const all = contents.map(it => [it.key, it.kind, it.name, it.slug, it.parent, it.data?.(id)]);
     expect(createHash('sha256').update(JSON.stringify(all)).digest('hex')).toBe(
-      'bca0ef90886bafab3b6bfb687f9c5c1f18b72b05e55f73dbdcf6081586289913',
+      'db46ca4e657f5c0449ba9e5140f60a8e7ddfddb57c1ca304b5188fda9c992e14',
     );
   });
 });

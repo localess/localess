@@ -157,16 +157,16 @@ export class SpacesComponent implements OnInit {
 
   /** A space being imported from Firebase, or whose import failed, cannot be opened until it is done or deleted. */
   importLabel(space: Space): string | undefined {
-    if (space.firebaseImport?.status === 'RUNNING') return 'Importing';
-    if (space.firebaseImport?.status === 'FAILED') return 'Import failed';
+    if (space.firebaseImport?.status === 'running') return 'Importing';
+    if (space.firebaseImport?.status === 'failed') return 'Import failed';
     return undefined;
   }
 
   /** What to do about it: a failed import is not retried into its space. */
   /** The tooltip of a space being imported or whose import failed; `null`: none. */
   importHint(space: Space): string | null {
-    if (space.firebaseImport?.status === 'RUNNING') return 'It opens once the import has finished';
-    if (space.firebaseImport?.status === 'FAILED') return 'Delete the space and import it again';
+    if (space.firebaseImport?.status === 'running') return 'It opens once the import has finished';
+    if (space.firebaseImport?.status === 'failed') return 'Delete the space and import it again';
     return null;
   }
 

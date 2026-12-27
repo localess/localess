@@ -59,6 +59,28 @@ export function syncedPage(appOrigin: string, document: { id: string; schema: st
 }
 
 /**
+ * A synced page that shows what the document's `cta` link, `author` reference and `image` asset point to, as the page's
+ * own fetch would have resolved them: only from the lists that come with every `input` / `change`.
+ */
+export function syncedListsPage(appOrigin: string, document: { id: string; schema: string }): string {
+  return `<!doctype html>
+<html><head><title>Preview</title><script src="${appOrigin}/scripts/sync-v1.js"></script></head>
+<body>
+  <main data-ll-id="${document.id}" data-ll-schema="${document.schema}">
+    <p id="link"></p><p id="author"></p><p id="image"></p>
+  </main>
+  <script>
+    const show = (id, value) => (document.getElementById(id).textContent = value ?? 'none');
+    window.localess?.on(['input', 'change'], ({ data, links, references, assets }) => {
+      show('link', links?.[data.cta?.uri]?.fullSlug);
+      show('author', references?.[data.author?.uri]?.data?.title);
+      show('image', assets?.[data.image?.uri]?.alt);
+    });
+  </script>
+</body></html>`;
+}
+
+/**
  * A synced page that renders the document's `body` blocks (`heading` each) as sections, from the stored data and then
  * from every `input` / `change` (the order and the blocks follow what the editor sends).
  */

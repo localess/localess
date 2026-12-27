@@ -340,9 +340,23 @@ describe('parseAssetTransformQuery', () => {
     });
   });
 
-  describe('flags are presence-based', () => {
-    it.each([[''], ['true'], ['false'], ['1']])('treats thumbnail=%s as set', raw => {
-      expect(ok({ thumbnail: raw }).thumbnail).toBe(true);
+  describe('thumbnail is an on/off flag', () => {
+    it.each([
+      ['', true],
+      ['true', true],
+      ['false', false],
+      [undefined, false],
+    ])('reads thumbnail=%s as %s', (raw, expected) => {
+      expect(ok({ thumbnail: raw }).thumbnail).toBe(expected);
+    });
+
+    it.each([['1'], ['yes'], ['TRUE'], [['', 'true']]])('rejects thumbnail=%s', raw => {
+      const result = parseAssetTransformQuery({ thumbnail: raw });
+      expect(result.ok).toBe(false);
+      if (!result.ok) {
+        expect(result.error.param).toBe('thumbnail');
+        expect(result.error.message).toMatch(/^Unsupported 'thumbnail' value '.*'\. Expected true or false, or no value\.$/);
+      }
     });
   });
 

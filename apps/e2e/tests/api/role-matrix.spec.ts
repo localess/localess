@@ -7,7 +7,7 @@ import { expect, test, type TestUser } from '../support/fixtures';
 // Every App API route × every role, read from the server's `@RequireRole` (and the role lists of `@localess/shared`), so
 // a new route is covered as soon as it exists. Requests use ids that match nothing: a let-through request answers
 // 400 / 404 and changes no data; the guard answers before validation, so a refusal is always 403.
-const ROLES = ['ADMIN', 'DEVELOPER', 'EDITOR', 'TRANSLATOR', 'VIEWER'] as const;
+const ROLES = ['admin', 'developer', 'editor', 'translator', 'viewer'] as const;
 
 /** A UUID no row has. */
 const NO_ID = '01890000-0000-7000-8000-000000000000';
@@ -51,7 +51,7 @@ test.describe('App API role matrix', () => {
     for (const route of routes) {
       expect(route.access.roles.length, route.source).toBeGreaterThan(0);
       for (const role of route.access.roles) expect(ROLES, route.source).toContain(role);
-      expect(route.access.roles, route.source).toContain('ADMIN');
+      expect(route.access.roles, route.source).toContain('admin');
     }
   });
 

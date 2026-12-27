@@ -1,4 +1,4 @@
-import { AssetFile, AssetFileType, AssetFolder, AssetFolderCreate } from '@localess/shared';
+import { ASSET_FILE_TYPE_MIME, AssetFile, AssetFileType, AssetFolder, AssetFolderCreate } from '@localess/shared';
 
 import { assetFileTypeDescriptions } from './schema.model';
 
@@ -62,6 +62,15 @@ export function fileIcon(type: string): string {
   if (type.startsWith('video/')) return assetFileTypeDescriptions[AssetFileType.VIDEO].icon;
   if (type.startsWith('application/')) return assetFileTypeDescriptions[AssetFileType.APPLICATION].icon;
   return assetFileTypeDescriptions[AssetFileType.ANY].icon;
+}
+
+/**
+ * Why an Asset/Assets field with `fileType` should not hold a file of media type `type` (one picked before the field's
+ * file type was set or changed); `undefined` when it takes it, as `ANY` takes every file.
+ */
+export function fileTypeMismatch(fileType: AssetFileType, type: string): string | undefined {
+  const mime = ASSET_FILE_TYPE_MIME[fileType];
+  return mime && !type.startsWith(mime) ? `The field takes ${fileType.toLowerCase()} files; this one is ${type}.` : undefined;
 }
 
 export function filePreview(type: string): boolean {

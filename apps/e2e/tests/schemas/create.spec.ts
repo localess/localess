@@ -15,9 +15,9 @@ test.describe('Schemas → create', () => {
 
     // Action → post-check, per type.
     for (const [type, apiType, editor] of [
-      ['Root', 'ROOT', 'comp'],
-      ['Node', 'NODE', 'comp'],
-      ['Enum', 'ENUM', 'enum'],
+      ['Root', 'root', 'comp'],
+      ['Node', 'node', 'comp'],
+      ['Enum', 'enum', 'enum'],
     ] as const) {
       const name = `My${type}`;
       await schemas.create({ displayName: `My ${type}`, type });
@@ -58,7 +58,7 @@ test.describe('Schemas → create', () => {
 
   test('refuses an ID that exists', async ({ page, api, space }) => {
     const name = uniqueId('Page');
-    await api.createSchema(space.id, { name, type: 'ROOT', displayName: 'Original' });
+    await api.createSchema(space.id, { name, type: 'root', displayName: 'Original' });
     const schemas = new SchemasPage(page);
 
     // Pre-check
@@ -75,6 +75,25 @@ test.describe('Schemas → create', () => {
     expect(await schemaNamed(api, space.id, name)).toMatchObject({ displayName: 'Original' });
   });
 
+  test('refuses an ID that takes the type name of another schema, in any case', async ({ page, api, space }) => {
+    await api.createSchema(space.id, { name: 'hero-card', type: 'node' });
+    const schemas = new SchemasPage(page);
+    await schemas.goto(space.id);
+
+    // Action → post-check, for each clashing ID.
+    const form = await schemas.openCreate({ displayName: 'Copy', type: 'Node' });
+    const id = form.getByLabel('ID', { exact: true });
+    for (const [clashing, message] of [
+      ['HeroCard', "Takes the name HeroCard in types and components, as the schema 'hero-card' does."],
+      ['herocard', "Takes the name Herocard in types and components, which differs only in case from HeroCard of the schema 'hero-card'."],
+    ]) {
+      await id.fill(clashing);
+      await expectRefused(form, id, message);
+    }
+    await cancel(form);
+    expect(await schemasOf(api, space.id)).toHaveLength(1);
+  });
+
   test('refuses invalid and reserved IDs; cancelling creates nothing', async ({ page, api, space }) => {
     const schemas = new SchemasPage(page);
     await schemas.goto(space.id);
@@ -85,18 +104,24 @@ test.describe('Schemas → create', () => {
     await expect(form.getByRole('button', { name: 'Save' })).toBeEnabled();
 
     // Action → post-check, for each invalid ID: its message, Save disabled.
-    const pattern = 'Should contain only a-z, A-Z, and 0-9. Should start with a-z or A-Z and end with a-z or A-Z or 0-9.';
+    const pattern =
+      'Should contain only a-z, A-Z, 0-9, dot (.), hyphen (-) and underscore (_). Should start with a letter and end with a letter or a digit.';
     for (const [invalid, message] of [
-      ['Content', 'The value is already reserved.'],
-      ['Translations', 'The value is already reserved.'],
+      ['LocalessHero', 'Names starting with Localess are reserved.'],
+      ['localess-hero', 'Names starting with Localess are reserved.'],
       ['1Page', pattern],
       ['P', 'Minimum length is 2.'],
       ['with space', pattern],
-      ['with-dash', pattern],
-      ['with_underscore', pattern],
+      ['Page-', pattern],
+      ['_Page', pattern],
     ]) {
       await id.fill(invalid);
       await test.step(invalid, () => expectRefused(form, id, message));
+    }
+    // The rule the server checks: -, _ and . inside a name are fine.
+    for (const valid of ['hero-banner', 'hero_banner', 'blog.post', 'Content', 'locales-switcher']) {
+      await id.fill(valid);
+      await expect(form.getByRole('button', { name: 'Save' }), valid).toBeEnabled();
     }
 
     // Cancel

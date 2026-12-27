@@ -176,9 +176,9 @@ export class ContentsPage {
 
   // --- Editor ---------------------------------------------------------------------------------------------
 
-  /** A schema field in the editor, by its display name. */
+  /** A schema field in the editor, by its display name (a required field's label also holds its "*" and, for screen readers, "(required)"). */
   field(label: string): Locator {
-    return this.page.getByLabel(label, { exact: true });
+    return this.page.getByLabel(new RegExp(`^\\s*${escapeRegExp(label)}(\\s*\\*?\\s*\\(required\\))?\\s*$`));
   }
 
   /** A Schema / Schemas field (a fieldset named after the field). */
@@ -213,6 +213,23 @@ export class ContentsPage {
    */
   richText(label: string): Locator {
     return this.page.getByRole('group', { name: label, exact: true }).locator('[contenteditable="true"]');
+  }
+
+  /** Switches a Markdown field between its source and the visual editor. */
+  async markdownMode(mode: 'source' | 'visual'): Promise<void> {
+    await this.page.getByRole('button', { name: mode === 'visual' ? 'Edit in the visual editor' : 'Edit as Markdown' }).click();
+  }
+
+  /** The editor has the keyboard again, after its toolbar opened a menu or a dialog. */
+  async expectEditorFocused(): Promise<void> {
+    await expect(this.page.locator('[contenteditable="true"]')).toBeFocused();
+  }
+
+  /** Chooses an item of an editor toolbar's table menu. */
+  async tableMenu(item: string): Promise<void> {
+    await this.page.getByRole('button', { name: 'Table', exact: true }).click();
+    await this.page.getByRole('menuitem', { name: item, exact: true }).click();
+    await this.expectEditorFocused();
   }
 
   /** Picks the option of an Option field. */
@@ -251,11 +268,11 @@ export class ContentsPage {
   }
 
   /**
-   * Opens the Assets dialog of an Asset ("Add Asset") or Assets ("Add Assets") field, in `folder` (at the root) when
+   * Opens the Assets dialog of an Asset ("Add Asset") or Assets ("Add Assets") field or an editor's "Image" button, in `folder` (at the root) when
    * given, and returns it with a way to find its rows.
    */
   async openAssetPicker(
-    button: 'Add Asset' | 'Add Assets',
+    button: 'Add Asset' | 'Add Assets' | 'Image',
     folder?: string,
     field?: string,
   ): Promise<{ picker: Locator; row: (name: string) => Locator }> {
@@ -273,8 +290,8 @@ export class ContentsPage {
     return { picker, row };
   }
 
-  /** Picks files for an Asset ("Add Asset") or Assets ("Add Assets") field in the Assets dialog (in `folder`, if given). */
-  async pickAssets(button: 'Add Asset' | 'Add Assets', names: string[], folder?: string, field?: string): Promise<void> {
+  /** Picks files in the Assets dialog of {@link openAssetPicker} (in `folder`, if given). */
+  async pickAssets(button: 'Add Asset' | 'Add Assets' | 'Image', names: string[], folder?: string, field?: string): Promise<void> {
     const { picker, row } = await this.openAssetPicker(button, folder, field);
     for (const name of names) await row(name).click();
     const add = names.length === 1 ? 'Add Selected Asset' : `Add Selected Assets (${names.length})`;

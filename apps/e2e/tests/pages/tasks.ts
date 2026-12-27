@@ -15,7 +15,7 @@ export interface FilePayload {
 export interface TaskDto {
   id: string;
   kind: string;
-  status: 'QUEUED' | 'IN_PROGRESS' | 'FINISHED' | 'ERROR';
+  status: 'queued' | 'in_progress' | 'finished' | 'error';
   file?: { name: string; size: number };
   createdBy?: { id: string; email: string; displayName?: string };
 }
@@ -74,7 +74,7 @@ export async function endedTask(api: AppApi, spaceId: string, kind: string, coun
   await expect
     .poll(
       async () => {
-        tasks = (await tasksOf(api, spaceId, kind)).filter(it => it.status === 'FINISHED' || it.status === 'ERROR');
+        tasks = (await tasksOf(api, spaceId, kind)).filter(it => it.status === 'finished' || it.status === 'error');
         return tasks.length;
       },
       { timeout: TASK_ENDS_WITHIN },
@@ -84,7 +84,7 @@ export async function endedTask(api: AppApi, spaceId: string, kind: string, coun
 }
 
 /** Starts an export through the App API and waits for it to finish (data for tests of the Tasks page). */
-export async function finishedExport(api: AppApi, spaceId: string, kind: 'TRANSLATION_EXPORT' | 'SCHEMA_EXPORT'): Promise<TaskDto> {
+export async function finishedExport(api: AppApi, spaceId: string, kind: 'translation_export' | 'schema_export'): Promise<TaskDto> {
   const task = await api.send<TaskDto>('post', `/api/app/spaces/${spaceId}/tasks`, { kind });
   let current = task;
   await expect
@@ -95,6 +95,6 @@ export async function finishedExport(api: AppApi, spaceId: string, kind: 'TRANSL
       },
       { timeout: TASK_ENDS_WITHIN },
     )
-    .toBe('FINISHED');
+    .toBe('finished');
   return current;
 }

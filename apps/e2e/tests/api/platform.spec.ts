@@ -8,10 +8,10 @@ test.describe('Platform', () => {
     expect(await response.json()).toEqual({ status: 'ok' });
   });
 
-  test('runtime config is public and lists the OAuth providers', async ({ request }) => {
+  test('runtime config is public, with email and password sign-in only', async ({ request }) => {
     const config = await (await request.get('/api/config')).json();
-    // Set by playwright.config.ts (a mock OpenID provider stands in for both).
-    expect(config.auth.providers).toEqual(['GOOGLE', 'MICROSOFT']);
+    // Google and Microsoft sign-in were removed from the community edition in 5.0.0.
+    expect(config.auth).not.toHaveProperty('providers');
     // Set by playwright.config.ts (LOCALESS_TRANSLATE_PROVIDER=stub).
     expect(config.translate.enabled).toBe(true);
   });

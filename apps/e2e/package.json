@@ -1,6 +1,6 @@
 {
   "name": "@localess/e2e",
-  "version": "4.1.0",
+  "version": "5.0.0",
   "private": true,
   "type": "module",
   "scripts": {
@@ -22,7 +22,6 @@
     "@types/pg": "catalog:",
     "eslint": "catalog:",
     "eslint-plugin-simple-import-sort": "catalog:",
-    "oauth2-mock-server": "catalog:",
     "pg": "catalog:",
     "standardwebhooks": "catalog:",
     "typescript": "catalog:",

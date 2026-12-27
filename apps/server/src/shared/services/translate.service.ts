@@ -3,6 +3,8 @@ import {
   DEEPL_TARGET_SUPPORT_LOCALES,
   GCP_SOURCE_SUPPORT_LOCALES,
   GCP_TARGET_SUPPORT_LOCALES,
+  isSameTranslationLanguage,
+  toTranslationLocale,
   TranslateBatchResult,
   TranslateFormat,
   TranslateItem,
@@ -49,8 +51,12 @@ const SUPPORT: Record<TranslationId, { sources: Set<string>; targets: Set<string
   'google-translate': { sources: GCP_SOURCE_SUPPORT_LOCALES, targets: GCP_TARGET_SUPPORT_LOCALES },
 };
 
-const supports = (id: TranslationId, source: string | null, target: string): boolean =>
-  (!source || SUPPORT[id].sources.has(source)) && SUPPORT[id].targets.has(target);
+/** What a provider is sent for a space locale pair (`de-AT` → `de`, see `toTranslationLocale`), or undefined when it has no code for one of them. */
+const codesFor = (id: TranslationId, source: string | null, target: string): { source: string | null; target: string } | undefined => {
+  const sourceCode = source === null ? null : toTranslationLocale(source, SUPPORT[id].sources);
+  const targetCode = toTranslationLocale(target, SUPPORT[id].targets);
+  return sourceCode === undefined || targetCode === undefined ? undefined : { source: sourceCode, target: targetCode };
+};
 
 /**
  * Machine translation over the connected providers (`IntegrationService`, env or Admin → Settings): the primary for a pair
@@ -73,7 +79,10 @@ export class TranslateService {
     if (!(await this.connected()).length) throw notConfigured();
   }
 
-  /** The locales the connected providers can translate from and to, for the web's Translate buttons. */
+  /**
+   * The codes the connected providers translate from and to, for the web's Translate buttons: provider codes (`de`, `zh-TW`),
+   * which the web matches to space locales with `toTranslationLocale`, as `translateBatch` does.
+   */
   async translatableLocales(): Promise<{ sourceLocales: string[]; targetLocales: string[] }> {
     const ids = this.config.translateStub ? (['google-translate'] as TranslationId[]) : (await this.connected()).map(it => it.id);
     const sources = new Set(ids.flatMap(id => [...SUPPORT[id].sources]));
@@ -103,17 +112,22 @@ export class TranslateService {
     if (this.config.translateStub) return contents.map(content => this.stub(content, sourceLocale, targetLocale, format));
     const connected = await this.connected();
     if (!connected.length) throw notConfigured();
-    const candidates = connected.filter(it => supports(it.id, sourceLocale, targetLocale));
+    const candidates = connected.flatMap(it => {
+      const codes = codesFor(it.id, sourceLocale, targetLocale);
+      return codes ? [{ provider: it, codes }] : [];
+    });
     if (!candidates.length) {
-      const sourceKnown = !sourceLocale || connected.some(it => SUPPORT[it.id].sources.has(sourceLocale));
+      const sourceKnown = !sourceLocale || connected.some(it => toTranslationLocale(sourceLocale, SUPPORT[it.id].sources) !== undefined);
       throw new BadRequestException(
         sourceKnown ? `Unsupported target locale : '${targetLocale}'` : `Unsupported source locale : '${sourceLocale}'`,
       );
     }
-    for (const provider of candidates) {
+    // One language in one script (en-US → en-GB): nothing to translate, and Google refuses the pair.
+    if (sourceLocale && isSameTranslationLanguage(sourceLocale, targetLocale)) return contents;
+    for (const { provider, codes } of candidates) {
       if (failed.has(provider.id)) continue;
       try {
-        const result = await this.call(provider, contents, sourceLocale, targetLocale, format);
+        const result = await this.call(provider, contents, codes.source, codes.target, format);
         await this.integrationService.recordOutcome(provider.id, { ok: true });
         return result;
       } catch (error) {
@@ -153,6 +167,7 @@ export class TranslateService {
     return this.integrationService.recordOutcome(id, { ok: false, reason, message });
   }
 
+  /** `sourceLocale` and `targetLocale` are the provider's codes (`codesFor`), not space locales. */
   private async call(
     provider: ResolvedIntegration & { id: TranslationId },
     contents: string[],

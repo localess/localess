@@ -53,7 +53,7 @@ test.describe('Assets → search and scope', () => {
     await api.uploadAsset(space.id, pngFile('logo.png'));
     await api.uploadAsset(space.id, pngFile('hero.png'), images.id);
     await api.uploadAsset(space.id, { name: 'hero.txt', mimeType: 'text/plain', buffer: Buffer.from('not an image') }, images.id);
-    const schema = await pageSchema(api, space, [{ name: 'gallery', kind: 'ASSETS', displayName: 'Gallery', fileType: 'IMAGE' }]);
+    const schema = await pageSchema(api, space, [{ name: 'gallery', kind: 'assets', displayName: 'Gallery', fileType: 'image' }]);
     const doc = await api.createDocument(space.id, { name: 'Gallery', slug: 'gallery', schema: schema.name });
     const contents = new ContentsPage(page);
     await contents.gotoDocument(space.id, doc.id);

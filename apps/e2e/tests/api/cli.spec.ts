@@ -35,7 +35,10 @@ test.describe('Server CLI', () => {
   test('check reports a healthy install', async () => {
     const { code, out } = await cli(['check']);
     expect(code, out).toBe(0);
-    expect(out).toContain(E2E_DATABASE_URL ? '✓ database: reachable, migrations applied' : '✓ database: embedded Postgres');
+    // The line names the server's version: "Postgres 18.7, reachable, …" or "embedded Postgres 18.4 in …".
+    expect(out).toMatch(
+      E2E_DATABASE_URL ? /✓ database: Postgres \d+\.\d+, reachable, migrations applied/ : /✓ database: embedded Postgres \d+\.\d+ in /,
+    );
     expect(out).toMatch(/✓ admin user: \d+ admin\(s\)/);
     expect(out).toContain('✓ storage: writable');
   });
@@ -54,7 +57,7 @@ test.describe('Server CLI', () => {
     const [, userId, spaceId] = created!;
     try {
       // Post-check: an admin in the API, who signs in with that password.
-      expect(await api.findUserByEmail(email)).toMatchObject({ id: userId, role: 'ADMIN', displayName: 'CLI Admin' });
+      expect(await api.findUserByEmail(email)).toMatchObject({ id: userId, role: 'admin', displayName: 'CLI Admin' });
       expect(await api.findSpace(spaceId)).toMatchObject({ name: 'Hello World' });
       const client = await anonymousRequest(playwright, baseURL);
       expect((await client.post('/api/auth/login', { headers: CSRF, data: { email, password } })).ok()).toBeTruthy();

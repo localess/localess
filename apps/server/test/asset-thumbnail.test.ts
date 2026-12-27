@@ -19,15 +19,15 @@ import { createTestApp, TestApp } from './test-app.js';
 const FFMPEG = ffmpegStatic as unknown as string | null;
 
 /**
- * The platform thumbnail (`AssetDeliveryService.findThumbnail`): one stored WebP per image or video, kept even with
- * LOCALESS_RENDITION_CACHE=off, since every screen of the platform shows it.
+ * The platform thumbnail (`AssetDeliveryService.findThumbnail`): one stored WebP per image or video, since every screen
+ * of the platform shows it.
  */
 describe('asset thumbnail', () => {
   let t: TestApp;
   let delivery: AssetDeliveryService;
 
   beforeAll(async () => {
-    t = await createTestApp({ LOCALESS_RENDITION_CACHE: 'off', ...(FFMPEG ? { LOCALESS_FFMPEG_PATH: FFMPEG } : {}) });
+    t = await createTestApp({ ...(FFMPEG ? { LOCALESS_FFMPEG_PATH: FFMPEG } : {}) });
     await seedSpace(t);
     delivery = t.app.get(AssetDeliveryService);
   });
@@ -46,7 +46,7 @@ describe('asset thumbnail', () => {
       () => false,
     );
 
-  it('fits an image inside 512 px and stores it, the rendition cache off or not', async () => {
+  it('fits an image inside 512 px and stores it', async () => {
     const bytes = await sharp({ create: { width: 2000, height: 1000, channels: 3, background: '#336699' } })
       .png()
       .toBuffer();

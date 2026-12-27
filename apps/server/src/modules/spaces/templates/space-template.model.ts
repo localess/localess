@@ -25,7 +25,7 @@ export interface TemplateTranslation {
  */
 export interface TemplateAsset {
   key: string;
-  kind: 'FOLDER' | 'FILE';
+  kind: 'folder' | 'file';
   name: string;
   /** Key of a FOLDER of the same template; none: at the root. */
   parent?: string;
@@ -39,7 +39,7 @@ export interface TemplateAsset {
  */
 export interface TemplateContent {
   key: string;
-  kind: 'FOLDER' | 'DOCUMENT';
+  kind: 'folder' | 'document';
   name: string;
   slug: string;
   /** Key of a FOLDER of the same template; none: at the root. */

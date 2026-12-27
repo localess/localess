@@ -1,6 +1,5 @@
 import fastifyCompress from '@fastify/compress';
 import fastifyCookie from '@fastify/cookie';
-import fastifyCors from '@fastify/cors';
 import fastifyMultipart from '@fastify/multipart';
 import fastifyRateLimit from '@fastify/rate-limit';
 import { HttpException, HttpStatus, Logger, StandardSchemaValidationPipe } from '@nestjs/common';
@@ -10,6 +9,9 @@ import { FastifyAdapter, NestFastifyApplication } from '@nestjs/platform-fastify
 import { AppModule } from './app.module.js';
 import { AppConfig } from './infra/config/config.js';
 import { DATABASE, type Database } from './infra/database/database.module.js';
+import { releaseShutdownSignals } from './infra/database/embedded-postgres.js';
+import { registerResponseHeaders } from './infra/http/response-headers.js';
+import { registerCdnCors } from './infra/http/v1/cdn-cors.js';
 import { SpaFallbackFilter } from './infra/static/spa-fallback.filter.js';
 import { registerStaticSite } from './infra/static/static-site.js';
 import { registerSpaceIdResolution, SpaceIdResolver } from './shared/http/space-id.js';
@@ -18,7 +20,8 @@ export async function createApp(config: AppConfig): Promise<NestFastifyApplicati
   const app = await NestFactory.create<NestFastifyApplication>(
     AppModule.forRoot(config),
     new FastifyAdapter({
-      trustProxy: true,
+      // Only the proxies LOCALESS_TRUST_PROXY lists: X-Forwarded-* from anyone else is ignored.
+      trustProxy: config.trustProxy,
       // Schema push payloads carry a whole space's schemas in one body.
       bodyLimit: 5 * 1024 * 1024,
     }),
@@ -29,6 +32,8 @@ export async function createApp(config: AppConfig): Promise<NestFastifyApplicati
     },
   );
   app.enableShutdownHooks();
+  // Postgres (when embedded) stops last, after the services, not in parallel with them.
+  releaseShutdownSignals();
   const fastify = app.getHttpAdapter().getInstance();
   // Body-less actions (publish, overview, regenerate…) are often sent with `Content-Type: application/json`
   // and no body, which Fastify rejects with 400. Treat an empty body as none; everything else keeps
@@ -41,16 +46,10 @@ export async function createApp(config: AppConfig): Promise<NestFastifyApplicati
   });
   await app.register(fastifyCookie);
   registerSpaceIdResolution(fastify, new SpaceIdResolver(app.get<Database>(DATABASE)));
-  // The public API is called from customer sites, so it reflects any origin (as `cors({ origin: true })`
-  // did). The cookie-authenticated app API is same-origin only and gets no CORS headers.
-  await app.register(fastifyCors, {
-    delegator: (request, callback) => callback(null, { origin: request.url?.startsWith('/api/v1/') ?? false }),
-  });
-  // The Management API is live data: nothing under it may be cached, errors answered before its guard (bad JSON, an
-  // unsupported content type, an oversized body, an unknown route) included. The guard sets the same header.
-  fastify.addHook('onSend', async (request, reply) => {
-    if (request.url.startsWith('/api/manage/')) void reply.header('cache-control', 'no-store');
-  });
+  // `Access-Control-Allow-Origin: *` on the CDN API, the same for every origin (see registerCdnCors); no CORS elsewhere.
+  registerCdnCors(fastify);
+  // HSTS over HTTPS; `no-store` on the Management API and on the session API (/api/app, /api/auth, /api/config).
+  registerResponseHeaders(fastify);
   // Asset and import uploads: one file per request, streamed to storage.
   await app.register(fastifyMultipart, { limits: { files: 1, fileSize: config.uploadMaxBytes, fields: 20, fieldSize: 64 * 1024 } });
   // Validates every `@Body` / `@Query` / `@Param` that declares `{ schema: zX }` (the module's models/) and hands the

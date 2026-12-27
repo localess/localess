@@ -87,8 +87,7 @@ describe('server rules: file and class names', () => {
           const problems: string[] = [];
           if (/[^s]s$/.test(entity)) problems.push(`"${entity}" is plural`);
           const stem = pascal(entity) + qualifiers.map(pascal).join('');
-          // A worker or dispatcher may be named for what it is (`TaskRunner`, `WebhookDispatcher`); acronyms keep their
-          // case (`OAuthService` for oauth.service.ts).
+          // A worker or dispatcher may be named for what it is (`TaskRunner`, `WebhookDispatcher`).
           const allowed = [stem + pascal(layer), stem].map(it => it.toLowerCase());
           for (const it of nestClasses(file)) {
             if (!allowed.includes(it.name!.text.toLowerCase())) problems.push(`class ${it.name!.text} should be ${stem + pascal(layer)}`);
@@ -111,7 +110,7 @@ describe('server rules: injected dependencies', () => {
               constructor.parameters.flatMap(parameter => {
                 const type = parameter.type?.getText(file.source) ?? '';
                 if (!/(Service|Repository|Runner|Dispatcher|Worker)$/.test(type) || ts.getDecorators(parameter)?.length) return [];
-                const expected = type.startsWith('OAuth') ? `oauth${type.slice(5)}` : type[0].toLowerCase() + type.slice(1);
+                const expected = type[0].toLowerCase() + type.slice(1);
                 const name = parameter.name.getText(file.source);
                 return name === expected ? [] : [`${it.name!.text}: ${name}: ${type} should be ${expected}`];
               }),
@@ -253,7 +252,7 @@ describe('server rules: request models (one definition in @localess/shared)', ()
   const SHARED = join(import.meta.dirname, '../../../packages/shared/src');
   /**
    * The App API's request schemas: every `zX` a controller validates with (`{ schema: zX }`, `zX.safeParse`). The v1
-   * Management API's (`zSchemaPushSchema`, …) are not in this rule yet.
+   * Management API's (`zSchemaPush`, …) are not in this rule yet.
    */
   const used = new Map<string, string>();
   for (const file of files.filter(it => layerOf(it) === 'controller' && !isV1(it))) {

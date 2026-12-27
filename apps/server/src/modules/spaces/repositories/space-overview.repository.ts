@@ -23,10 +23,10 @@ export class SpaceOverviewRepository {
    * recorded size (imported without their file) counted apart. A non-empty value is translated (the delivery rule).
    */
   async counts(spaceId: string): Promise<SpaceCounts> {
-    const files = and(eq(assets.spaceId, spaceId), eq(assets.kind, 'FILE'));
+    const files = and(eq(assets.spaceId, spaceId), eq(assets.kind, 'file'));
     const [translationsCount, contentsCount, schemasCount, filesCount, assetStats, progress] = await Promise.all([
       this.db.$count(translations, eq(translations.spaceId, spaceId)),
-      this.db.$count(contents, and(eq(contents.spaceId, spaceId), eq(contents.kind, 'DOCUMENT'))),
+      this.db.$count(contents, and(eq(contents.spaceId, spaceId), eq(contents.kind, 'document'))),
       this.db.$count(schemas, eq(schemas.spaceId, spaceId)),
       this.db.$count(assets, files),
       // Sums, and a count by locale: calculations, a select.

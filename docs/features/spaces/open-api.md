@@ -25,7 +25,12 @@ apps/web/src/app/features/spaces/developers/
   developers-routing.module.ts             ← redirects '' to 'webhooks'; children: webhooks, webhooks/:webhookId, open-api
   open-api/
     open-api.component.ts/html/scss
+    open-api.service.ts                    ← OpenApiService: POST …/open-api
     stoplight-elements.d.ts                ← type declaration for the '@stoplight/elements/web-components.min.js' import
+
+apps/server/src/modules/schemas/
+  controllers/open-api.controller.ts, services/open-api.service.ts
+  utils/open-api.ts                        ← writes the spec from the space's schemas
 ```
 
 ## OpenApiComponent

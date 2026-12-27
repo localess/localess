@@ -1,4 +1,4 @@
 export interface MePasswordDialogResult {
   newPassword: string;
-  currentPassword?: string;
+  currentPassword: string;
 }

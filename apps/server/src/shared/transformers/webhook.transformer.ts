@@ -43,7 +43,7 @@ export function toWebhookLog(entity: WebhookLogEntity): WebhookLog {
     ...(entity.responseBody !== null && { responseBody: entity.responseBody }),
     ...(entity.responseBodyTruncated !== null && { responseBodyTruncated: entity.responseBodyTruncated }),
   };
-  if (entity.status === 'SUCCESS') {
+  if (entity.status === 'success') {
     return { ...base, status: WebhookStatus.SUCCESS, statusCode: entity.statusCode ?? 0, statusText: entity.statusText ?? '' };
   }
   return {

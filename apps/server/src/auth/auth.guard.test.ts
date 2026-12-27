@@ -13,7 +13,7 @@ class Forgotten {
 class AnySession {
   route(): void {}
 }
-@RequireRole('ADMIN')
+@RequireRole('admin')
 class AdminsOnly {
   route(): void {}
 }
@@ -38,18 +38,18 @@ function check(controller: new () => { route(): void }, role: string | null | un
 
 describe('AuthGuard: every session route declares its access', () => {
   it('refuses a session route that declares neither @RequireRole nor @SignedIn, even for an admin', async () => {
-    await expect(check(Forgotten, 'ADMIN')).rejects.toBeInstanceOf(ForbiddenException);
+    await expect(check(Forgotten, 'admin')).rejects.toBeInstanceOf(ForbiddenException);
   });
 
   it('lets any session through @SignedIn, a user without a role included; none is a 401', async () => {
     await expect(check(AnySession, null)).resolves.toBe(true);
-    await expect(check(AnySession, 'VIEWER')).resolves.toBe(true);
+    await expect(check(AnySession, 'viewer')).resolves.toBe(true);
     await expect(check(AnySession, undefined)).rejects.toBeInstanceOf(UnauthorizedException);
   });
 
   it('checks @RequireRole, and leaves @Public open without a session', async () => {
-    await expect(check(AdminsOnly, 'ADMIN')).resolves.toBe(true);
-    await expect(check(AdminsOnly, 'EDITOR')).rejects.toBeInstanceOf(ForbiddenException);
+    await expect(check(AdminsOnly, 'admin')).resolves.toBe(true);
+    await expect(check(AdminsOnly, 'editor')).rejects.toBeInstanceOf(ForbiddenException);
     await expect(check(Open, undefined)).resolves.toBe(true);
   });
 });

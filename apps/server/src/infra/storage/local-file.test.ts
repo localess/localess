@@ -51,6 +51,7 @@ describe('withLocalFile', () => {
         throw new Error('boom');
       }),
     ).rejects.toThrow('boom');
+    await expect(withLocalFile(remote, 'spaces/s1/assets/gone/a.jpg', async it => it)).rejects.toThrow('is missing');
 
     expect(await copies()).toEqual(before);
   });

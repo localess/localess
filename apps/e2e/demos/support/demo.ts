@@ -8,7 +8,13 @@ import { AppApi } from '../../tests/support/app-api';
 import { CURSOR_SCRIPT, Director } from './director';
 
 /** The demo server's admin (playwright.demos.config.ts seeds it), shown in the app's user menu. */
-export const DEMO_ADMIN = { email: 'alex.morgan@acme.com', password: 'acme-demo-password', displayName: 'Alex Morgan' } as const;
+/** Seeded with `initialPassword` (LOCALESS_ADMIN_PASSWORD), which demo.setup.ts replaces with `password` at first sign-in. */
+export const DEMO_ADMIN = {
+  email: 'alex.morgan@acme.com',
+  initialPassword: 'acme-demo-initial-password',
+  password: 'acme-demo-password',
+  displayName: 'Alex Morgan',
+} as const;
 
 export const DEMO_STATE = resolve(import.meta.dirname, '../../.auth/demo.json');
 

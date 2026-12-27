@@ -1,4 +1,4 @@
-import { generateHTML, generateJSON, JSONContent } from '@tiptap/core';
+import { Editor, generateHTML, generateJSON, JSONContent } from '@tiptap/core';
 
 import { createRichTextExtensions } from './rich-text-extensions';
 
@@ -10,6 +10,20 @@ function roundTrip(json: JSONContent): JSONContent {
 function paragraph(content: JSONContent[]): JSONContent {
   return { type: 'doc', content: [{ type: 'paragraph', content }] };
 }
+
+function image(attrs: Record<string, unknown>): JSONContent {
+  return { type: 'image', attrs: { asset: null, src: null, alt: null, title: null, ...attrs } };
+}
+
+function cell(type: 'tableCell' | 'tableHeader', text?: string, align: string | null = null): JSONContent {
+  return {
+    type,
+    attrs: { colspan: 1, rowspan: 1, colwidth: null, align },
+    content: [{ type: 'paragraph', ...(text ? { content: [{ type: 'text', text }] } : {}) }],
+  };
+}
+
+const LINK_ATTRS = { href: 'https://example.com', target: '_blank', rel: 'noopener noreferrer nofollow', class: null, title: null };
 
 describe('rich text extensions', () => {
   /**
@@ -37,6 +51,26 @@ describe('rich text extensions', () => {
       blockquote: {
         type: 'doc',
         content: [{ type: 'blockquote', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'quoted' }] }] }],
+      },
+      lineBreak: paragraph([{ type: 'text', text: 'one' }, { type: 'hardBreak' }, { type: 'text', text: 'two' }]),
+      assetImage: paragraph([{ type: 'text', text: 'Our team: ' }, image({ asset: { kind: 'asset', uri: 'a1' }, alt: 'A team' })]),
+      externalImage: paragraph([image({ src: 'https://example.com/a.png', title: 'A' })]),
+      linkedImage: paragraph([{ ...image({ asset: { kind: 'asset', uri: 'a1' } }), marks: [{ type: 'link', attrs: LINK_ATTRS }] }]),
+      table: {
+        type: 'doc',
+        content: [
+          {
+            type: 'table',
+            content: [
+              { type: 'tableRow', content: [cell('tableHeader', 'Name'), cell('tableHeader', 'Price', 'right')] },
+              { type: 'tableRow', content: [cell('tableCell', 'Tea'), cell('tableCell', '3', 'right')] },
+            ],
+          },
+        ],
+      },
+      emptyCell: {
+        type: 'doc',
+        content: [{ type: 'table', content: [{ type: 'tableRow', content: [cell('tableCell')] }] }],
       },
       horizontalRule: { type: 'doc', content: [{ type: 'horizontalRule' }] },
       bulletList: {
@@ -101,5 +135,64 @@ describe('rich text extensions', () => {
     const json = paragraph([{ type: 'text', text: 'Hello', marks: [{ type: 'bold' }] }]);
 
     expect(generateHTML(json, createRichTextExtensions())).toBe('<p><strong>Hello</strong></p>');
+  });
+
+  describe('in the editor', () => {
+    let editor: Editor;
+
+    beforeEach(() => {
+      editor = new Editor({ extensions: createRichTextExtensions({ assetUrl: id => `/assets/${id}` }) });
+    });
+
+    afterEach(() => editor.destroy());
+
+    const press = (key: string, init: KeyboardEventInit = {}) =>
+      editor.view.dom.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...init }));
+
+    it('replaces the selected image with another asset', () => {
+      editor.commands.setAssetImage({ id: 'a1', alt: 'One' });
+      editor.commands.setNodeSelection(1);
+      editor.commands.setAssetImage({ id: 'a2' });
+
+      expect(editor.getJSON()).toMatchObject(paragraph([image({ asset: { kind: 'asset', uri: 'a2' } })]));
+      expect(editor.getJSON().content?.[0].content).toHaveLength(1);
+    });
+
+    it('keeps the asset of an image copied within the editor, not the address it is shown at', () => {
+      editor.commands.setAssetImage({ id: 'a1' });
+      const html = editor.getHTML();
+      expect(html).toBe('<p><img data-asset="a1" src="/assets/a1"></p>');
+
+      editor.commands.setContent(html);
+
+      expect(editor.getJSON()).toEqual(paragraph([image({ asset: { kind: 'asset', uri: 'a1' } })]));
+    });
+
+    it('drops an image pasted as data, which would be stored in the document', () => {
+      editor.commands.setContent('<p>a<img src="data:image/png;base64,AAAA"></p>');
+
+      expect(editor.getText()).toBe('a');
+      expect(editor.getHTML()).toBe('<p>a</p>');
+    });
+
+    it('breaks the line with Shift+Enter', () => {
+      editor.commands.setContent('<p>one</p>');
+      editor.commands.focus('end');
+      press('Enter', { shiftKey: true });
+
+      expect(editor.getHTML()).toBe('<p>one<br></p>');
+    });
+
+    it('goes to the next cell with Tab in a table, and indents elsewhere', () => {
+      editor.commands.insertTable({ rows: 2, cols: 2 });
+      press('Tab');
+      editor.commands.insertContent('second');
+      expect((editor.getJSON() as JSONContent).content?.[0].content?.[0].content?.[1]).toMatchObject(cell('tableHeader', 'second'));
+
+      editor.commands.setContent('<p>a</p>');
+      editor.commands.focus('end');
+      press('Tab');
+      expect(editor.getText()).toBe('a  ');
+    });
   });
 });

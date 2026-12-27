@@ -35,7 +35,7 @@ export const MARKETING_TEMPLATE: SpaceTemplate = {
       fields: [
         { name: 'headline', kind: SchemaFieldKind.TEXT, displayName: 'Headline', required: true, translatable: true },
         { name: 'subhead', kind: SchemaFieldKind.TEXTAREA, displayName: 'Subhead', translatable: true },
-        { name: 'background', kind: SchemaFieldKind.ASSET, displayName: 'Background', fileTypes: [AssetFileType.IMAGE] },
+        { name: 'background', kind: SchemaFieldKind.ASSET, displayName: 'Background', fileType: AssetFileType.IMAGE },
         // A single nested node, where `sections` below takes many - the two halves of SCHEMA/SCHEMAS.
         { name: 'action', kind: SchemaFieldKind.SCHEMA, displayName: 'Action', schemas: ['cta'] },
       ],
@@ -49,7 +49,7 @@ export const MARKETING_TEMPLATE: SpaceTemplate = {
       fields: [
         { name: 'title', kind: SchemaFieldKind.TEXT, displayName: 'Title', required: true, translatable: true },
         { name: 'body', kind: SchemaFieldKind.TEXTAREA, displayName: 'Body', translatable: true },
-        { name: 'icon', kind: SchemaFieldKind.ASSET, displayName: 'Icon', fileTypes: [AssetFileType.IMAGE] },
+        { name: 'icon', kind: SchemaFieldKind.ASSET, displayName: 'Icon', fileType: AssetFileType.IMAGE },
       ],
     },
     {
@@ -72,7 +72,7 @@ export const MARKETING_TEMPLATE: SpaceTemplate = {
       fields: [
         { name: 'quote', kind: SchemaFieldKind.TEXTAREA, displayName: 'Quote', required: true, translatable: true },
         { name: 'author', kind: SchemaFieldKind.TEXT, displayName: 'Author', required: true },
-        { name: 'avatar', kind: SchemaFieldKind.ASSET, displayName: 'Avatar', fileTypes: [AssetFileType.IMAGE] },
+        { name: 'avatar', kind: SchemaFieldKind.ASSET, displayName: 'Avatar', fileType: AssetFileType.IMAGE },
       ],
     },
     {

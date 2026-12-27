@@ -4,12 +4,14 @@ import { APP_CONFIG, type AppConfig } from '../infra/config/config.js';
 import { INTEGRATION_PROVIDERS, integrationProviders } from './integrations/integration-providers.js';
 import { AppSettingRepository } from './repositories/app-setting.repository.js';
 import { IntegrationSettingRepository } from './repositories/integration-setting.repository.js';
+import { SealedValueRepository } from './repositories/sealed-value.repository.js';
 import { SpaceLookupRepository } from './repositories/space-lookup.repository.js';
 import { StorageDeletionRepository } from './repositories/storage-deletion.repository.js';
 import { WebhookDeliveryRepository } from './repositories/webhook-delivery.repository.js';
 import { AssetMetadataService } from './services/asset-metadata.service.js';
 import { IntegrationService } from './services/integration.service.js';
 import { MailService } from './services/mail.service.js';
+import { SecretResealService } from './services/secret-reseal.service.js';
 import { StorageSweeperService } from './services/storage-sweeper.service.js';
 import { TranslateService } from './services/translate.service.js';
 import { WebhookDispatcher } from './services/webhook-dispatcher.service.js';
@@ -33,6 +35,8 @@ import { WebhookDispatcher } from './services/webhook-dispatcher.service.js';
     { provide: INTEGRATION_PROVIDERS, inject: [APP_CONFIG], useFactory: (config: AppConfig) => integrationProviders(config) },
     IntegrationSettingRepository,
     AppSettingRepository,
+    SealedValueRepository,
+    SecretResealService,
   ],
   exports: [
     MailService,

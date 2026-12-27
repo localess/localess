@@ -21,17 +21,17 @@ test.describe('Schemas → import and export', () => {
   }) => {
     await api.createSchema(space.id, {
       name: 'card',
-      type: 'NODE',
+      type: 'node',
       displayName: 'Card',
-      fields: [{ name: 'title', kind: 'TEXT', displayName: 'Title', required: true }],
+      fields: [{ name: 'title', kind: 'text', displayName: 'Title', required: true }],
     });
     await api.createSchema(space.id, {
       name: 'page',
-      type: 'ROOT',
+      type: 'root',
       displayName: 'Page',
       fields: [
-        { name: 'title', kind: 'TEXT', displayName: 'Title', translatable: true },
-        { name: 'cards', kind: 'SCHEMAS', displayName: 'Cards', schemas: ['card'] },
+        { name: 'title', kind: 'text', displayName: 'Title', translatable: true },
+        { name: 'cards', kind: 'schemas', displayName: 'Cards', schemas: ['card'] },
       ],
     });
     const targetName = uniqueName('E2E target');
@@ -68,12 +68,12 @@ test.describe('Schemas → import and export', () => {
   });
 
   test('an import updates the schemas it names and keeps the others', async ({ page, api, space, cleanup }) => {
-    await api.createSchema(space.id, { name: 'card', type: 'NODE', displayName: 'Card (new)' });
+    await api.createSchema(space.id, { name: 'card', type: 'node', displayName: 'Card (new)' });
     const targetName = uniqueName('E2E target');
     cleanup.space(targetName);
     const target = await api.createSpace(targetName);
-    await api.createSchema(target.id, { name: 'card', type: 'NODE', displayName: 'Card (old)' });
-    await api.createSchema(target.id, { name: 'banner', type: 'NODE', displayName: 'Banner' });
+    await api.createSchema(target.id, { name: 'card', type: 'node', displayName: 'Card (old)' });
+    await api.createSchema(target.id, { name: 'banner', type: 'node', displayName: 'Banner' });
     const schemas = new SchemasPage(page);
 
     // Pre-check.
@@ -102,8 +102,8 @@ test.describe('Schemas → import and export', () => {
   });
 
   test('import and export are for developers and up: an editor has no More menu', async ({ space, createUser, signInAs }) => {
-    const editor = await signInAs(await createUser({ role: 'EDITOR' }));
-    const developer = await signInAs(await createUser({ role: 'DEVELOPER' }));
+    const editor = await signInAs(await createUser({ role: 'editor' }));
+    const developer = await signInAs(await createUser({ role: 'developer' }));
 
     const asDeveloper = new SchemasPage(developer);
     await asDeveloper.goto(space.id);

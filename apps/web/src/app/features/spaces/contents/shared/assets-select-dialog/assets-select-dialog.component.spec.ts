@@ -80,7 +80,7 @@ describe('AssetsSelectDialogComponent', () => {
     await settle();
 
     expect(findAll).toHaveBeenCalledWith('space-1', expect.any(HttpParams));
-    expect(lastQuery(findAll)).toBe('page=0&size=20&fileType=IMAGE');
+    expect(lastQuery(findAll)).toBe('page=0&size=20&fileType=image');
     expect(component.dataSource.filteredData()).toEqual(assets);
     expect(component.page.total()).toBe(2);
     expect(component.page.loading()).toBe(false);
@@ -93,6 +93,18 @@ describe('AssetsSelectDialogComponent', () => {
     component.onAssetSelect(f);
 
     expect(component.selection.isSelected(f)).toBe(true);
+  });
+
+  it('does not select again a file the field already holds', () => {
+    const { component } = setup({ spaceId: 'space-1', multiple: true, picked: ['a1'] });
+    const picked = file({ id: 'a1' });
+    const other = file({ id: 'a2' });
+
+    component.onAssetSelect(picked);
+    component.onAssetSelect(other);
+
+    expect(component.isPicked(picked)).toBe(true);
+    expect(component.selection.selected.map(it => it.id)).toEqual(['a2']);
   });
 
   it('onAssetSelect() navigates into folders: one request, for the folder opened', async () => {
@@ -115,7 +127,7 @@ describe('AssetsSelectDialogComponent', () => {
     component.onAssetSelect(folder({ id: 'a', name: 'A' }));
     component.assetList.onFilterChange({ search: 'sun', scope: 'deep' });
     TestBed.tick();
-    expect(lastQuery(findAll)).toBe('page=0&size=20&fileType=IMAGE&search=sun&deep=true&parentId=a');
+    expect(lastQuery(findAll)).toBe('page=0&size=20&fileType=image&search=sun&deep=true&parentId=a');
 
     component.onAssetSelect(file({ id: 'a2', parentId: 'b' }));
     expect(component.selection.selected.map(it => it.id)).toEqual(['a1', 'a2']);

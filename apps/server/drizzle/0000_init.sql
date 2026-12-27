@@ -1,7 +1,7 @@
 CREATE TABLE "app_settings" (
 	"key" text PRIMARY KEY NOT NULL,
 	"value" jsonb NOT NULL,
-	"updated_by" uuid,
+	"updated_by_id" uuid,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL
 );
@@ -24,8 +24,8 @@ CREATE TABLE "assets" (
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
 	CONSTRAINT "assets_space_id_id_pk" PRIMARY KEY("space_id","id"),
-	CONSTRAINT "assets_kind_check" CHECK ("assets"."kind" in ('FOLDER', 'FILE')),
-	CONSTRAINT "assets_original_name_check" CHECK (("assets"."kind" = 'FILE') = ("assets"."original_name" is not null))
+	CONSTRAINT "assets_kind_check" CHECK ("assets"."kind" in ('folder', 'file')),
+	CONSTRAINT "assets_original_name_check" CHECK (("assets"."kind" = 'file') = ("assets"."original_name" is not null))
 );
 --> statement-breakpoint
 CREATE TABLE "content_link_snapshots" (
@@ -65,7 +65,7 @@ CREATE TABLE "contents" (
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
 	CONSTRAINT "contents_space_id_id_pk" PRIMARY KEY("space_id","id"),
 	CONSTRAINT "contents_slug_idx" UNIQUE NULLS NOT DISTINCT("space_id","parent_id","slug"),
-	CONSTRAINT "contents_kind_check" CHECK ("contents"."kind" in ('FOLDER', 'DOCUMENT'))
+	CONSTRAINT "contents_kind_check" CHECK ("contents"."kind" in ('folder', 'document'))
 );
 --> statement-breakpoint
 CREATE TABLE "firebase_imports" (
@@ -80,7 +80,7 @@ CREATE TABLE "firebase_imports" (
 	"started_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"heartbeat_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"finished_at" timestamp with time zone,
-	CONSTRAINT "firebase_imports_status_check" CHECK ("firebase_imports"."status" in ('RUNNING', 'FINISHED', 'FAILED'))
+	CONSTRAINT "firebase_imports_status_check" CHECK ("firebase_imports"."status" in ('running', 'finished', 'failed'))
 );
 --> statement-breakpoint
 CREATE TABLE "integration_settings" (
@@ -91,7 +91,7 @@ CREATE TABLE "integration_settings" (
 	"status" text NOT NULL,
 	"status_message" text,
 	"status_at" timestamp with time zone,
-	"updated_by" uuid,
+	"updated_by_id" uuid,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
 	CONSTRAINT "integration_settings_status_check" CHECK ("integration_settings"."status" in ('verified', 'unverified', 'rejected', 'quota'))
@@ -99,7 +99,8 @@ CREATE TABLE "integration_settings" (
 --> statement-breakpoint
 CREATE TABLE "locales" (
 	"id" text PRIMARY KEY NOT NULL,
-	"name" text NOT NULL
+	"name" text NOT NULL,
+	"search_name" text NOT NULL
 );
 --> statement-breakpoint
 CREATE TABLE "password_reset_tokens" (
@@ -123,7 +124,7 @@ CREATE TABLE "schemas" (
 	"values" jsonb,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
-	CONSTRAINT "schemas_type_check" CHECK ("schemas"."type" in ('ROOT', 'NODE', 'ENUM'))
+	CONSTRAINT "schemas_type_check" CHECK ("schemas"."type" in ('root', 'node', 'enum'))
 );
 --> statement-breakpoint
 CREATE TABLE "sessions" (
@@ -179,7 +180,7 @@ CREATE TABLE "task_logs" (
 	"message" text NOT NULL,
 	"trace" text,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
-	CONSTRAINT "task_logs_level_check" CHECK ("task_logs"."level" in ('INFO', 'WARN', 'ERROR'))
+	CONSTRAINT "task_logs_level_check" CHECK ("task_logs"."level" in ('info', 'warn', 'error'))
 );
 --> statement-breakpoint
 CREATE TABLE "tasks" (
@@ -196,8 +197,8 @@ CREATE TABLE "tasks" (
 	"finished_at" timestamp with time zone,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
-	CONSTRAINT "tasks_kind_check" CHECK ("tasks"."kind" in ('ASSET_REGEN_METADATA', 'SCHEMA_EXPORT', 'SCHEMA_IMPORT', 'TRANSLATION_EXPORT', 'TRANSLATION_IMPORT', 'TRANSLATION_TRANSLATE')),
-	CONSTRAINT "tasks_status_check" CHECK ("tasks"."status" in ('QUEUED', 'IN_PROGRESS', 'ERROR', 'FINISHED'))
+	CONSTRAINT "tasks_kind_check" CHECK ("tasks"."kind" in ('asset_regen_metadata', 'schema_export', 'schema_import', 'translation_export', 'translation_import', 'translation_translate')),
+	CONSTRAINT "tasks_status_check" CHECK ("tasks"."status" in ('queued', 'in_progress', 'error', 'finished'))
 );
 --> statement-breakpoint
 CREATE TABLE "tokens" (
@@ -242,17 +243,9 @@ CREATE TABLE "user_credentials" (
 	"user_id" uuid PRIMARY KEY NOT NULL,
 	"password_hash" text NOT NULL,
 	"hash_algo" text NOT NULL,
+	"password_change_required" boolean DEFAULT false NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
 	CONSTRAINT "user_credentials_hash_algo_check" CHECK ("user_credentials"."hash_algo" in ('argon2id'))
-);
---> statement-breakpoint
-CREATE TABLE "user_identities" (
-	"user_id" uuid NOT NULL,
-	"provider" text NOT NULL,
-	"provider_subject" text NOT NULL,
-	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
-	CONSTRAINT "user_identities_provider_provider_subject_pk" PRIMARY KEY("provider","provider_subject"),
-	CONSTRAINT "user_identities_provider_check" CHECK ("user_identities"."provider" in ('google', 'microsoft'))
 );
 --> statement-breakpoint
 CREATE TABLE "users" (
@@ -265,7 +258,7 @@ CREATE TABLE "users" (
 	"role" text,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
-	CONSTRAINT "users_role_check" CHECK ("users"."role" in ('ADMIN', 'DEVELOPER', 'EDITOR', 'TRANSLATOR', 'VIEWER'))
+	CONSTRAINT "users_role_check" CHECK ("users"."role" in ('admin', 'developer', 'editor', 'translator', 'viewer'))
 );
 --> statement-breakpoint
 CREATE TABLE "webhook_logs" (
@@ -286,8 +279,8 @@ CREATE TABLE "webhook_logs" (
 	"response_body_truncated" boolean,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	CONSTRAINT "webhook_logs_event_check" CHECK ("webhook_logs"."event" in ('content.published', 'content.unpublished', 'content.changed', 'translation.published', 'translation.changed')),
-	CONSTRAINT "webhook_logs_status_check" CHECK ("webhook_logs"."status" in ('SUCCESS', 'FAILURE')),
-	CONSTRAINT "webhook_logs_error_type_check" CHECK ("webhook_logs"."error_type" in ('TIMEOUT', 'NETWORK', 'HTTP'))
+	CONSTRAINT "webhook_logs_status_check" CHECK ("webhook_logs"."status" in ('success', 'failure')),
+	CONSTRAINT "webhook_logs_error_type_check" CHECK ("webhook_logs"."error_type" in ('timeout', 'network', 'http', 'secret'))
 );
 --> statement-breakpoint
 CREATE TABLE "webhooks" (
@@ -304,7 +297,7 @@ CREATE TABLE "webhooks" (
 	CONSTRAINT "webhooks_events_check" CHECK ("webhooks"."events" <@ array['content.published', 'content.unpublished', 'content.changed', 'translation.published', 'translation.changed']::text[])
 );
 --> statement-breakpoint
-ALTER TABLE "app_settings" ADD CONSTRAINT "app_settings_updated_by_users_id_fk" FOREIGN KEY ("updated_by") REFERENCES "public"."users"("id") ON DELETE set null ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "app_settings" ADD CONSTRAINT "app_settings_updated_by_id_users_id_fk" FOREIGN KEY ("updated_by_id") REFERENCES "public"."users"("id") ON DELETE set null ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "assets" ADD CONSTRAINT "assets_space_id_spaces_id_fk" FOREIGN KEY ("space_id") REFERENCES "public"."spaces"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "assets" ADD CONSTRAINT "assets_parent_fk" FOREIGN KEY ("space_id","parent_id") REFERENCES "public"."assets"("space_id","id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "content_link_snapshots" ADD CONSTRAINT "content_link_snapshots_space_id_spaces_id_fk" FOREIGN KEY ("space_id") REFERENCES "public"."spaces"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
@@ -312,7 +305,7 @@ ALTER TABLE "content_snapshots" ADD CONSTRAINT "content_snapshots_space_id_conte
 ALTER TABLE "contents" ADD CONSTRAINT "contents_space_id_spaces_id_fk" FOREIGN KEY ("space_id") REFERENCES "public"."spaces"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "contents" ADD CONSTRAINT "contents_parent_fk" FOREIGN KEY ("space_id","parent_id") REFERENCES "public"."contents"("space_id","id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "firebase_imports" ADD CONSTRAINT "firebase_imports_space_id_spaces_id_fk" FOREIGN KEY ("space_id") REFERENCES "public"."spaces"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
-ALTER TABLE "integration_settings" ADD CONSTRAINT "integration_settings_updated_by_users_id_fk" FOREIGN KEY ("updated_by") REFERENCES "public"."users"("id") ON DELETE set null ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "integration_settings" ADD CONSTRAINT "integration_settings_updated_by_id_users_id_fk" FOREIGN KEY ("updated_by_id") REFERENCES "public"."users"("id") ON DELETE set null ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "password_reset_tokens" ADD CONSTRAINT "password_reset_tokens_user_id_users_id_fk" FOREIGN KEY ("user_id") REFERENCES "public"."users"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "schemas" ADD CONSTRAINT "schemas_space_id_spaces_id_fk" FOREIGN KEY ("space_id") REFERENCES "public"."spaces"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "sessions" ADD CONSTRAINT "sessions_user_id_users_id_fk" FOREIGN KEY ("user_id") REFERENCES "public"."users"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
@@ -327,7 +320,6 @@ ALTER TABLE "tokens" ADD CONSTRAINT "tokens_space_id_spaces_id_fk" FOREIGN KEY (
 ALTER TABLE "translation_snapshots" ADD CONSTRAINT "translation_snapshots_space_id_spaces_id_fk" FOREIGN KEY ("space_id") REFERENCES "public"."spaces"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "translations" ADD CONSTRAINT "translations_space_id_spaces_id_fk" FOREIGN KEY ("space_id") REFERENCES "public"."spaces"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "user_credentials" ADD CONSTRAINT "user_credentials_user_id_users_id_fk" FOREIGN KEY ("user_id") REFERENCES "public"."users"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
-ALTER TABLE "user_identities" ADD CONSTRAINT "user_identities_user_id_users_id_fk" FOREIGN KEY ("user_id") REFERENCES "public"."users"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "webhook_logs" ADD CONSTRAINT "webhook_logs_webhook_id_webhooks_id_fk" FOREIGN KEY ("webhook_id") REFERENCES "public"."webhooks"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "webhooks" ADD CONSTRAINT "webhooks_space_id_spaces_id_fk" FOREIGN KEY ("space_id") REFERENCES "public"."spaces"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 CREATE UNIQUE INDEX "assets_legacy_idx" ON "assets" USING btree ("space_id","legacy_id");--> statement-breakpoint
@@ -335,21 +327,22 @@ CREATE INDEX "assets_parent_idx" ON "assets" USING btree ("space_id","parent_id"
 CREATE INDEX "assets_kind_idx" ON "assets" USING btree ("space_id","kind","name");--> statement-breakpoint
 CREATE INDEX "contents_parent_idx" ON "contents" USING btree ("space_id","parent_id","kind" DESC NULLS LAST,"name");--> statement-breakpoint
 CREATE INDEX "contents_kind_idx" ON "contents" USING btree ("space_id","kind","name");--> statement-breakpoint
-CREATE UNIQUE INDEX "firebase_imports_running_idx" ON "firebase_imports" USING btree ("status") WHERE "firebase_imports"."status" = 'RUNNING';--> statement-breakpoint
+CREATE UNIQUE INDEX "firebase_imports_running_idx" ON "firebase_imports" USING btree ("status") WHERE "firebase_imports"."status" = 'running';--> statement-breakpoint
 CREATE UNIQUE INDEX "firebase_imports_space_idx" ON "firebase_imports" USING btree ("space_id");--> statement-breakpoint
 CREATE UNIQUE INDEX "firebase_imports_source_idx" ON "firebase_imports" USING btree ("source_space_id") WHERE "firebase_imports"."space_id" is not null;--> statement-breakpoint
+CREATE INDEX "password_reset_tokens_user_idx" ON "password_reset_tokens" USING btree ("user_id");--> statement-breakpoint
 CREATE UNIQUE INDEX "schemas_name_idx" ON "schemas" USING btree ("space_id","name");--> statement-breakpoint
 CREATE INDEX "sessions_user_idx" ON "sessions" USING btree ("user_id");--> statement-breakpoint
 CREATE INDEX "space_environments_space_idx" ON "space_environments" USING btree ("space_id","position");--> statement-breakpoint
 CREATE INDEX "storage_deletions_due_idx" ON "storage_deletions" USING btree ("not_before");--> statement-breakpoint
 CREATE INDEX "task_logs_task_idx" ON "task_logs" USING btree ("task_id","created_at");--> statement-breakpoint
 CREATE INDEX "tasks_space_idx" ON "tasks" USING btree ("space_id","created_at" DESC NULLS LAST);--> statement-breakpoint
-CREATE INDEX "tasks_queue_idx" ON "tasks" USING btree ("created_at") WHERE "tasks"."status" = 'QUEUED';--> statement-breakpoint
-CREATE UNIQUE INDEX "tasks_running_space_idx" ON "tasks" USING btree ("space_id") WHERE "tasks"."status" = 'IN_PROGRESS';--> statement-breakpoint
+CREATE INDEX "tasks_created_by_idx" ON "tasks" USING btree ("created_by_id");--> statement-breakpoint
+CREATE INDEX "tasks_queue_idx" ON "tasks" USING btree ("created_at") WHERE "tasks"."status" = 'queued';--> statement-breakpoint
+CREATE UNIQUE INDEX "tasks_running_space_idx" ON "tasks" USING btree ("space_id") WHERE "tasks"."status" = 'in_progress';--> statement-breakpoint
 CREATE INDEX "tokens_space_idx" ON "tokens" USING btree ("space_id","created_at" DESC NULLS LAST);--> statement-breakpoint
 CREATE UNIQUE INDEX "translations_key_idx" ON "translations" USING btree ("space_id","key");--> statement-breakpoint
 CREATE INDEX "translations_key_bytes_idx" ON "translations" USING btree ("space_id","key" COLLATE "C");--> statement-breakpoint
-CREATE INDEX "user_identities_user_idx" ON "user_identities" USING btree ("user_id");--> statement-breakpoint
 CREATE UNIQUE INDEX "users_email_idx" ON "users" USING btree (lower("email"));--> statement-breakpoint
 CREATE INDEX "webhook_logs_webhook_idx" ON "webhook_logs" USING btree ("webhook_id","created_at" DESC NULLS LAST);--> statement-breakpoint
 CREATE INDEX "webhooks_space_idx" ON "webhooks" USING btree ("space_id","name");

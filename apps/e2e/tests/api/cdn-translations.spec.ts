@@ -4,7 +4,7 @@ import { expect, test, uniqueName } from '../support/fixtures';
 // admin's session. Test data goes through `api`, which has its own.
 test.use({ storageState: { cookies: [], origins: [] } });
 
-const cdn = (spaceId: string, locale: string) => `/api/v1/spaces/${spaceId}/translations/${locale}`;
+const cdn = (spaceId: string, locale: string) => `/api/cdn/v1/spaces/${spaceId}/translations/${locale}`;
 
 test.describe('CDN API → translations', () => {
   test('serves published translations to a public token, with the default locale as fallback @smoke', async ({ api, space, request }) => {

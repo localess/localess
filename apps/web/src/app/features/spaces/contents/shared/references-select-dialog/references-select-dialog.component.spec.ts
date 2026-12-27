@@ -127,4 +127,38 @@ describe('ReferencesSelectDialogComponent', () => {
     component.navigateToFolder(null);
     expect(component.trail()).toEqual([]);
   });
+
+  it("opens in the folder the field's path names, and goes no further up", async () => {
+    const { component, findAll } = setup({ spaceId: 'space-1', path: '/a/' });
+    await settle();
+
+    expect(component.path).toBe('a');
+    expect(component.pathFolder()?.id).toBe('a');
+    expect(lastQuery(findAll)).toContain('parentId=a');
+    component.onRowSelect(folder({ id: 'b', name: 'B', fullSlug: 'a/b' }));
+    expect(component.trail().map(it => it.name)).toEqual(['B']);
+
+    component.navigateToFolder(null);
+    expect(component.folderId()).toBe('a');
+    expect(component.trail()).toEqual([]);
+  });
+
+  it('does not select again a document the field already holds', () => {
+    const { component } = setup({ spaceId: 'space-1', multiple: true, picked: ['d1'] });
+    const picked = { id: 'd1', kind: ContentKind.DOCUMENT } as Content;
+    const other = { id: 'd2', kind: ContentKind.DOCUMENT } as Content;
+
+    component.onRowSelect(picked);
+    component.onRowSelect(other);
+
+    expect(component.isPicked(picked)).toBe(true);
+    expect(component.selection.selected.map(it => it.id)).toEqual(['d2']);
+  });
+
+  it('offers the whole space when the path names no folder', () => {
+    const { component } = setup({ spaceId: 'space-1', path: 'missing' });
+
+    expect(component.pathFolder()).toBeUndefined();
+    expect(component.folderId()).toBeNull();
+  });
 });

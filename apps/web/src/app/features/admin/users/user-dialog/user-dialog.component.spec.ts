@@ -24,14 +24,14 @@ describe('UserDialogComponent', () => {
   it('starts without a role (None) when there is no data, and takes the given one', () => {
     expect(setup(null).component.form.value).toEqual({ role: '' });
     TestBed.resetTestingModule();
-    expect(setup({ role: 'TRANSLATOR' }).component.form.value).toEqual({ role: 'TRANSLATOR' });
+    expect(setup({ role: 'translator' }).component.form.value).toEqual({ role: 'translator' });
   });
 
   it('closes with the role when saved, None as null', () => {
-    const { component, close } = setup({ role: 'ADMIN' });
+    const { component, close } = setup({ role: 'admin' });
 
     component.save();
-    expect(close).toHaveBeenLastCalledWith({ role: 'ADMIN' });
+    expect(close).toHaveBeenLastCalledWith({ role: 'admin' });
 
     component.form.controls['role'].setValue('');
     component.save();

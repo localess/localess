@@ -41,7 +41,7 @@ describe('app API: the contents template (contents_fields)', () => {
 
   beforeAll(async () => {
     t = await createTestApp({ LOCALESS_TEST_TEMPLATES: 'true' });
-    admin = api(t, await userWithAccess(t, 'admin@example.com', { role: 'ADMIN' }));
+    admin = api(t, await userWithAccess(t, 'admin@example.com', { role: 'admin' }));
   });
 
   afterAll(() => t?.close());
@@ -103,10 +103,10 @@ describe('app API: the contents template (contents_fields)', () => {
     const id = (name: string) => all.find(it => it.name === name)!.id;
 
     const [token] = (await admin.get(`/api/app/spaces/${space.id}/tokens`)).json().items;
-    const doc = (name: string, query: string) => cdn(t, `/api/v1/spaces/${space.id}/contents/${id(name)}?token=${token.token}${query}`);
+    const doc = (name: string, query: string) => cdn(t, `/api/cdn/v1/spaces/${space.id}/contents/${id(name)}?token=${token.token}${query}`);
     expect((await doc('All fields (plain)', '')).statusCode).toBe(404);
     const plainDe = (await doc('All fields (plain)', '&version=draft&locale=de')).json();
-    expect(plainDe.data).toMatchObject({ text: 'Plain text', number: 7, reference: { kind: 'REFERENCE', uri: id('Alpha') } });
+    expect(plainDe.data).toMatchObject({ text: 'Plain text', number: 7, reference: { kind: 'reference', uri: id('Alpha') } });
     const translatedDe = (await doc('All fields (translated)', '&version=draft&locale=de')).json();
     expect(translatedDe.data).toMatchObject({ text: 'Text (de)', number: 20 });
     const translatedEn = (await doc('All fields (translated)', '&version=draft&locale=en&resolveAsset=true')).json();
@@ -120,7 +120,7 @@ describe('app API: the contents template (contents_fields)', () => {
       ...CONTENTS_FIELDS_TEMPLATE,
       contents: [
         ...CONTENTS_FIELDS_TEMPLATE.contents!,
-        { key: 'bad', kind: 'DOCUMENT' as const, name: 'Bad', slug: 'bad', parent: 'nope', schema: 'target' },
+        { key: 'bad', kind: 'document' as const, name: 'Bad', slug: 'bad', parent: 'nope', schema: 'target' },
       ],
     };
     await expect(t.app.get(SpaceService).createFromTemplate('Broken', broken)).rejects.toThrow('Unknown template key: nope');

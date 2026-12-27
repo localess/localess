@@ -1,12 +1,15 @@
 import type { ContentData, ContentValue } from '@localess/shared';
 import { zContentValue } from '@localess/shared/zod';
 
+import { legacyPointerKind } from '../../../shared/utils/legacy-kinds.js';
+
 /*
  * Firestore stored a document's data unchecked. The `contents.data` column holds blocks of known values
  * (`zContentData`), so an imported document's data is brought to that shape: a block's legacy `schema` key is removed,
  * its value becoming `_schema` when the block has none (as the editor's `normalizeContent` does) or repeating it, a root without `_id`/`_schema` gets them, `null`s and empty
- * arrays go (the editor drops them too), a link without a target gets the editor's default (`_self`), and a value of
- * no known shape is dropped with a warning naming its path.
+ * arrays go (the editor drops them too), the `kind` of a link, reference or asset is spelled in lower case (Firebase spelled
+ * it `LINK`), a link without a target gets the editor's default (`_self`), and a value of no known shape is dropped with
+ * a warning naming its path.
  */
 
 type Raw = Record<string, unknown>;
@@ -45,8 +48,9 @@ function cleanValue(value: unknown, path: string, warn: (message: string) => voi
   if (value === null || value === undefined) return undefined;
   if (Array.isArray(value) && value.length === 0) return undefined;
   if (isBlockLike(value)) return cleanBlock(value, path, warn);
+  value = legacyPointerKind(value);
   // Links saved before the editor set a target open in the same tab, its default.
-  if (isObject(value) && value['kind'] === 'LINK' && value['target'] === undefined) value = { ...value, target: '_self' };
+  if (isObject(value) && value['kind'] === 'link' && value['target'] === undefined) value = { ...value, target: '_self' };
   if (Array.isArray(value) && value.every(isBlockLike)) return value.map((it, index) => cleanBlock(it, `${path}.${index}`, warn));
   if (zContentValue.safeParse(value).success) return value as ContentValue;
   warn(`'${path}' is not a known value, dropped`);

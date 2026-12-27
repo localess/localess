@@ -11,9 +11,9 @@ test.describe('Contents → form validation', () => {
     const sizes = uniqueId('Sizes');
     await createEnum(api, space.id, sizes, [{ name: 'Small', value: 's' }]);
     const schema = await pageSchema(api, space, [
-      { name: 'title', kind: 'TEXT', displayName: 'Title', required: true },
-      { name: 'count', kind: 'NUMBER', displayName: 'Count', required: true },
-      { name: 'size', kind: 'OPTION', displayName: 'Size', source: sizes, required: true },
+      { name: 'title', kind: 'text', displayName: 'Title', required: true },
+      { name: 'count', kind: 'number', displayName: 'Count', required: true },
+      { name: 'size', kind: 'option', displayName: 'Size', source: sizes, required: true },
     ]);
     const doc = await api.createDocument(space.id, { name: 'Product', slug: 'product', schema: schema.name });
     const contents = new ContentsPage(page);
@@ -49,9 +49,9 @@ test.describe('Contents → form validation', () => {
       { name: 'Three', value: 'three' },
     ]);
     const schema = await pageSchema(api, space, [
-      { name: 'code', kind: 'TEXT', displayName: 'Code', minLength: 3, maxLength: 8 },
-      { name: 'price', kind: 'NUMBER', displayName: 'Price', minValue: 0, maxValue: 100 },
-      { name: 'tags', kind: 'OPTIONS', displayName: 'Tags', source: tags, minValues: 2, maxValues: 2 },
+      { name: 'code', kind: 'text', displayName: 'Code', minLength: 3, maxLength: 8 },
+      { name: 'price', kind: 'number', displayName: 'Price', minValue: 0, maxValue: 100 },
+      { name: 'tags', kind: 'options', displayName: 'Tags', source: tags, minValues: 2, maxValues: 2 },
     ]);
     const doc = await api.createDocument(space.id, { name: 'Item', slug: 'item', schema: schema.name });
     const contents = new ContentsPage(page);
@@ -88,7 +88,7 @@ test.describe('Contents → form validation', () => {
 
   test('an error in another locale is found on Save', async ({ page, api, space }) => {
     await api.addLocale(space.id, 'de');
-    const schema = await pageSchema(api, space, [{ name: 'title', kind: 'TEXT', displayName: 'Title', translatable: true, minLength: 3 }]);
+    const schema = await pageSchema(api, space, [{ name: 'title', kind: 'text', displayName: 'Title', translatable: true, minLength: 3 }]);
     const doc = await api.createDocument(space.id, { name: 'Home', slug: 'home', schema: schema.name });
     const contents = new ContentsPage(page);
     const stored = (await contentById(api, space.id, doc.id)).data;
@@ -112,7 +112,7 @@ test.describe('Contents → form validation', () => {
     space,
     request,
   }) => {
-    const schema = await pageSchema(api, space, [{ name: 'title', kind: 'TEXT', displayName: 'Title', required: true, maxLength: 3 }]);
+    const schema = await pageSchema(api, space, [{ name: 'title', kind: 'text', displayName: 'Title', required: true, maxLength: 3 }]);
     const doc = await api.createDocument(space.id, { name: 'Raw', slug: 'raw', schema: schema.name });
 
     const response = await request.put(`/api/app/spaces/${space.id}/contents/${doc.id}/data`, {

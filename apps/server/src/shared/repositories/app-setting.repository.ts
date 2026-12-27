@@ -26,8 +26,8 @@ export class AppSettingRepository {
     await transaction(this.db, tx, async t => {
       await t
         .insert(appSettings)
-        .values({ key, value, updatedBy })
-        .onConflictDoUpdate({ target: appSettings.key, set: { value, updatedBy } });
+        .values({ key, value, updatedById: updatedBy })
+        .onConflictDoUpdate({ target: appSettings.key, set: { value, updatedById: updatedBy } });
       await this.eventService.publish({ spaceId: null, entity, id: key, op: 'updated' }, t);
     });
   }

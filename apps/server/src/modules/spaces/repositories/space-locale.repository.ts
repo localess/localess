@@ -1,6 +1,6 @@
-import type { SpaceLocalePageable } from '@localess/shared';
+import { searchText, type SpaceLocalePageable } from '@localess/shared';
 import { ConflictException, Inject, Injectable } from '@nestjs/common';
-import { and, asc, desc, eq, ilike, inArray, or, type SQL, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, ilike, inArray, like, or, type SQL, sql } from 'drizzle-orm';
 
 import { DATABASE, type Database } from '../../../infra/database/database.module.js';
 import { locales, spaceLocales } from '../../../infra/database/schema.js';
@@ -132,7 +132,10 @@ export class SpaceLocaleRepository {
     });
   }
 
-  /** The space's locales, and the query's search (the locale's id or name); `columns`: the table's, as the query names it. */
+  /**
+   * The space's locales, and the query's search: the locale's id, or its name ignoring case and diacritics (`maori` finds
+   * `Māori`, through `search_name`); `columns`: the table's, as the query names it.
+   */
   private where(columns: Pick<typeof spaceLocales, 'spaceId' | 'localeId'>, spaceId: string, query: SpaceLocalePageable): SQL | undefined {
     const conditions: SQL[] = [eq(columns.spaceId, spaceId)];
     if (query.search) {
@@ -140,7 +143,7 @@ export class SpaceLocaleRepository {
       const matching = this.db
         .select({ id: locales.id })
         .from(locales)
-        .where(or(ilike(locales.id, pattern), ilike(locales.name, pattern)));
+        .where(or(ilike(locales.id, pattern), like(locales.searchName, containsPattern(searchText(query.search)))));
       conditions.push(inArray(columns.localeId, matching));
     }
     return and(...conditions);

@@ -14,9 +14,18 @@ test.describe.configure({ mode: 'serial' });
 
 test.describe('Limits', () => {
   test('a file over the upload limit is refused with a reason, and nothing is stored', async ({ page }) => {
-    // Sign in (this server has no stored session) and make a space.
-    const login = await page.request.post('/api/auth/login', { headers: CSRF, data: ADMIN });
+    // Sign in (this server has no stored session), replace the seeded password (nothing else is allowed before), and
+    // make a space.
+    const login = await page.request.post('/api/auth/login', {
+      headers: CSRF,
+      data: { email: ADMIN.email, password: ADMIN.initialPassword },
+    });
     expect(login.ok(), `sign in: ${login.status()}`).toBeTruthy();
+    const changed = await page.request.put('/api/app/me/password', {
+      headers: CSRF,
+      data: { currentPassword: ADMIN.initialPassword, newPassword: ADMIN.password },
+    });
+    expect(changed.ok(), `change the seeded password: ${changed.status()}`).toBeTruthy();
     const space = (await (
       await page.request.post('/api/app/spaces', { headers: CSRF, data: { name: uniqueName('E2E Limits') } })
     ).json()) as {

@@ -114,7 +114,7 @@ export class EditEnumComponent implements OnInit, DirtyFormGuardComponent {
     displayName: this.fb.control<string | undefined>(undefined, SchemaValidator.DISPLAY_NAME),
     description: this.fb.control<string | undefined>(undefined, SchemaValidator.DESCRIPTION),
     labels: this.fb.control<string[] | undefined>([]),
-    values: this.fb.array<SchemaEnumValue>([]),
+    values: this.fb.array<SchemaEnumValue>([], SchemaValidator.uniqueEnumValues),
   });
 
   readonly separatorKeysCodes = [ENTER, COMMA, SPACE] as const;

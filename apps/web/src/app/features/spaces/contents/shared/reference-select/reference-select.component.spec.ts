@@ -14,7 +14,7 @@ function doc(id: string, name: string): ContentDocument {
 }
 
 describe('ReferenceSelectComponent', () => {
-  function setup(uri: string | null, kind: SchemaFieldKind.REFERENCE | null = SchemaFieldKind.REFERENCE) {
+  function setup(uri: string | null, kind: SchemaFieldKind.REFERENCE | null = SchemaFieldKind.REFERENCE, path?: string) {
     // What SpaceStore holds.
     const contentById = signal(new Map([doc('c1', 'Page'), doc('c2', 'New')].map(it => [it.id, it])));
     const open = vi.fn();
@@ -23,14 +23,14 @@ describe('ReferenceSelectComponent', () => {
     TestBed.configureTestingModule({
       providers: [
         { provide: HlmDialogService, useValue: { open } },
-        { provide: SpaceStore, useValue: { contentById } },
+        { provide: SpaceStore, useValue: { contentById, contentsLoaded: signal(true) } },
       ],
     });
     const fb = TestBed.inject(FormBuilder);
     const form = fb.group({ uri: fb.control(uri), kind: fb.control(kind) });
     const fixture = TestBed.createComponent(ReferenceSelectComponent);
     fixture.componentRef.setInput('form', form);
-    fixture.componentRef.setInput('component', {} as unknown as SchemaFieldReference);
+    fixture.componentRef.setInput('component', { path } as unknown as SchemaFieldReference);
     fixture.componentRef.setInput('space', { id: 'space-1' } as Space);
     fixture.detectChanges();
     return { component: fixture.componentInstance, contentById, open, form };
@@ -52,6 +52,28 @@ describe('ReferenceSelectComponent', () => {
     expect(setup(null).component.content()).toBeUndefined();
     TestBed.resetTestingModule();
     expect(setup('gone').component.content()).toBeUndefined();
+  });
+
+  it('marks a reference to a document gone from the space, to remove', () => {
+    expect(setup('c1').component.missing()).toBe(false);
+    TestBed.resetTestingModule();
+    expect(setup(null).component.missing()).toBe(false);
+    TestBed.resetTestingModule();
+    const { component, form } = setup('gone');
+    expect(component.missing()).toBe(true);
+
+    component.deleteReference();
+    expect(component.missing()).toBe(false);
+    expect(form.value.uri).toBeNull();
+  });
+
+  it("opens the picker in the field's path", () => {
+    const { component, open } = setup(null, SchemaFieldKind.REFERENCE, 'blog');
+    open.mockReturnValue({ closed$: of(undefined) });
+
+    component.openReferenceSelectDialog();
+
+    expect(open.mock.calls[0][1].context).toMatchObject({ spaceId: 'space-1', multiple: false, path: 'blog' });
   });
 
   it('openReferenceSelectDialog() sets the content and form fields from the dialog result', () => {

@@ -1,6 +1,6 @@
 /**
  * What the "Translations (large)" template (`translations_large`, a test template) holds, written from its rule in
- * docs/superpowers/plans/2026-10-17-space-templates.md, not imported from the server: a generator bug must fail a test,
+ * docs/roadmap/space-templates.md, not imported from the server: a generator bug must fail a test,
  * not move its expectation along.
  *
  * Keys `section{SS}.page{PP}.{field}` (sections 01–20, pages 01–50, the 10 fields), values

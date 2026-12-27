@@ -4,6 +4,7 @@ import { SetMetadata } from '@nestjs/common';
 export const IS_PUBLIC = 'localess:isPublic';
 export const REQUIRED_ROLES = 'localess:requiredRoles';
 export const SIGNED_IN = 'localess:signedIn';
+export const BEFORE_PASSWORD_CHANGE = 'localess:beforePasswordChange';
 
 /** Routes authenticated by an API token, not a session: `AuthGuard` leaves them to their own guard. */
 export const AUTH_KIND = 'localess:authKind';
@@ -21,8 +22,8 @@ export interface CdnTokenRule {
 export const Public = () => SetMetadata(IS_PUBLIC, true);
 
 /**
- * The signed-in user's role must be `roles`, or one of the list: `@RequireRole('ADMIN')`, `@RequireRole(CONTENT_WRITERS)`
- * (the lists of `@localess/shared` `roles.ts`, which the web's guards read too). `ADMIN` passes only where it is named.
+ * The signed-in user's role must be `roles`, or one of the list: `@RequireRole('admin')`, `@RequireRole(CONTENT_WRITERS)`
+ * (the lists of `@localess/shared` `roles.ts`, which the web's guards read too). `admin` passes only where it is named.
  * On a method it replaces the controller's. Every session route declares this or `@SignedIn()`: one with neither is refused.
  */
 export const RequireRole = (roles: UserRole | readonly UserRole[]) =>
@@ -33,3 +34,9 @@ export const RequireRole = (roles: UserRole | readonly UserRole[]) =>
  * signed in. Declared on purpose, so a route that forgot its `@RequireRole` is refused instead of open to every session.
  */
 export const SignedIn = () => SetMetadata(SIGNED_IN, true);
+
+/**
+ * Reachable while the user must still replace a password someone else chose (`passwordChangeRequired`): who is signed
+ * in and changing the password. Every other session route answers 403 `PASSWORD_CHANGE_REQUIRED` until then.
+ */
+export const AllowBeforePasswordChange = () => SetMetadata(BEFORE_PASSWORD_CHANGE, true);

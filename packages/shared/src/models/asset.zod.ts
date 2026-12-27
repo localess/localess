@@ -54,14 +54,14 @@ export const zAssetPageable = zPageable(ASSET_SORT_FIELDS, 'name').extend({
     .enum(['true', 'false'])
     .optional()
     .transform(it => it === 'true'),
-  kind: z.enum(['FOLDER', 'FILE']).optional(),
+  kind: z.enum(['folder', 'file']).optional(),
   fileType: z.enum(AssetFileType).optional(),
   search: zSearch,
 });
 export type AssetPageable = z.infer<typeof zAssetPageable>;
 
 /** `GET …/assets/count?kind=`: every asset, or one kind. */
-export const zAssetCountQuery = z.object({ kind: z.enum(['FOLDER', 'FILE']).optional() });
+export const zAssetCountQuery = z.object({ kind: z.enum(['folder', 'file']).optional() });
 export type AssetCountQuery = z.infer<typeof zAssetCountQuery>;
 
 /** `POST …/assets/folders`. A folder is a name in a place: file fields are refused, not ignored. */

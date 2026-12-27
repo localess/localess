@@ -3,8 +3,12 @@ import { describe, expect, it } from 'vitest';
 
 import { buildDocumentStorage } from './content-extract.js';
 
-function schemaOf(fields: { name: string; kind: SchemaFieldKind; translatable?: boolean }[], id = 'root-1'): Schema {
-  return { id, type: SchemaType.ROOT, fields } as unknown as Schema;
+function schemaOf(
+  fields: { name: string; kind: SchemaFieldKind; translatable?: boolean; schemas?: string[] }[],
+  id = 'root-1',
+  type = SchemaType.ROOT,
+): Schema {
+  return { id, type, fields } as unknown as Schema;
 }
 
 function schemasMap(...schemas: Schema[]): Map<string, Schema> {
@@ -71,8 +75,8 @@ describe('extractContent', () => {
       hero: { _id: '2', _schema: 'block', label: 'Hello', label_i18n_de: 'Hallo' },
     };
     const schemas = schemasMap(
-      schemaOf([{ name: 'hero', kind: SchemaFieldKind.SCHEMA }]),
-      schemaOf([{ name: 'label', kind: SchemaFieldKind.TEXT, translatable: true }], 'block'),
+      schemaOf([{ name: 'hero', kind: SchemaFieldKind.SCHEMA, schemas: ['block'] }]),
+      schemaOf([{ name: 'label', kind: SchemaFieldKind.TEXT, translatable: true }], 'block', SchemaType.NODE),
     );
 
     expect(extractContent(content, schemas, 'de').hero).toMatchObject({ label: 'Hallo' });
@@ -88,8 +92,8 @@ describe('extractContent', () => {
       ],
     };
     const schemas = schemasMap(
-      schemaOf([{ name: 'rows', kind: SchemaFieldKind.SCHEMAS }]),
-      schemaOf([{ name: 'label', kind: SchemaFieldKind.TEXT, translatable: true }], 'block'),
+      schemaOf([{ name: 'rows', kind: SchemaFieldKind.SCHEMAS, schemas: ['block'] }]),
+      schemaOf([{ name: 'label', kind: SchemaFieldKind.TEXT, translatable: true }], 'block', SchemaType.NODE),
     );
 
     const rows = extractContent(content, schemas, 'de').rows as ContentData[];
@@ -111,12 +115,12 @@ describe('extractContent', () => {
   });
 
   it('ignores a leftover translatable flag on a REFERENCE field, serving the shared value', () => {
-    const shared = { kind: 'REFERENCE' as const, uri: 'doc-en' };
+    const shared = { kind: 'reference' as const, uri: 'doc-en' };
     const content: ContentData = {
       _id: '1',
       _schema: 'root-1',
       author: shared,
-      author_i18n_de: { kind: 'REFERENCE' as const, uri: 'doc-de' },
+      author_i18n_de: { kind: 'reference' as const, uri: 'doc-de' },
     };
     const schemas = schemasMap(schemaOf([{ name: 'author', kind: SchemaFieldKind.REFERENCE, translatable: true }]));
 
@@ -151,7 +155,7 @@ describe('buildDocumentStorage', () => {
     expect(buildDocumentStorage(document, schemas, 'de')).toEqual({
       id: 'doc-1',
       name: 'Home',
-      kind: 'DOCUMENT',
+      kind: 'document',
       locale: 'de',
       slug: 'home',
       fullSlug: 'home',

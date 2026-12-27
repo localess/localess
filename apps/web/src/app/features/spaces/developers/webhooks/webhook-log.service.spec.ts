@@ -30,8 +30,8 @@ describe('WebhookLogService', () => {
   it('findAll() reads one page of the logs with the query', async () => {
     const service = setup();
     const page = { items: [{ id: '1' }], page: 0, size: 20, total: 1 };
-    const result = firstValueFrom(service.findAll('space-1', 'w1', new HttpParams().set('page', 0).append('status', 'FAILURE')));
-    http.expectOne({ method: 'GET', url: `${base}/w1/logs?page=0&status=FAILURE` }).flush(page);
+    const result = firstValueFrom(service.findAll('space-1', 'w1', new HttpParams().set('page', 0).append('status', 'failure')));
+    http.expectOne({ method: 'GET', url: `${base}/w1/logs?page=0&status=failure` }).flush(page);
     expect(await result).toEqual(page);
   });
 

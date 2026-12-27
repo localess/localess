@@ -1,12 +1,17 @@
-import { TokenType, WebhookEvent } from '@localess/shared';
+import { SchemaFieldKind, SchemaType, TokenType, WebhookEvent } from '@localess/shared';
 import { and, eq } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, MockInstance, vi } from 'vitest';
 
+import serverPackage from '../package.json' with { type: 'json' };
 import { newUuid } from '../src/infra/database/id.js';
 import { schemas, tokens, translations } from '../src/infra/database/schema.js';
 import { EventService } from '../src/infra/events/event.service.js';
+import { SchemaRepository } from '../src/modules/schemas/repositories/schema.repository.js';
+import { SchemaService } from '../src/modules/schemas/services/schema.service.js';
+import { SchemaTransferRepository } from '../src/modules/tasks/repositories/schema-transfer.repository.js';
 import { WebhookDispatcher } from '../src/shared/services/webhook-dispatcher.service.js';
 import { newApiToken } from '../src/shared/utils/api-token-format.js';
+import type { SchemaPushPlan } from '../src/shared/utils/schema.utils.js';
 import { S1, S2 } from './ids.js';
 import { seedContent, seedSpace, seedTranslations, TOKEN_MANAGEMENT, TOKEN_PUBLIC, TOKEN_READ, tokenRow } from './seed.js';
 import { buildDrafts, createTestApp, draftSnapshots, insertSpace, TestApp } from './test-app.js';
@@ -23,7 +28,7 @@ describe('management API', () => {
 
   afterAll(() => t?.close());
 
-  const base = `/api/manage/v1/spaces/${S1}`;
+  const base = `/api/management/v1/spaces/${S1}`;
   /** `Authorization: Bearer <value>`; `null` sends no header. */
   const bearer = (value: string | null = TOKEN_MANAGEMENT): Record<string, string> => (value ? { authorization: `Bearer ${value}` } : {});
   const get = (url: string, value: string | null = TOKEN_MANAGEMENT) => t.request({ method: 'GET', url, headers: bearer(value) });
@@ -73,30 +78,45 @@ describe('management API', () => {
       });
     });
 
+    it('ignores ?version: the stored values, whatever is asked', async () => {
+      expect((await get(`${base}/translations/de?version=published`)).json()).toEqual({ greeting: 'Hallo' });
+    });
+
+    it('lists every key in byte order, whatever its form', async () => {
+      await t.db.insert(translations).values({ id: newUuid(), spaceId: S1, key: 'Legacy key', locales: {} });
+      const response = await get(`${base}/translations/keys`);
+      expect(response.statusCode).toBe(200);
+      expect(response.headers['cache-control']).toBe('no-store');
+      expect(response.json()).toEqual(['Legacy key', 'farewell', 'greeting', 'new.key']);
+      await t.db.delete(translations).where(eq(translations.key, 'Legacy key'));
+    });
+
     it('exports schemas without timestamps or nulls', async () => {
       expect((await get(`${base}/schemas`)).json()).toEqual([
         {
           id: 'page',
-          type: 'ROOT',
+          type: 'root',
           fields: [
-            { name: 'title', kind: 'TEXT', translatable: true },
-            { name: 'author', kind: 'REFERENCE' },
-            { name: 'cta', kind: 'LINK' },
+            { name: 'title', kind: 'text', translatable: true },
+            { name: 'author', kind: 'reference' },
+            { name: 'cta', kind: 'link' },
           ],
         },
       ]);
     });
 
     it.each([
-      ['space id on the space route', '/api/manage/v1/spaces/S1%2Fx'],
-      ['space id on the translation values route', '/api/manage/v1/spaces/S1%2Fx/translations/en'],
+      ['space id on the space route', '/api/management/v1/spaces/S1%2Fx'],
+      ['space id on the translation values route', '/api/management/v1/spaces/S1%2Fx/translations/en'],
     ])('rejects a %s with 400 (ported)', async (_name, url) => {
       expect((await get(url)).statusCode).toBe(400);
     });
   });
 
-  describe('translation push', () => {
-    const push = (payload: unknown, value: string | null = TOKEN_MANAGEMENT) => post(`${base}/translations/de`, payload, value);
+  describe('translation actions', () => {
+    const create = (values: unknown, value: string | null = TOKEN_MANAGEMENT) => post(`${base}/translations/de/create`, { values }, value);
+    const update = (values: unknown) => post(`${base}/translations/de/update`, { values });
+    const remove = (keys: unknown) => post(`${base}/translations/delete`, { keys });
     let dispatch: MockInstance<WebhookDispatcher['dispatch']>;
     let publish: MockInstance<EventService['publish']>;
 
@@ -109,7 +129,7 @@ describe('management API', () => {
       publish.mockClear();
     });
 
-    /** A push that wrote something fires translation.changed and refreshes open editors; others notify nobody. */
+    /** A write that changed something fires translation.changed and refreshes open editors, once; others notify nobody. */
     const expectNotified = (notified: boolean) => {
       if (notified) {
         expect(dispatch.mock.calls).toEqual([[S1, WebhookEvent.TRANSLATION_CHANGED]]);
@@ -121,161 +141,346 @@ describe('management API', () => {
     };
 
     it('authenticates with the Bearer header only', async () => {
-      expect((await post(`${base}/translations/de`, { type: 'add-missing', values: {} }, null)).statusCode).toBe(401);
-      expect((await post(`${base}/translations/de?token=${TOKEN_MANAGEMENT}`, { type: 'add-missing', values: {} }, null)).statusCode).toBe(
-        401,
-      );
-      expect((await push({ type: 'add-missing', values: {} }, TOKEN_PUBLIC)).statusCode).toBe(401);
+      expect((await create({}, null)).statusCode).toBe(401);
+      expect((await post(`${base}/translations/de/create?token=${TOKEN_MANAGEMENT}`, { values: {} }, null)).statusCode).toBe(401);
+      expect((await create({}, TOKEN_PUBLIC)).statusCode).toBe(401);
     });
 
     it('rejects a malformed space id (ported)', async () => {
-      expect((await post('/api/manage/v1/spaces/S1%2Fx/translations/en', {})).statusCode).toBe(400);
+      expect((await post('/api/management/v1/spaces/S1%2Fx/translations/en/create', {})).statusCode).toBe(400);
     });
 
-    it('validates the body and the locale', async () => {
-      const bad = await push({ type: 'replace-everything', values: {} });
-      expect(bad.statusCode).toBe(400);
-      expect(bad.json()).toMatchObject({ message: 'Bad request body', status: 'INVALID_ARGUMENT', details: expect.anything() });
-      expect((await post(`${base}/translations/fr`, { type: 'add-missing', values: {} })).statusCode).toBe(400);
-    });
-
-    it('reports a dry run without writing, with status 200 like the Express endpoint', async () => {
-      await buildDrafts(t, S1);
-      const response = await push({ type: 'add-missing', values: { 'brand.new': 'Neu' }, dryRun: true });
-      expect(response.statusCode).toBe(200);
-      expect(response.json()).toEqual({ message: '[DryRun] Would add 1 translation', ids: ['brand.new'], dryRun: true });
-      expect(await translation('brand.new')).toBeUndefined();
-      expect(await draftSnapshots(t.db, S1)).not.toEqual([]);
+    it('validates the body and the locale, writing nothing', async () => {
+      const empty = await create({ 'brand.empty': '' });
+      expect(empty.statusCode).toBe(400);
+      expect(empty.json()).toMatchObject({ message: 'Bad request body', status: 'INVALID_ARGUMENT' });
+      expect(empty.json().details.issues).toEqual([{ path: ['values', 'brand.empty'], message: expect.any(String) }]);
+      expect((await update({ greeting: '' })).statusCode).toBe(400);
+      const locale = await post(`${base}/translations/fr/create`, { values: {} });
+      expect(locale.statusCode).toBe(400);
+      expect(locale.json()).toMatchObject({ message: 'Locale not supported by this space' });
+      expect((await post(`${base}/translations/fr/update`, { values: {} })).statusCode).toBe(400);
+      expect((await remove([])).statusCode).toBe(400);
+      expect(await translation('brand.empty')).toBeUndefined();
       expectNotified(false);
     });
 
-    it('adds missing keys and drops the draft maps', async () => {
+    it('creates new keys only, skipping existing ones, and drops the draft maps', async () => {
       await buildDrafts(t, S1);
-      const response = await push({ type: 'add-missing', values: { 'brand.new': 'Neu', greeting: 'ignored, exists' } });
-      expect(response.json()).toEqual({ message: 'Added 1 translation', ids: ['brand.new'] });
+      const response = await create({ 'brand.new': 'Neu', greeting: 'x', farewell: 'x' });
+      expect(response.statusCode).toBe(200);
+      expect(response.json()).toEqual({ message: '1 key created', keys: ['brand.new'], skipped: ['greeting', 'farewell'] });
       expect(await translation('brand.new')).toMatchObject({ locales: { de: 'Neu' } });
       expect((await translation('greeting')).locales).toEqual({ en: 'Hello', de: 'Hallo' });
+      expect((await translation('farewell')).locales).toEqual({ en: 'Bye' });
       expect(await draftSnapshots(t.db, S1)).toEqual([]);
       expectNotified(true);
     });
 
-    it('refuses to add keys outside the key rule, naming them, even on a dry run', async () => {
-      for (const dryRun of [true, false]) {
-        const response = await push({ type: 'add-missing', values: { 'ok.key': 'x', 'bad key': 'x', 'trailing.': 'x' }, dryRun });
-        expect(response.statusCode).toBe(400);
-        expect(response.json()).toMatchObject({ status: 'INVALID_ARGUMENT', details: { keys: ['bad key', 'trailing.'] } });
-      }
+    it('creates keys that differ only in case', async () => {
+      expect((await create({ 'Brand.new': 'X' })).json()).toEqual({ message: '1 key created', keys: ['Brand.new'], skipped: [] });
+      await t.db.delete(translations).where(eq(translations.key, 'Brand.new'));
+    });
+
+    it('refuses keys outside the key rule, naming them, and writes nothing', async () => {
+      const response = await create({ 'ok.key': 'x', 'bad key': 'x', 'trailing.': 'x' });
+      expect(response.statusCode).toBe(400);
+      expect(response.json()).toMatchObject({
+        message: 'Invalid translation keys',
+        status: 'INVALID_ARGUMENT',
+        details: { keys: ['bad key', 'trailing.'] },
+      });
       expect(await translation('ok.key')).toBeUndefined();
       expectNotified(false);
     });
 
-    it('updates existing keys whatever their form (imported keys are kept as they are)', async () => {
-      await t.db.insert(translations).values({ id: newUuid(), spaceId: S1, key: 'legacy key', locales: { en: 'Old' } });
-      const response = await push({ type: 'update-existing', values: { 'legacy key': 'Alt' } });
-      expect(response.json()).toEqual({ message: 'Updated 1 translation', ids: ['legacy key'] });
-      await t.db.delete(translations).where(eq(translations.key, 'legacy key'));
-      dispatch.mockClear();
-      publish.mockClear();
+    it('skips a key created concurrently instead of failing', async () => {
+      const answers = await Promise.all([create({ 'race.key': 'A' }), create({ 'race.key': 'A' })]);
+      expect(answers.map(it => it.statusCode)).toEqual([200, 200]);
+      expect(answers.map(it => it.json()).sort((x, y) => y.keys.length - x.keys.length)).toEqual([
+        { message: '1 key created', keys: ['race.key'], skipped: [] },
+        { message: 'No keys created', keys: [], skipped: ['race.key'] },
+      ]);
+      await t.db.delete(translations).where(eq(translations.key, 'race.key'));
     });
 
-    it('updates only the pushed locale of existing keys', async () => {
-      const response = await push({ type: 'update-existing', values: { greeting: 'Servus', farewell: 'Tschüss', unknown: 'x' } });
-      expect(response.json().ids.sort()).toEqual(['farewell', 'greeting']);
+    it('does not deadlock when two requests write the same keys in opposite order', async () => {
+      const keys = Array.from({ length: 300 }, (_, i) => `order.k${String(i).padStart(3, '0')}`);
+      const values = (list: string[], value: string) => Object.fromEntries(list.map(key => [key, value]));
+      for (let round = 0; round < 3; round++) {
+        const created = await Promise.all([create(values(keys, 'A')), create(values([...keys].reverse(), 'A'))]);
+        expect(created.map(it => it.statusCode)).toEqual([200, 200]);
+        expect(created.flatMap(it => it.json().keys).sort()).toEqual(keys);
+        const updated = await Promise.all([update(values(keys, `B${round}`)), update(values([...keys].reverse(), `C${round}`))]);
+        expect(updated.map(it => it.statusCode)).toEqual([200, 200]);
+        const deleted = await Promise.all([remove(keys), remove([...keys].reverse())]);
+        expect(deleted.map(it => it.statusCode)).toEqual([200, 200]);
+        expect(deleted.flatMap(it => it.json().keys).sort()).toEqual(keys);
+      }
+    });
+
+    it('creates, updates and deletes 20 000 keys in one request (more than one query can carry)', async () => {
+      const keys = Array.from({ length: 20_000 }, (_, i) => `perf.k${i}`);
+      const created = await create(Object.fromEntries(keys.map(key => [key, 'v'])));
+      expect(created.statusCode).toBe(200);
+      expect(created.json().keys).toHaveLength(20_000);
+      const updated = await update(Object.fromEntries(keys.map(key => [key, 'w'])));
+      expect(updated.statusCode).toBe(200);
+      expect(updated.json().keys).toHaveLength(20_000);
+      const deleted = await remove(keys);
+      expect(deleted.statusCode).toBe(200);
+      expect(deleted.json().keys).toHaveLength(20_000);
+      expect(deleted.json().message).toBe('20000 keys deleted');
+    });
+
+    it('says when there is nothing to create', async () => {
+      expect((await create({ greeting: 'x' })).json()).toEqual({ message: 'No keys created', keys: [], skipped: ['greeting'] });
+      expect((await create({})).json()).toEqual({ message: 'No keys created', keys: [], skipped: [] });
+      expectNotified(false);
+    });
+
+    it('updates existing keys, filling a missing value, skipping unknown keys and equal values', async () => {
+      await buildDrafts(t, S1);
+      const response = await update({ greeting: 'Servus', farewell: 'Tschüss', unknown: 'x', 'brand.new': 'Neu' });
+      expect(response.statusCode).toBe(200);
+      expect(response.json()).toEqual({ message: '2 keys updated', keys: ['greeting', 'farewell'], skipped: ['unknown', 'brand.new'] });
       expect((await translation('greeting')).locales).toEqual({ en: 'Hello', de: 'Servus' });
       expect((await translation('farewell')).locales).toEqual({ en: 'Bye', de: 'Tschüss' });
+      expect(await translation('unknown')).toBeUndefined();
+      expect(await draftSnapshots(t.db, S1)).toEqual([]);
       expectNotified(true);
     });
 
+    it('updates a key whatever its form (imported keys are kept as they are)', async () => {
+      await t.db.insert(translations).values({ id: newUuid(), spaceId: S1, key: 'legacy key', locales: { en: 'Old' } });
+      expect((await update({ 'legacy key': 'Alt' })).json()).toEqual({ message: '1 key updated', keys: ['legacy key'], skipped: [] });
+      expect((await translation('legacy key')).locales).toEqual({ en: 'Old', de: 'Alt' });
+      await t.db.delete(translations).where(eq(translations.key, 'legacy key'));
+    });
+
+    it('says when there is nothing to update', async () => {
+      expect((await update({ greeting: 'Servus' })).json()).toEqual({ message: 'No keys updated', keys: [], skipped: ['greeting'] });
+      expectNotified(false);
+    });
+
     it('is visible immediately in draft translations', async () => {
-      const redirect = await get(`/api/v1/spaces/${S1}/translations/de?version=draft&token=${TOKEN_READ}`, null);
+      const redirect = await get(`/api/cdn/v1/spaces/${S1}/translations/de?version=draft&token=${TOKEN_READ}`, null);
       const response = await get(redirect.headers.location as string, null);
       expect(response.json()).toMatchObject({ greeting: 'Servus', 'brand.new': 'Neu' });
     });
 
-    it('removes only this locale for keys missing from the payload (delete-missing-value)', async () => {
-      const response = await push({ type: 'delete-missing-value', values: { greeting: 'Servus', 'brand.new': 'Neu' } });
-      expect(response.json()).toEqual({ message: 'Removed 1 locale value', ids: ['farewell'] });
-      expect((await translation('farewell')).locales).toEqual({ en: 'Bye' });
-      expectNotified(true);
-    });
-
-    it('deletes whole keys missing from the payload (delete-missing-key)', async () => {
-      const response = await push({ type: 'delete-missing-key', values: { greeting: 'x', farewell: 'x', 'brand.new': 'x' } });
-      expect(response.json()).toEqual({ message: 'Deleted 1 translation key', ids: ['new.key'] });
+    it('deletes whole keys in every locale, skipping unknown ones', async () => {
+      const response = await remove(['new.key', 'gone']);
+      expect(response.statusCode).toBe(200);
+      expect(response.json()).toEqual({ message: '1 key deleted', keys: ['new.key'], skipped: ['gone'] });
       expect(await translation('new.key')).toBeUndefined();
       expectNotified(true);
     });
 
-    it('says when there is nothing to do', async () => {
-      expect((await push({ type: 'add-missing', values: { greeting: 'x' } })).json()).toEqual({
-        message: 'No translations to add',
-        ids: [],
-      });
+    it('says when there is nothing to delete', async () => {
+      expect((await remove(['gone'])).json()).toEqual({ message: 'No keys deleted', keys: [], skipped: ['gone'] });
       expectNotified(false);
+    });
+
+    // Fastify refuses a `__proto__` key before zod could drop it, so a sent key never goes missing from the answer.
+    it('refuses a __proto__ key, writing nothing', async () => {
+      const response = await t.request({
+        method: 'POST',
+        url: `${base}/translations/de/update`,
+        payload: '{"values":{"__proto__":"x","greeting":"Proto"}}',
+        headers: { ...bearer(), 'content-type': 'application/json' },
+      });
+      expect(response.statusCode).toBe(400);
+      expect((await translation('greeting')).locales.de).not.toBe('Proto');
+      expectNotified(false);
+    });
+
+    it('no longer has the single push route', async () => {
+      expect((await post(`${base}/translations/de`, { type: 'add-missing', values: {} })).statusCode).toBe(404);
     });
   });
 
   describe('schema push', () => {
     const push = (payload: unknown) => post(`${base}/schemas`, payload);
-    const card = { id: 'card', type: 'NODE', fields: [{ name: 'heading', kind: 'TEXT' }] };
-    const color = { id: 'color', type: 'ENUM', values: [{ name: 'Red', value: 'red' }] };
+    const card = { id: 'card', type: 'node', fields: [{ name: 'heading', kind: 'text' }] };
+    const color = { id: 'color', type: 'enum', values: [{ name: 'Red', value: 'red' }] };
+    let publish: MockInstance<EventService['publish']>;
+    const events = () => publish.mock.calls.map(([event]) => event);
+    const names = async () =>
+      (await t.db.select({ name: schemas.name }).from(schemas).where(eq(schemas.spaceId, S1))).map(it => it.name).sort();
 
-    it('upserts: creates new schemas, updates changed ones, keeps the rest, bumping the content version', async () => {
-      const page = { id: 'page', type: 'ROOT', displayName: 'Page', fields: [{ name: 'title', kind: 'TEXT', translatable: true }] };
-      const response = await push({ type: 'upsert', schemas: [page, card, color] });
+    beforeAll(() => {
+      publish = vi.spyOn(t.app.get(EventService), 'publish');
+    });
+    beforeEach(() => {
+      publish.mockClear();
+    });
+
+    it('creates new schemas, updates changed ones, keeps the rest, in one event', async () => {
+      const page = { id: 'page', type: 'root', displayName: 'Page', fields: [{ name: 'title', kind: 'text', translatable: true }] };
+      const response = await push({ schemas: [page, card, color] });
       expect(response.statusCode).toBe(200);
       expect(response.json()).toEqual({
-        message: 'Created 2, updated 1, deleted 0 schemas (0 unchanged)',
-        counts: { created: 2, updated: 1, deleted: 0, unchanged: 0 },
-        ids: { created: ['card', 'color'], updated: ['page'], deleted: [] },
+        message: 'Created 2, updated 1 schemas (0 unchanged)',
+        counts: { created: 2, updated: 1, unchanged: 0 },
+        ids: { created: ['card', 'color'], updated: ['page'] },
       });
       const rows = await t.db.select().from(schemas).where(eq(schemas.spaceId, S1));
       expect(rows.find(it => it.name === 'page')).toMatchObject({
         displayName: 'Page',
-        fields: [{ name: 'title', kind: 'TEXT', translatable: true }],
+        fields: [{ name: 'title', kind: 'text', translatable: true }],
       });
-      expect(rows.find(it => it.name === 'color')).toMatchObject({ type: 'ENUM', values: [{ name: 'Red', value: 'red' }], fields: null });
+      expect(rows.find(it => it.name === 'color')).toMatchObject({ type: 'enum', values: [{ name: 'Red', value: 'red' }], fields: null });
+      expect(events()).toEqual([{ spaceId: S1, entity: 'schemas', op: 'updated' }]);
     });
 
-    it('reports unchanged schemas on a repeat push', async () => {
-      const response = await push({ type: 'upsert', schemas: [card], dryRun: true });
-      expect(response.json()).toMatchObject({ counts: { created: 0, updated: 0, deleted: 0, unchanged: 1 }, dryRun: true });
-    });
-
-    it('refuses a sync that would delete a schema still referenced', async () => {
-      const page = { id: 'page', type: 'ROOT', fields: [{ name: 'cards', kind: 'SCHEMAS', schemas: ['card'] }] };
-      const response = await push({ type: 'sync', schemas: [page] });
-      expect(response.statusCode).toBe(400);
-      expect(response.json()).toEqual({
-        details: { errors: ["Cannot delete schema 'card': still referenced by 'page' field 'cards'"] },
-        message: 'Referential integrity check failed',
-        status: 'FAILED_PRECONDITION',
+    it('writes nothing and publishes nothing on a repeat push or an empty one', async () => {
+      const repeat = await push({ schemas: [card] });
+      expect(repeat.json()).toEqual({
+        message: 'Created 0, updated 0 schemas (1 unchanged)',
+        counts: { created: 0, updated: 0, unchanged: 1 },
+        ids: { created: [], updated: [] },
       });
+      expect((await push({ schemas: [] })).statusCode).toBe(200);
+      expect(events()).toEqual([]);
     });
 
-    it('refuses a sync that would delete the schema of contents', async () => {
-      const response = await push({ type: 'sync', schemas: [card] });
-      expect(response.statusCode).toBe(400);
-      expect(response.json().details).toEqual({ errors: ["Cannot delete schema 'page': used by 4 contents"] });
+    it('keeps the schemas the push leaves out', async () => {
+      await push({ schemas: [card] });
+      expect(await names()).toEqual(['card', 'color', 'page']);
     });
 
-    it('syncs: deletes schemas absent from the payload', async () => {
-      const page = { id: 'page', type: 'ROOT', fields: [{ name: 'title', kind: 'TEXT', translatable: true }] };
-      const response = await push({ type: 'sync', schemas: [page, card] });
-      expect(response.json().ids.deleted).toEqual(['color']);
-      const rows = await t.db.select({ name: schemas.name }).from(schemas).where(eq(schemas.spaceId, S1));
-      expect(rows.map(it => it.name).sort()).toEqual(['card', 'page']);
+    it('refuses the old type and dryRun keys, writing nothing', async () => {
+      const fresh = { id: 'fresh', type: 'node' };
+      for (const body of [
+        { type: 'upsert', schemas: [fresh] },
+        { dryRun: true, schemas: [fresh] },
+      ]) {
+        const response = await push(body);
+        expect(response.statusCode).toBe(400);
+        expect(response.json().message).toBe('Bad request body');
+      }
+      expect(await names()).toEqual(['card', 'color', 'page']);
+      expect(events()).toEqual([]);
     });
 
     it('refuses fields that break a rule across fields, naming the schema', async () => {
-      const page = { id: 'page', type: 'ROOT', fields: [{ name: 'hero', kind: 'SCHEMA', schemas: ['gone'] }] };
-      const response = await push({ type: 'upsert', schemas: [page] });
+      const page = { id: 'page', type: 'root', fields: [{ name: 'hero', kind: 'schema', schemas: ['gone'] }] };
+      const response = await push({ schemas: [page] });
       expect(response.statusCode).toBe(400);
       expect(response.json().details).toEqual({ errors: ["Schema 'page': field 'hero' allows 'gone', which does not exist"] });
+      expect(events()).toEqual([]);
+    });
+
+    it('refuses a range no value can satisfy, saying which, writing nothing', async () => {
+      const tags = { id: 'tags', type: 'node', fields: [{ name: 'picked', kind: 'options', source: 'color', minValues: 3, maxValues: 1 }] };
+      const response = await push({ schemas: [tags] });
+      expect(response.statusCode).toBe(400);
+      expect(response.json().details).toEqual({
+        issues: [
+          {
+            path: ['schemas', 0, 'fields', 0, 'minValues'],
+            message: 'Field minValues (3) is greater than maxValues (1): no value can satisfy both',
+          },
+        ],
+      });
+      expect(await names()).toEqual(['card', 'color', 'page']);
+      expect(events()).toEqual([]);
+    });
+
+    it('says which value is wrong, for a schema of a known type and a field of a known kind too', async () => {
+      const field = (it: object) => ({ schemas: [{ id: 'page', type: 'root', fields: [it] }] });
+      for (const [body, path, message] of [
+        [{ schemas: [{ id: 'page', type: 'ROOT' }] }, 'schemas.0.type', 'Schema type must be one of: root, node, enum'],
+        [field({ name: 'title', kind: 'TEXT' }), 'schemas.0.fields.0.kind', 'Field kind must be one of: text, '],
+        [field({ name: 'title', kind: 'text', maxLength: 'x' }), 'schemas.0.fields.0.maxLength', 'expected number'],
+        [field({ name: 'size', kind: 'option' }), 'schemas.0.fields.0.source', 'expected string'],
+        [{ schemas: [{ id: 'localess-hero', type: 'node' }] }, 'schemas.0.id', 'Schema names starting with Localess are reserved'],
+      ] as const) {
+        const response = await push(body);
+        expect(response.statusCode).toBe(400);
+        const { issues } = response.json().details as { issues: { path: (string | number)[]; message: string }[] };
+        expect(issues.map(it => it.path.join('.'))).toEqual([path]);
+        expect(issues[0].message).toContain(message);
+      }
+      expect(events()).toEqual([]);
+    });
+
+    it('refuses a type change, writing nothing', async () => {
+      const page = {
+        id: 'page',
+        type: 'root',
+        fields: [
+          { name: 'title', kind: 'text', translatable: true },
+          { name: 'note', kind: 'text' },
+        ],
+      };
+      const response = await push({ schemas: [page, { ...card, type: 'root' }] });
+      expect(response.statusCode).toBe(400);
+      expect(response.json().details).toEqual({
+        errors: ["Schema 'card': its type is node and can't change to root. Use a new name, or delete the schema in the app first."],
+      });
+      const rows = await t.db.select().from(schemas).where(eq(schemas.spaceId, S1));
+      expect(rows.find(it => it.name === 'card')?.type).toBe('node');
+      expect(rows.find(it => it.name === 'page')?.fields).toEqual([{ name: 'title', kind: 'text', translatable: true }]);
+      expect(events()).toEqual([]);
+    });
+
+    it('writes nothing when a referenced schema went since the plan', async () => {
+      const plan = {
+        creates: [{ id: 'teaser', type: SchemaType.NODE, fields: [{ name: 'tile', kind: SchemaFieldKind.SCHEMA, schemas: ['gone'] }] }],
+        updates: [],
+        unchanged: [],
+        errors: [],
+      } satisfies SchemaPushPlan;
+      expect(await t.app.get(SchemaRepository).applyPushPlan(S1, plan)).toEqual(["Schema 'gone' was renamed or deleted meanwhile"]);
+      expect(await names()).toEqual(['card', 'color', 'page']);
+      expect(events()).toEqual([]);
+    });
+
+    it('writes nothing when a new name was taken since the plan', async () => {
+      const plan = {
+        creates: ['Card', 'color', 'fresh'].map(id => ({ id, type: SchemaType.NODE })),
+        updates: [],
+        unchanged: [],
+        errors: [],
+      } as SchemaPushPlan;
+      const errors = [
+        "Schema 'Card' takes the type name Card, as the schema 'card' does: use another name",
+        "Schema 'color' was created meanwhile",
+      ];
+      expect(await t.app.get(SchemaRepository).applyPushPlan(S1, plan)).toEqual(errors);
+      expect(await t.app.get(SchemaTransferRepository).applyImport(S1, plan)).toEqual(errors);
+      expect(await names()).toEqual(['card', 'color', 'page']);
+      expect(events()).toEqual([]);
+    });
+
+    it('answers 400 over HTTP when a referenced schema went between the plan and the write', async () => {
+      // The plan passes (as if 'gone' existed when it was made); the write's lock finds it missing.
+      const service = t.app.get(SchemaService);
+      const planPush = service.planPush.bind(service);
+      const spy = vi.spyOn(service, 'planPush').mockImplementation(async (...args) => {
+        const plan = await planPush(...args);
+        return plan && { ...plan, errors: [] };
+      });
+      try {
+        const teaser = { id: 'teaser', type: 'node', fields: [{ name: 'tile', kind: 'schema', schemas: ['gone'] }] };
+        const response = await push({ schemas: [teaser] });
+        expect(response.statusCode).toBe(400);
+        expect(response.json()).toEqual({
+          details: { errors: ["Schema 'gone' was renamed or deleted meanwhile"] },
+          message: 'Referential integrity check failed',
+          status: 'FAILED_PRECONDITION',
+        });
+      } finally {
+        spy.mockRestore();
+      }
+      expect(await names()).toEqual(['card', 'color', 'page']);
+      expect(events()).toEqual([]);
     });
 
     it('validates the body', async () => {
-      const response = await push({ type: 'sync', schemas: [{ id: 'x', type: 'ROOT', fields: [{ name: 'n', kind: 'SCHEMA' }] }] });
+      const response = await push({ schemas: [{ id: 'x', type: 'root', fields: [{ name: 'n', kind: 'schema' }] }] });
       expect(response.statusCode).toBe(400);
     });
   });
@@ -312,18 +517,18 @@ describe('management API', () => {
       const other = newApiToken(TokenType.MANAGEMENT);
       await t.db.insert(tokens).values(tokenRow(S2, TokenType.MANAGEMENT, other, 'other'));
       expect((await get(`${base}/schemas`, other)).statusCode).toBe(401);
-      expect((await get(`/api/manage/v1/spaces/${S2}/schemas`, other)).statusCode).toBe(200);
+      expect((await get(`/api/management/v1/spaces/${S2}/schemas`, other)).statusCode).toBe(200);
     });
 
     it('answers a well-formed space id that is not a UUID with the usual 401, revealing nothing', async () => {
-      const response = await get('/api/manage/v1/spaces/Firestore20charsId01/schemas', null);
+      const response = await get('/api/management/v1/spaces/Firestore20charsId01/schemas', null);
       expect(response.statusCode).toBe(401);
       expect(response.headers['www-authenticate']).toBe('Bearer');
-      expect((await get('/api/manage/v1/spaces/Firestore20charsId01/schemas')).statusCode).toBe(401);
+      expect((await get('/api/management/v1/spaces/Firestore20charsId01/schemas')).statusCode).toBe(401);
     });
 
     it('answers a bad space id with 400 before checking the token', async () => {
-      expect((await get('/api/manage/v1/spaces/bad%2Fid/schemas', null)).statusCode).toBe(400);
+      expect((await get('/api/management/v1/spaces/bad%2Fid/schemas', null)).statusCode).toBe(400);
     });
 
     it('marks every response no-store, errors included', async () => {
@@ -337,20 +542,50 @@ describe('management API', () => {
         'invalid JSON (400)',
         {
           method: 'POST',
-          url: `/api/manage/v1/spaces/${S1}/schemas`,
+          url: `/api/management/v1/spaces/${S1}/schemas`,
           payload: '{not json',
           headers: { 'content-type': 'application/json' },
         },
       ],
       [
         'an unsupported content type (415)',
-        { method: 'POST', url: `/api/manage/v1/spaces/${S1}/schemas`, payload: 'x', headers: { 'content-type': 'application/x-thing' } },
+        {
+          method: 'POST',
+          url: `/api/management/v1/spaces/${S1}/schemas`,
+          payload: 'x',
+          headers: { 'content-type': 'application/x-thing' },
+        },
       ],
-      ['an unknown route (404)', { method: 'GET', url: `/api/manage/v1/spaces/${S1}/nothing-here` }],
-    ] as const)('marks errors answered before the guard no-store too: %s', async (_, request) => {
+      ['an unknown route (404)', { method: 'GET', url: `/api/management/v1/spaces/${S1}/nothing-here` }],
+    ] as const)('marks errors answered before the guard no-store too, and names the version: %s', async (_, request) => {
       const response = await t.request({ ...request, headers: { ...bearer(), ...('headers' in request ? request.headers : {}) } });
       expect(response.statusCode).toBeGreaterThanOrEqual(400);
       expect(response.headers['cache-control']).toBe('no-store');
+      expect(response.headers['x-localess-version']).toBe(serverPackage.version);
+    });
+
+    it("names the server's version on every response, refusals included", async () => {
+      expect(serverPackage.version).toMatch(/^\d+\.\d+\.\d+/);
+      const responses = [
+        await get(base),
+        await post(`${base}/translations/de/create`, { values: {} }),
+        await get(`${base}/translations/fr`), // 400
+        await get(base, null), // 401
+      ];
+      expect(responses.map(it => it.statusCode)).toEqual([200, 200, 400, 401]);
+      for (const response of responses) expect(response.headers['x-localess-version']).toBe(serverPackage.version);
+    });
+
+    it('names the version nowhere else: the CDN API is cached and read by visitors', async () => {
+      for (const url of [`/api/cdn/v1/spaces/${S1}/links?token=${TOKEN_PUBLIC}`, '/api/health', '/api/config', '/']) {
+        expect((await get(url, null)).headers, url).not.toHaveProperty('x-localess-version');
+      }
+    });
+
+    it('is not served on the pre-release /api/manage/v1 path, nor under /api/v1', async () => {
+      expect((await get(`/api/manage/v1/spaces/${S1}/schemas`)).statusCode).toBe(404);
+      expect((await get(`/api/v1/spaces/${S1}/schemas`)).statusCode).toBe(404);
+      expect((await get(`/api/cdn/v1/spaces/${S1}/schemas`)).statusCode).toBe(404);
     });
 
     it('sends no CORS headers', async () => {
@@ -359,12 +594,12 @@ describe('management API', () => {
     });
 
     it('needs no X-Requested-With on POST (no cookie)', async () => {
-      expect((await post(`${base}/translations/de`, { type: 'add-missing', values: { greeting: 'x' } })).statusCode).toBe(200);
+      expect((await post(`${base}/translations/de/create`, { values: { greeting: 'x' } })).statusCode).toBe(200);
     });
 
     it('no longer serves the old dev-tools URLs', async () => {
       for (const path of ['', '/schemas', '/open-api', '/translations/de/values']) {
-        expect((await get(`/api/v1/spaces/${S1}${path}?token=${TOKEN_MANAGEMENT}`, null)).statusCode).toBe(404);
+        expect((await get(`/api/cdn/v1/spaces/${S1}${path}?token=${TOKEN_MANAGEMENT}`, null)).statusCode).toBe(404);
       }
     });
   });

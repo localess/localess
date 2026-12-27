@@ -109,8 +109,8 @@ function localised(field: string, value: (locale: Locale, i: number) => ContentV
 
 const richText = (text: string): ContentValue =>
   ({ type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text }] }] }) as unknown as ContentValue;
-const asset = (uri: string): ContentValue => ({ kind: 'ASSET', uri });
-const reference = (uri: string): ContentValue => ({ kind: 'REFERENCE', uri });
+const asset = (uri: string): ContentValue => ({ kind: 'asset', uri });
+const reference = (uri: string): ContentValue => ({ kind: 'reference', uri });
 const block = (schema: string, values: Values): ContentValue => ({ _id: newUuid(), _schema: schema, ...values });
 
 function plainData(id: (key: string) => string): Values {
@@ -126,7 +126,7 @@ function plainData(id: (key: string) => string): Values {
     boolean: true,
     option: 'green',
     options: ['red', 'blue'],
-    link: { kind: 'LINK', type: 'url', target: '_blank', uri: 'https://example.com/plain' },
+    link: { kind: 'link', type: 'url', target: '_blank', uri: 'https://example.com/plain' },
     reference: reference(id('alpha')),
     references: [reference(id('alpha')), reference(id('beta'))] as ContentValue,
     asset: asset(id('red')),
@@ -155,8 +155,8 @@ function translatedData(id: (key: string) => string): Values {
     ...localised('options', pick([['red'], ['red', 'green'], ['green', 'blue']])),
     ...localised('link', l =>
       l === 'en'
-        ? { kind: 'LINK', type: 'url', target: '_blank', uri: 'https://example.com/en' }
-        : { kind: 'LINK', type: 'content', target: '_self', uri: id(l === 'de' ? 'beta' : 'gamma') },
+        ? { kind: 'link', type: 'url', target: '_blank', uri: 'https://example.com/en' }
+        : { kind: 'link', type: 'content', target: '_self', uri: id(l === 'de' ? 'beta' : 'gamma') },
     ),
     ...localised('asset', l => asset(id(l === 'en' ? 'red' : 'blue'))),
     ...localised(
@@ -197,7 +197,7 @@ const image = (width: number, height: number, background: string, format: 'png' 
 
 const target = (key: string, name: string) => ({
   key,
-  kind: 'DOCUMENT' as const,
+  kind: 'document' as const,
   name,
   slug: key,
   parent: 'targets',
@@ -211,45 +211,45 @@ export const CONTENTS_FIELDS_TEMPLATE: SpaceTemplate = {
   locales: ['de', 'fr'],
   schemas: SCHEMAS,
   assets: [
-    { key: 'media', kind: 'FOLDER', name: 'Media' },
+    { key: 'media', kind: 'folder', name: 'Media' },
     {
       key: 'red',
-      kind: 'FILE',
+      kind: 'file',
       name: 'red',
       parent: 'media',
       file: { extension: '.png', type: 'image/png', bytes: image(64, 48, '#ff0000', 'png') },
     },
     {
       key: 'blue',
-      kind: 'FILE',
+      kind: 'file',
       name: 'blue',
       parent: 'media',
       file: { extension: '.jpg', type: 'image/jpeg', bytes: image(32, 32, '#0000ff', 'jpeg') },
     },
     {
       key: 'readme',
-      kind: 'FILE',
+      kind: 'file',
       name: 'readme',
       parent: 'media',
       file: { extension: '.txt', type: 'text/plain', bytes: async () => Buffer.from('Localess test file.\n', 'utf8') },
     },
   ],
   contents: [
-    { key: 'targets', kind: 'FOLDER', name: 'Targets', slug: 'targets' },
+    { key: 'targets', kind: 'folder', name: 'Targets', slug: 'targets' },
     target('alpha', 'Alpha'),
     target('beta', 'Beta'),
     target('gamma', 'Gamma'),
-    { key: 'fields', kind: 'FOLDER', name: 'Fields', slug: 'fields' },
-    { key: 'plain', kind: 'DOCUMENT', name: 'All fields (plain)', slug: 'plain', parent: 'fields', schema: 'fieldsplain', data: plainData },
+    { key: 'fields', kind: 'folder', name: 'Fields', slug: 'fields' },
+    { key: 'plain', kind: 'document', name: 'All fields (plain)', slug: 'plain', parent: 'fields', schema: 'fieldsplain', data: plainData },
     {
       key: 'translated',
-      kind: 'DOCUMENT',
+      kind: 'document',
       name: 'All fields (translated)',
       slug: 'translated',
       parent: 'fields',
       schema: 'fieldsi18n',
       data: translatedData,
     },
-    { key: 'nested', kind: 'DOCUMENT', name: 'Nested page', slug: 'nested', schema: 'nestedpage', data: nestedData },
+    { key: 'nested', kind: 'document', name: 'Nested page', slug: 'nested', schema: 'nestedpage', data: nestedData },
   ],
 };

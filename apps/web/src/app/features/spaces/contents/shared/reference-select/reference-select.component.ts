@@ -4,7 +4,7 @@ import { FormGroup, ReactiveFormsModule } from '@angular/forms';
 import { FormErrorHandlerService } from '@core/error-handler/form-error-handler.service';
 import { LocalSettingsStore } from '@core/stores/local-settings.store';
 import { SpaceStore } from '@core/stores/space.store';
-import { ContentDocument, SchemaFieldKind, SchemaFieldReference, Space } from '@localess/shared';
+import { ContentDocument, ContentKind, SchemaFieldKind, SchemaFieldReference, Space } from '@localess/shared';
 import { provideIcons } from '@ng-icons/core';
 import { lucideChevronDown, lucideFileSymlink, lucideTrash } from '@ng-icons/lucide';
 import { DIALOG_WIDTH_XL } from '@shared/components/dialog/dialog-width';
@@ -52,6 +52,8 @@ export class ReferenceSelectComponent implements OnInit {
   private readonly spaceStore = inject(SpaceStore);
 
   // Input
+  /** Marks the label required (the editor's default locale only). */
+  required = input(false);
   form = input.required<FormGroup>();
   component = input.required<SchemaFieldReference>();
   space = input.required<Space>();
@@ -66,6 +68,8 @@ export class ReferenceSelectComponent implements OnInit {
     return id ? this.spaceStore.contentById().get(id) : undefined;
   });
 
+  /** Whether the document picked was deleted (or the id is not a document's), once the documents arrived: shown, to remove. */
+  readonly missing = computed(() => this.spaceStore.contentsLoaded() && !!this.id() && this.content()?.kind !== ContentKind.DOCUMENT);
   // Settings
   settingsStore = inject(LocalSettingsStore);
 
@@ -82,6 +86,7 @@ export class ReferenceSelectComponent implements OnInit {
         context: {
           spaceId: this.space().id,
           multiple: false,
+          path: this.component().path,
         },
         contentClass: DIALOG_WIDTH_XL,
       })

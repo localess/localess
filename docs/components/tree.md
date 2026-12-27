@@ -96,10 +96,10 @@ function collectGroupKeys(nodes: readonly LlTreeNode[]): ReadonlySet<string>;
 
 ## Working on this component
 
-`@angular/aria` is **developer preview** (`@developerPreview 21.0` on every directive),
-so its API may break in a minor release. It is confined to `tree.ts` — consumers only
+`@angular/aria` is young: it came out as a developer preview in Angular 21 (the installed 22.2.2 no longer carries
+the `@developerPreview` tag), so expect its API to move. It is confined to `tree.ts` — consumers only
 see the `ll-tree` API, so an upstream break is a one-file repair. The version is pinned
-exactly (`21.2.5`) because the package peer-depends on an exact `@angular/cdk` version;
+exactly (`22.2.2`) because the package peer-depends on an exact `@angular/cdk` version;
 aria, cdk and material must be upgraded together.
 
 **The published guide at angular.dev contradicts the installed package in two places.**

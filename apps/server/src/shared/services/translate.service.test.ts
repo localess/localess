@@ -115,6 +115,30 @@ describe('TranslateService', () => {
     });
   });
 
+  it('sends a regional locale as the code the provider knows', async () => {
+    const { fake } = integrations({ deepl: { apiKey: 'd' } });
+    deeplTranslate.mockResolvedValue(deeplText('Olá'));
+    expect(await service(fake).translate('Hello', 'en-AU', 'pt')).toBe('Olá');
+    expect(deeplTranslate).toHaveBeenLastCalledWith(['Hello'], 'en', 'pt-BR', undefined);
+    await service(fake).translate('Hallo', 'de-AT', 'en');
+    expect(deeplTranslate).toHaveBeenLastCalledWith(['Hallo'], 'de', 'en-US', undefined);
+
+    const google = integrations({ 'google-translate': { serviceAccount: SERVICE_ACCOUNT, location: 'global' } });
+    googleTranslate.mockResolvedValue(googleText('你好'));
+    await service(google.fake).translate('Hello', 'en-US', 'zh-Hant-TW');
+    expect(googleTranslate).toHaveBeenLastCalledWith(expect.objectContaining({ sourceLanguageCode: 'en', targetLanguageCode: 'zh-TW' }));
+  });
+
+  it('refuses a locale only by its own id, and copies between two forms of one language', async () => {
+    const { fake } = integrations({ deepl: { apiKey: 'd' } });
+    await expect(service(fake).translate('Hello', 'en', 'sr-Latn-RS')).rejects.toMatchObject({
+      status: 400,
+      message: "Unsupported target locale : 'sr-Latn-RS'",
+    });
+    expect(await service(fake).translate('Color', 'en-US', 'en-GB')).toBe('Color');
+    expect(deeplTranslate).not.toHaveBeenCalled();
+  });
+
   it('records a success', async () => {
     const { fake, outcomes } = integrations({ deepl: { apiKey: 'd' } });
     deeplTranslate.mockResolvedValue(deeplText('Hallo'));

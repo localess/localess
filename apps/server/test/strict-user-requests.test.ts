@@ -14,9 +14,9 @@ describe('users and sign-in: strict request bodies', () => {
 
   beforeAll(async () => {
     t = await createTestApp();
-    await createUser(t, { email: 'admin@example.com', password: 'admin-pass', role: 'ADMIN' });
-    await createUser(t, { email: 'me@example.com', password: 'my-pass', role: 'VIEWER' });
-    targetId = (await createUser(t, { email: 'target@example.com', password: 'target-pass', role: 'VIEWER' })).id;
+    await createUser(t, { email: 'admin@example.com', password: 'admin-pass', role: 'admin' });
+    await createUser(t, { email: 'me@example.com', password: 'my-pass', role: 'viewer' });
+    targetId = (await createUser(t, { email: 'target@example.com', password: 'target-pass', role: 'viewer' })).id;
     admin = await login(t, 'admin@example.com', 'admin-pass');
     me = await login(t, 'me@example.com', 'my-pass');
   });

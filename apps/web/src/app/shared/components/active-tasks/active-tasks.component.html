@@ -28,14 +28,14 @@
         <div class="grid gap-1.5" data-testid="active-task">
           <div class="flex items-center justify-between gap-2">
             <span class="font-medium">{{ view.label }}</span>
-            <span hlmBadge [variant]="view.task.status === 'IN_PROGRESS' ? 'default' : 'secondary'">
-              {{ view.task.status === 'IN_PROGRESS' ? 'Running' : 'Queued' }}
+            <span hlmBadge [variant]="view.task.status === 'in_progress' ? 'default' : 'secondary'">
+              {{ view.task.status === 'in_progress' ? 'Running' : 'Queued' }}
             </span>
           </div>
           @if (view.details) {
             <span class="text-muted-foreground text-sm">{{ view.details }}</span>
           }
-          @if (view.task.status === 'IN_PROGRESS') {
+          @if (view.task.status === 'in_progress') {
             <hlm-progress class="h-1.5" [value]="view.percent" aria-label="Task progress">
               <hlm-progress-indicator />
             </hlm-progress>

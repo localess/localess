@@ -25,6 +25,9 @@ import { buildDocumentStorage } from '../utils/content-extract.js';
 
 export type { ContentWithPath };
 
+/** Published snapshots rewritten per statement when a rename or move changes their path. */
+const MOVE_BATCH = 500;
+
 /** A row of the light list of every folder (`findFolders`). */
 export type ContentFolderRow = Pick<ContentEntity, 'id' | 'parentId' | 'name' | 'slug'>;
 /** A row of the light list of every document (`findDocuments`). */
@@ -34,13 +37,14 @@ export type ContentDocumentRow = Pick<ContentEntity, 'id' | 'parentId' | 'name' 
 export type ContentListRow = Omit<ContentEntity, 'data' | 'assets' | 'links' | 'references'> & { parentSlug: string; fullSlug: string };
 
 export interface NewContent {
-  kind: 'FOLDER' | 'DOCUMENT';
+  kind: 'folder' | 'document';
   /** The folder; absent or `null`: the root. */
   parentId?: string | null;
   name: string;
   slug: string;
   schema?: string;
-  data?: ContentData;
+  /** A document's data (a clone) with the ids it points to, worked out by the service (`contentRefs`). */
+  data?: ContentDataValues;
 }
 
 export type ContentMove = { name?: string; slug?: string; parentId?: string | null };
@@ -112,7 +116,7 @@ export class ContentRepository {
   findFolders(spaceId: string): Promise<ContentFolderRow[]> {
     return this.db.query.contents.findMany({
       columns: { id: true, parentId: true, name: true, slug: true },
-      where: and(eq(contents.spaceId, spaceId), eq(contents.kind, 'FOLDER')),
+      where: and(eq(contents.spaceId, spaceId), eq(contents.kind, 'folder')),
       orderBy: [asc(sql`lower(${contents.name})`), asc(contents.id)],
     });
   }
@@ -121,13 +125,13 @@ export class ContentRepository {
   findDocuments(spaceId: string): Promise<ContentDocumentRow[]> {
     return this.db.query.contents.findMany({
       columns: { id: true, parentId: true, name: true, slug: true, publishedAt: true, updatedAt: true },
-      where: and(eq(contents.spaceId, spaceId), eq(contents.kind, 'DOCUMENT')),
+      where: and(eq(contents.spaceId, spaceId), eq(contents.kind, 'document')),
       orderBy: [asc(sql`lower(${contents.name})`), asc(contents.id)],
     });
   }
 
   /** Every content of the space, or every one of `kind`. */
-  count(spaceId: string, kind?: 'FOLDER' | 'DOCUMENT'): Promise<number> {
+  count(spaceId: string, kind?: 'folder' | 'document'): Promise<number> {
     return this.db.$count(contents, kind ? and(eq(contents.spaceId, spaceId), eq(contents.kind, kind)) : eq(contents.spaceId, spaceId));
   }
 
@@ -144,13 +148,13 @@ export class ContentRepository {
   async create(spaceId: string, values: NewContent, tx?: Transaction): Promise<string> {
     const id = newUuid();
     await this.write(spaceId, tx, async t => {
-      if (values.kind === 'DOCUMENT') {
+      if (values.kind === 'document') {
         const [schema] = await t
           .select({ type: schemas.type })
           .from(schemas)
           .where(and(eq(schemas.spaceId, spaceId), eq(schemas.name, values.schema ?? '')))
           .for('share');
-        if (schema?.type !== 'ROOT') throw new BadRequestException(contentErrors.noSchema(values.schema));
+        if (schema?.type !== 'root') throw new BadRequestException(contentErrors.noSchema(values.schema));
       }
       const parentId = values.parentId ?? null;
       if (parentId && !(await this.lockFolder(t, spaceId, parentId))) throw new BadRequestException(contentErrors.noParent);
@@ -162,8 +166,9 @@ export class ContentRepository {
           kind: values.kind,
           name: values.name,
           slug: values.slug,
-          schema: values.kind === 'DOCUMENT' ? values.schema : null,
-          data: values.kind === 'DOCUMENT' ? (values.data ?? null) : null,
+          schema: values.kind === 'document' ? values.schema : null,
+          // The data and the ids it points to go together (`contentRefs` in @localess/shared).
+          ...(values.kind === 'document' && values.data ? values.data : { data: null, assets: null, links: null, references: null }),
         }),
       );
       if (inserted === TAKEN) throw new ConflictException(contentErrors.taken(await this.pathAt(t, spaceId, parentId, values.slug)));
@@ -186,7 +191,7 @@ export class ContentRepository {
       const parentChanged = parentId !== current.parentId;
       if (parentChanged && parentId && !(await this.lockFolder(t, spaceId, parentId)))
         throw new BadRequestException(contentErrors.noParent);
-      if (parentChanged && current.kind === 'FOLDER' && (await isUnderOrSelf(t, spaceId, id, parentId))) {
+      if (parentChanged && current.kind === 'folder' && (await isUnderOrSelf(t, spaceId, id, parentId))) {
         throw new BadRequestException(contentErrors.intoItself);
       }
       const updated = await this.unlessTaken(t, sp =>
@@ -198,9 +203,10 @@ export class ContentRepository {
       if (updated === TAKEN) throw new ConflictException(contentErrors.taken(await this.pathAt(t, spaceId, parentId, slug)));
       const moved = parentChanged || slug !== current.slug;
       const changed: { id: string; op: 'updated' }[] = [{ id, op: 'updated' }];
-      if (moved && current.kind === 'FOLDER') {
-        const under = await subtree(t, spaceId, id);
-        changed.push(...under.filter(it => it.id !== id).map(it => ({ id: it.id, op: 'updated' as const })));
+      if (moved) {
+        const under = current.kind === 'folder' ? (await subtree(t, spaceId, id)).filter(it => it.id !== id) : [];
+        changed.push(...under.map(it => ({ id: it.id, op: 'updated' as const })));
+        await this.movePublishedPaths(t, spaceId, [id, ...under.filter(it => it.kind === 'document').map(it => it.id)]);
       }
       return { result: undefined, changed };
     });
@@ -211,7 +217,7 @@ export class ContentRepository {
     return this.write(spaceId, tx, async t => {
       const current = await this.find(t, spaceId, id);
       if (!current) return undefined;
-      if (current.kind !== 'DOCUMENT') throw new BadRequestException(contentErrors.notDocument);
+      if (current.kind !== 'document') throw new BadRequestException(contentErrors.notDocument);
       await t.update(contents).set(values).where(this.byId(spaceId, id));
       return { result: undefined, changed: [{ id, op: 'updated' }] };
     });
@@ -250,7 +256,7 @@ export class ContentRepository {
       if (!target) return undefined;
       const folders = await folderPaths(t, spaceId);
       const documents =
-        target.kind === 'DOCUMENT'
+        target.kind === 'document'
           ? [target]
           : (await this.documentsUnder(t, spaceId, id)).filter(doc => !(doc.publishedAt && doc.publishedAt > doc.updatedAt));
       const schemaById = schemasByName(await t.query.schemas.findMany({ where: eq(schemas.spaceId, spaceId) }));
@@ -280,7 +286,7 @@ export class ContentRepository {
     return this.write(spaceId, tx, async t => {
       const target = await this.find(t, spaceId, id);
       if (!target) return undefined;
-      const ids = target.kind === 'DOCUMENT' ? [id] : (await this.documentsUnder(t, spaceId, id)).map(it => it.id);
+      const ids = target.kind === 'document' ? [id] : (await this.documentsUnder(t, spaceId, id)).map(it => it.id);
       const unpublished = ids.length
         ? await t
             .update(contents)
@@ -335,12 +341,45 @@ export class ContentRepository {
   private async lockFolder(t: Transaction, spaceId: string, id: string, strength: 'share' | 'update' = 'share'): Promise<boolean> {
     // A lock (`.for(…)`): the relational API has none.
     const [row] = await t.select({ kind: contents.kind }).from(contents).where(this.byId(spaceId, id)).for(strength);
-    return row?.kind === 'FOLDER';
+    return row?.kind === 'folder';
   }
 
   /** The documents under folder `id`, at any depth. */
+  /**
+   * The path is the tree's, not what was published: after a rename or move, the published snapshots of `ids` (every
+   * locale) get the new `slug`, `fullSlug` and `parentSlug`, and nothing else, with a new `built_at` (their `cv`), so the
+   * body agrees with the path the CDN found it at and with `/links`. Unpublished edits stay unpublished.
+   */
+  private async movePublishedPaths(t: Transaction, spaceId: string, ids: string[]): Promise<void> {
+    const published = await t
+      .select({ contentId: contentSnapshots.contentId, locale: contentSnapshots.locale, data: contentSnapshots.data })
+      .from(contentSnapshots)
+      .where(
+        and(eq(contentSnapshots.spaceId, spaceId), eq(contentSnapshots.version, 'published'), inArray(contentSnapshots.contentId, ids)),
+      );
+    if (!published.length) return;
+    const rows = await t.query.contents.findMany({
+      columns: { id: true, parentId: true, slug: true },
+      where: and(eq(contents.spaceId, spaceId), inArray(contents.id, [...new Set(published.map(it => it.contentId))])),
+    });
+    const paths = new Map(withPaths(rows, await folderPaths(t, spaceId)).map(it => [it.id, it]));
+    const builtAt = new Date();
+    for (let i = 0; i < published.length; i += MOVE_BATCH) {
+      const batch = published.slice(i, i + MOVE_BATCH).map(({ contentId, locale, data }) => {
+        const { slug, fullSlug, parentSlug } = paths.get(contentId) ?? data;
+        // Spread over the stored object: the keys keep their place, the document its field order.
+        return { contentId, locale, data: JSON.stringify({ ...data, slug, fullSlug, parentSlug }) };
+      });
+      await t.execute(sql`
+        update ${contentSnapshots} s set data = m.data::json, built_at = ${builtAt}
+        from unnest(${sql.param(batch.map(it => it.contentId))}::uuid[], ${sql.param(batch.map(it => it.locale))}::text[],
+                    ${sql.param(batch.map(it => it.data))}::text[]) as m(content_id, locale, data)
+        where s.space_id = ${spaceId} and s.version = 'published' and s.content_id = m.content_id and s.locale = m.locale`);
+    }
+  }
+
   private async documentsUnder(t: Transaction, spaceId: string, id: string): Promise<ContentEntity[]> {
-    const ids = (await subtree(t, spaceId, id)).filter(it => it.kind === 'DOCUMENT').map(it => it.id);
+    const ids = (await subtree(t, spaceId, id)).filter(it => it.kind === 'document').map(it => it.id);
     if (!ids.length) return [];
     return t.query.contents.findMany({ where: and(eq(contents.spaceId, spaceId), inArray(contents.id, ids)) });
   }

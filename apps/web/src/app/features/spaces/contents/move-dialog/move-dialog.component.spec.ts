@@ -23,7 +23,7 @@ const FOLDERS: ContentSummaryWithPath[] = withFullSlugs(
 describe('MoveDialogComponent', () => {
   function setup(content: Partial<Content>) {
     const close = vi.fn();
-    const context: MoveDialogContext = { spaceId: 'space-1', content: { id: 'c1', kind: 'DOCUMENT', ...content } as Content };
+    const context: MoveDialogContext = { spaceId: 'space-1', content: { id: 'c1', kind: 'document', ...content } as Content };
     TestBed.overrideComponent(MoveDialogComponent, { set: { template: '<div></div>' } });
     TestBed.configureTestingModule({
       providers: [
@@ -63,7 +63,7 @@ describe('MoveDialogComponent', () => {
   });
 
   it('leaves out a moved folder and everything under it', () => {
-    const { component } = setup({ id: 'y2026', kind: 'FOLDER', parentId: 'blog' } as Partial<Content>);
+    const { component } = setup({ id: 'y2026', kind: 'folder', parentId: 'blog' } as Partial<Content>);
     expect(outline(component)).toEqual(['Root', '  Blog *', '  News']);
   });
 

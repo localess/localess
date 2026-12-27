@@ -44,12 +44,12 @@ async function addField(
 
 demo('Schemas: model your content with fields, enums and references', async ({ page, api, space, director: d }) => {
   // A list of options to link to (made beforehand: the video shows building a page schema).
-  const category = await api.createSchema(space.id, { name: 'Category', type: 'ENUM', displayName: 'Category' });
+  const category = await api.createSchema(space.id, { name: 'Category', type: 'enum', displayName: 'Category' });
   await api.send('put', `/api/app/spaces/${space.id}/schemas/${category.id}`, {
     displayName: 'Category',
     values: ['News', 'Product', 'Tutorial'].map(name => ({ name, value: name.toLowerCase() })),
   });
-  await api.createSchema(space.id, { name: 'Author', type: 'NODE', displayName: 'Author', fields: [{ name: 'name', kind: 'TEXT' }] });
+  await api.createSchema(space.id, { name: 'Author', type: 'node', displayName: 'Author', fields: [{ name: 'name', kind: 'text' }] });
 
   await d.titleCard('Schemas', 'Model your content with fields, options and media');
   await page.goto(`/features/spaces/${space.id}/schemas`);

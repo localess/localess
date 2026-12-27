@@ -73,11 +73,15 @@
         <ng-container llColumnDef="select">
           <th llHeaderCell *llHeaderCellDef>#</th>
           <td llCell *llCellDef="let row">
-            @if (row.kind === 'FILE') {
-              <hlm-checkbox
-                (click)="$event.stopPropagation()"
-                [checked]="selection.isSelected(row)"
-                (checkedChange)="selection.toggle(row)" />
+            @if (row.kind === 'file') {
+              @if (isPicked(row)) {
+                <hlm-checkbox [checked]="true" [disabled]="true" hlmTooltip="Already added" aria-label="Already added" />
+              } @else {
+                <hlm-checkbox
+                  (click)="$event.stopPropagation()"
+                  [checked]="selection.isSelected(row)"
+                  (checkedChange)="selection.toggle(row)" />
+              }
             }
           </td>
         </ng-container>
@@ -85,10 +89,10 @@
           <th llHeaderCell *llHeaderCellDef>Icon</th>
           <td llCell *llCellDef="let element">
             @switch (element.kind) {
-              @case ('FILE') {
+              @case ('file') {
                 <ng-icon hlm [name]="fileIcon(element.type)" />
               }
-              @case ('FOLDER') {
+              @case ('folder') {
                 <ng-icon hlm name="lucideFolder" />
               }
             }
@@ -97,7 +101,7 @@
         <ng-container llColumnDef="preview" llColumnDefClass="hidden @lg/table:table-cell">
           <th llHeaderCell *llHeaderCellDef>Preview</th>
           <td llCell *llCellDef="let element">
-            @if (element.kind === 'FILE' && filePreview(element.type)) {
+            @if (element.kind === 'file' && filePreview(element.type)) {
               <img
                 class="image-bg rounded-sm border object-contain"
                 width="200"
@@ -140,7 +144,7 @@
         <ng-container llColumnDef="type" llColumnDefClass="hidden @md/table:table-cell">
           <th llHeaderCell *llHeaderCellDef llTableSortHeader="type">Type</th>
           <td llCell *llCellDef="let element">
-            @if (element.kind === 'FILE') {
+            @if (element.kind === 'file') {
               @if (element.type) {
                 {{ element.type }}
               } @else {
@@ -177,10 +181,14 @@
           [item]="item"
           [spaceId]="context.spaceId"
           [path]="location()(item)"
-          [showFooter]="item.kind === 'FILE'"
+          [showFooter]="item.kind === 'file'"
           (assetSelect)="onAssetSelect($event)">
-          @if (item.kind === 'FILE') {
-            <hlm-checkbox [checked]="selection.isSelected(item)" (checkedChange)="selection.toggle(item)" />
+          @if (item.kind === 'file') {
+            @if (isPicked(item)) {
+              <hlm-checkbox [checked]="true" [disabled]="true" hlmTooltip="Already added" aria-label="Already added" />
+            } @else {
+              <hlm-checkbox [checked]="selection.isSelected(item)" (checkedChange)="selection.toggle(item)" />
+            }
           }
         </ll-asset-card>
       }

@@ -12,7 +12,7 @@ import { HlmIconImports } from '@spartan-ng/helm/icon';
 export interface TokenSecretDialogContext {
   name: string;
   token: string;
-  /** `localess login …` for this token, the Localess the user is on and the selected space. */
+  /** `npx @localess/cli@latest login …` for this token, the Localess the user is on and the selected space. */
   cliLogin: string;
 }
 

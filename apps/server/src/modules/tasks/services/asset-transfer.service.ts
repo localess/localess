@@ -22,14 +22,14 @@ export class AssetTransferService {
   /** Result: `updated` the files read again, `skipped` those whose file is missing. */
   async regenerateMetadata(task: TaskEntity, progress: TaskProgressReporter): Promise<TaskOutcome> {
     const files = await this.assetTransferRepository.findFiles(task.spaceId);
-    await this.taskLogService.log(task, 'INFO', `found ${files.length} assets to regenerate`);
+    await this.taskLogService.log(task, 'info', `found ${files.length} assets to regenerate`);
     let updated = 0;
     let skipped = 0;
     for (const [index, file] of files.entries()) {
       await progress.report('Regenerating', index, files.length);
       const key = file.originalName && assetOriginalKey(task.spaceId, file.id, file.originalName);
       if (!key || !(await this.storage.stat(key))) {
-        await this.taskLogService.log(task, 'WARN', `asset ${file.id} has no file`);
+        await this.taskLogService.log(task, 'warn', `asset ${file.id} has no file`);
         skipped++;
         continue;
       }
@@ -40,8 +40,8 @@ export class AssetTransferService {
     await progress.report('Regenerating', files.length, files.length);
     await progress.flush();
     await this.assetTransferRepository.metadataRefreshed(task.spaceId);
-    await this.taskLogService.log(task, 'INFO', `total regenerated : ${updated}`);
-    await this.taskLogService.log(task, 'INFO', formatCounts({ created: 0, updated, unchanged: 0, skipped }));
-    return { status: 'FINISHED' };
+    await this.taskLogService.log(task, 'info', `total regenerated : ${updated}`);
+    await this.taskLogService.log(task, 'info', formatCounts({ created: 0, updated, unchanged: 0, skipped }));
+    return { status: 'finished' };
   }
 }

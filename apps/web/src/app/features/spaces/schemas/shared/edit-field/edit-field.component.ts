@@ -96,20 +96,20 @@ export class EditFieldComponent {
   readonly fe = inject(FormErrorHandlerService);
   private readonly fb = inject(FormBuilder);
   readonly TRANSLATABLE_FIELDS = [
-    'TEXT',
-    'TEXTAREA',
-    'RICH_TEXT',
-    'MARKDOWN',
-    'NUMBER',
-    'COLOR',
-    'DATE',
-    'DATETIME',
-    'BOOLEAN',
-    'OPTION',
-    'OPTIONS',
-    'LINK',
-    'ASSET',
-    'ASSETS',
+    'text',
+    'textarea',
+    'richtext',
+    'markdown',
+    'number',
+    'color',
+    'date',
+    'datetime',
+    'boolean',
+    'option',
+    'options',
+    'link',
+    'asset',
+    'assets',
   ];
 
   // Input

@@ -26,7 +26,7 @@ export class UserRoleChoiceComponent {
 
   /** None first, then the roles, most access first. `key` names the card's elements (None's value can not). */
   protected readonly options = [
-    { id: NO_ROLE, key: 'role-NONE', ...NO_ROLE_OPTION },
+    { id: NO_ROLE, key: 'role-none', ...NO_ROLE_OPTION },
     ...USER_ROLE_OPTIONS.map(it => ({ ...it, key: `role-${it.id}` })),
   ];
 }

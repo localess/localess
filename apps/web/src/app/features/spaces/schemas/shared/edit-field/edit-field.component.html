@@ -87,17 +87,8 @@
             <p hlmFieldDescription class="content-end">{{ 250 - (form().value.description?.length ?? 0) }} characters left</p>
           }
         </div>
-        <div hlmField>
-          <label hlmFieldLabel for="defaultValue">Default Value</label>
-          <input hlmInput id="defaultValue" formControlName="defaultValue" autocomplete="off" />
-          @if (form().controls['defaultValue']?.errors; as errors) {
-            <hlm-field-error>{{ fe.errors(errors) }}</hlm-field-error>
-          } @else {
-            <p hlmFieldDescription class="content-end">{{ 250 - (form().value.defaultValue?.length ?? 0) }} characters left</p>
-          }
-        </div>
         <!--Number-->
-        @if (form().value.kind === 'NUMBER') {
+        @if (form().value.kind === 'number') {
           <div class="grid grid-cols-2 gap-4">
             <div hlmField>
               <label hlmFieldLabel for="minValue">Min Value</label>
@@ -114,9 +105,12 @@
               }
             </div>
           </div>
+          @if (form().errors; as errors) {
+            <hlm-field-error>{{ fe.errors(errors) }}</hlm-field-error>
+          }
         }
         <!--Text, Textarea, RichText and Markdown-->
-        @if (['TEXT', 'TEXTAREA', 'RICH_TEXT', 'MARKDOWN'].includes(form().value.kind)) {
+        @if (['text', 'textarea', 'richtext', 'markdown'].includes(form().value.kind)) {
           <div class="grid grid-cols-2 gap-4">
             <div hlmField>
               <label hlmFieldLabel for="minLength">Min Length</label>
@@ -133,10 +127,13 @@
               }
             </div>
           </div>
+          @if (form().errors; as errors) {
+            <hlm-field-error>{{ fe.errors(errors) }}</hlm-field-error>
+          }
         }
         <!--Option and Options-->
-        @if (['OPTION', 'OPTIONS'].includes(form().value.kind)) {
-          @if (['OPTIONS'].includes(form().value.kind)) {
+        @if (['option', 'options'].includes(form().value.kind)) {
+          @if (['options'].includes(form().value.kind)) {
             <div class="grid grid-cols-2 gap-4">
               <div hlmField>
                 <label hlmFieldLabel for="minValues">Min Values</label>
@@ -153,6 +150,9 @@
                 }
               </div>
             </div>
+            @if (form().errors; as errors) {
+              <hlm-field-error>{{ fe.errors(errors) }}</hlm-field-error>
+            }
           }
           <div hlmField>
             <label hlmFieldLabel for="source-trigger"> Source </label>
@@ -177,7 +177,7 @@
           </div>
         }
         <!--SCHEMA and SCHEMAS-->
-        @if (['SCHEMA', 'SCHEMAS'].includes(form().value.kind)) {
+        @if (['schema', 'schemas'].includes(form().value.kind)) {
           <div hlmField>
             <label hlmFieldLabel for="schemas-input"> Schema </label>
             <hlm-combobox-multiple formControlName="schemas" id="schemas" [itemToString]="schemaIdToString" autoHighlight>
@@ -208,7 +208,7 @@
           </div>
         }
         <!--REFERENCE and REFERENCES-->
-        @if (['REFERENCE', 'REFERENCES'].includes(form().value.kind)) {
+        @if (['reference', 'references'].includes(form().value.kind)) {
           <div hlmField>
             <label hlmFieldLabel for="path">
               Path
@@ -223,7 +223,7 @@
           </div>
         }
         <!--ASSET and ASSETS-->
-        @if (['ASSET', 'ASSETS'].includes(form().value.kind)) {
+        @if (['asset', 'assets'].includes(form().value.kind)) {
           <div hlmField>
             <label hlmFieldLabel for="fileType-trigger"> File Type </label>
             <hlm-select formControlName="fileType" id="fileType">

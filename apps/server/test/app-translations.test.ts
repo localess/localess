@@ -58,10 +58,10 @@ describe('app API: translations, machine translation, Unsplash', () => {
     editor = api(
       t,
       await userWithAccess(t, 'editor@example.com', {
-        role: 'EDITOR',
+        role: 'editor',
       }),
     );
-    reader = api(t, await userWithAccess(t, 'reader@example.com', { role: 'TRANSLATOR' }));
+    reader = api(t, await userWithAccess(t, 'reader@example.com', { role: 'translator' }));
   });
 
   afterAll(async () => {
@@ -178,7 +178,7 @@ describe('app API: translations, machine translation, Unsplash', () => {
       expect((await editor.post(`${base}/publish`)).statusCode).toBe(204);
       expect(await events()).toEqual(['translation.published']);
 
-      const redirect = await t.request({ method: 'GET', url: `/api/v1/spaces/${S1}/translations/de?token=${TOKEN}` });
+      const redirect = await t.request({ method: 'GET', url: `/api/cdn/v1/spaces/${S1}/translations/de?token=${TOKEN}` });
       const published = await t.request({ method: 'GET', url: redirect.headers.location });
       expect(published.json()).toEqual({ 'hero.title': 'Welcome', taken: 'genommen' });
     });
@@ -198,14 +198,14 @@ describe('app API: translations, machine translation, Unsplash', () => {
       for (let i = 0; i < 200; i++) {
         await t.app.get(TaskWorker).whenIdle();
         const task = (await user.get(`${tasksBase}/${id}`)).json();
-        if (task.status === 'FINISHED' || task.status === 'ERROR') return task;
+        if (task.status === 'finished' || task.status === 'error') return task;
         await new Promise(resolve => setTimeout(resolve, 25));
       }
       throw new Error(`task ${id} never ended`);
     };
     /** Starts a translate-locale task and waits for its end. */
     const translateLocale = async (user: ReturnType<typeof api>, params: object) => {
-      const created = await user.post(tasksBase, { kind: 'TRANSLATION_TRANSLATE', params: { type: 'translation-translate', ...params } });
+      const created = await user.post(tasksBase, { kind: 'translation_translate', params: { type: 'translation-translate', ...params } });
       expect(created.statusCode, created.body).toBe(201);
       const task = await ended(user, created.json().id);
       // What it did is in its logs: the counts line, and a WARN line per key the provider failed on.
@@ -216,13 +216,13 @@ describe('app API: translations, machine translation, Unsplash', () => {
           ?.message.match(/\d+/g)
           ?.map(Number) ?? [];
       const counts = { created: numbers[0], updated: numbers[1], unchanged: numbers[2], skipped: numbers[3] };
-      const problems = lines.filter(it => it.level === 'WARN').map(it => it.message);
+      const problems = lines.filter(it => it.level === 'warn').map(it => it.message);
       return { ...task, counts, problems };
     };
 
     it('translates a locale as a task: only keys missing the target, unless overwrite', async () => {
       expect(await translateLocale(editor, { sourceLocale: 'en', targetLocale: 'de' })).toMatchObject({
-        status: 'FINISHED',
+        status: 'finished',
         params: { type: 'translation-translate', sourceLocale: 'en', targetLocale: 'de', overwrite: false },
         counts: { created: 0, updated: 1, unchanged: 0, skipped: 0 },
       });
@@ -253,7 +253,7 @@ describe('app API: translations, machine translation, Unsplash', () => {
     });
 
     it('a translator may start it, and follow it', async () => {
-      expect(await translateLocale(reader, { sourceLocale: 'en', targetLocale: 'de' })).toMatchObject({ status: 'FINISHED' });
+      expect(await translateLocale(reader, { sourceLocale: 'en', targetLocale: 'de' })).toMatchObject({ status: 'finished' });
     });
 
     it('keys the provider failed on are skipped and listed, the rest written', async () => {
@@ -264,7 +264,7 @@ describe('app API: translations, machine translation, Unsplash', () => {
       }));
       const task = await translateLocale(editor, { sourceLocale: 'en', targetLocale: 'de', overwrite: true });
       spy.mockRestore();
-      expect(task).toMatchObject({ status: 'FINISHED', counts: { updated: 1, skipped: 1 } });
+      expect(task).toMatchObject({ status: 'finished', counts: { updated: 1, skipped: 1 } });
       expect(task.problems).toEqual([expect.stringMatching(/^[\w.]+: quota$/)]);
     });
 
@@ -294,16 +294,16 @@ describe('app API: translations, machine translation, Unsplash', () => {
         failed: items.map(it => ({ id: it.id, reason: 'quota' })),
       }));
       const created = await editor.post(tasksBase, {
-        kind: 'TRANSLATION_TRANSLATE',
+        kind: 'translation_translate',
         params: { type: 'translation-translate', sourceLocale: 'en', targetLocale: 'de', overwrite: true },
       });
       await ended(editor, created.json().id);
       spy.mockRestore();
       const lines = (await editor.get(`${tasksBase}/${created.json().id}/logs`)).json<{ level: string; message: string }[]>();
-      expect(lines.filter(it => it.level === 'WARN')).toHaveLength(100);
+      expect(lines.filter(it => it.level === 'warn')).toHaveLength(100);
       expect(lines.at(-1)?.message).toBe('Task finished successfully');
-      const firstWarn = lines.findIndex(it => it.level === 'WARN');
-      expect(lines.slice(firstWarn, firstWarn + 100).every(it => it.level === 'WARN')).toBe(true);
+      const firstWarn = lines.findIndex(it => it.level === 'warn');
+      expect(lines.slice(firstWarn, firstWarn + 100).every(it => it.level === 'warn')).toBe(true);
       await t.db.delete(translations).where(and(eq(translations.spaceId, S1), like(translations.key, 'order.%')));
     });
 
@@ -311,13 +311,13 @@ describe('app API: translations, machine translation, Unsplash', () => {
       expect(
         (
           await editor.post(tasksBase, {
-            kind: 'TRANSLATION_TRANSLATE',
+            kind: 'translation_translate',
             params: { type: 'translation-translate', sourceLocale: 'en', targetLocale: 'fr' },
           })
         ).statusCode,
       ).toBe(400);
       const unknown = await editor.post(tasksBase, {
-        kind: 'TRANSLATION_TRANSLATE',
+        kind: 'translation_translate',
         params: { type: 'translation-translate', sourceLocale: 'fr', targetLocale: 'de' },
       });
       expect(unknown.statusCode).toBe(400);
@@ -342,7 +342,7 @@ describe('app API: translations, machine translation, Unsplash', () => {
         failed: [],
       });
       expect((await reader.post('/api/app/translate', { sourceLocale: 'en', targetLocale: 'de', content: 'x' })).statusCode).toBe(200);
-      const viewer = api(t, await userWithAccess(t, 'viewer@example.com', { role: 'VIEWER' }));
+      const viewer = api(t, await userWithAccess(t, 'viewer@example.com', { role: 'viewer' }));
       expect((await viewer.post('/api/app/translate', { sourceLocale: 'en', targetLocale: 'de', content: 'x' })).statusCode).toBe(403);
     });
   });
@@ -400,7 +400,7 @@ describe('app API: translations, machine translation, Unsplash', () => {
     it('deletes one key, or all keys as a developer', async () => {
       expect((await editor.delete(url('taken'))).statusCode).toBe(204);
       expect((await editor.delete(base)).statusCode).toBe(403);
-      const admin = api(t, await userWithAccess(t, 'admin@example.com', { role: 'ADMIN' }));
+      const admin = api(t, await userWithAccess(t, 'admin@example.com', { role: 'admin' }));
       expect((await admin.delete(base)).statusCode).toBe(204);
       expect((await reader.get(base)).json()).toMatchObject({ items: [], total: 0 });
     });
@@ -426,7 +426,7 @@ describe('app API: without a translation provider or Unsplash key', () => {
   afterAll(() => t?.close());
 
   it('answers 412 with an explanation, so the UI can tell the user why', async () => {
-    const admin = api(t, await userWithAccess(t, 'admin@example.com', { role: 'ADMIN' }));
+    const admin = api(t, await userWithAccess(t, 'admin@example.com', { role: 'admin' }));
     expect((await admin.get('/api/config')).json().translate).toEqual({ enabled: false, sourceLocales: [], targetLocales: [] });
     expect((await admin.get('/api/app/translate/status')).statusCode).toBe(404);
     const single = await admin.post('/api/app/translate', { sourceLocale: 'en', targetLocale: 'de', content: 'x' });
@@ -438,7 +438,7 @@ describe('app API: without a translation provider or Unsplash key', () => {
     expect(batch.statusCode).toBe(412);
     // Even with nothing to translate: the user learns translation is unavailable, not "0 translated".
     const locale = await admin.post(`/api/app/spaces/${S1}/tasks`, {
-      kind: 'TRANSLATION_TRANSLATE',
+      kind: 'translation_translate',
       params: { type: 'translation-translate', sourceLocale: 'en', targetLocale: 'de' },
     });
     expect(locale.statusCode).toBe(412);
@@ -457,8 +457,8 @@ describe('app API: Unsplash with a key saved in Admin → Settings', () => {
   beforeAll(async () => {
     unsplash = await fakeServer(() => ({ status: answer, body: answer === 200 ? [{ id: 'r1' }] : { errors: ['invalid'] } }));
     t = await createTestApp({ LOCALESS_UNSPLASH_API_URL: unsplash.url });
-    editor = api(t, await userWithAccess(t, 'editor@example.com', { role: 'EDITOR' }));
-    const admin = await createUser(t, { email: 'admin@example.com', role: 'ADMIN' });
+    editor = api(t, await userWithAccess(t, 'editor@example.com', { role: 'editor' }));
+    const admin = await createUser(t, { email: 'admin@example.com', role: 'admin' });
     await t.app.get(IntegrationService).save('unsplash', { apiKey: 'saved-key' }, 'unverified', admin.id);
   });
 

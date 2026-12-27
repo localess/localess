@@ -37,11 +37,11 @@ export const TRANSLATION_SORT_FIELDS = ['key', 'createdAt', 'updatedAt'] as cons
 export type TranslationSortField = (typeof TRANSLATION_SORT_FIELDS)[number];
 
 /** A key's status across the space's locales: a value in every one, in some, in none. */
-export const TRANSLATION_STATUSES = ['TRANSLATED', 'PARTIALLY_TRANSLATED', 'UNTRANSLATED'] as const;
+export const TRANSLATION_STATUSES = ['translated', 'partially_translated', 'untranslated'] as const;
 export type TranslationStatusFilter = (typeof TRANSLATION_STATUSES)[number];
 
 /** A key's status in one locale (`?locale=`): a non-blank value, or none. */
-export const LOCALE_STATUSES = ['TRANSLATED', 'UNTRANSLATED'] as const;
+export const LOCALE_STATUSES = ['translated', 'untranslated'] as const;
 export type LocaleStatusFilter = (typeof LOCALE_STATUSES)[number];
 
 /**
@@ -59,9 +59,12 @@ export interface TranslationNode {
   children: number;
 }
 
-export interface TranslationUpdateResponse {
+/** The answer of every Management API translation action (`create`, `update`, `delete`). */
+export interface TranslationActionResponse {
+  /** e.g. "2 keys created", "No keys deleted". */
   message: string;
-  /** Translation keys the request's `type` wrote (or, on a dry run, would write). */
-  ids: string[];
-  dryRun?: boolean;
+  /** The keys written, in the order sent. */
+  keys: string[];
+  /** The keys sent but not written (already there, unknown, unchanged, or changed concurrently), in the order sent. */
+  skipped: string[];
 }

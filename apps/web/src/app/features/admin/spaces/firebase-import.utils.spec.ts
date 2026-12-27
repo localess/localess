@@ -15,8 +15,8 @@ describe('firebase import utils', () => {
       warningCount(
         run({
           stages: [
-            { stage: 'schemas', status: 'DONE', count: 1, warningCount: 2 },
-            { stage: 'assets', status: 'DONE', count: 1, warningCount: 60, warnings: ['a'] },
+            { stage: 'schemas', status: 'done', count: 1, warningCount: 2 },
+            { stage: 'assets', status: 'done', count: 1, warningCount: 60, warnings: ['a'] },
           ],
         }),
       ),

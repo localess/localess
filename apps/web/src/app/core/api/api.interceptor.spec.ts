@@ -76,8 +76,8 @@ describe('apiInterceptor', () => {
     expect(signedOut).not.toHaveBeenCalled();
   });
 
-  it("stays on a sign-in page (the login page keeps its ?error=) on the session check's 401", async () => {
-    path.mockReturnValue('/auth/login?error=no-account');
+  it("stays on a sign-in page (a reset link keeps its token) on the session check's 401", async () => {
+    path.mockReturnValue('/auth/reset/confirm?token=abc');
     const call = firstValueFrom(client.get('/api/auth/me'));
     http.expectOne('/api/auth/me').flush({}, { status: 401, statusText: 'Unauthorized' });
     await expect(call).rejects.toBeTruthy();

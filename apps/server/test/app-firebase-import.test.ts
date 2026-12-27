@@ -25,8 +25,8 @@ describe('app API: import from Firebase', () => {
     ]);
     // The fake Firebase environment runs on 127.0.0.1.
     t = await createTestApp({ LOCALESS_WEBHOOK_ALLOW_INTERNAL: 'true' });
-    admin = api(t, await userWithAccess(t, 'admin@example.com', { role: 'ADMIN' }));
-    manager = api(t, await userWithAccess(t, 'manager@example.com', { role: 'DEVELOPER' }));
+    admin = api(t, await userWithAccess(t, 'admin@example.com', { role: 'admin' }));
+    manager = api(t, await userWithAccess(t, 'manager@example.com', { role: 'developer' }));
   });
   afterAll(async () => {
     await t?.close();
@@ -37,7 +37,7 @@ describe('app API: import from Firebase', () => {
   const waitFor = async (id: string) => {
     for (let i = 0; i < 100; i++) {
       const run = (await admin.get(`${base}/${id}`)).json();
-      if (run.status !== 'RUNNING') return run;
+      if (run.status !== 'running') return run;
       await new Promise(resolve => setTimeout(resolve, 50));
     }
     throw new Error('import did not finish');
@@ -78,7 +78,7 @@ describe('app API: import from Firebase', () => {
     expect(started.json()).not.toHaveProperty('token');
     const run = await waitFor(started.json().id);
     expect(run).toMatchObject({
-      status: 'FINISHED',
+      status: 'finished',
       sourceSpaceId: 'fbA',
       sourceSpaceName: 'Site A',
       startedBy: { email: 'admin@example.com' },
@@ -97,7 +97,7 @@ describe('app API: import from Firebase', () => {
     expect(await t.db.select().from(firebaseImports).where(eq(firebaseImports.id, run.id))).toEqual([]);
     expect((await admin.post(`${base}/spaces`, connection())).json()[0].importedAs).toBeNull();
     const again = await waitFor((await admin.post(base, { ...connection(), spaceId: 'fbA' })).json().id);
-    expect(again).toMatchObject({ status: 'FINISHED', sourceSpaceId: 'fbA' });
+    expect(again).toMatchObject({ status: 'finished', sourceSpaceId: 'fbA' });
     expect(again.spaceId).not.toBe(run.spaceId);
   });
 
@@ -108,8 +108,8 @@ describe('app API: import from Firebase', () => {
       origin: 'https://other.example.com',
       sourceSpaceId: 'x',
       sourceSpaceName: 'x',
-      status: 'RUNNING',
-      stages: FIREBASE_IMPORT_STAGES.map(stage => ({ stage, status: 'PENDING' as const, count: 0 })),
+      status: 'running',
+      stages: FIREBASE_IMPORT_STAGES.map(stage => ({ stage, status: 'pending' as const, count: 0 })),
       startedBy: { name: 'Other', email: 'other@example.com' },
     });
     expect((await admin.post(base, { ...connection(), spaceId: 'fbB' })).statusCode).toBe(409);
@@ -123,13 +123,13 @@ describe('app API: import from Firebase', () => {
       origin: fake.url,
       sourceSpaceId: 'fbB',
       sourceSpaceName: 'Site B',
-      status: 'RUNNING',
+      status: 'running',
       heartbeatAt: new Date(),
-      stages: FIREBASE_IMPORT_STAGES.map(stage => ({ stage, status: 'PENDING' as const, count: 0 })),
+      stages: FIREBASE_IMPORT_STAGES.map(stage => ({ stage, status: 'pending' as const, count: 0 })),
       startedBy: { name: 'Admin', email: 'admin@example.com' },
     });
     await t.app.get(FirebaseImportService).failInterrupted();
-    expect((await admin.get(`${base}/${id}`)).json().status).toBe('RUNNING');
+    expect((await admin.get(`${base}/${id}`)).json().status).toBe('running');
     await t.db.delete(firebaseImports).where(eq(firebaseImports.id, id));
   });
 
@@ -140,14 +140,14 @@ describe('app API: import from Firebase', () => {
       origin: fake.url,
       sourceSpaceId: 'fbB',
       sourceSpaceName: 'Site B',
-      status: 'FAILED',
-      stages: FIREBASE_IMPORT_STAGES.map(stage => ({ stage, status: 'PENDING' as const, count: 0 })),
+      status: 'failed',
+      stages: FIREBASE_IMPORT_STAGES.map(stage => ({ stage, status: 'pending' as const, count: 0 })),
       startedBy: { name: 'Admin', email: 'admin@example.com' },
     });
     await t.app.get(FirebaseImportRunner).execute(id, new FirebaseClient(fake.url, 'migration-secret', { allowInternal: true }), 'fbB');
     expect((await admin.get(`${base}/${id}`)).json()).toMatchObject({
-      status: 'FAILED',
-      stages: expect.arrayContaining([{ stage: 'space', status: 'PENDING', count: 0 }]),
+      status: 'failed',
+      stages: expect.arrayContaining([{ stage: 'space', status: 'pending', count: 0 }]),
     });
     expect((await t.db.select().from(firebaseImports).where(eq(firebaseImports.id, id)))[0].spaceId).toBeNull();
   });
@@ -167,24 +167,24 @@ describe('app API: import from Firebase', () => {
       sourceSpaceId: 'fbB',
       sourceSpaceName: 'Site B',
       spaceId,
-      status: 'RUNNING',
+      status: 'running',
       // Its instance stopped long ago.
       heartbeatAt: new Date(Date.now() - 10 * 60 * 1000),
       stages: FIREBASE_IMPORT_STAGES.map(stage => ({
         stage,
-        status: stage === 'space' ? ('DONE' as const) : stage === 'locales' ? ('RUNNING' as const) : ('PENDING' as const),
+        status: stage === 'space' ? ('done' as const) : stage === 'locales' ? ('running' as const) : ('pending' as const),
         count: 0,
       })),
       startedBy: { name: 'Admin', email: 'admin@example.com' },
     });
     await t.app.get(FirebaseImportService).failInterrupted();
     const run = (await admin.get(`${base}/${id}`)).json();
-    expect(run).toMatchObject({ status: 'FAILED', error: { stage: 'locales', message: 'Interrupted: the server running it stopped' } });
-    expect((await readSpaces(t.db, spaceId))[0].importStatus).toBe('FAILED');
+    expect(run).toMatchObject({ status: 'failed', error: { stage: 'locales', message: 'Interrupted: the server running it stopped' } });
+    expect((await readSpaces(t.db, spaceId))[0].importStatus).toBe('failed');
   });
 
   describe('cancel', () => {
-    const running = async (status: 'RUNNING' | 'FINISHED' = 'RUNNING') => {
+    const running = async (status: 'running' | 'finished' = 'running') => {
       const id = newUuid();
       await t.db.insert(firebaseImports).values({
         id,
@@ -195,7 +195,7 @@ describe('app API: import from Firebase', () => {
         heartbeatAt: new Date(),
         stages: FIREBASE_IMPORT_STAGES.map(stage => ({
           stage,
-          status: stage === 'space' ? ('DONE' as const) : stage === 'locales' ? ('RUNNING' as const) : ('PENDING' as const),
+          status: stage === 'space' ? ('done' as const) : stage === 'locales' ? ('running' as const) : ('pending' as const),
           count: 0,
         })),
         startedBy: { name: 'Admin', email: 'admin@example.com' },
@@ -208,14 +208,14 @@ describe('app API: import from Firebase', () => {
       const response = await admin.post(`${base}/${id}/cancel`, {});
       expect(response.statusCode).toBe(200);
       const message = 'Cancelled by admin@example.com';
-      expect(response.json()).toMatchObject({ id, status: 'FAILED', error: { stage: 'locales', message } });
+      expect(response.json()).toMatchObject({ id, status: 'failed', error: { stage: 'locales', message } });
       expect(response.json().finishedAt).toEqual(expect.any(String));
-      expect(response.json().stages).toEqual(expect.arrayContaining([{ stage: 'locales', status: 'FAILED', count: 0, error: message }]));
+      expect(response.json().stages).toEqual(expect.arrayContaining([{ stage: 'locales', status: 'failed', count: 0, error: message }]));
       await t.db.delete(firebaseImports).where(eq(firebaseImports.id, id));
     });
 
     it('answers 409 for an import that is no longer running, 404 for an unknown one, 403 for non-admins', async () => {
-      const id = await running('FINISHED');
+      const id = await running('finished');
       const ended = await admin.post(`${base}/${id}/cancel`, {});
       expect(ended.statusCode).toBe(409);
       expect(ended.json().message).toBe('The import is not running');

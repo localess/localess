@@ -5,7 +5,6 @@ import { APP_CONFIG, type AppConfig } from '../../infra/config/config.js';
 import { IntegrationService } from '../../shared/services/integration.service.js';
 import { TranslateService } from '../../shared/services/translate.service.js';
 import { Public } from '../decorators.js';
-import { OAuthService } from '../services/oauth.service.js';
 
 /**
  * Runtime settings for the SPA, replacing the build-time LOCALESS_* `--define`s so one build works
@@ -16,7 +15,6 @@ import { OAuthService } from '../services/oauth.service.js';
 export class AppConfigController {
   constructor(
     @Inject(APP_CONFIG) private readonly config: AppConfig,
-    private readonly oauthService: OAuthService,
     private readonly integrationService: IntegrationService,
     private readonly translateService: TranslateService,
   ) {}
@@ -28,7 +26,6 @@ export class AppConfigController {
     const locales = await this.translateService.translatableLocales();
     return {
       auth: {
-        providers: this.oauthService.enabledProviders().map(it => it.toUpperCase() as 'GOOGLE' | 'MICROSOFT'),
         loginMessage: this.config.loginMessage,
         passwordResetByEmail: this.config.smtp !== undefined,
       },

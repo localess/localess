@@ -13,12 +13,12 @@ describe('app API: contents check their space and ids', () => {
 
   beforeAll(async () => {
     t = await createTestApp();
-    admin = api(t, await userWithAccess(t, 'admin@example.com', { role: 'ADMIN' }));
+    admin = api(t, await userWithAccess(t, 'admin@example.com', { role: 'admin' }));
     const spaceId = (await admin.post('/api/app/spaces', { name: 'One' })).json().id;
     base = `/api/app/spaces/${spaceId}/contents`;
     otherBase = `/api/app/spaces/${(await admin.post('/api/app/spaces', { name: 'Two' })).json().id}/contents`;
-    await admin.post(`/api/app/spaces/${spaceId}/schemas`, { name: 'page', type: 'ROOT' });
-    documentId = (await admin.post(base, { kind: 'DOCUMENT', name: 'Home', slug: 'home', schema: 'page' })).json().id;
+    await admin.post(`/api/app/spaces/${spaceId}/schemas`, { name: 'page', type: 'root' });
+    documentId = (await admin.post(base, { kind: 'document', name: 'Home', slug: 'home', schema: 'page' })).json().id;
   });
 
   afterAll(() => t?.close());
@@ -30,7 +30,8 @@ describe('app API: contents check their space and ids', () => {
     () => admin.get(`${spaceBase}/documents`),
     () => admin.get(`${spaceBase}/count`),
     () => admin.get(`${spaceBase}/${id}`),
-    () => admin.post(spaceBase, { kind: 'FOLDER', name: 'Blog', slug: 'blog' }),
+    () => admin.post(spaceBase, { kind: 'folder', name: 'Blog', slug: 'blog' }),
+    () => admin.post(`${spaceBase}/resolve`, { locale: 'en', assets: [], links: [id], references: [] }),
     () => admin.post(`${spaceBase}/${id}/clone`),
     () => admin.patch(`${spaceBase}/${id}`, { name: 'Start' }),
     () => admin.put(`${spaceBase}/${id}/data`, { data: { _id: id, _schema: 'page' } }),
@@ -83,11 +84,12 @@ describe('app API: contents check their space and ids', () => {
 
   it('refuses an unknown field on every body and a count of an unknown kind, and changes nothing', async () => {
     for (const [call, field] of [
-      [() => admin.post(base, { kind: 'FOLDER', name: 'Blog', slug: 'blog', schema: 'page' }), 'schema'],
-      [() => admin.post(base, { kind: 'DOCUMENT', name: 'News', slug: 'news', schema: 'page', data: {} }), 'data'],
+      [() => admin.post(base, { kind: 'folder', name: 'Blog', slug: 'blog', schema: 'page' }), 'schema'],
+      [() => admin.post(base, { kind: 'document', name: 'News', slug: 'news', schema: 'page', data: {} }), 'data'],
       [() => admin.patch(`${base}/${documentId}`, { name: 'Start', parentSlug: '' }), 'parentSlug'],
       [() => admin.put(`${base}/${documentId}/data`, { data: { _id: documentId, _schema: 'page' }, schema: 'page' }), 'schema'],
-      [() => admin.get(`${base}/count?kind=FILE`), 'kind'],
+      [() => admin.post(`${base}/resolve`, { locale: 'en', assets: [], links: [], references: [], version: 'published' }), 'version'],
+      [() => admin.get(`${base}/count?kind=file`), 'kind'],
     ] as const) {
       const response = await call();
       expect(response.statusCode, field).toBe(400);

@@ -6,7 +6,7 @@ import { NotificationService } from '@core/services/notification.service';
 import { TranslateService } from '@core/services/translate.service';
 import { LocalSettingsStore, MarkdownMode } from '@core/stores/local-settings.store';
 import { translateErrorMessage } from '@core/utils/translate-error';
-import { CONTENT_DEFAULT_LOCALE, ContentData, Locale, SchemaFieldMarkdown } from '@localess/shared';
+import { CONTENT_DEFAULT_LOCALE, ContentData, Locale, SchemaFieldMarkdown, Space } from '@localess/shared';
 import { provideIcons } from '@ng-icons/core';
 import { lucideEye, lucideFileCode, lucideInfo, lucideLanguages } from '@ng-icons/lucide';
 import { toProviderLocale } from '@shared/models/locale.model';
@@ -20,7 +20,7 @@ import { TiptapEditorDirective } from 'ngx-tiptap';
 
 import { EditorToolbarComponent } from '../editor-toolbar/editor-toolbar.component';
 import { TranslateMenuComponent } from '../translate-menu/translate-menu.component';
-import { createMarkdownExtensions, hasUnsupportedMarkdown } from './markdown-extensions';
+import { createMarkdownExtensions, hasUnsupportedMarkdown, toMarkdown } from './markdown-extensions';
 
 @Component({
   selector: 'll-markdown-editor',
@@ -54,9 +54,12 @@ export class MarkdownEditorComponent implements OnDestroy {
   private readonly notificationService = inject(NotificationService);
 
   // Input
+  /** Marks the label required (the editor's default locale only). */
+  required = input(false);
   data = input.required<ContentData>();
   form = input.required<FormControl>();
   component = input.required<SchemaFieldMarkdown>();
+  space = input.required<Space>();
   default = input<string>();
   selectedLocale = input.required<Locale>();
   availableLocales = input.required<Locale[]>();
@@ -183,7 +186,10 @@ export class MarkdownEditorComponent implements OnDestroy {
     if (existing) return existing;
     const editor = new Editor({
       // Same placeholder source mode shows, so both modes hint the default locale's value.
-      extensions: createMarkdownExtensions({ placeholder: this.default() }),
+      extensions: createMarkdownExtensions({
+        placeholder: this.default(),
+        assetUrl: id => `${location.origin}/api/cdn/v1/spaces/${this.space().id}/assets/${id}`,
+      }),
       editorProps: {
         attributes: {
           class: 'p-2 border-color rounded-b-md outline-hidden',
@@ -194,7 +200,7 @@ export class MarkdownEditorComponent implements OnDestroy {
     // The form control is the single source of truth and always holds markdown, in both modes.
     // ngx-tiptap's own value accessor only emits `json` or `html`, so the control is bound by hand
     // here instead of with `[formControl]`.
-    editor.on('update', ({ editor }) => this.form().setValue(editor.getMarkdown()));
+    editor.on('update', ({ editor }) => this.form().setValue(toMarkdown(editor.markdown!, editor.getJSON())));
     this.editor.set(editor);
     return editor;
   }

@@ -1,5 +1,5 @@
 import { TestBed } from '@angular/core/testing';
-import { TRANSLATION_KEY_PATTERN } from '@localess/shared';
+import { SCHEMA_NAME_PATTERN, TRANSLATION_KEY_PATTERN } from '@localess/shared';
 import { CommonPattern } from '@shared/validators/common.validator';
 
 import { FormErrorHandlerService } from './form-error-handler.service';
@@ -59,6 +59,21 @@ describe('FormErrorHandlerService', () => {
     expect(service.errors({ requireObject: true })).toBe('Choose value from the drop-down.');
   });
 
+  it('typeNameTaken says which schema, and when only the case differs', () => {
+    const errors = (typeName: string, other: string, otherTypeName: string) =>
+      setup().errors({ typeNameTaken: { typeName, other, otherTypeName } });
+    expect(errors('HeroCard', 'hero-card', 'HeroCard')).toBe(
+      "Takes the name HeroCard in types and components, as the schema 'hero-card' does.",
+    );
+    expect(errors('Herocard', 'hero-card', 'HeroCard')).toBe(
+      "Takes the name Herocard in types and components, which differs only in case from HeroCard of the schema 'hero-card'.",
+    );
+  });
+
+  it('reservedPrefix', () => {
+    expect(setup().errors({ reservedPrefix: { prefix: 'Localess' } })).toBe('Names starting with Localess are reserved.');
+  });
+
   it('reservedName', () => {
     const service = setup();
     expect(service.errors({ reservedName: true })).toBe('The value is already reserved.');
@@ -108,16 +123,26 @@ describe('FormErrorHandlerService', () => {
     expect(message).toMatch(/^Should contain only a-z, A-Z, 0-9, hyphen \(-\), dot \(\.\) and underscore/);
   });
 
-  it('pattern recognizes SCHEMA_ID', () => {
+  it('pattern recognizes the schema name pattern', () => {
     const service = setup();
-    const message = service.errors({ pattern: { requiredPattern: `^${CommonPattern.SCHEMA_ID}$` } });
-    expect(message).toMatch(/^Should contain only a-z, A-Z, and 0-9/);
+    const message = service.errors({ pattern: { requiredPattern: String(SCHEMA_NAME_PATTERN) } });
+    expect(String(SCHEMA_NAME_PATTERN)).toBe(String(TRANSLATION_KEY_PATTERN));
+    expect(message).toBe(
+      'Should contain only a-z, A-Z, 0-9, dot (.), hyphen (-) and underscore (_). Should start with a letter and end with a letter or a digit.',
+    );
   });
 
   it('pattern recognizes ENUM_VALUE', () => {
     const service = setup();
     const message = service.errors({ pattern: { requiredPattern: `^${CommonPattern.ENUM_VALUE}$` } });
-    expect(message).toMatch(/^Should contain only a-z, A-Z, 0-9 and underscore/);
+    expect(message).toBe(
+      'Should contain only a-z, A-Z, 0-9, hyphen (-) and underscore (_). Should start with a letter and end with a letter or a digit.',
+    );
+  });
+
+  it('says which enum value is used twice', () => {
+    const service = setup();
+    expect(service.errors({ duplicateEnumValue: { value: 'large' } })).toBe("The value 'large' is used twice.");
   });
 
   it('pattern recognizes SCHEMA_FIELD_NAME_TRANSLATION', () => {

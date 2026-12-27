@@ -16,7 +16,6 @@ import pg from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { createTestDatabase, TestDatabase } from '../../../test/database.js';
-import { OAUTH_PROVIDERS } from '../config/oauth-providers.js';
 import { migrateDatabase } from './migrate.js';
 import { HASH_ALGORITHMS, SNAPSHOT_VERSIONS } from './schema.js';
 
@@ -24,7 +23,6 @@ import { HASH_ALGORITHMS, SNAPSHOT_VERSIONS } from './schema.js';
 const ENUM_COLUMNS: [table: string, column: string, values: readonly string[]][] = [
   ['users', 'role', USER_ROLES],
   ['user_credentials', 'hash_algo', HASH_ALGORITHMS],
-  ['user_identities', 'provider', OAUTH_PROVIDERS],
   ['contents', 'kind', Object.values(ContentKind)],
   ['assets', 'kind', Object.values(AssetKind)],
   ['schemas', 'type', Object.values(SchemaType)],
@@ -70,11 +68,11 @@ describe('columns with a fixed set of values', () => {
     expect(allowed.sort()).toEqual([...values].sort());
   });
 
-  it('refuses a value outside the set, lowercase role included', async () => {
+  it('refuses a value outside the set, an upper-case role included', async () => {
     const insert = (role: string) =>
       pool.query(`insert into users (id, email, role) values (gen_random_uuid(), $1, $2)`, [`${role}@example.com`, role]);
-    await expect(insert('admin')).rejects.toMatchObject({ code: '23514' });
-    await expect(insert('ADMIN')).resolves.toBeDefined();
-    await expect(insert('CUSTOM')).rejects.toMatchObject({ code: '23514' });
+    await expect(insert('ADMIN')).rejects.toMatchObject({ code: '23514' });
+    await expect(insert('admin')).resolves.toBeDefined();
+    await expect(insert('custom')).rejects.toMatchObject({ code: '23514' });
   });
 });

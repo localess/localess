@@ -1,8 +1,7 @@
 # Server rules
 
 How server code is written (`apps/server/src`): the rules every module follows and every new one must. These pages
-are the reference; the dated specs in `docs/superpowers/` are the decision records behind them (why, when, what was
-weighed), not the rules.
+are the reference.
 
 | Page | Read when |
 |---|---|

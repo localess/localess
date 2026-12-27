@@ -9,10 +9,10 @@ test.describe('Schemas → settings', () => {
     const name = uniqueId('Article');
     const schema = await api.createSchema(space.id, {
       name,
-      type: 'ROOT',
+      type: 'root',
       fields: [
-        { name: 'title', kind: 'TEXT' },
-        { name: 'body', kind: 'TEXTAREA' },
+        { name: 'title', kind: 'text' },
+        { name: 'body', kind: 'textarea' },
       ],
     });
     const schemas = new SchemasPage(page);
@@ -45,7 +45,7 @@ test.describe('Schemas → settings', () => {
 
   test('adds and removes labels', async ({ page, api, space }) => {
     const name = uniqueId('Card');
-    const schema = await api.createSchema(space.id, { name, type: 'NODE', fields: [{ name: 'title', kind: 'TEXT' }] });
+    const schema = await api.createSchema(space.id, { name, type: 'node', fields: [{ name: 'title', kind: 'text' }] });
     const schemas = new SchemasPage(page);
 
     // Pre-check
@@ -77,7 +77,7 @@ test.describe('Schemas → settings', () => {
 
   test('refuses a duplicate label, one with spaces and one too short', async ({ page, api, space }) => {
     const name = uniqueId('Card');
-    const schema = await api.createSchema(space.id, { name, type: 'NODE', fields: [{ name: 'title', kind: 'TEXT' }] });
+    const schema = await api.createSchema(space.id, { name, type: 'node', fields: [{ name: 'title', kind: 'text' }] });
     const schemas = new SchemasPage(page);
     await schemas.gotoEditor(space.id, schema);
     await schemas.tab('Settings');

@@ -158,7 +158,8 @@
     if (!idElement) return;
     const target = field ? (idElement.querySelector<HTMLElement>(`[data-ll-field="${field}"]`) ?? idElement) : idElement;
     target.classList.add('ll-hover-highlight');
-    target.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    // Only as far as needed: centering an element that is in view already made the preview jump with every hover.
+    target.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
     currentHoverHighlightElement = target;
   }
 
@@ -185,6 +186,7 @@
   }
 
   function selectSchema(id: string | undefined) {
+    if (id !== selectedSchemaId) orderBeforeAction = undefined;
     selectedSchemaId = id;
     applySelectedHighlight();
     if (id) {
@@ -267,8 +269,16 @@
   /** The block and actions the buttons were built for, so a re-scan doesn't rebuild them. */
   let toolbarKey: string | undefined;
   let confirmRemoveTimer: ReturnType<typeof setTimeout> | undefined;
-  /** Set after a move or duplicate, so the next scan scrolls the re-rendered block into view. */
-  let followSelection = false;
+  /**
+   * The order of the page's blocks when a move or duplicate was clicked, until a scan finds another one and
+   * scrolls to the selected block. Any change of the page starts a scan, so the first scan after the click may
+   * still see the block in its old place.
+   */
+  let orderBeforeAction: string | undefined;
+
+  function blockOrder(): string {
+    return [...document.querySelectorAll('[data-ll-id]')].map(element => element.getAttribute('data-ll-id')).join(',');
+  }
 
   /**
    * The toolbar lives in a Shadow DOM, so the site's CSS can't restyle it and ours can't leak out.
@@ -328,7 +338,7 @@
       return;
     }
     clearTimeout(confirmRemoveTimer);
-    followSelection = action !== 'remove';
+    orderBeforeAction = action === 'remove' ? undefined : blockOrder();
     sendEditorData({ type: 'blockAction', id: selectedSchemaId, action });
   }
 
@@ -385,14 +395,40 @@
   }
 
   /**
+   * Selects the innermost block or field a click lands in, and keeps the click from the page.
+   *
+   * One listener on the window, in the capture phase, rather than one on each element: it runs
+   * before any of the page's own handlers. A listener on the block ran only once the click had
+   * passed the link inside it, so a router that listens on the link itself (Vue's `RouterLink`,
+   * Angular's `routerLink`) had already navigated the preview away. It also takes elements the
+   * moment they render, without waiting for a scan. A field outside every block is left alone.
+   */
+  function onSchemaClick(event: MouseEvent) {
+    const target = event.target instanceof Element ? event.target.closest<HTMLElement>('[data-ll-id], [data-ll-field]') : null;
+    const owner = target?.closest<HTMLElement>('[data-ll-id]');
+    if (!target || !owner) return;
+    event.preventDefault();
+    event.stopPropagation();
+    const id = owner.getAttribute('data-ll-id');
+    if (!id) return;
+    const schema = owner.getAttribute('data-ll-schema')!;
+    if (target === owner) {
+      sendEditorData({ type: 'selectSchema', id, schema });
+    } else {
+      sendEditorData({ type: 'selectSchema', id, schema, field: target.getAttribute('data-ll-field')! });
+    }
+  }
+
+  /**
    * Elements and fields that already carry their listeners.
    *
    * Tracked by node identity rather than by the `data-ll-hook` attribute: DOM-patching
    * live-preview implementations (e.g. morphdom) copy attributes from freshly rendered
    * server HTML onto the *same* node, which strips `data-ll-hook` while leaving the
    * existing listeners attached. Keying off the attribute made every patch stack another
-   * set of listeners, so one click emitted N `selectSchema` events. A WeakSet is immune to
-   * that, and lets nodes be garbage collected once the framework drops them.
+   * set of listeners, so one hover emitted N `hoverSchema` events. A WeakSet is immune to
+   * that, and lets nodes be garbage collected once the framework drops them. Clicks are
+   * not hooked per element: {@link onSchemaClick} takes them all.
    */
   const hookedElements = new WeakSet<Element>();
   const hookedFields = new WeakSet<Element>();
@@ -427,14 +463,6 @@
         schema: target.getAttribute('data-ll-schema'),
       });
       // Schema Events
-      element.addEventListener('click', event => {
-        event.preventDefault();
-        event.stopPropagation();
-        const { id, schema } = schemaOf(element);
-        if (!id) return;
-        // Send Message with Selected Schema
-        sendEditorData({ type: 'selectSchema', id: id, schema: schema! });
-      });
       element.addEventListener('mouseenter', () => {
         const { id, schema } = schemaOf(element);
         if (!id) return;
@@ -466,14 +494,6 @@
           field: field.getAttribute('data-ll-field'),
         };
       };
-      field.addEventListener('click', event => {
-        event.preventDefault();
-        event.stopPropagation();
-        const { id, schema, field: fieldName } = fieldTarget();
-        if (!id) return;
-        // Send Message with Selected Schema with field
-        sendEditorData({ type: 'selectSchema', id: id, schema: schema!, field: fieldName! });
-      });
       field.addEventListener('mouseenter', () => {
         const { id, schema, field: fieldName } = fieldTarget();
         if (!id) return;
@@ -489,8 +509,8 @@
     });
 
     applySelectedHighlight();
-    if (followSelection && toolbarTarget) {
-      followSelection = false;
+    if (orderBeforeAction !== undefined && toolbarTarget && blockOrder() !== orderBeforeAction) {
+      orderBeforeAction = undefined;
       toolbarTarget.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
     }
     reportBlocks();
@@ -723,6 +743,7 @@
         this.inEditor = true;
         createCSS();
         markVisualEditorElements('pong');
+        addEventListener('click', onSchemaClick, { capture: true });
         observeVisualEditorElements();
         followToolbar();
         console.info(LOG_GROUP, `Sync connected to Visual Editor (${editorOrigin})`);

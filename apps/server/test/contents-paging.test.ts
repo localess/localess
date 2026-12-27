@@ -19,26 +19,26 @@ describe('app API: contents paging', () => {
 
   beforeAll(async () => {
     t = await createTestApp();
-    admin = api(t, await userWithAccess(t, 'admin@example.com', { role: 'ADMIN' }));
+    admin = api(t, await userWithAccess(t, 'admin@example.com', { role: 'admin' }));
     const spaceId = (await admin.post('/api/app/spaces', { name: 'One' })).json().id;
     base = `/api/app/spaces/${spaceId}/contents`;
-    await admin.post(`/api/app/spaces/${spaceId}/schemas`, { name: 'page', type: 'ROOT' });
-    await admin.post(`/api/app/spaces/${spaceId}/schemas`, { name: 'article', type: 'ROOT' });
+    await admin.post(`/api/app/spaces/${spaceId}/schemas`, { name: 'page', type: 'root' });
+    await admin.post(`/api/app/spaces/${spaceId}/schemas`, { name: 'article', type: 'root' });
     const add = async (key: string, body: Record<string, unknown>) => {
       const response = await admin.post(base, body);
       expect(response.statusCode, response.body).toBe(201);
       ids[key] = response.json().id;
     };
-    await add('Blog', { kind: 'FOLDER', name: 'Blog', slug: 'blog' });
-    await add('Shop', { kind: 'FOLDER', name: 'Shop', slug: 'shop' });
-    await add('Home', { kind: 'DOCUMENT', name: 'Home', slug: 'home', schema: 'page' });
-    await add('About', { kind: 'DOCUMENT', name: 'About Us', slug: 'about', schema: 'page' });
-    await add('Sale', { kind: 'DOCUMENT', name: 'Sale', slug: '50-off', schema: 'article' });
-    await add('2024', { kind: 'FOLDER', parentId: ids['Blog'], name: '2024', slug: '2024' });
-    await add('Alpha', { kind: 'DOCUMENT', parentId: ids['Blog'], name: 'Alpha', slug: 'alpha', schema: 'article' });
-    await add('Beta', { kind: 'DOCUMENT', parentId: ids['Blog'], name: 'Beta', slug: 'beta-post', schema: 'article' });
-    await add('Gamma', { kind: 'DOCUMENT', parentId: ids['2024'], name: 'Gamma', slug: 'gamma', schema: 'article' });
-    await add('Cart', { kind: 'DOCUMENT', parentId: ids['Shop'], name: 'Cart', slug: 'cart', schema: 'page' });
+    await add('Blog', { kind: 'folder', name: 'Blog', slug: 'blog' });
+    await add('Shop', { kind: 'folder', name: 'Shop', slug: 'shop' });
+    await add('Home', { kind: 'document', name: 'Home', slug: 'home', schema: 'page' });
+    await add('About', { kind: 'document', name: 'About Us', slug: 'about', schema: 'page' });
+    await add('Sale', { kind: 'document', name: 'Sale', slug: '50-off', schema: 'article' });
+    await add('2024', { kind: 'folder', parentId: ids['Blog'], name: '2024', slug: '2024' });
+    await add('Alpha', { kind: 'document', parentId: ids['Blog'], name: 'Alpha', slug: 'alpha', schema: 'article' });
+    await add('Beta', { kind: 'document', parentId: ids['Blog'], name: 'Beta', slug: 'beta-post', schema: 'article' });
+    await add('Gamma', { kind: 'document', parentId: ids['2024'], name: 'Gamma', slug: 'gamma', schema: 'article' });
+    await add('Cart', { kind: 'document', parentId: ids['Shop'], name: 'Cart', slug: 'cart', schema: 'page' });
     await admin.put(`${base}/${ids['Home']}/data`, { data: { _id: ids['Home'], _schema: 'page', title: 'Welcome' } });
   });
 
@@ -93,12 +93,12 @@ describe('app API: contents paging', () => {
     // Home was saved last.
     expect((await names('sort=updatedAt&direction=desc')).slice(2, 3)).toEqual(['Home']);
     await admin.post(`${base}/${ids['About']}/publish`);
-    expect((await names('sort=publishedAt&kind=DOCUMENT'))[0]).toBe('About Us');
+    expect((await names('sort=publishedAt&kind=document'))[0]).toBe('About Us');
   });
 
   it('filters by kind', async () => {
-    expect(await names('kind=FOLDER&deep=true')).toEqual(['2024', 'Blog', 'Shop']);
-    expect((await list('kind=DOCUMENT&deep=true')).total).toBe(7);
+    expect(await names('kind=folder&deep=true')).toEqual(['2024', 'Blog', 'Shop']);
+    expect((await list('kind=document&deep=true')).total).toBe(7);
   });
 
   it('searches the name or the slug, anywhere, case-insensitive, wildcards literal', async () => {
@@ -116,12 +116,12 @@ describe('app API: contents paging', () => {
   it('folders and documents: every one of the space, light (no data), by name, with what the store needs', async () => {
     const folders = (await admin.get(`${base}/folders`)).json<Record<string, unknown>[]>();
     expect(folders.map(it => it['name'])).toEqual(['2024', 'Blog', 'Shop']);
-    expect(folders[0]).toEqual({ id: ids['2024'], kind: 'FOLDER', parentId: ids['Blog'], name: '2024', slug: '2024' });
+    expect(folders[0]).toEqual({ id: ids['2024'], kind: 'folder', parentId: ids['Blog'], name: '2024', slug: '2024' });
     const documents = (await admin.get(`${base}/documents`)).json<Record<string, unknown>[]>();
     expect(documents).toHaveLength(7);
     const home = documents.find(it => it['name'] === 'Home')!;
     expect(Object.keys(home).sort()).toEqual(['id', 'kind', 'name', 'slug', 'updatedAt']);
-    expect(documents.find(it => it['name'] === 'Gamma')).toMatchObject({ kind: 'DOCUMENT', parentId: ids['2024'], slug: 'gamma' });
+    expect(documents.find(it => it['name'] === 'Gamma')).toMatchObject({ kind: 'document', parentId: ids['2024'], slug: 'gamma' });
   });
 
   it('never answers the documents data nor the ids it points to (the editor reads one document)', async () => {
@@ -132,7 +132,7 @@ describe('app API: contents paging', () => {
   });
 
   it('refuses a query it can not read (400)', async () => {
-    for (const query of ['sort=slug', 'direction=up', 'size=101', 'page=-1', 'kind=FILE', 'parentId=not-a-uuid', 'deep=yes']) {
+    for (const query of ['sort=slug', 'direction=up', 'size=101', 'page=-1', 'kind=file', 'parentId=not-a-uuid', 'deep=yes']) {
       expect((await admin.get(`${base}?${query}`)).statusCode, query).toBe(400);
     }
   });

@@ -1,8 +1,9 @@
+import { searchText } from '@localess/shared';
 import pg from 'pg';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { createTestDatabase, MIGRATION_COUNT, TestDatabase } from '../../../test/database.js';
-import { migrateDatabase } from './migrate.js';
+import { databaseEncodingProblem, migrateDatabase, postgresVersion, postgresVersionProblem } from './migrate.js';
 
 const A = '00000000-0000-7000-8000-00000000000a';
 const B = '00000000-0000-7000-8000-00000000000b';
@@ -29,7 +30,6 @@ const EXPECTED_TABLES = [
   'translation_snapshots',
   'translations',
   'user_credentials',
-  'user_identities',
   'users',
   'webhook_logs',
   'webhooks',
@@ -89,6 +89,15 @@ describe('migrateDatabase', () => {
     ]);
   });
 
+  it('seeds every locale with its name as search compares it', async () => {
+    await migrateDatabase(pool);
+    const { rows } = await pool.query<{ id: string; name: string; search_name: string }>('select id, name, search_name from locales');
+    // A migration that adds or renames a locale writes search_name too: searchText(name), as the web's filters compare.
+    const wrong = rows.filter(it => it.search_name !== searchText(it.name));
+    expect(wrong).toEqual([]);
+    expect(rows.find(it => it.id === 'mi')).toEqual({ id: 'mi', name: 'Māori', search_name: 'maori' });
+  });
+
   it('refuses locales that are not in the locales table', async () => {
     await migrateDatabase(pool);
     await expect(pool.query(`insert into spaces (id, name, default_locale_id) values ($1, 'S', 'xx-unknown')`, [A])).rejects.toThrow(
@@ -113,11 +122,11 @@ describe('migrateDatabase', () => {
       await pool.query(`insert into spaces (id, name, default_locale_id) values ($1, 'S', 'en')`, [id]);
       // Same content and asset id in two spaces, as an export of one imported into the other produces.
       await pool.query(
-        `insert into contents (id, space_id, kind, name, slug) values ('00000000-0000-7000-8000-0000000000c1', $1, 'DOCUMENT', 'Home', 'home')`,
+        `insert into contents (id, space_id, kind, name, slug) values ('00000000-0000-7000-8000-0000000000c1', $1, 'document', 'Home', 'home')`,
         [id],
       );
       await pool.query(
-        `insert into assets (id, space_id, kind, name, original_name) values ('00000000-0000-7000-8000-0000000000a1', $1, 'FILE', 'logo', 'logo.png')`,
+        `insert into assets (id, space_id, kind, name, original_name) values ('00000000-0000-7000-8000-0000000000a1', $1, 'file', 'logo', 'logo.png')`,
         [id],
       );
       await pool.query(
@@ -148,7 +157,7 @@ describe('migrateDatabase', () => {
     await pool.query(`insert into spaces (id, name, default_locale_id) values ($1, 'S', 'en')`, [A]);
     await pool.query(`insert into space_locales (space_id, locale_id, position) values ($1, 'en', 0)`, [A]);
     await pool.query(
-      `insert into contents (id, space_id, kind, name, slug) values ('00000000-0000-7000-8000-0000000000c1', $1, 'DOCUMENT', 'Home', 'home')`,
+      `insert into contents (id, space_id, kind, name, slug) values ('00000000-0000-7000-8000-0000000000c1', $1, 'document', 'Home', 'home')`,
       [A],
     );
     await pool.query(
@@ -156,11 +165,11 @@ describe('migrateDatabase', () => {
       [A],
     );
     await pool.query(
-      `insert into tasks (id, space_id, kind, status) values ('00000000-0000-7000-8000-0000000000e1', $1, 'SCHEMA_EXPORT', 'QUEUED')`,
+      `insert into tasks (id, space_id, kind, status) values ('00000000-0000-7000-8000-0000000000e1', $1, 'schema_export', 'queued')`,
       [A],
     );
     await pool.query(
-      `insert into task_logs (id, task_id, level, message) values ('00000000-0000-7000-8000-0000000000e2', '00000000-0000-7000-8000-0000000000e1', 'INFO', 'started')`,
+      `insert into task_logs (id, task_id, level, message) values ('00000000-0000-7000-8000-0000000000e2', '00000000-0000-7000-8000-0000000000e1', 'info', 'started')`,
     );
 
     await pool.query(`delete from spaces where id = $1`, [A]);
@@ -168,6 +177,76 @@ describe('migrateDatabase', () => {
     for (const table of ['space_locales', 'contents', 'content_snapshots', 'tasks', 'task_logs']) {
       const { rows } = await pool.query(`select count(*)::int as n from ${table}`);
       expect(rows[0].n, table).toBe(0);
+    }
+  });
+});
+
+describe('the Postgres version', () => {
+  it('accepts Postgres 18 and later', () => {
+    expect(postgresVersionProblem(180000, '18.0')).toBeUndefined();
+    expect(postgresVersionProblem(180004, '18.4')).toBeUndefined();
+    expect(postgresVersionProblem(190001, '19.1')).toBeUndefined();
+  });
+
+  it('refuses anything older, naming the version found', () => {
+    expect(postgresVersionProblem(170006, '17.6')).toMatch(/needs Postgres 18 or later; the server at DATABASE_URL runs 17\.6/);
+    expect(postgresVersionProblem(150013, '15.13')).toMatch(/runs 15\.13/);
+  });
+
+  it('stops the boot before the migration lock is taken', async () => {
+    const queries: string[] = [];
+    const client = {
+      query: (text: string) => {
+        queries.push(text);
+        return Promise.resolve({ rows: [{ num: '160004', version: '16.4 (Debian 16.4-1.pgdg120+1)', encoding: 'UTF8' }] });
+      },
+      release: () => undefined,
+    };
+    const pool = { connect: () => Promise.resolve(client) } as unknown as pg.Pool;
+    await expect(migrateDatabase(pool)).rejects.toThrow(/needs Postgres 18 or later; the server at DATABASE_URL runs 16\.4\./);
+    expect(queries).toHaveLength(1);
+    expect(queries.join()).not.toMatch(/advisory/);
+  });
+});
+
+describe('the database encoding', () => {
+  it('accepts UTF8 only, telling how to recreate the database', () => {
+    expect(databaseEncodingProblem('UTF8')).toBeUndefined();
+    expect(databaseEncodingProblem('WIN1252')).toMatch(/needs a database in the UTF8 encoding; this one uses WIN1252\. Create it again/);
+    expect(databaseEncodingProblem('SQL_ASCII')).toMatch(/uses SQL_ASCII.*delete its folder/);
+  });
+
+  it('stops the boot before the migration lock is taken', async () => {
+    const queries: string[] = [];
+    const client = {
+      query: (text: string) => {
+        queries.push(text);
+        return Promise.resolve({ rows: [{ num: '180004', version: '18.4', encoding: 'WIN1252' }] });
+      },
+      release: () => undefined,
+    };
+    const pool = { connect: () => Promise.resolve(client) } as unknown as pg.Pool;
+    await expect(migrateDatabase(pool)).rejects.toThrow(/uses WIN1252/);
+    expect(queries).toHaveLength(1);
+  });
+
+  it('is UTF8 in the test cluster, which keeps text of every script', async () => {
+    const db = await createTestDatabase();
+    const pool = new pg.Pool({ connectionString: db.url });
+    try {
+      const client = await pool.connect();
+      try {
+        expect((await postgresVersion(client)).encoding).toBe('UTF8');
+        const { rows } = await client.query<{ text: string; lower: string }>('select $1::text as text, lower($1) as lower', [
+          'Māori 日本語 Русский',
+        ]);
+        expect(rows[0]).toEqual({ text: 'Māori 日本語 Русский', lower: 'māori 日本語 русский' });
+      } finally {
+        client.release();
+      }
+    } finally {
+      await pool.end();
+      await db.drop();
     }
   });
 });

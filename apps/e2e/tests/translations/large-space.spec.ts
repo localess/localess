@@ -18,7 +18,7 @@ const sortedKeys = (translations: TranslationsPage) => async () => (await transl
 async function cdn(request: APIRequestContext, api: AppApi, spaceId: string, locale: string, version?: 'draft') {
   const token = await tokenValue(api, spaceId, 'Auto Generated Preview Token');
   const response = await request.get(
-    `/api/v1/spaces/${spaceId}/translations/${locale}?token=${token}${version ? `&version=${version}` : ''}`,
+    `/api/cdn/v1/spaces/${spaceId}/translations/${locale}?token=${token}${version ? `&version=${version}` : ''}`,
   );
   return { status: response.status(), body: response.ok() ? ((await response.json()) as Record<string, string>) : undefined };
 }

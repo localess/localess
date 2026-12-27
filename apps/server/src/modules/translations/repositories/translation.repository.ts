@@ -16,6 +16,23 @@ export type TranslationUpdate = Partial<Pick<TranslationEntity, 'key' | 'labels'
 
 type Change = { id?: string; op: 'created' | 'updated' | 'deleted' };
 
+/** Rows per statement of the key-addressed writes: 1 000 rows of 4 parameters stay far below Postgres's 65 535. */
+const CHUNK_SIZE = 1000;
+
+/**
+ * Entries in key order: two requests writing the same keys lock their rows in the same order, so they wait for each
+ * other instead of deadlocking (the order sent can be anything: a file's order, reversed, nested or flat).
+ */
+function byKey<T>(items: T[], key: (item: T) => string): T[] {
+  return [...items].sort((a, b) => (key(a) < key(b) ? -1 : key(a) > key(b) ? 1 : 0));
+}
+
+function chunks<T>(items: T[]): T[][] {
+  const result: T[][] = [];
+  for (let i = 0; i < items.length; i += CHUNK_SIZE) result.push(items.slice(i, i + CHUNK_SIZE));
+  return result;
+}
+
 /** The filter of both views, and the space's locales (what "translated in every locale" counts against). */
 export type TranslationFilter = Omit<TranslationPageable, 'page' | 'size' | 'sort' | 'direction'>;
 
@@ -172,49 +189,67 @@ export class TranslationRepository {
     });
   }
 
-  // The CLI push (`POST /api/v1/spaces/:s/translations/:locale`) addresses translations by key.
+  // The Management API's translation actions address translations by key and answer the keys they changed, so the caller
+  // can name what it skipped (a concurrent write included). They write in key order (no deadlock between two requests)
+  // and insert and delete in chunks: a query carries at most 65 535 parameters, and a file can hold tens of thousands
+  // of keys. An update is one statement per key.
 
-  /** New translations with a value for `locale`. */
-  insertKeys(spaceId: string, locale: string, values: Record<string, string>, tx?: Transaction): Promise<void> {
+  /** Every key of the space, in byte order (as the stored-values read lists them). */
+  async findKeysInByteOrder(spaceId: string): Promise<string[]> {
+    const rows = await this.db.query.translations.findMany({
+      columns: { key: true },
+      where: eq(translations.spaceId, spaceId),
+      orderBy: [asc(sql`${translations.key} collate "C"`)],
+    });
+    return rows.map(it => it.key);
+  }
+
+  /** New translations with a value for `locale`; a key the space already has (concurrent create included) is left alone. */
+  insertKeys(spaceId: string, locale: string, values: Record<string, string>, tx?: Transaction): Promise<string[]> {
+    const entries = byKey(Object.entries(values), ([key]) => key);
+    if (!entries.length) return Promise.resolve([]);
     return this.write(spaceId, tx, async t => {
-      await t.insert(translations).values(
-        Object.entries(values).map(([key, value]) => ({
-          id: newUuid(),
-          spaceId,
-          key,
-          locales: { [locale]: value },
-        })),
-      );
-      return { result: undefined, changed: [{ op: 'updated' }] };
+      const inserted: string[] = [];
+      for (const chunk of chunks(entries)) {
+        const rows = await t
+          .insert(translations)
+          .values(chunk.map(([key, value]) => ({ id: newUuid(), spaceId, key, locales: { [locale]: value } })))
+          .onConflictDoNothing({ target: [translations.spaceId, translations.key] })
+          .returning({ key: translations.key });
+        inserted.push(...rows.map(it => it.key));
+      }
+      return { result: inserted, changed: inserted.length ? [{ op: 'updated' }] : [] };
     });
   }
 
-  updateLocaleByKeys(spaceId: string, locale: string, values: Record<string, string>, tx?: Transaction): Promise<void> {
+  /** `locale`'s value of existing translations; a missing key or an equal value is left alone. */
+  updateLocaleByKeys(spaceId: string, locale: string, values: Record<string, string>, tx?: Transaction): Promise<string[]> {
+    const entries = byKey(Object.entries(values), ([key]) => key);
+    if (!entries.length) return Promise.resolve([]);
     return this.write(spaceId, tx, async t => {
-      for (const [key, value] of Object.entries(values)) {
-        await t
+      const updated: string[] = [];
+      for (const [key, value] of entries) {
+        const rows = await t
           .update(translations)
           .set({ locales: this.localeValue(locale, value) })
-          .where(this.byKeys(spaceId, [key]));
+          .where(and(this.byKeys(spaceId, [key]), sql`${translations.locales} ->> ${locale} IS DISTINCT FROM ${value}`))
+          .returning({ key: translations.key });
+        updated.push(...rows.map(it => it.key));
       }
-      return { result: undefined, changed: [{ op: 'updated' }] };
+      return { result: updated, changed: updated.length ? [{ op: 'updated' }] : [] };
     });
   }
 
-  deleteLocaleByKeys(spaceId: string, locale: string, keys: string[], tx?: Transaction): Promise<void> {
+  /** Whole translations, every locale; a missing key is left alone. */
+  deleteByKeys(spaceId: string, keys: string[], tx?: Transaction): Promise<string[]> {
+    if (!keys.length) return Promise.resolve([]);
     return this.write(spaceId, tx, async t => {
-      await t
-        .update(translations)
-        .set({ locales: this.localeValue(locale, '') })
-        .where(this.byKeys(spaceId, keys));
-      return { result: undefined, changed: [{ op: 'updated' }] };
-    });
-  }
-
-  deleteByKeys(spaceId: string, keys: string[], tx?: Transaction): Promise<void> {
-    return this.write(spaceId, tx, async t => {
-      await t.delete(translations).where(this.byKeys(spaceId, keys));
-      return { result: undefined, changed: [{ op: 'updated' }] };
+      const deleted: string[] = [];
+      for (const chunk of chunks(byKey(keys, key => key))) {
+        const rows = await t.delete(translations).where(this.byKeys(spaceId, chunk)).returning({ key: translations.key });
+        deleted.push(...rows.map(it => it.key));
+      }
+      return { result: deleted, changed: deleted.length ? [{ op: 'updated' }] : [] };
     });
   }
 
@@ -272,9 +307,9 @@ export class TranslationRepository {
         : sql`0`;
       const all = localeIds.length;
       const states = query.status.map(status =>
-        status === 'TRANSLATED'
+        status === 'translated'
           ? sql`(${filled}) = ${all} AND ${all} > 0`
-          : status === 'UNTRANSLATED'
+          : status === 'untranslated'
             ? sql`(${filled}) = 0`
             : sql`(${filled}) BETWEEN 1 AND ${all - 1}`,
       );
@@ -282,7 +317,7 @@ export class TranslationRepository {
     }
     if (query.localeStatus?.length && query.locale) {
       const blank = sql`btrim(coalesce(${valueIn(query.locale)}, '')) = ''`;
-      if (query.localeStatus.length === 1) conditions.push(query.localeStatus[0] === 'UNTRANSLATED' ? blank : sql`NOT ${blank}`);
+      if (query.localeStatus.length === 1) conditions.push(query.localeStatus[0] === 'untranslated' ? blank : sql`NOT ${blank}`);
     }
     return and(...conditions);
   }

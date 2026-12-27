@@ -15,11 +15,11 @@ export function toSchema(entity: SchemaEntity): Schema {
     ...present({ displayName: entity.displayName, description: entity.description, labels: entity.labels }),
   };
   const timestamps = { createdAt: entity.createdAt.toISOString(), updatedAt: entity.updatedAt.toISOString() };
-  return entity.type === 'ENUM'
+  return entity.type === 'enum'
     ? { ...base, type: SchemaType.ENUM, ...present({ values: entity.values }), ...timestamps }
     : {
         ...base,
-        type: entity.type === 'ROOT' ? SchemaType.ROOT : SchemaType.NODE,
+        type: entity.type === 'root' ? SchemaType.ROOT : SchemaType.NODE,
         ...present({ previewField: entity.previewField, fields: entity.fields }),
         ...timestamps,
       };

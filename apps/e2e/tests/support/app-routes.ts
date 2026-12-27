@@ -26,7 +26,7 @@ function controllerFiles(dir: string): string[] {
   });
 }
 
-/** The role lists of `@localess/shared` (`roles.ts`), by name: `CONTENT_WRITERS` → `['ADMIN', 'DEVELOPER', 'EDITOR']`. */
+/** The role lists of `@localess/shared` (`roles.ts`), by name: `CONTENT_WRITERS` → `['admin', 'developer', 'editor']`. */
 export function roleLists(): Record<string, string[]> {
   const lists: Record<string, string[]> = {};
   const source = readFileSync(ROLES_FILE, 'utf8');
@@ -36,7 +36,7 @@ export function roleLists(): Record<string, string[]> {
   return lists;
 }
 
-/** `@RequireRole(…)`'s argument to roles: a list's name, one role (`'ADMIN'`) or an inline list. */
+/** `@RequireRole(…)`'s argument to roles: a list's name, one role (`'admin'`) or an inline list. */
 function rolesOf(arg: string, lists: Record<string, string[]>): string[] {
   const value = arg.trim();
   if (/^'\w+'$/.test(value)) return [value.slice(1, -1)];

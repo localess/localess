@@ -432,7 +432,7 @@ export class ContentsComponent {
   }
 
   openApiV1InNewTab(token: string) {
-    const url = new URL(`${location.origin}/api/v1/spaces/${this.spaceId()}/links`);
+    const url = new URL(`${location.origin}/api/cdn/v1/spaces/${this.spaceId()}/links`);
     url.searchParams.set('token', token);
     window.open(url, '_blank');
   }

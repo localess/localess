@@ -64,14 +64,14 @@ test.describe('Admin → Spaces → templates', () => {
     const post = await api.get<{ fields?: { name: string; kind: string }[]; type: string }>(
       `/api/app/spaces/${id}/schemas/${(await api.get<{ id: string; name: string }[]>(`/api/app/spaces/${id}/schemas`)).find(it => it.name === 'blogpost')!.id}`,
     );
-    expect(post.type).toBe('ROOT');
+    expect(post.type).toBe('root');
     expect(post.fields?.length).toBeGreaterThan(2);
     const doc = await api.createDocument(id, { name: 'Hello', slug: 'hello', schema: 'blogpost' });
     expect(await api.get(`/api/app/spaces/${id}/contents/${doc.id}`)).toMatchObject({ name: 'Hello', schema: 'blogpost' });
   });
 
   test("creating a space, from a template or not, is an admin's: a developer is sent back", async ({ createUser, signInAs }) => {
-    const user = await createUser({ role: 'DEVELOPER' });
+    const user = await createUser({ role: 'developer' });
     const own = await signInAs(user);
     await own.goto('/features/admin/spaces?action=create');
     await expect(own).not.toHaveURL(/\/admin\/spaces/);

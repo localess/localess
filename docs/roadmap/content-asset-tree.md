@@ -1,6 +1,6 @@
 # Content and asset trees by `parent_id`
 
-Status: **implemented** — phase 1 (contents, plan: [content-tree-plan.md](content-tree-plan.md)) and phase 2 (assets).
+Status: **implemented** — phase 1 (contents) and phase 2 (assets).
 
 ## Goal
 
@@ -24,7 +24,7 @@ Both trees move to a parent reference the database enforces:
 | 3 | `contents.parent_slug`, `contents.full_slug` and `assets.parent_path` are **dropped**. `fullSlug` / `parentSlug` stay in API responses and snapshots, computed. |
 | 4 | Assets keep allowing duplicate names in a folder (roadmap). |
 | 5 | The editor navigates by folder id. It loads **every folder of the space once** (assets: `GET …/folders`; contents: `GET …/contents/folders`; both in `SpaceStore`, live) into a map `id → folder`, and builds breadcrumbs, paths and the move dialog's tree from it. |
-| 6 | Folder moves check for cycles under a per-space lock (`lockContents`, and `lockAssets` for assets). Nothing else needs a lock: the foreign key and the unique index do the work. |
+| 6 | Folder moves check for cycles under a per-space lock (`lockContents`; for assets the same kind of lock, taken in `AssetRepository.write`). Nothing else needs a lock: the foreign key and the unique index do the work. |
 | 7 | Export and import tasks are redesigned later, once these decisions are stable; until then the content and asset transfer tasks are switched off (see [Export and import tasks](#export-and-import-tasks)). The Firebase import is the migration path that must work. |
 | 8 | Firebase import: an item whose parent folder is missing is imported at the root, with a warning. |
 
@@ -39,7 +39,7 @@ than the unique `full_slug` index; renaming a folder with 510 items under it dro
 ```
 contents PK (space_id, id)
   parent_id  uuid null           FK (space_id, parent_id) → contents (space_id, id) ON DELETE CASCADE
-  kind       FOLDER | DOCUMENT
+  kind       folder | document
   name, slug
   schema, data, assets[], links[], references[], published_at, created_at, updated_at
 
@@ -50,11 +50,11 @@ contents PK (space_id, id)
 `contents_full_slug_idx`, `contents_parent_slug_prefix_idx` and the old `contents_parent_idx` go. `contents_kind_idx`
 is reviewed with the queries that remain.
 
-**The parent is a FOLDER:** checked by the code on create and move. `kind` never changes, so the check has no race.
+**The parent is a folder:** checked by the code on create and move. `kind` never changes, so the check has no race.
 
 ### Paths
 
-- **The folder map (server):** `folderPaths(spaceId)` reads every folder of the space (`id, parent_id, slug`) and
+- **The folder map (server):** `folderPaths(spaceId)` (`shared/queries/content-tree.query.ts`) reads every folder of the space (`id, parent_id, slug`) and
   answers `Map<folderId, fullSlug>`. Any item's `fullSlug` is `path(parent_id) + '/' + slug` (or `slug` at the
   root), its `parentSlug` is `path(parent_id)` (or `''`). Folders are few compared to documents, so this is one small
   query. It is used wherever a list of items needs paths: the children list, `/links`, the publish of a folder, the
@@ -63,15 +63,19 @@ is reviewed with the queries that remain.
 - **By path** (public API `/contents/slugs/a/b/c`): one query walking the segments down from the root, one index probe
   per segment (`contents_slug_idx`).
 - **Snapshots** (`content_snapshots`, `content_link_snapshots`) store the computed `fullSlug` / `parentSlug` when they
-  are built, as today. A rename or move drops the drafts of the item and of everything under it, and both `/links`
-  lists; published snapshots keep the old path until the next publish, as today.
+  are built. A rename or move drops the drafts of the item and of everything under it, and both `/links` lists, and
+  rewrites the path (only `slug`, `fullSlug`, `parentSlug`, with a new `built_at`, their `cv`) in the published
+  snapshots of the item or of every published document under it, in the same transaction: the path is the tree's, so
+  the published body agrees with the path the CDN found it at, and unpublished edits stay unpublished. (Before 5.0.0
+  published snapshots kept the old path, and a folder publish skipped the documents under it, whose `updated_at` a move
+  leaves alone.)
 
 ### Operations
 
 | Operation | How |
 |---|---|
 | Create | Insert with `parent_id` (the foreign key checks the parent exists, and locks it against a delete). A slug taken under that parent is a 409 (the unique index; no pre-check race). The parent must be a folder (400). |
-| Rename | Update `slug` (and `name`) of one row. 409 when the slug is taken under the same parent. Drops the drafts of the item and of its subtree (their `fullSlug` changed), and the `/links` lists. |
+| Rename | Update `slug` (and `name`) of one row. 409 when the slug is taken under the same parent. Drops the drafts of the item and of its subtree (their `fullSlug` changed), and the `/links` lists; rewrites the path in their published snapshots (see Paths). |
 | Move a document | Update `parent_id` of one row. Same checks as create. |
 | Move a folder | Under `lockContents`: the target (and its ancestors) must not be the folder itself or under it (400 "A folder cannot be moved into itself"); then update `parent_id` of one row. |
 | Delete | Collect the subtree (recursive query on `parent_id`) for the change events and webhooks, then `delete where id = X`: the foreign key cascade removes the subtree and their snapshots. |
@@ -89,6 +93,8 @@ is reviewed with the queries that remain.
 
 `?name=`, `?kind=`, `?ids=` and `?limit=` stay. The shared models (`ContentBase`, `ContentCreate`, `ContentUpdate`)
 gain `parentId`; `parentSlug` / `fullSlug` remain as read-only computed fields.
+
+Superseded: the list is paged on the server since ([Pagination](../server/pagination.md)): `?parentId=`, `?deep=`, `?kind=`, `?search=` and the paging parameters; `?name=`, `?ids=` and `?limit=` are gone.
 
 ### Public v1 API
 
@@ -123,7 +129,7 @@ stage keeps a single pass over the Firebase pages:
 
 Removed (2026-10-23): contents and assets move with the full export, not per module ([Import / Export](import-export.md),
 [Space export and backups](space-export-backup.md)). `CONTENT_EXPORT`, `CONTENT_IMPORT`, `ASSET_EXPORT` and
-`ASSET_IMPORT` can no longer be created; old rows still read.
+`ASSET_IMPORT` can no longer be created: the kinds are gone from `TaskKind` and refused by the database (`tasks_kind_check`).
 
 ### Tests
 
@@ -148,9 +154,9 @@ assets PK (space_id, id)
 ```
 
 - `parent_path` and `assets_parent_path_prefix_idx` go; names stay non-unique.
-- **Move** (files and folders) becomes possible: one row, with the cycle check under `lockAssets` for folders. This
+- **Move** (files and folders) becomes possible: one row, with the cycle check under the space's assets lock (`AssetRepository.write`) for folders. This
   resolves the roadmap item "Assets — moving folders".
-- **Delete**: collect the subtree's FILE ids (recursive query) and queue their stored files (`storage_deletions`) in
+- **Delete**: collect the subtree's file ids (recursive query) and queue their stored files (`storage_deletions`) in
   the same transaction, then delete the folder; the cascade removes the rows.
 - **App API**: `?parentId=`, `GET …/assets/folders` (the same folder map for breadcrumbs and the move dialog),
   create/upload/move with `parentId`.

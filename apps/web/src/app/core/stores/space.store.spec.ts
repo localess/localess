@@ -99,7 +99,7 @@ describe('SpaceStore', () => {
           useValue: {
             isAuthenticated: listeners.isAuthenticated ?? signal(true),
             loaded: signal(true),
-            role: signal(listeners.role === undefined ? 'ADMIN' : listeners.role),
+            role: signal(listeners.role === undefined ? 'admin' : listeners.role),
           },
         },
       ],
@@ -255,8 +255,8 @@ describe('SpaceStore', () => {
       const store = createStore([space('a')], {
         findFolders: () =>
           of([
-            { id: 'blog', kind: 'FOLDER', name: 'Blog', slug: 'blog' },
-            { id: 'y24', kind: 'FOLDER', parentId: 'blog', name: '2024', slug: '2024' },
+            { id: 'blog', kind: 'folder', name: 'Blog', slug: 'blog' },
+            { id: 'y24', kind: 'folder', parentId: 'blog', name: '2024', slug: '2024' },
           ]),
         findDocuments: () => documents,
       });
@@ -264,8 +264,8 @@ describe('SpaceStore', () => {
       // Loaded once both lists arrived.
       expect(store.contentsLoaded()).toBe(false);
       documents.next([
-        { id: 'post', kind: 'DOCUMENT', parentId: 'y24', name: 'Post', slug: 'post', updatedAt: '' },
-        { id: 'home', kind: 'DOCUMENT', name: 'Home', slug: 'home', updatedAt: '' },
+        { id: 'post', kind: 'document', parentId: 'y24', name: 'Post', slug: 'post', updatedAt: '' },
+        { id: 'home', kind: 'document', name: 'Home', slug: 'home', updatedAt: '' },
       ]);
 
       expect(store.contentsLoaded()).toBe(true);
@@ -304,7 +304,7 @@ describe('SpaceStore', () => {
 
     it('listens to documents and schemas for every role, a viewer included (as the server)', () => {
       const findDocuments = vi.fn(() => of([{ id: 'doc' }]));
-      const store = createStore([space('a')], { findDocuments, findAllSchemas: () => of([{ id: 'schema' }]), role: 'VIEWER' });
+      const store = createStore([space('a')], { findDocuments, findAllSchemas: () => of([{ id: 'schema' }]), role: 'viewer' });
       TestBed.tick();
 
       expect(findDocuments.mock.calls).toEqual([['a']]);

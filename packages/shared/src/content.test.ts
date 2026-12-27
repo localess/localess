@@ -1,0 +1,179 @@
+import { describe, expect, it } from 'vitest';
+
+import { extractContent, isEmptyPointer, listedOptionValue } from './content.js';
+import type { ContentData } from './models/content.model.js';
+import { type Schema, type SchemaField, SchemaFieldKind, SchemaType } from './models/schema.model.js';
+
+const schema = (name: string, type: SchemaType, fields: SchemaField[] = []) => ({ id: name, name, type, fields }) as unknown as Schema;
+
+const schemas = new Map<string, Schema>([
+  [
+    'page',
+    schema('page', SchemaType.ROOT, [
+      { name: 'hero', kind: SchemaFieldKind.SCHEMA, schemas: ['hero'] },
+      { name: 'body', kind: SchemaFieldKind.SCHEMAS, schemas: ['hero', 'card'] },
+    ]),
+  ],
+  ['hero', schema('hero', SchemaType.NODE, [{ name: 'title', kind: SchemaFieldKind.TEXT }])],
+  ['card', schema('card', SchemaType.NODE, [{ name: 'items', kind: SchemaFieldKind.SCHEMAS, schemas: ['hero'] }])],
+  ['banner', schema('banner', SchemaType.NODE, [{ name: 'title', kind: SchemaFieldKind.TEXT }])],
+  ['other', schema('other', SchemaType.ROOT)],
+]);
+
+/** A page whose fields hold blocks of a listed NODE, of an unlisted one (`banner`), of a deleted one and of a ROOT. */
+const page = (): ContentData => ({
+  _id: 'p',
+  _schema: 'page',
+  hero: { _id: 'b1', _schema: 'banner', title: 'Unlisted' },
+  body: [
+    { _id: 'h1', _schema: 'hero', title: 'Listed' },
+    { _id: 'g1', _schema: 'gone', title: 'Deleted' },
+    { _id: 'o1', _schema: 'other' },
+    {
+      _id: 'c1',
+      _schema: 'card',
+      items: [
+        { _id: 'h2', _schema: 'hero', title: 'Nested' },
+        { _id: 'c2', _schema: 'card' },
+      ],
+    },
+  ],
+});
+
+describe('extractContent: blocks a field lists', () => {
+  it('serves the blocks of the NODEs the field lists, at every depth, and leaves out the others', () => {
+    expect(extractContent(page(), schemas, 'default')).toEqual({
+      _id: 'p',
+      _schema: 'page',
+      body: [
+        { _id: 'h1', _schema: 'hero', title: 'Listed' },
+        { _id: 'c1', _schema: 'card', items: [{ _id: 'h2', _schema: 'hero', title: 'Nested' }] },
+      ],
+    });
+  });
+  it('reads the legacy schema key of a block saved before _schema', () => {
+    const content: ContentData = { _id: 'p', _schema: 'page', hero: { _id: 'h1', schema: 'hero', title: 'Old' } as unknown as ContentData };
+
+    expect(extractContent(content, schemas, 'default')['hero']).toEqual({ _id: 'h1', _schema: 'hero', title: 'Old' });
+  });
+});
+
+const optionSchemas = new Map<string, Schema>([
+  [
+    'product',
+    schema('product', SchemaType.ROOT, [
+      { name: 'color', kind: SchemaFieldKind.OPTION, source: 'colors', translatable: true },
+      { name: 'sizes', kind: SchemaFieldKind.OPTIONS, source: 'sizes' },
+      { name: 'legacy', kind: SchemaFieldKind.OPTION, source: 'deleted-enum' },
+      { name: 'variant', kind: SchemaFieldKind.SCHEMA, schemas: ['variant'] },
+    ]),
+  ],
+  ['variant', schema('variant', SchemaType.NODE, [{ name: 'color', kind: SchemaFieldKind.OPTION, source: 'colors' }])],
+  [
+    'colors',
+    {
+      id: 'colors',
+      name: 'colors',
+      type: SchemaType.ENUM,
+      values: [
+        { name: 'Red', value: 'red' },
+        { name: 'Blue', value: 'blue' },
+      ],
+    } as unknown as Schema,
+  ],
+  [
+    'sizes',
+    {
+      id: 'sizes',
+      name: 'sizes',
+      type: SchemaType.ENUM,
+      values: [
+        { name: 'Small', value: 's' },
+        { name: 'Large', value: 'l' },
+      ],
+    } as unknown as Schema,
+  ],
+]);
+
+/** A product holding values its enums no longer have (`green`, `m`, `xl`), next to values they still have. */
+const product = (): ContentData => ({
+  _id: 'p',
+  _schema: 'product',
+  color: 'red',
+  color_i18n_de: 'green',
+  color_i18n_fr: 'blue',
+  sizes: ['s', 'm', 'l'],
+  legacy: 'anything',
+  variant: { _id: 'v', _schema: 'variant', color: 'green' },
+});
+
+describe('listedOptionValue', () => {
+  const [color, sizes] = (optionSchemas.get('product') as unknown as { fields: SchemaField[] }).fields;
+
+  it('keeps an option its enum has, and leaves out one it no longer has', () => {
+    expect(listedOptionValue(color, 'red', optionSchemas)).toBe('red');
+    expect(listedOptionValue(color, 'green', optionSchemas)).toBeUndefined();
+    expect(listedOptionValue(color, 42, optionSchemas)).toBeUndefined();
+  });
+
+  it('keeps the listed values of a list, an empty list as it is, and has none when every value is gone', () => {
+    expect(listedOptionValue(sizes, ['s', 'm', 'l'], optionSchemas)).toEqual(['s', 'l']);
+    expect(listedOptionValue(sizes, [], optionSchemas)).toEqual([]);
+    expect(listedOptionValue(sizes, ['m', 'xl'], optionSchemas)).toBeUndefined();
+    expect(listedOptionValue(sizes, 'not a list', optionSchemas)).toBeUndefined();
+  });
+
+  it('keeps every value when the enum is unknown, and any other field as it is', () => {
+    expect(listedOptionValue({ name: 'x', kind: SchemaFieldKind.OPTION, source: 'gone' }, 'anything', optionSchemas)).toBe('anything');
+    expect(listedOptionValue({ name: 'x', kind: SchemaFieldKind.TEXT }, 'green', optionSchemas)).toBe('green');
+  });
+});
+
+describe('extractContent: option values an enum no longer has', () => {
+  it('leaves them out, and a translation left with none falls back to the default value', () => {
+    expect(extractContent(product(), optionSchemas, 'de')).toMatchObject({
+      color: 'red',
+      sizes: ['s', 'l'],
+      legacy: 'anything',
+      variant: { color: undefined },
+    });
+    expect(extractContent(product(), optionSchemas, 'fr').color).toBe('blue');
+  });
+});
+
+describe('links, references and assets that point nowhere', () => {
+  const pointerSchemas = new Map<string, Schema>([
+    [
+      'page',
+      schema('page', SchemaType.ROOT, [
+        { name: 'link', kind: SchemaFieldKind.LINK, translatable: true },
+        { name: 'ref', kind: SchemaFieldKind.REFERENCE },
+        { name: 'asset', kind: SchemaFieldKind.ASSET },
+      ]),
+    ],
+  ]);
+  const link = { kind: 'link', type: 'url', target: '_self', uri: 'https://localess.org' };
+
+  it('are no value', () => {
+    const [linkField, refField] = (pointerSchemas.get('page') as unknown as { fields: SchemaField[] }).fields;
+    expect(isEmptyPointer(linkField, { ...link, uri: null })).toBe(true);
+    expect(isEmptyPointer(refField, { kind: null, uri: null })).toBe(true);
+    expect(isEmptyPointer(refField, { kind: 'reference', uri: '' })).toBe(true);
+    expect(isEmptyPointer(linkField, link)).toBe(false);
+    expect(isEmptyPointer(linkField, undefined)).toBe(false);
+    expect(isEmptyPointer({ name: 'title', kind: SchemaFieldKind.TEXT }, { uri: null })).toBe(false);
+  });
+
+  it('are not served, and a translation that points nowhere falls back to the default value', () => {
+    const content = {
+      _id: 'p',
+      _schema: 'page',
+      link,
+      link_i18n_de: { ...link, uri: null },
+      ref: { kind: null, uri: null },
+      asset: { uri: null, kind: null },
+    } as unknown as ContentData;
+
+    expect(extractContent(content, pointerSchemas, 'de')).toEqual({ _id: 'p', _schema: 'page', link, ref: undefined, asset: undefined });
+  });
+});

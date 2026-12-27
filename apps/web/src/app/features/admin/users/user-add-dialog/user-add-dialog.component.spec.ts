@@ -18,7 +18,24 @@ describe('UserAddDialogComponent', () => {
     const { component } = setup();
 
     expect(component.form.invalid).toBe(true);
-    expect(component.form.value).toEqual({ email: '', password: '', displayName: '', role: '' });
+    expect(component.form.value).toEqual({ email: '', password: '', passwordChangeRequired: true, displayName: '', role: '' });
+  });
+
+  it('is valid with an email alone: the password is optional (a reset link sets it)', () => {
+    const { component } = setup();
+
+    component.form.patchValue({ email: 'user@example.com' });
+
+    expect(component.form.valid).toBe(true);
+  });
+
+  it('sends no password and no passwordChangeRequired when the password is empty', () => {
+    const { component, close } = setup();
+    component.form.patchValue({ email: 'no-password@example.com', role: 'viewer' });
+
+    component.save();
+
+    expect(close).toHaveBeenCalledWith({ email: 'no-password@example.com', displayName: '', role: 'viewer' });
   });
 
   it('is valid once email and password meet their requirements', () => {
@@ -47,11 +64,13 @@ describe('UserAddDialogComponent', () => {
 
   it('closes with the form value, the role included, when saved', () => {
     const { component, close } = setup();
-    component.form.patchValue({ email: 'new@example.com', password: 'secret123', role: 'EDITOR' });
+    component.form.patchValue({ email: 'new@example.com', password: 'secret123', role: 'editor' });
 
     component.save();
 
-    expect(close).toHaveBeenCalledWith(expect.objectContaining({ email: 'new@example.com', password: 'secret123', role: 'EDITOR' }));
+    expect(close).toHaveBeenCalledWith(
+      expect.objectContaining({ email: 'new@example.com', password: 'secret123', passwordChangeRequired: true, role: 'editor' }),
+    );
   });
 
   it('answers None as null', () => {

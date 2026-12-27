@@ -18,11 +18,19 @@ Usually paired with [`ll-table`](table.md), but it has no dependency on it — i
 imports: [LlPaginatorImports],
 ```
 
+**A list paged on the server** (almost every one) binds the page to its `PagedList` and takes the total from the
+answer; a change of either reads the page again (see [Pagination](../server/pagination.md)):
+
+```html
+<ll-paginator [sticky]="true" [length]="page.total()" [(pageIndex)]="list.page" [(pageSize)]="list.size" />
+```
+
+**A list held in the browser** (Schemas, a task's log) is wired to the table's data source in `ngAfterViewInit` (see
+[Table](table.md)):
+
 ```html
 <ll-paginator [sticky]="true" [length]="dataSource.filteredData().length" />
 ```
-
-Wired to a table's data source in `ngAfterViewInit` (see [Table](table.md)):
 
 ```typescript
 readonly paginator = viewChild.required(Paginator);
@@ -70,6 +78,8 @@ interface PageEvent {
 
 `PaginatorDefaultOptions` accepts `pageSize`, `pageSizeOptions`, `hidePageSize` and
 `showFirstLastButtons` — mirroring `MAT_PAGINATOR_DEFAULT_OPTIONS`. Inputs still win over the token.
+`app.config.ts` provides it for the whole app: 20 rows, `[10, 20, 50, 100]` and the first/last buttons, so the defaults in
+the table above only show where nothing provides the token (a spec).
 
 ## Behaviour
 
@@ -105,8 +115,8 @@ same trap described at length in [Table → sticky gotcha](table.md#sticky-heade
 `page` carries `previousPageIndex` and fires only when something actually changed. Consumers rely on
 both facts; silently emitting on no-ops would cause redundant refetches.
 
-## Reference consumer
+## Reference consumers
 
-`apps/web/src/app/features/spaces/tasks/tasks.component.html:149` — `<ll-paginator [sticky]="true" [length]="dataSource.filteredData().length" />`
-bound to a `TableDataSource`. `apps/web/src/app/features/spaces/contents/shared/assets-select-dialog/` shows
+`apps/web/src/app/features/spaces/tasks/tasks.component.html` is paged on the server;
+`apps/web/src/app/features/spaces/schemas/schemas.component.html` is bound to a `TableDataSource`. `apps/web/src/app/features/spaces/contents/shared/assets-select-dialog/` shows
 the in-dialog variant.

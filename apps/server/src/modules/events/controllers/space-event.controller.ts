@@ -3,7 +3,7 @@ import { Controller, MessageEvent, Param, Sse } from '@nestjs/common';
 import { Observable } from 'rxjs';
 
 import { RequireRole } from '../../../auth/decorators.js';
-import { CurrentUser } from '../../../auth/request-context.js';
+import { CurrentSessionId, CurrentUser } from '../../../auth/request-context.js';
 import type { UserEntity } from '../../../shared/entities/user.entity.js';
 import { SpaceExistsPipe } from '../../../shared/http/space-exists.pipe.js';
 import { EventStreamService } from '../services/event-stream.service.js';
@@ -19,7 +19,11 @@ export class SpaceEventController {
 
   @Sse()
   @RequireRole(ANY_ROLE)
-  findAll(@CurrentUser() user: UserEntity, @Param('spaceId', SpaceExistsPipe) spaceId: string): Observable<MessageEvent> {
-    return this.eventStreamService.findSpace(user, spaceId);
+  findAll(
+    @CurrentUser() user: UserEntity,
+    @CurrentSessionId() sessionId: string,
+    @Param('spaceId', SpaceExistsPipe) spaceId: string,
+  ): Observable<MessageEvent> {
+    return this.eventStreamService.findSpace(user, sessionId, spaceId);
   }
 }

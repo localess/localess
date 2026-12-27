@@ -74,7 +74,7 @@ test.describe('Translations → import and export', () => {
     // A key without a German value is left out; no task is started for it.
     expect(file.name).toMatch(/\.json$/);
     expect(JSON.parse(file.buffer.toString('utf8'))).toEqual({ greeting: 'Hallo' });
-    expect(await tasksOf(api, space.id, 'TRANSLATION_EXPORT')).toEqual([]);
+    expect(await tasksOf(api, space.id, 'translation_export')).toEqual([]);
   });
 
   test('a key-value JSON fills one locale: missing keys added, others untouched', async ({ page, api, space }) => {
@@ -124,7 +124,7 @@ test.describe('Translations → import and export', () => {
     await expect(page.getByText('Error', { exact: true })).toBeVisible();
     await expect(tasks.logs.filter({ hasText: 'The file has 1 problem.' })).toHaveCount(1);
     await expect(tasks.logs.filter({ hasText: 'trailing.: invalid key' })).toHaveCount(1);
-    expect((await endedTask(api, space.id, 'TRANSLATION_IMPORT')).status).toBe('ERROR');
+    expect((await endedTask(api, space.id, 'translation_import')).status).toBe('error');
     expect(await translationsByKey(api, space.id)).toEqual(before);
   });
 
@@ -149,14 +149,14 @@ test.describe('Translations → import and export', () => {
     // Cancel starts nothing.
     await form.getByRole('button', { name: 'Cancel' }).click();
     await expect(form).toBeHidden();
-    expect(await tasksOf(api, space.id, 'TRANSLATION_IMPORT')).toEqual([]);
+    expect(await tasksOf(api, space.id, 'translation_import')).toEqual([]);
     expect((await translationsByKey(api, space.id)).size).toBe(0);
   });
 
   test('import and export are for editors and up: a translator only translates', async ({ api, space, createUser, signInAs }) => {
     await api.createTranslation(space.id, { key: 'greeting', locales: { en: 'Hello' } });
-    const translator = await signInAs(await createUser({ role: 'TRANSLATOR' }));
-    const editor = await signInAs(await createUser({ role: 'EDITOR' }));
+    const translator = await signInAs(await createUser({ role: 'translator' }));
+    const editor = await signInAs(await createUser({ role: 'editor' }));
 
     const asTranslator = new TranslationsPage(translator);
     await asTranslator.gotoWithoutPublish(space.id);

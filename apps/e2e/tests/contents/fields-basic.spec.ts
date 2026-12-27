@@ -7,13 +7,13 @@ import { expect, test } from '../support/fixtures';
 test.describe('Contents → form: simple field kinds', () => {
   test('Text, Text Area, Number, Color, Date, Date and Time, Boolean @smoke', async ({ page, api, space, request }) => {
     const schema = await pageSchema(api, space, [
-      { name: 'title', kind: 'TEXT', displayName: 'Title' },
-      { name: 'summary', kind: 'TEXTAREA', displayName: 'Summary' },
-      { name: 'price', kind: 'NUMBER', displayName: 'Price' },
-      { name: 'brand', kind: 'COLOR', displayName: 'Brand Color' },
-      { name: 'day', kind: 'DATE', displayName: 'Day' },
-      { name: 'starts', kind: 'DATETIME', displayName: 'Starts' },
-      { name: 'active', kind: 'BOOLEAN', displayName: 'Active' },
+      { name: 'title', kind: 'text', displayName: 'Title' },
+      { name: 'summary', kind: 'textarea', displayName: 'Summary' },
+      { name: 'price', kind: 'number', displayName: 'Price' },
+      { name: 'brand', kind: 'color', displayName: 'Brand Color' },
+      { name: 'day', kind: 'date', displayName: 'Day' },
+      { name: 'starts', kind: 'datetime', displayName: 'Starts' },
+      { name: 'active', kind: 'boolean', displayName: 'Active' },
     ]);
     const doc = await api.createDocument(space.id, { name: 'Event', slug: 'event', schema: schema.name });
     const contents = new ContentsPage(page);
@@ -61,8 +61,8 @@ test.describe('Contents → form: simple field kinds', () => {
 
   test('Rich Text with bold text and a list; Markdown as source', async ({ page, api, space, request }) => {
     const schema = await pageSchema(api, space, [
-      { name: 'body', kind: 'RICH_TEXT', displayName: 'Body' },
-      { name: 'notes', kind: 'MARKDOWN', displayName: 'Notes' },
+      { name: 'body', kind: 'richtext', displayName: 'Body' },
+      { name: 'notes', kind: 'markdown', displayName: 'Notes' },
     ]);
     const doc = await api.createDocument(space.id, { name: 'Article', slug: 'article', schema: schema.name });
     const contents = new ContentsPage(page);
@@ -72,14 +72,15 @@ test.describe('Contents → form: simple field kinds', () => {
     const editor = contents.richText('Body');
     await expect(editor).toBeVisible();
 
-    // Action: plain, bold (Ctrl+B), then a bullet list (Ctrl+Shift+8); Markdown typed as source.
+    // Action: plain, bold (Mod+B), then a bullet list (Mod+Shift+8); Markdown typed as source. TipTap binds both to Mod,
+    // Cmd on macOS, where Control+B moves the cursor back instead: ControlOrMeta is the platform's key.
     await editor.click();
     await page.keyboard.type('Plain and ');
-    await page.keyboard.press('Control+b');
+    await page.keyboard.press('ControlOrMeta+b');
     await page.keyboard.type('bold');
-    await page.keyboard.press('Control+b');
+    await page.keyboard.press('ControlOrMeta+b');
     await page.keyboard.press('Enter');
-    await page.keyboard.press('Control+Shift+8');
+    await page.keyboard.press('ControlOrMeta+Shift+8');
     await page.keyboard.type('First item');
     await contents.field('Notes').fill('# Heading\n\n- one\n- two');
     await contents.save();
@@ -114,16 +115,5 @@ test.describe('Contents → form: simple field kinds', () => {
     // TipTap's own markup: <strong> for the bold mark.
     await expect(editor.locator('strong')).toHaveText('bold');
     await expect(editor.getByRole('listitem')).toHaveText('First item');
-  });
-
-  test("open finding: a field's Default Value is stored on the schema but a new document does not get it", async ({ page, api, space }) => {
-    const schema = await pageSchema(api, space, [{ name: 'title', kind: 'TEXT', displayName: 'Title', defaultValue: 'Untitled' }]);
-    const doc = await api.createDocument(space.id, { name: 'New', slug: 'new', schema: schema.name });
-    const contents = new ContentsPage(page);
-
-    await contents.gotoDocument(space.id, doc.id);
-
-    // Today (TEST-PLAN.md, open findings): nothing in the content editor reads `defaultValue`. Flip when it does.
-    await expect(contents.field('Title')).toHaveValue('');
   });
 });

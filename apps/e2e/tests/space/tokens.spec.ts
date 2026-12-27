@@ -21,7 +21,7 @@ test.describe('Space settings → Access Tokens', () => {
     await expect(tokens.row('Website')).toContainText('Public');
     expect((await tokensOf(api, space.id)).find(it => it.name === 'Website')).toMatchObject({ type: 'public' });
     const token = await tokenValue(api, space.id, 'Website');
-    const cdn = await request.get(`/api/v1/spaces/${space.id}/translations/en?token=${token}`);
+    const cdn = await request.get(`/api/cdn/v1/spaces/${space.id}/translations/en?token=${token}`);
     expect(await cdn.json()).toEqual({ k1: 'v' });
   });
 
@@ -34,7 +34,7 @@ test.describe('Space settings → Access Tokens', () => {
     const shown = secret.getByText(/^mgt_/);
     await expect(shown).toBeVisible();
     const value = (await shown.innerText()).trim();
-    await expect(secret.getByText(/localess login/)).toBeVisible();
+    await expect(secret.getByText(/npx @localess\/cli@latest login/)).toBeVisible();
     await page.keyboard.press('Escape');
     await expect(secret).toBeVisible();
     await secret.getByRole('button', { name: "I've copied it" }).click();
@@ -54,7 +54,7 @@ test.describe('Space settings → Access Tokens', () => {
     await api.createTranslation(space.id, { key: 'k1', locales: { en: 'v' } });
     await api.publishTranslations(space.id);
     const { id, token: oldValue } = await api.createToken(space.id, { name: 'Rotate me', type: 'public' });
-    const cdn = (token: string) => request.get(`/api/v1/spaces/${space.id}/translations/en?token=${token}`);
+    const cdn = (token: string) => request.get(`/api/cdn/v1/spaces/${space.id}/translations/en?token=${token}`);
     const tokens = new TokensPage(page);
 
     // Pre-check
@@ -86,7 +86,7 @@ test.describe('Space settings → Access Tokens', () => {
     const { token } = await api.createToken(space.id, { name: 'Website', type: 'public' });
     // The redirect to the current `cv`: its Cache-Control comes from the token.
     const redirectCache = async () => {
-      const response = await request.get(`/api/v1/spaces/${space.id}/translations/en?token=${token}`, { maxRedirects: 0 });
+      const response = await request.get(`/api/cdn/v1/spaces/${space.id}/translations/en?token=${token}`, { maxRedirects: 0 });
       expect(response.status()).toBe(302);
       return response.headers()['cache-control'];
     };

@@ -109,7 +109,7 @@ export class TaskWorker implements OnApplicationBootstrap, OnApplicationShutdown
 
   private async process(task: TaskEntity): Promise<void> {
     let outcome: TaskOutcome;
-    await this.taskLogService.log(task, 'INFO', `Starting ${task.kind} processing`);
+    await this.taskLogService.log(task, 'info', `Starting ${task.kind} processing`);
     try {
       // Live state, not a column: published for the open dialogs and lists, at most once a second.
       const progress = new TaskProgressReporter(value =>
@@ -123,11 +123,11 @@ export class TaskWorker implements OnApplicationBootstrap, OnApplicationShutdown
         }),
       );
       outcome = await this.taskRunner.run(task, progress);
-      if (outcome.status === 'FINISHED') await this.taskLogService.log(task, 'INFO', 'Task finished successfully');
+      if (outcome.status === 'finished') await this.taskLogService.log(task, 'info', 'Task finished successfully');
     } catch (error) {
       const err = error instanceof Error ? error : new Error(String(error));
-      outcome = { status: 'ERROR' };
-      await this.taskLogService.log(task, 'ERROR', err.message, err.stack);
+      outcome = { status: 'error' };
+      await this.taskLogService.log(task, 'error', err.message, err.stack);
     }
     // The row may have been deleted meanwhile; then there is nothing to report.
     await this.taskRepository.finish(task, this.workerId, outcome);
@@ -141,7 +141,7 @@ export class TaskWorker implements OnApplicationBootstrap, OnApplicationShutdown
     const stale = await this.taskRepository.failStale(new Date(Date.now() - STALE_AFTER_MS));
     for (const task of stale) {
       this.logger.warn(`Task ${task.id} was interrupted and marked as failed`);
-      await this.taskLogService.log(task, 'ERROR', 'Interrupted: the server running it stopped');
+      await this.taskLogService.log(task, 'error', 'Interrupted: the server running it stopped');
     }
   }
 }

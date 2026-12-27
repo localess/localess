@@ -9,6 +9,9 @@ import { DATABASE, type Database, PG_POOL } from '../database/database.module.js
 
 export const EVENTS_CHANNEL = 'localess_events';
 
+/** The longest wait between two tries to listen again after the connection was lost. */
+const RECONNECT_MAX_DELAY_MS = 30_000;
+
 /**
  * A change the UI should react to (replaces Firestore realtime listeners). Deliberately tiny: Postgres
  * NOTIFY payloads are capped at 8 kB, and clients refetch what they display rather than trusting the event.
@@ -42,6 +45,7 @@ export class EventService implements OnModuleInit, OnModuleDestroy {
   private readonly events = new Subject<ChangeEvent>();
   private listener: { client: pg.PoolClient; release: (destroy?: boolean) => void } | undefined;
   private closing = false;
+  private reconnectTimer: NodeJS.Timeout | undefined;
 
   constructor(
     @Inject(PG_POOL) private readonly pool: pg.Pool,
@@ -76,8 +80,8 @@ export class EventService implements OnModuleInit, OnModuleDestroy {
       release(true);
       if (this.closing) return;
       this.logger.error(`Event listener connection lost: ${error.message}`);
-      // Reconnect; events published meanwhile are lost, clients recover on their next refetch.
-      setTimeout(() => void this.listen().catch(e => this.logger.error(e)), 1000);
+      // Events published meanwhile are lost; clients recover on their next refetch.
+      this.reconnect();
     });
     try {
       await client.query(`LISTEN ${EVENTS_CHANNEL}`);
@@ -85,11 +89,39 @@ export class EventService implements OnModuleInit, OnModuleDestroy {
       release(true);
       throw error;
     }
+    if (this.closing) {
+      // The server began to stop while this connection was being made.
+      release();
+      return;
+    }
     this.listener = { client, release };
+  }
+
+  /**
+   * Listens again until it works: Postgres may take a while to come back (a restart, a failover). Without events this
+   * instance would stop live updates, task wake-ups and token revocation until it restarts. Waits 1 s, 2 s, 4 s … up to
+   * {@link RECONNECT_MAX_DELAY_MS} between tries.
+   */
+  private reconnect(attempt = 0): void {
+    if (this.closing) return;
+    const delay = Math.min(1000 * 2 ** attempt, RECONNECT_MAX_DELAY_MS);
+    this.reconnectTimer = setTimeout(() => {
+      this.reconnectTimer = undefined;
+      this.listen().then(
+        () => {
+          if (!this.closing) this.logger.log('Event listener reconnected');
+        },
+        (error: unknown) => {
+          this.logger.error(`Event listener could not reconnect: ${errorMessage(error)}; trying again`);
+          this.reconnect(attempt + 1);
+        },
+      );
+    }, delay);
   }
 
   async onModuleDestroy(): Promise<void> {
     this.closing = true;
+    clearTimeout(this.reconnectTimer);
     this.events.complete();
     const listener = this.listener;
     this.listener = undefined;

@@ -1,5 +1,5 @@
 import { type ContentData, isContentBlock } from './models/content.model.js';
-import { isFieldTranslatable, type Schema, SchemaFieldKind, SchemaType } from './models/schema.model.js';
+import { isFieldTranslatable, type Schema, type SchemaField, SchemaFieldKind, SchemaType } from './models/schema.model.js';
 
 /*
  * Locale extraction of a content block, used by the server to build the documents the public API serves and
@@ -14,7 +14,67 @@ export function contentSchemaId(content: ContentData): string {
   return content._schema || (content['schema'] as string);
 }
 
-/** The block as served for `locale`: translatable fields read `{field}_i18n_{locale}`, falling back to `{field}`. */
+/**
+ * Whether `value` is a block `field` holds: its schema is one the field lists (`schemas`) and a NODE of the space.
+ * Any other block, one of a schema taken off the list or deleted since, is not served; the editor keeps it, flagged, until removed.
+ */
+export function isListedBlock(field: SchemaField, value: unknown, schemas: Map<string, Schema>): value is ContentData {
+  if (!isContentBlock(value)) return false;
+  const schemaId = contentSchemaId(value);
+  return (
+    (field.kind === SchemaFieldKind.SCHEMA || field.kind === SchemaFieldKind.SCHEMAS) &&
+    !!field.schemas?.includes(schemaId) &&
+    schemas.get(schemaId)?.type === SchemaType.NODE
+  );
+}
+
+/**
+ * The values of the ENUM an `OPTION`/`OPTIONS` field takes its values from. `undefined` for any other field, and when
+ * the space has no such ENUM: then nothing says which values are gone, and every value is kept.
+ */
+function enumValuesOf(field: SchemaField, schemas: Map<string, Schema>): Set<string> | undefined {
+  if (field.kind !== SchemaFieldKind.OPTION && field.kind !== SchemaFieldKind.OPTIONS) return undefined;
+  const source = schemas.get(field.source);
+  return source?.type === SchemaType.ENUM ? new Set((source.values ?? []).map(it => it.value)) : undefined;
+}
+
+/**
+ * An `OPTION`/`OPTIONS` field's value without the values its ENUM no longer has (deleted, or renamed since): an
+ * `OPTION` keeps its value or has none (`undefined`), an `OPTIONS` list keeps the values still listed, and has none
+ * when it held only such values. Any other field's value is returned as it is.
+ */
+export function listedOptionValue(field: SchemaField, value: unknown, schemas: Map<string, Schema>): unknown {
+  const values = enumValuesOf(field, schemas);
+  if (!values || value === undefined) return value;
+  if (field.kind === SchemaFieldKind.OPTION) return typeof value === 'string' && values.has(value) ? value : undefined;
+  if (!Array.isArray(value)) return undefined;
+  const list: unknown[] = value;
+  const kept = list.filter(it => typeof it === 'string' && values.has(it));
+  return kept.length === 0 && list.length > 0 ? undefined : kept;
+}
+
+/**
+ * Whether a `LINK`, `REFERENCE` or `ASSET` field's value points nowhere: an object without a `uri`, as the editor
+ * used to save a field nobody filled when another field changed. It is no value: never served, and never stored again.
+ */
+export function isEmptyPointer(field: SchemaField, value: unknown): boolean {
+  if (field.kind !== SchemaFieldKind.LINK && field.kind !== SchemaFieldKind.REFERENCE && field.kind !== SchemaFieldKind.ASSET) return false;
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
+  const uri = (value as { uri?: unknown }).uri;
+  return typeof uri !== 'string' || uri === '';
+}
+
+/** A field's value as served: none for an empty pointer (`isEmptyPointer`), and options only their enum still has. */
+function servedValue(field: SchemaField, value: unknown, schemas: Map<string, Schema>): unknown {
+  return isEmptyPointer(field, value) ? undefined : listedOptionValue(field, value, schemas);
+}
+
+/**
+ * The block as served for `locale`: translatable fields read `{field}_i18n_{locale}`, falling back to `{field}`. A block
+ * its field no longer lists (`isListedBlock`) is left out, and so is an option value its ENUM no longer has
+ * (`listedOptionValue`), and a link, reference or asset that points nowhere (`isEmptyPointer`): a translation left
+ * with none falls back to the default locale's value.
+ */
 export function extractContent(content: ContentData, schemas: Map<string, Schema>, locale: string): ContentData {
   const schemaId = contentSchemaId(content);
   const extractedContentData: ContentData = {
@@ -26,24 +86,22 @@ export function extractContent(content: ContentData, schemas: Map<string, Schema
     for (const field of schema?.fields || []) {
       if (field.kind === SchemaFieldKind.SCHEMA) {
         const fieldContent = content[field.name];
-        if (isContentBlock(fieldContent)) {
+        if (isListedBlock(field, fieldContent, schemas)) {
           extractedContentData[field.name] = extractContent(fieldContent, schemas, locale);
         }
       } else if (field.kind === SchemaFieldKind.SCHEMAS) {
         const fieldContent = content[field.name];
         if (Array.isArray(fieldContent)) {
-          extractedContentData[field.name] = fieldContent.filter(isContentBlock).map(it => extractContent(it, schemas, locale));
+          extractedContentData[field.name] = fieldContent
+            .filter(it => isListedBlock(field, it, schemas))
+            .map(it => extractContent(it, schemas, locale));
         }
       } else {
-        if (isFieldTranslatable(field)) {
-          let value = content[`${field.name}_i18n_${locale}`];
-          if (value === undefined) {
-            value = content[field.name];
-          }
-          extractedContentData[field.name] = value;
-        } else {
-          extractedContentData[field.name] = content[field.name];
+        let value = isFieldTranslatable(field) ? servedValue(field, content[`${field.name}_i18n_${locale}`], schemas) : undefined;
+        if (value === undefined) {
+          value = servedValue(field, content[field.name], schemas);
         }
+        extractedContentData[field.name] = value as ContentData[string];
       }
     }
   }

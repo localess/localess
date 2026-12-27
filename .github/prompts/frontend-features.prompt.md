@@ -10,7 +10,7 @@ Then read the specific module doc for where you are working:
 - [Admin Overview](../../docs/features/admin/overview.md)
 - [Users](../../docs/features/admin/admin-users.md)
 - [Spaces](../../docs/features/admin/admin-spaces.md)
-- [Settings](../../docs/features/admin/admin-settings.md)
+- [Settings](../../docs/features/admin/settings.md)
 
 **Space modules:**
 - [Spaces Overview](../../docs/features/spaces/overview.md)

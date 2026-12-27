@@ -1,6 +1,6 @@
 {
   "name": "@localess/shared",
-  "version": "4.1.0",
+  "version": "5.0.0",
   "private": true,
   "description": "Domain contract shared by apps/server and apps/web: models, enums, permissions, locales, zod validators.",
   "type": "module",

@@ -82,7 +82,7 @@ export class AssetImportService {
         id,
         spaceId: sid,
         legacyId: doc.id,
-        kind: isFile ? 'FILE' : 'FOLDER',
+        kind: isFile ? 'file' : 'folder',
         name: str(doc['name']) ?? doc.id,
         originalName,
         parentId: parents.parentOf.get(doc.id) ?? null,

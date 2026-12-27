@@ -1,15 +1,10 @@
-[//]: # (## PR Checklist)
+## PR Checklist
+Please check if your PR fulfills the following requirements:
 
-[//]: # (Please check if your PR fulfills the following requirements:)
+- [ ] The commit message follows our guidelines: https://github.com/localess/.github/blob/main/CONTRIBUTING.md#commit
+- [ ] Tests for the changes have been added (for bug fixes / features)
+- [ ] Docs have been added / updated (for bug fixes / features)
 
-[//]: # ()
-[//]: # (- [ ] The commit message follows our guidelines: https://github.com/localess/localess/blob/main/CONTRIBUTING.md#commit)
-
-[//]: # (- [ ] Tests for the changes have been added &#40;for bug fixes / features&#41;)
-
-[//]: # (- [ ] Docs have been added / updated &#40;for bug fixes / features&#41;)
-
-[//]: # ()
 
 ## PR Type
 What kind of change does this PR introduce?
@@ -23,7 +18,6 @@ What kind of change does this PR introduce?
 - [ ] Build related changes
 - [ ] CI related changes
 - [ ] Documentation content changes
-- [ ] angular.io application / infrastructure changes
 - [ ] Other... Please describe:
 
 

@@ -3,7 +3,7 @@
     <span class="truncate font-semibold">{{ run().sourceSpaceName }}</span>
     <span class="text-muted-foreground truncate text-xs">from {{ host() }}</span>
   </div>
-  <span hlmBadge [variant]="run().status === 'FAILED' ? 'destructive' : run().status === 'RUNNING' ? 'secondary' : 'outline'">{{
+  <span hlmBadge [variant]="run().status === 'failed' ? 'destructive' : run().status === 'running' ? 'secondary' : 'outline'">{{
     statusText()
   }}</span>
 </div>

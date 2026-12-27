@@ -30,8 +30,8 @@ server on every request — nothing is stored. It is a live query: it refetches 
 schemas of the space change, or the space itself (its locales). There is no refresh button. A progress bar shows while
 the first answer is pending; a failed request shows "The overview can not be loaded."
 
-Change events are filtered per user (`canReceive`), so a user without, say, asset access sees the asset count change
-only when the page is opened again.
+Change events are filtered per user (`canReceive`); every role reads translations, assets, contents and schemas, so every
+role's dashboard follows them.
 
 ## Data Displayed
 

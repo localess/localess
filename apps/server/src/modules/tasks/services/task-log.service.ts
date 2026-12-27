@@ -31,13 +31,13 @@ export class TaskLogService {
   /** A step visible in the Tasks UI (`task_logs`) and in the server log. */
   async log(
     task: Pick<TaskEntity, 'kind' | 'id' | 'spaceId'>,
-    level: 'INFO' | 'WARN' | 'ERROR',
+    level: 'info' | 'warn' | 'error',
     message: string,
     trace?: string,
   ): Promise<void> {
     const line = `[Task ${task.kind} ${task.id}] ${message}`;
-    if (level === 'ERROR') this.logger.error(line);
-    else if (level === 'WARN') this.logger.warn(line);
+    if (level === 'error') this.logger.error(line);
+    else if (level === 'warn') this.logger.warn(line);
     else this.logger.log(line);
     try {
       await this.taskLogRepository.create(task, level, message, trace);
@@ -49,7 +49,7 @@ export class TaskLogService {
   /** Several steps at once (a refused import's problems), in one insert; the server log gets a summary line. */
   async logMany(
     task: Pick<TaskEntity, 'kind' | 'id' | 'spaceId'>,
-    lines: { level: 'INFO' | 'WARN' | 'ERROR'; message: string; trace?: string }[],
+    lines: { level: 'info' | 'warn' | 'error'; message: string; trace?: string }[],
   ): Promise<void> {
     if (!lines.length) return;
     this.logger.warn(`[Task ${task.kind} ${task.id}] ${lines[0].message} (${lines.length} lines)`);

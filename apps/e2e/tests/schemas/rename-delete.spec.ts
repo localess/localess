@@ -9,7 +9,7 @@ test.describe('Schemas → edit ID and delete', () => {
   test('renames an unused schema: same id, new name', async ({ page, api, space }) => {
     const name = uniqueId('Page');
     const newName = uniqueId('Landing');
-    const schema = await api.createSchema(space.id, { name, type: 'ROOT' });
+    const schema = await api.createSchema(space.id, { name, type: 'root' });
     const schemas = new SchemasPage(page);
 
     // Pre-check
@@ -31,8 +31,8 @@ test.describe('Schemas → edit ID and delete', () => {
   test('refuses renaming to an ID that exists', async ({ page, api, space }) => {
     const first = uniqueId('First');
     const second = uniqueId('Second');
-    await api.createSchema(space.id, { name: first, type: 'NODE' });
-    await api.createSchema(space.id, { name: second, type: 'NODE' });
+    await api.createSchema(space.id, { name: first, type: 'node' });
+    await api.createSchema(space.id, { name: second, type: 'node' });
     const schemas = new SchemasPage(page);
     await schemas.goto(space.id);
 
@@ -49,11 +49,11 @@ test.describe('Schemas → edit ID and delete', () => {
 
   test('a schema another schema uses can be neither renamed nor deleted', async ({ page, api, space, request }) => {
     const card = uniqueId('Card');
-    const used = await api.createSchema(space.id, { name: card, type: 'NODE' });
+    const used = await api.createSchema(space.id, { name: card, type: 'node' });
     await api.createSchema(space.id, {
       name: uniqueId('Page'),
-      type: 'ROOT',
-      fields: [{ name: 'cards', kind: 'SCHEMAS', schemas: [card] }],
+      type: 'root',
+      fields: [{ name: 'cards', kind: 'schemas', schemas: [card] }],
     });
     const schemas = new SchemasPage(page);
     await schemas.goto(space.id);
@@ -74,7 +74,7 @@ test.describe('Schemas → edit ID and delete', () => {
 
   test('a schema only contents use: delete and edit ID explain why not', async ({ page, api, space }) => {
     const name = uniqueId('Page');
-    await api.createSchema(space.id, { name, type: 'ROOT' });
+    await api.createSchema(space.id, { name, type: 'root' });
     await api.createDocument(space.id, { name: 'Home', slug: 'home', schema: name });
     const schemas = new SchemasPage(page);
     await schemas.goto(space.id);
@@ -101,8 +101,8 @@ test.describe('Schemas → edit ID and delete', () => {
   test('deletes an unused schema; cancelling keeps it @smoke', async ({ page, api, space }) => {
     const keep = uniqueId('Keep');
     const drop = uniqueId('Drop');
-    await api.createSchema(space.id, { name: keep, type: 'NODE' });
-    await api.createSchema(space.id, { name: drop, type: 'NODE' });
+    await api.createSchema(space.id, { name: keep, type: 'node' });
+    await api.createSchema(space.id, { name: drop, type: 'node' });
     const schemas = new SchemasPage(page);
 
     // Pre-check

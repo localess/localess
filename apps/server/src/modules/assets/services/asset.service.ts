@@ -71,7 +71,7 @@ export class AssetService {
     return toPage(rows, total, query, toAsset);
   }
 
-  async count(spaceId: string, kind?: 'FOLDER' | 'FILE'): Promise<number> {
+  async count(spaceId: string, kind?: 'folder' | 'file'): Promise<number> {
     await this.requireSpace(spaceId);
     return this.assetRepository.count(spaceId, kind);
   }
@@ -176,7 +176,7 @@ export class AssetService {
     let current: AssetEntity;
     try {
       current = await this.requireAsset(spaceId, assetId);
-      if (current.kind !== 'FILE' || current.md5) throw new ConflictException(assetErrors.notMissingFile);
+      if (current.kind !== 'file' || current.md5) throw new ConflictException(assetErrors.notMissingFile);
     } catch (error) {
       // Refused before storing: the rest of the file is read and dropped, so the request ends.
       input.file.resume();
@@ -216,7 +216,7 @@ export class AssetService {
    */
   async update(spaceId: string, assetId: string, input: AssetUpdate): Promise<Asset> {
     const current = await this.requireAsset(spaceId, assetId);
-    if (current.kind !== 'FILE' && input.alt !== undefined) throw new BadRequestException(assetErrors.altOnFolder);
+    if (current.kind !== 'file' && input.alt !== undefined) throw new BadRequestException(assetErrors.altOnFolder);
     if (input.parentId !== undefined) await this.requireFolder(spaceId, input.parentId);
     await this.assetRepository.update(spaceId, assetId, input);
     return this.findAsset(spaceId, assetId);

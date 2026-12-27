@@ -1,17 +1,42 @@
 import { describe, expect, it } from 'vitest';
 
 import { isTranslationKey, TRANSLATION_VALUE_MAX_LENGTH } from './translation.model.js';
-import { zTranslationFile, zTranslationFlatFile, zTranslationPush, zTranslationValue } from './translation.zod.js';
+import {
+  zTranslationFile,
+  zTranslationFlatFile,
+  zTranslationKeysDelete,
+  zTranslationValue,
+  zTranslationValuesCreate,
+  zTranslationValuesUpdate,
+} from './translation.zod.js';
 
-describe('zTranslationPush', () => {
-  it.each(['add-missing', 'update-existing', 'delete-missing-key', 'delete-missing-value'])('accepts %s', type => {
-    expect(zTranslationPush.safeParse({ type, values: {} }).success).toBe(true);
+describe('zTranslationValuesCreate / zTranslationValuesUpdate', () => {
+  it.each([zTranslationValuesCreate, zTranslationValuesUpdate])('accepts values, and none', schema => {
+    expect(schema.safeParse({ values: { 'nav.home': 'Home' } }).success).toBe(true);
+    expect(schema.safeParse({ values: {} }).success).toBe(true);
   });
 
-  // Split into delete-missing-key (every locale) and delete-missing-value (this locale only), so a
-  // caller always states the scope; the ambiguous name is gone rather than aliased.
-  it('rejects the former delete-missing', () => {
-    expect(zTranslationPush.safeParse({ type: 'delete-missing', values: {} }).success).toBe(false);
+  it.each([zTranslationValuesCreate, zTranslationValuesUpdate])('refuses an empty, too long or non-string value', schema => {
+    expect(schema.safeParse({ values: { k: '' } }).success).toBe(false);
+    expect(schema.safeParse({ values: { k: 'x'.repeat(TRANSLATION_VALUE_MAX_LENGTH + 1) } }).success).toBe(false);
+    expect(schema.safeParse({ values: { k: 1 } }).success).toBe(false);
+    expect(schema.safeParse({}).success).toBe(false);
+  });
+
+  it('ignores an unknown field (tolerant, like the files)', () => {
+    expect(zTranslationValuesCreate.safeParse({ values: {}, dryRun: true }).success).toBe(true);
+  });
+});
+
+describe('zTranslationKeysDelete', () => {
+  it('accepts keys whatever their form', () => {
+    expect(zTranslationKeysDelete.safeParse({ keys: ['nav.home', 'legacy key'] }).success).toBe(true);
+  });
+
+  it('refuses no keys, an empty key or a non-string', () => {
+    expect(zTranslationKeysDelete.safeParse({ keys: [] }).success).toBe(false);
+    expect(zTranslationKeysDelete.safeParse({ keys: [''] }).success).toBe(false);
+    expect(zTranslationKeysDelete.safeParse({ keys: [1] }).success).toBe(false);
   });
 });
 
@@ -31,11 +56,11 @@ describe('zTranslationValue', () => {
     expect(zTranslationValue.safeParse('x'.repeat(TRANSLATION_VALUE_MAX_LENGTH + 1)).success).toBe(false);
   });
 
-  it('is the limit of every value in import files and the CLI push', () => {
+  it('is the limit of every value in import files and the Management API actions', () => {
     const long = 'x'.repeat(TRANSLATION_VALUE_MAX_LENGTH + 1);
     expect(zTranslationFile.safeParse([{ id: 'k', locales: { en: long } }]).success).toBe(false);
     expect(zTranslationFlatFile.safeParse({ k: long }).success).toBe(false);
-    expect(zTranslationPush.safeParse({ type: 'add-missing', values: { k: long } }).success).toBe(false);
+    expect(zTranslationValuesCreate.safeParse({ values: { k: long } }).success).toBe(false);
   });
 });
 

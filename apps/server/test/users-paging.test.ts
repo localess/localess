@@ -13,12 +13,12 @@ describe('app API: users, one page at a time', () => {
 
   beforeAll(async () => {
     t = await createTestApp();
-    await createUser(t, { email: 'admin@example.com', password: 'secret1', role: 'ADMIN' });
+    await createUser(t, { email: 'admin@example.com', password: 'secret1', role: 'admin' });
     // 25 more: every third one an admin (roles tie), two disabled, two with display names to search.
     for (let i = 0; i < 25; i++) {
       const email = `user-${String(i).padStart(2, '0')}@example.com`;
       const displayName = i === 7 ? 'Alice Smith' : i === 12 ? 'Malice Jones' : undefined;
-      await createUser(t, { email, password: 'secret1', role: i % 3 === 0 ? 'ADMIN' : 'EDITOR', displayName });
+      await createUser(t, { email, password: 'secret1', role: i % 3 === 0 ? 'admin' : 'editor', displayName });
       emails.push(email);
     }
     await t.db

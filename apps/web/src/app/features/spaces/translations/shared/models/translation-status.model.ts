@@ -1,9 +1,9 @@
 // UI-only translation filters; the translation model itself is in @localess/shared.
 
 export enum TranslationStatus {
-  TRANSLATED = 'TRANSLATION_TRANSLATED',
-  PARTIALLY_TRANSLATED = 'TRANSLATION_PARTIALLY_TRANSLATED',
-  UNTRANSLATED = 'TRANSLATION_UNTRANSLATED',
+  TRANSLATED = 'translation_translated',
+  PARTIALLY_TRANSLATED = 'translation_partially_translated',
+  UNTRANSLATED = 'translation_untranslated',
 }
 
 /** How a status is named in the UI: the filter, the status icon's tooltip and the detail panel. */
@@ -18,8 +18,8 @@ export function isTranslationStatus(value: string): value is TranslationStatus {
 }
 
 export enum LocaleStatus {
-  TRANSLATED = 'LOCALE_TRANSLATED',
-  UNTRANSLATED = 'LOCALE_UNTRANSLATED',
+  TRANSLATED = 'locale_translated',
+  UNTRANSLATED = 'locale_untranslated',
 }
 
 export function isLocaleStatus(value: string): value is LocaleStatus {

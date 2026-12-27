@@ -58,29 +58,35 @@ Thank you for considering sponsoring us on GitHub!
 - Publish your changes with instant application.
 - CDN-ready public API (versioned URLs and `Cache-Control` headers, so any CDN or caching proxy can serve it).
 - Easy way to migrate or back data with Import / Export feature.
-- User Management with granular permissions; email + password, Google and Microsoft sign-in.
+- User Management with roles; email + password sign-in.
 - Integration via API with any kind of application and language.
 
 ## Getting Started
 
-Run Localess with Docker Compose (Localess + Postgres):
+Localess ships as a Docker image, `ghcr.io/localess/localess` (linux/amd64 and linux/arm64). Run it with Docker
+Compose (Localess + Postgres), no clone needed:
 
 ```bash
-git clone https://github.com/localess/localess.git && cd localess
-# set LOCALESS_PUBLIC_URL, LOCALESS_ADMIN_EMAIL and LOCALESS_ADMIN_PASSWORD in docker-compose.yml
-docker compose up -d --build
+mkdir localess && cd localess
+curl -fsSLO https://raw.githubusercontent.com/localess/localess/v5.0.0/docker-compose.yml
+# set LOCALESS_PUBLIC_URL in docker-compose.yml
+docker compose up -d
+docker compose logs localess                 # the first admin's email and generated password
 ```
 
 Or as a single container with an embedded database:
 
 ```bash
-docker build -t localess .
-docker run -d -p 3000:3000 -v localess-data:/data \
-  -e LOCALESS_ADMIN_EMAIL=admin@example.com -e LOCALESS_ADMIN_PASSWORD='change-me' \
-  localess
+docker run -d --name localess -p 3000:3000 -v localess-data:/data ghcr.io/localess/localess:5.0.0
+docker logs localess                         # the first admin's email and generated password
 ```
 
-Then open http://localhost:3000 and sign in with the admin account.
+Then open http://localhost:3000, sign in with the email and password from the log (also in
+`/data/initial-admin-password`), and choose a new password: Localess asks for one at the first sign-in. See
+[The first administrator](docs/deployment/overview.md#the-first-administrator).
+
+Image tags, upgrades and building the image from source: [Running with Docker](docs/deployment/docker.md) and
+[Updates, Backups and Rollback](docs/deployment/updates.md).
 
 ### Local development
 
@@ -95,8 +101,9 @@ pnpm dev                                                                        
 `pnpm dev` runs the server and the Angular dev server in one terminal. The UI reloads on change; the server restarts
 on change (SWC, about 3 s) while `tsc` type-checks alongside and prints errors under `dev:types`. Local data
 (database and uploaded files) goes to `.data` in the repo root; delete it to start from scratch. Put local settings
-in `apps/server/.env` (gitignored), e.g. `LOCALESS_ADMIN_EMAIL` and `LOCALESS_ADMIN_PASSWORD` to create the first
-admin on the first run.
+in `apps/server/.env` (gitignored), e.g. `LOCALESS_ADMIN_EMAIL` and `LOCALESS_ADMIN_PASSWORD` for the admin created on
+the first run (without them: `admin@localess.local` with a generated password, in the log and in
+`.data/initial-admin-password`); it changes the password at the first sign-in.
 
 ### Repository layout
 
@@ -105,12 +112,12 @@ A pnpm workspace; every command runs from the root (see `package.json` scripts).
 | Path | Package | What lives there |
 |---|---|---|
 | [`apps/web`](apps/web/README.md) | `@localess/web` | Angular admin UI (`core/` app-wide state and API, `shared/` reusable UI, `features/` lazy routes) |
-| [`apps/server`](apps/server/README.md) | `@localess/server` | NestJS server: App API, public API, auth, tasks, CLI; Drizzle migrations in `apps/server/drizzle` |
+| [`apps/server`](apps/server/README.md) | `@localess/server` | NestJS server: App API, CDN and Management API, auth, tasks, CLI; Drizzle migrations in `apps/server/drizzle` |
 | [`apps/e2e`](apps/e2e/README.md) | `@localess/e2e` | Playwright end-to-end tests: `pnpm e2e` builds the app and the server and runs them on a fresh database |
-| [`packages/shared`](packages/shared/README.md) | `@localess/shared` | Domain contract used by both apps: models, enums, permissions, locales, zod validators |
+| [`packages/shared`](packages/shared/README.md) | `@localess/shared` | Domain contract used by both apps: models, enums, roles, locales, zod validators |
 | [`packages/ui`](packages/ui/README.md) | `@localess/ui` | Spartan/Helm UI components (source), imported as `@spartan-ng/helm/*` |
 | [`packages/visual-editor-sync`](packages/visual-editor-sync/README.md) | `@localess/visual-editor-sync` | `sync-v1.js`, loaded by customer sites inside the Visual Editor |
-| [`tools`](tools/README.md) | – | Version scripts, locale flag generator, third-party OpenAPI specs |
+| [`tools`](tools/README.md) | – | Version and image tag scripts, locale flag generator, third-party OpenAPI specs |
 | [`docs`](docs) | – | Architecture, API, deployment and feature documentation |
 
 ## Documentation
@@ -129,7 +136,8 @@ A pnpm workspace; every command runs from the root (see `package.json` scripts).
 ## How it works
 
 **Localess** is one Node.js service: it serves the admin UI, the public API and runs background tasks.
-Data lives in PostgreSQL (external, or embedded in the container) and uploaded files on disk.
+Data lives in PostgreSQL (external, or embedded in the container) and uploaded files on disk or in a bucket
+(AWS S3, Google Cloud Storage, Cloudflare R2).
 
 ```mermaid
 flowchart LR
@@ -140,7 +148,7 @@ flowchart LR
     subgraph Localess["Localess server (Node.js)"]
       direction LR
       ui["Admin UI"]
-      api["Public API<br/>/api/v1"]
+      api["CDN API<br/>/api/cdn/v1"]
       app["App API + Auth<br/>/api/app, /api/auth"]
       worker["Task worker<br/>(exports, imports)"]
     end

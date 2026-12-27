@@ -9,7 +9,7 @@ test.describe('CDN API → assets', () => {
   test('serves an uploaded file: original bytes, a download and a transformed image @smoke', async ({ api, space, request }) => {
     const asset = await api.uploadAsset(space.id, pngFile('logo.png'));
     expect(asset).toMatchObject({ name: 'logo', extension: '.png' });
-    const base = `/api/v1/spaces/${space.id}/assets/${asset.id}`;
+    const base = `/api/cdn/v1/spaces/${space.id}/assets/${asset.id}`;
 
     const original = await request.get(`${base}/original`);
     expect(original.status()).toBe(200);
@@ -25,7 +25,7 @@ test.describe('CDN API → assets', () => {
   });
 
   test('answers 404 for an unknown asset', async ({ space, request }) => {
-    const response = await request.get(`/api/v1/spaces/${space.id}/assets/0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b/original`);
+    const response = await request.get(`/api/cdn/v1/spaces/${space.id}/assets/0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b/original`);
     expect(response.status()).toBe(404);
   });
 });

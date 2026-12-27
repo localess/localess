@@ -2,7 +2,7 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { TRANSLATE_NOT_CONFIGURED } from '@core/utils/translate-error';
 import { TestBed } from '@angular/core/testing';
 import { FormControl } from '@angular/forms';
-import { CONTENT_DEFAULT_LOCALE, ContentData, Locale, SchemaFieldMarkdown } from '@localess/shared';
+import { CONTENT_DEFAULT_LOCALE, ContentData, Locale, SchemaFieldMarkdown, Space } from '@localess/shared';
 import { NotificationService } from '@core/services/notification.service';
 import { TranslateService } from '@core/services/translate.service';
 import { LocalSettingsStore, MarkdownMode } from '@core/stores/local-settings.store';
@@ -40,6 +40,7 @@ describe('MarkdownEditorComponent', () => {
     fixture.componentRef.setInput('data', data);
     fixture.componentRef.setInput('form', control);
     fixture.componentRef.setInput('component', {} as unknown as SchemaFieldMarkdown);
+    fixture.componentRef.setInput('space', { id: 'space-1' } as Space);
     fixture.componentRef.setInput('selectedLocale', selectedLocale);
     fixture.componentRef.setInput('availableLocales', [en, de]);
     fixture.detectChanges();
@@ -60,6 +61,7 @@ describe('MarkdownEditorComponent', () => {
       sibling.componentRef.setInput('data', data);
       sibling.componentRef.setInput('form', new FormControl(value));
       sibling.componentRef.setInput('component', {} as unknown as SchemaFieldMarkdown);
+      sibling.componentRef.setInput('space', { id: 'space-1' } as Space);
       sibling.componentRef.setInput('selectedLocale', selectedLocale);
       sibling.componentRef.setInput('availableLocales', [en, de]);
       sibling.detectChanges();
@@ -91,6 +93,14 @@ describe('MarkdownEditorComponent', () => {
     const { component } = setup({ _id: 'c1', _schema: 's1' }, de);
 
     expect(component.isDefaultLocale()).toBe(false);
+  });
+
+  it('writes an image of the asset library with its public address', () => {
+    const { component, control } = setup({ _id: 'c1', _schema: 's1' }, de, '', 'wysiwyg');
+
+    component.editor()!.commands.setAssetImage({ id: 'a1', alt: 'A team' });
+
+    expect(control.value).toBe(`![A team](${location.origin}/api/cdn/v1/spaces/space-1/assets/a1)`);
   });
 
   describe('modes', () => {
@@ -132,6 +142,25 @@ describe('MarkdownEditorComponent', () => {
       component.editor()?.chain().setContent('start').selectAll().toggleBold().run();
 
       expect(control.value).toBe('**start**');
+    });
+
+    it('keeps the link around an image when another part of the document is edited', () => {
+      const { component, control, toggleMode } = setup({ _id: 'c1', _schema: 's1' }, de, '[![logo](/logo.png)](/home)\n\ntext');
+      toggleMode();
+      const editor = component.editor()!;
+
+      editor.commands.insertContentAt(editor.state.doc.content.size - 1, ' more');
+
+      expect(control.value).toBe('[![logo](/logo.png)](/home)\n\ntext more');
+    });
+
+    it('writes an empty string when the document is emptied in wysiwyg mode, so the field holds no value', () => {
+      const { component, control, toggleMode } = setup({ _id: 'c1', _schema: 's1' }, de, 'plain');
+      toggleMode();
+
+      component.editor()?.commands.clearContent(true);
+
+      expect(control.value).toBe('');
     });
 
     // Opening a document must not rewrite it. Entering wysiwyg mode reparses the markdown, and the
@@ -248,14 +277,14 @@ describe('MarkdownEditorComponent', () => {
      * - and the next reload - stays in their chosen mode.
      */
     it('shows source for a lossy field without changing the stored preference', () => {
-      const { component, settings } = setup({ _id: 'c1', _schema: 's1' }, de, 'has <br> html', 'wysiwyg');
+      const { component, settings } = setup({ _id: 'c1', _schema: 's1' }, de, 'has <sup>2</sup>', 'wysiwyg');
 
       expect(component.mode()).toBe('source');
       expect(settings.markdownMode()).toBe('wysiwyg');
     });
 
     it('returns to the preferred wysiwyg mode once the content is no longer lossy', () => {
-      const { component, setValue } = setup({ _id: 'c1', _schema: 's1' }, de, 'has <br> html', 'wysiwyg');
+      const { component, setValue } = setup({ _id: 'c1', _schema: 's1' }, de, 'has <sup>2</sup>', 'wysiwyg');
       expect(component.mode()).toBe('source');
 
       setValue('## now clean');
@@ -264,11 +293,31 @@ describe('MarkdownEditorComponent', () => {
       expect(component.editor()?.getMarkdown().trim()).toBe('## now clean');
     });
 
+    it('stays in wysiwyg mode when a line break is added in a table cell', () => {
+      const { component, control, fixture, toggleMode } = setup({ _id: 'c1', _schema: 's1' }, de, '| a |\n| --- |\n| bc |');
+      toggleMode();
+      const editor = component.editor()!;
+      let start = 0;
+      editor.state.doc.descendants((node, position) => {
+        if (node.text === 'bc') start = position;
+      });
+
+      editor
+        .chain()
+        .setTextSelection(start + 1)
+        .setHardBreak()
+        .run();
+      fixture.detectChanges();
+
+      expect(control.value).toContain('| b<br>c |');
+      expect(component.mode()).toBe('wysiwyg');
+    });
+
     it('tracks the live control value as it changes', () => {
       const { component, setValue } = setup({ _id: 'c1', _schema: 's1' }, de, 'clean text');
       expect(component.lossy()).toBe(false);
 
-      setValue('now with <br> html');
+      setValue('now with <sup>2</sup>');
 
       expect(component.lossy()).toBe(true);
     });
@@ -347,13 +396,13 @@ describe('MarkdownEditorComponent', () => {
     // field drops to source instead of showing content it cannot keep - the preference is untouched.
     it('falls back to source mode when the translation contains HTML', () => {
       const { component, translate, control, settings, toggleMode } = setup({ _id: 'c1', _schema: 's1', body: 'Hello' }, de, 'Hello');
-      translate.mockReturnValue(of('Hallo <br> Welt'));
+      translate.mockReturnValue(of('Hallo <b>Welt</b>'));
       toggleMode();
 
       component.translate('body', CONTENT_DEFAULT_LOCALE.id, 'de');
 
       expect(component.mode()).toBe('source');
-      expect(control.value).toBe('Hallo <br> Welt');
+      expect(control.value).toBe('Hallo <b>Welt</b>');
       expect(settings.markdownMode()).toBe('wysiwyg');
     });
 

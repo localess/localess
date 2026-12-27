@@ -56,9 +56,9 @@ describe('UserService', () => {
 
   it('update() patches the role', async () => {
     const service = setup();
-    const done = firstValueFrom(service.update('u1', { role: 'EDITOR' }));
+    const done = firstValueFrom(service.update('u1', { role: 'editor' }));
     const request = http.expectOne({ method: 'PATCH', url: '/api/app/users/u1' });
-    expect(request.request.body).toEqual({ role: 'EDITOR' });
+    expect(request.request.body).toEqual({ role: 'editor' });
     request.flush({});
     await done;
   });
@@ -90,7 +90,7 @@ describe('UserService', () => {
 
   it('create() posts the new user', async () => {
     const service = setup();
-    const model = { email: 'new@example.com', password: 'secret1', role: 'ADMIN' as const };
+    const model = { email: 'new@example.com', password: 'secret1', role: 'admin' as const };
     const done = firstValueFrom(service.create(model));
     const request = http.expectOne({ method: 'POST', url: '/api/app/users' });
     expect(request.request.body).toEqual(model);

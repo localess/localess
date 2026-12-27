@@ -29,21 +29,24 @@ export interface TestApp {
   close(): Promise<void>;
 }
 
-/** A full app (all modules, migrations, global guard) against a fresh database. */
-export async function createTestApp(env: Record<string, string> = {}): Promise<TestApp> {
+/**
+ * A full app (all modules, migrations, global guard) against a fresh database. No first admin is created on boot unless
+ * `env` names one (LOCALESS_ADMIN_*) or `options.firstAdmin` asks for the generated one.
+ */
+export async function createTestApp(env: Record<string, string> = {}, options: { firstAdmin?: boolean } = {}): Promise<TestApp> {
   const database = await createTestDatabase();
   const storageDir = await mkdtemp(join(tmpdir(), 'localess-test-storage-'));
-  const app = await createApp(
-    loadConfig({
-      DATABASE_URL: database.url,
-      LOCALESS_STATIC_DIR: '',
-      LOCALESS_STORAGE_DIR: storageDir,
-      LOCALESS_LOG_LEVEL: 'error',
-      // Never generate secret.key in the repository's .data.
-      LOCALESS_SECRET_KEY: 'test-secret-key-test-secret-key-0123',
-      ...env,
-    }),
-  );
+  const config = loadConfig({
+    DATABASE_URL: database.url,
+    LOCALESS_STATIC_DIR: '',
+    LOCALESS_STORAGE_DIR: storageDir,
+    LOCALESS_LOG_LEVEL: 'error',
+    // Never generate secret.key in the repository's .data.
+    LOCALESS_SECRET_KEY: 'test-secret-key-test-secret-key-0123',
+    ...env,
+  });
+  const firstAdmin = options.firstAdmin ?? Boolean(env['LOCALESS_ADMIN_EMAIL'] || env['LOCALESS_ADMIN_PASSWORD']);
+  const app = await createApp(firstAdmin ? config : { ...config, firstAdmin: undefined });
   await app.init();
   await app.getHttpAdapter().getInstance().ready();
   const pool = new pg.Pool({ connectionString: database.url });
@@ -111,7 +114,7 @@ export async function login(t: TestApp, email: string, password: string): Promis
   return sessionCookie(response);
 }
 
-/** A user to seed: no password for one who signs in with Google or Microsoft only; no role: no access yet. */
+/** A user to seed: no password for one who must set it with a reset link; no role: no access yet. */
 export interface TestUserSeed {
   email: string;
   password?: string;
@@ -128,7 +131,7 @@ export async function createUser(t: TestApp, seed: TestUserSeed): Promise<UserEn
     .get(UserRepository)
     .create(
       { email: seed.email, emailVerified: seed.emailVerified ?? false, displayName: seed.displayName ?? null, role: seed.role ?? null },
-      seed.password ? await hashPassword(seed.password) : undefined,
+      seed.password ? { hash: await hashPassword(seed.password), changeRequired: false } : undefined,
     );
   const [user] = await t.db.select().from(schema.users).where(eq(schema.users.id, id));
   return user;
@@ -182,12 +185,12 @@ export async function insertSpace(db: TestApp['db'], { locales, defaultLocale, .
 
 /**
  * Makes `spaceId` a space imported from the Firebase space `legacyId`: its `firebase_imports` row, in `status`
- * (`FINISHED` by default). `null` removes the row: the space was created here.
+ * (`finished` by default). `null` removes the row: the space was created here.
  */
 export async function setImport(
   db: TestApp['db'],
   spaceId: string,
-  imported: { legacyId: string; status?: 'RUNNING' | 'FINISHED' | 'FAILED' } | null,
+  imported: { legacyId: string; status?: 'running' | 'finished' | 'failed' } | null,
 ): Promise<void> {
   await db.delete(schema.firebaseImports).where(eq(schema.firebaseImports.spaceId, spaceId));
   if (!imported) return;
@@ -197,7 +200,7 @@ export async function setImport(
     sourceSpaceId: imported.legacyId,
     sourceSpaceName: imported.legacyId,
     spaceId,
-    status: imported.status ?? 'FINISHED',
+    status: imported.status ?? 'finished',
     stages: [],
     startedBy: { name: 'Admin', email: 'admin@example.com' },
   });
@@ -225,7 +228,7 @@ export interface SpaceView {
   defaultLocale: { id: string; name: string };
   environments: { id: string; name: string; url: string }[];
   legacyId: string | null;
-  importStatus: 'IMPORTING' | 'FAILED' | null;
+  importStatus: 'importing' | 'failed' | null;
 }
 
 /** Every space (or the one `spaceId`), read with its relations, in the shape `SpaceView`. */
@@ -247,6 +250,6 @@ export async function readSpaces(db: TestApp['db'], spaceId?: string): Promise<S
     defaultLocale: { id: row.defaultLocale.id, name: row.defaultLocale.name },
     environments: row.environments.map(it => ({ id: it.id, name: it.name, url: it.url })),
     legacyId: row.firebaseImport?.sourceSpaceId ?? null,
-    importStatus: row.firebaseImport?.status === 'RUNNING' ? 'IMPORTING' : row.firebaseImport?.status === 'FAILED' ? 'FAILED' : null,
+    importStatus: row.firebaseImport?.status === 'running' ? 'importing' : row.firebaseImport?.status === 'failed' ? 'failed' : null,
   }));
 }

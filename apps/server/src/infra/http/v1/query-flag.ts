@@ -1,20 +1,37 @@
+import { CACHE_BAD_REQUEST_MAX_AGE, publicCache } from './cache-control.js';
+import { V1Error } from './v1-error.js';
+
+/** What every on/off query parameter of the CDN API accepts, for the 400 it answers otherwise. */
+export const FLAG_VALUES = 'true or false, or no value';
+
 /**
- * Returns true when a boolean-style query param is present in any form.
+ * An on/off query parameter (`resolveReference`, `resolveLink`, `resolveAsset`, `excludeChildren`, `thumbnail`), one rule
+ * for all of them:
+ * - absent or `false`: off;
+ * - bare (`?thumbnail`, parsed to the empty string) or `true`: on;
+ * - anything else (`1`, `TRUE`, repeated): `undefined`, which callers answer with a 400.
  *
- * The public API's boolean params are **presence flags**, deliberately: `?download`,
- * `?download=true` and `?download=false` all enable the behaviour. A valueless flag is the
- * canonical form and is what the Localess UI itself links to, so it must never stop working.
- *
- * Callers must not test a raw query value for truthiness — both Express 5 query parsers turn a
- * bare `?flag` into the empty string, which is falsy, so a bare flag would be silently ignored.
- * That is exactly the bug that made `?thumbnail` a no-op.
- *
- * @param {unknown} value a raw value taken from `req.query`
- * @return {boolean} true when the param was present in the query string
+ * Until 5.0.0 the `resolve*` flags and `excludeChildren` were on only for `true` (a bare flag did nothing) and
+ * `thumbnail` for any value (`thumbnail=false` too). Never test a raw value for truthiness: a bare flag is `''`.
  */
-export function isFlagSet(value: unknown): boolean {
-  if (Array.isArray(value)) {
-    return value.length > 0;
+export function parseQueryFlag(value: unknown): boolean | undefined {
+  if (value === undefined || value === 'false') return false;
+  if (value === '' || value === 'true') return true;
+  return undefined;
+}
+
+/** `names` of `query` as booleans, or a 400 (cached like the other malformed requests) naming the first invalid one. */
+export function readQueryFlags<K extends string>(query: Record<string, unknown>, names: readonly K[]): Record<K, boolean> {
+  const flags = {} as Record<K, boolean>;
+  for (const name of names) {
+    const value = parseQueryFlag(query[name]);
+    if (value === undefined) {
+      throw new V1Error(400, 'invalid-argument', `Invalid '${name}'.`, {
+        details: `${name} must be ${FLAG_VALUES}`,
+        cacheControl: publicCache(CACHE_BAD_REQUEST_MAX_AGE),
+      });
+    }
+    flags[name] = value;
   }
-  return value !== undefined;
+  return flags;
 }

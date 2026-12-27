@@ -37,7 +37,7 @@ export class FirebaseImportRunner {
 
   async execute(runId: string, client: FirebaseClient, sourceSpaceId: string): Promise<void> {
     const run = await this.firebaseImportRepository.findOne(runId);
-    if (!run || run.status !== 'RUNNING') return;
+    if (!run || run.status !== 'running') return;
     const stages: FirebaseImportStage[] = run.stages.map(it => ({ ...it }));
     let current: FirebaseImportStageName = 'space';
     // Every write is conditional on the run still being RUNNING, so a run failed elsewhere cannot come back.
@@ -50,11 +50,11 @@ export class FirebaseImportRunner {
     const stage = (name: FirebaseImportStageName) => stages.find(it => it.stage === name)!;
     const begin = async (name: FirebaseImportStageName) => {
       current = name;
-      stage(name).status = 'RUNNING';
+      stage(name).status = 'running';
       await save();
     };
     const done = async (name: FirebaseImportStageName, count: number) => {
-      Object.assign(stage(name), { status: 'DONE', count });
+      Object.assign(stage(name), { status: 'done', count });
       await save();
     };
     const warn = (name: FirebaseImportStageName, message: string) => {
@@ -120,7 +120,7 @@ export class FirebaseImportRunner {
       );
 
       await this.spaceImportService.dropContentSnapshots(sid);
-      await save({ status: 'FINISHED', finishedAt: new Date() });
+      await save({ status: 'finished', finishedAt: new Date() });
       await this.spaceImportService.announce(sid);
     } catch (error) {
       if (error instanceof RunAbandoned) {
@@ -130,8 +130,8 @@ export class FirebaseImportRunner {
       const failedStage = error instanceof StageFailure ? error.stage : current;
       const message = (error as Error).message;
       this.logger.warn(`Import ${runId} failed at ${failedStage}: ${message}`);
-      Object.assign(stage(failedStage), { status: 'FAILED', error: message });
-      await save({ status: 'FAILED', finishedAt: new Date() }).catch(() => undefined);
+      Object.assign(stage(failedStage), { status: 'failed', error: message });
+      await save({ status: 'failed', finishedAt: new Date() }).catch(() => undefined);
     } finally {
       clearInterval(heartbeat);
     }

@@ -16,14 +16,14 @@ describe('ASSETS_LARGE_TEMPLATE', () => {
   });
 
   it('has the folders: Bulk, Nested/Deep with an image each, Empty', () => {
-    const folders = template.assets!.filter(it => it.kind === 'FOLDER').map(it => [it.name, it.parent ?? null]);
+    const folders = template.assets!.filter(it => it.kind === 'folder').map(it => [it.name, it.parent ?? null]);
     expect(folders).toEqual([
       ['Bulk', null],
       ['Nested', null],
       ['Deep', 'nested'],
       ['Empty', null],
     ]);
-    expect(template.assets!.filter(it => it.parent === 'nested' && it.kind === 'FILE').map(it => it.name)).toEqual(['nested-image']);
+    expect(template.assets!.filter(it => it.parent === 'nested' && it.kind === 'file').map(it => it.name)).toEqual(['nested-image']);
     expect(template.assets!.filter(it => it.parent === 'deep').map(it => it.name)).toEqual(['deep-image']);
     expect(template.assets!.filter(it => it.parent === 'empty')).toEqual([]);
   });
@@ -63,12 +63,12 @@ describe('ASSETS_LARGE_TEMPLATE', () => {
     expect(zSchemaExportArraySchema.safeParse(template.schemas).success).toBe(true);
     const gallery = template.schemas.find(it => it.id === 'gallery') as { fields: SchemaField[] };
     expect(gallery.fields.map(it => [it.name, it.displayName, it.kind])).toEqual([
-      ['images', 'Images', 'ASSETS'],
-      ['files', 'Files', 'ASSETS'],
+      ['images', 'Images', 'assets'],
+      ['files', 'Files', 'assets'],
     ]);
-    expect(gallery.fields[0]).toMatchObject({ fileType: 'IMAGE' });
+    expect(gallery.fields[0]).toMatchObject({ fileType: 'image' });
     expect(gallery.fields.some(isFieldTranslatable)).toBe(false);
-    expect(template.contents).toEqual([{ key: 'gallery', kind: 'DOCUMENT', name: 'Gallery', slug: 'gallery', schema: 'gallery' }]);
+    expect(template.contents).toEqual([{ key: 'gallery', kind: 'document', name: 'Gallery', slug: 'gallery', schema: 'gallery' }]);
   });
 
   it('is stable', async () => {

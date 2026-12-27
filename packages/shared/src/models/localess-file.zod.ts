@@ -1,7 +1,7 @@
 import { z } from 'zod';
 
 import { LOCALESS_FILE_FORMAT, LOCALESS_FILE_VERSION } from './localess-file.model.js';
-import { schemaBaseSchema, schemaComponentSchema, schemaEnumSchema } from './schema.zod.js';
+import { schemaComponentSchema, schemaEnumSchema, zSchemaName } from './schema.zod.js';
 import { zTranslationValue } from './translation.zod.js';
 
 // Files stay tolerant (`z.object`): a file written by a newer build may carry a field this one does not know.
@@ -9,7 +9,7 @@ import { zTranslationValue } from './translation.zod.js';
 export const zLocalessManifest = z.object({
   format: z.literal(LOCALESS_FILE_FORMAT),
   version: z.literal(LOCALESS_FILE_VERSION),
-  kind: z.enum(['TRANSLATION', 'SCHEMA']),
+  kind: z.enum(['translation', 'schema']),
   exportedAt: z.string(),
   source: z.object({ spaceId: z.string(), spaceName: z.string(), locales: z.array(z.string()) }),
   count: z.number().int().min(0),
@@ -22,8 +22,6 @@ export const zTranslationLine = z.object({
   description: z.string().optional(),
   labels: z.array(z.string()).optional(),
 });
-
-const zSchemaName = schemaBaseSchema.shape.id;
 
 /** One line of `schemas.jsonl`: the export schema with `name` in place of `id`. */
 export const zSchemaLine = z.union([

@@ -8,8 +8,12 @@
   <nav hlmBreadcrumb class="px-6 py-2">
     <ol hlmBreadcrumbList>
       <li hlmBreadcrumbItem>
-        <button hlmBreadcrumbButton (click)="navigateToFolder(null)">
-          <ng-icon name="lucideFolderRoot" />
+        <button hlmBreadcrumbButton (click)="navigateToFolder(null)" [attr.aria-label]="pathFolder()?.name ?? 'Root'">
+          @if (pathFolder(); as top) {
+            {{ top.name }}
+          } @else {
+            <ng-icon name="lucideFolderRoot" />
+          }
         </button>
       </li>
       @for (folder of trail(); track folder.id; let isLast = $last) {
@@ -24,6 +28,17 @@
       }
     </ol>
   </nav>
+  @if (path) {
+    <p class="text-muted-foreground px-6 text-sm">
+      @if (pathFolder()) {
+        Only documents under <b>{{ path }}</b
+        >, as the field's Path says.
+      } @else {
+        The field's Path, <b>{{ path }}</b
+        >, names no folder: every document is offered.
+      }
+    </p>
+  }
 </hlm-dialog-header>
 <!-- The middle grid row: the table scrolls here, so the footer stays reachable. -->
 <div class="min-h-0 overflow-x-hidden overflow-y-auto">
@@ -41,11 +56,15 @@
       <ng-container llColumnDef="select">
         <th llHeaderCell *llHeaderCellDef>#</th>
         <td llCell *llCellDef="let row">
-          @if (row.kind === 'DOCUMENT') {
-            <hlm-checkbox
-              (click)="$event.stopPropagation()"
-              [checked]="selection.isSelected(row)"
-              (checkedChange)="selection.toggle(row)" />
+          @if (row.kind === 'document') {
+            @if (isPicked(row)) {
+              <hlm-checkbox [checked]="true" [disabled]="true" hlmTooltip="Already added" aria-label="Already added" />
+            } @else {
+              <hlm-checkbox
+                (click)="$event.stopPropagation()"
+                [checked]="selection.isSelected(row)"
+                (checkedChange)="selection.toggle(row)" />
+            }
           }
         </td>
       </ng-container>
@@ -53,10 +72,10 @@
         <th llHeaderCell *llHeaderCellDef>Status</th>
         <td llCell *llCellDef="let element">
           @switch (element.kind) {
-            @case ('DOCUMENT') {
+            @case ('document') {
               <ll-document-status [updatedAt]="element.updatedAt" [publishedAt]="element.publishedAt" />
             }
-            @case ('FOLDER') {
+            @case ('folder') {
               <ng-icon hlm name="lucideFolder" />
             }
           }
@@ -75,7 +94,7 @@
       <ng-container llColumnDef="schema" llColumnDefClass="hidden @md/table:table-cell">
         <th llHeaderCell *llHeaderCellDef llTableSortHeader="schema">Schema</th>
         <td llCell *llCellDef="let element">
-          @if (element.kind === 'DOCUMENT') {
+          @if (element.kind === 'document') {
             @if (schemasMapByName().get(element.schema); as schema) {
               {{ schema.displayName || schema.name }}
             } @else {

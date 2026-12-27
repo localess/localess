@@ -25,25 +25,25 @@ export class TaskRunner {
 
   async run(task: TaskEntity, progress: TaskProgressReporter): Promise<TaskOutcome> {
     switch (task.kind) {
-      case 'ASSET_REGEN_METADATA':
+      case 'asset_regen_metadata':
         return this.assetTransferService.regenerateMetadata(task, progress);
-      case 'SCHEMA_EXPORT':
+      case 'schema_export':
         return this.schemaTransferService.export(task, progress);
-      case 'SCHEMA_IMPORT':
+      case 'schema_import':
         return this.schemaTransferService.import(task, progress);
-      case 'TRANSLATION_EXPORT':
+      case 'translation_export':
         return this.translationTransferService.export(task, progress);
-      case 'TRANSLATION_IMPORT':
+      case 'translation_import':
         return task.params?.type === 'translation-json-flat'
           ? this.translationTransferService.importLocale(task, progress)
           : this.translationTransferService.import(task, progress);
-      case 'TRANSLATION_TRANSLATE':
+      case 'translation_translate':
         return this.translationTranslateService.translate(task, progress);
       default: {
         // Every kind is handled above (a new one fails to compile here); a row written by a newer build still answers.
         const kind: never = task.kind;
-        await this.taskLogService.log(task, 'ERROR', `Unknown task kind '${String(kind)}'`);
-        return { status: 'ERROR' };
+        await this.taskLogService.log(task, 'error', `Unknown task kind '${String(kind)}'`);
+        return { status: 'error' };
       }
     }
   }

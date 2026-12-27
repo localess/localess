@@ -18,14 +18,14 @@ test.describe('Assets → create folder', () => {
     await assets.createFolder('Images');
     await expect(assets.row('Images')).toContainText('Folder');
     const images = await assetNamed(api, space.id, 'Images');
-    expect(images).toMatchObject({ kind: 'FOLDER' });
+    expect(images).toMatchObject({ kind: 'folder' });
     expect(images?.parentId).toBeUndefined();
 
     // Action 2: a folder inside it. Post-check: inside, and the breadcrumb trail.
     await assets.openFolder('Images');
     await assets.createFolder('Banners');
     await expect(assets.row('Banners')).toBeVisible();
-    expect(await assetNamed(api, space.id, 'Banners', images!.id)).toMatchObject({ kind: 'FOLDER', parentId: images!.id });
+    expect(await assetNamed(api, space.id, 'Banners', images!.id)).toMatchObject({ kind: 'folder', parentId: images!.id });
     await assets.openFolder('Banners');
     await expect(assets.breadcrumb('Images')).toBeVisible();
 

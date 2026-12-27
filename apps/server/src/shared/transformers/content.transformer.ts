@@ -31,7 +31,7 @@ export function toContent(
     createdAt: entity.createdAt.toISOString(),
     updatedAt: entity.updatedAt.toISOString(),
   };
-  if (entity.kind === 'FOLDER') return { ...base, kind: ContentKind.FOLDER };
+  if (entity.kind === 'folder') return { ...base, kind: ContentKind.FOLDER };
   return {
     ...base,
     kind: ContentKind.DOCUMENT,
@@ -78,7 +78,7 @@ export function toContentMetadata(row: ContentWithPath): ContentMetadata {
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
   };
-  if (row.kind === 'DOCUMENT') {
+  if (row.kind === 'document') {
     link.publishedAt = row.publishedAt?.toISOString();
   }
   return link;

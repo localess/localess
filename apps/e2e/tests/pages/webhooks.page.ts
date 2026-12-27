@@ -126,8 +126,18 @@ export class WebhooksPage {
       .getByRole('definition');
   }
 
-  private async save(form: Locator): Promise<void> {
+  /**
+   * Saves the open Add or Edit form, once the server has answered: a toast with the same text from an earlier save may
+   * still be on screen, so it is no sign that this one is done.
+   */
+  async save(form: Locator): Promise<void> {
+    const answered = this.page.waitForResponse(
+      response =>
+        ['POST', 'PUT'].includes(response.request().method()) &&
+        /\/api\/app\/spaces\/[^/]+\/webhooks(\/[^/]+)?$/.test(new URL(response.url()).pathname),
+    );
     await form.getByRole('button', { name: 'Save' }).click();
+    expect((await answered).ok(), 'the webhook is saved').toBe(true);
     await expect(form).toBeHidden();
   }
 

@@ -39,7 +39,7 @@ test.describe('Assets → a narrow window', () => {
 
   test('the picker keeps its actions and the Add button on screen; an Asset field keeps its Delete', async ({ page, api, space }) => {
     await api.uploadAsset(space.id, pngFile('hero.png'));
-    const schema = await pageSchema(api, space, [{ name: 'image', kind: 'ASSET', displayName: 'Image' }]);
+    const schema = await pageSchema(api, space, [{ name: 'image', kind: 'asset', displayName: 'Image' }]);
     const doc = await api.createDocument(space.id, { name: 'Home', slug: 'home', schema: schema.name });
     const contents = new ContentsPage(page);
     await contents.gotoDocument(space.id, doc.id);

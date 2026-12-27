@@ -13,7 +13,7 @@ It renders an optional search input with a **Search** button inside it, one popo
 filter (single- or multi-select), and a Reset button that appears only once something is set, then
 emits one `filterChange` with the combined state.
 
-**Not yet migrated:** `translations.component` mixes filter state with an unrelated `locale` select
+**Not yet migrated:** Translations (`translation-filter.component`) mixes filter state with an unrelated `locale` select
 in the same `FormGroup`, so it needs its own design pass before switching over.
 
 ## Usage
@@ -163,6 +163,7 @@ dependency on `shared/components/table`.
 
 `apps/web/src/app/features/spaces/schemas/schemas.component.*` — the first migrated consumer and the clearest
 example. Other consumers (`LlFilterToolbarImports` / `FilterDef` in the `.ts`, `<ll-filter-toolbar>`
-in the `.html`): `spaces/settings/locales`, `spaces/settings/tokens`, `spaces/tasks`,
+in the `.html`): `spaces/assets`, `spaces/contents` (and its `assets-select-dialog` and `references-select-dialog`),
+`spaces/settings/locales`, `spaces/settings/tokens`, `spaces/settings/visual-editor`, `spaces/tasks`,
 `spaces/tasks/task-detail`, `spaces/developers/webhooks`, `spaces/developers/webhooks/webhook-detail`,
 `admin/spaces` and `admin/users` (all under `apps/web/src/app/features/`).

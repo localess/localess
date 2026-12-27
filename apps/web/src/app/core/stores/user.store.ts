@@ -1,11 +1,11 @@
-import { HttpClient } from '@angular/common/http';
+import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { computed, inject } from '@angular/core';
 import { toObservable } from '@angular/core/rxjs-interop';
 import { User, UserRole } from '@localess/shared';
 import { tapResponse } from '@ngrx/operators';
 import { patchState, signalStore, withComputed, withHooks, withMethods, withProps, withState } from '@ngrx/signals';
 import { rxMethod } from '@ngrx/signals/rxjs-interop';
-import { pipe, switchMap } from 'rxjs';
+import { pipe, retry, switchMap, throwError, timer } from 'rxjs';
 
 const LS_KEY = 'LL-USER-STATE';
 
@@ -17,14 +17,16 @@ export interface UserState {
   emailVerified: boolean;
   role: UserRole | undefined;
   photoUrl: string | undefined;
-  // How they sign in: a password, and the linked OAuth logins
+  /** Whether the user has a password (without one, only a reset link sets it). */
   hasPassword: boolean;
-  hasGoogleLogin: boolean;
-  hasMicrosoftLogin: boolean;
+  /** The password was chosen by someone else: the server refuses everything but changing it (`/auth/password`). */
+  passwordChangeRequired: boolean;
   // Authenticated
   isAuthenticated: boolean;
   /** The session check (`GET /api/auth/me`) has answered at least once. */
   loaded: boolean;
+  /** The session check failed without an answer about the session (the server is restarting or out of reach) and is retried. */
+  unreachable: boolean;
 }
 
 export const initialState: UserState = {
@@ -36,16 +38,16 @@ export const initialState: UserState = {
   role: undefined,
   photoUrl: undefined,
   hasPassword: false,
-  hasGoogleLogin: false,
-  hasMicrosoftLogin: false,
+  passwordChangeRequired: false,
   isAuthenticated: false,
   loaded: false,
+  unreachable: false,
 };
 
 const initialStateFactory = (): UserState => {
   const state = localStorage.getItem(LS_KEY);
   if (state) {
-    return { ...initialState, ...JSON.parse(state), loaded: false };
+    return { ...initialState, ...JSON.parse(state), loaded: false, unreachable: false };
   }
   return { ...initialState };
 };
@@ -67,12 +69,24 @@ export function userToState(user: User): Partial<UserState> {
     photoUrl: user.photoUrl || undefined,
     role: user.role,
     hasPassword: user.hasPassword === true,
-    hasGoogleLogin: user.identities?.some(it => it.provider === 'google') ?? false,
-    hasMicrosoftLogin: user.identities?.some(it => it.provider === 'microsoft') ?? false,
+    passwordChangeRequired: user.passwordChangeRequired === true,
     isAuthenticated: true,
     loaded: true,
   };
 }
+
+/**
+ * A failed session check that says nothing about the session: no answer (status 0: the server is down, restarting or
+ * out of reach), a timeout, a rate limit, or a server error (a proxy's 502/503 while the container restarts). Only an
+ * answer about the session (401) signs the user out.
+ */
+export function isRetryableSessionError(error: unknown): boolean {
+  if (!(error instanceof HttpErrorResponse)) return false;
+  return error.status === 0 || error.status === 408 || error.status === 429 || error.status >= 500;
+}
+
+/** 1 s, 2 s, 4 s, then every 10 s. */
+export const sessionRetryDelay = (attempt: number): number => (attempt <= 3 ? 1000 * 2 ** (attempt - 1) : 10_000);
 
 export const UserStore = signalStore(
   { providedIn: 'root' },
@@ -84,7 +98,7 @@ export const UserStore = signalStore(
   withMethods(state => {
     const http = inject(HttpClient);
     const signedIn = (user: User) => {
-      patchState(state, userToState(user));
+      patchState(state, { ...userToState(user), unreachable: false });
       localStorage.setItem(LS_KEY, JSON.stringify({ isAuthenticated: true }));
     };
     const signedOut = () => {
@@ -92,10 +106,23 @@ export const UserStore = signalStore(
       localStorage.setItem(LS_KEY, JSON.stringify({ isAuthenticated: false }));
     };
     return {
-      /** Reads the session. A 401 means signed out. */
+      /**
+       * Reads the session. A 401 means signed out. A failure that says nothing about the session (a restart) is retried
+       * until the server answers, with `loaded` false meanwhile, so the guards wait and a deep link is kept.
+       */
       load: rxMethod<void>(
         pipe(
-          switchMap(() => http.get<{ user: User }>('/api/auth/me')),
+          switchMap(() =>
+            http.get<{ user: User }>('/api/auth/me').pipe(
+              retry({
+                delay: (error: unknown, attempt: number) => {
+                  if (!isRetryableSessionError(error)) return throwError(() => error);
+                  patchState(state, { unreachable: true });
+                  return timer(sessionRetryDelay(attempt));
+                },
+              }),
+            ),
+          ),
           tapResponse({
             next: ({ user }) => signedIn(user),
             error: () => signedOut(),
@@ -108,7 +135,7 @@ export const UserStore = signalStore(
   }),
   withComputed(state => {
     return {
-      isRoleAdmin: computed(() => state.role() === 'ADMIN'),
+      isRoleAdmin: computed(() => state.role() === 'admin'),
     };
   }),
   withHooks({

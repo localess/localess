@@ -37,17 +37,17 @@ export class ExportDialogComponent {
   readonly context = injectBrnDialogContext<ExportDialogContext>();
 
   exportKinds: KeyValue<string, string>[] = [
-    { key: 'FULL', value: 'All translations (Localess file)' },
-    { key: 'LOCALE', value: 'One locale (key-value JSON)' },
+    { key: 'full', value: 'All translations (Localess file)' },
+    { key: 'locale', value: 'One locale (key-value JSON)' },
   ];
 
   form: FormGroup = this.fb.group(
     {
-      kind: this.fb.control('FULL', [Validators.required]),
+      kind: this.fb.control('full', [Validators.required]),
       locale: this.fb.control(null),
     },
     // One locale needs it chosen.
-    { validators: group => (group.value.kind === 'LOCALE' && !group.value.locale ? { locale: true } : null) },
+    { validators: group => (group.value.kind === 'locale' && !group.value.locale ? { locale: true } : null) },
   );
 
   protected readonly kindItemToString = (value: string): string => {
@@ -60,6 +60,6 @@ export class ExportDialogComponent {
 
   save(): void {
     const { kind, locale } = this.form.value as { kind: string; locale: string | null };
-    this.dialogRef.close(kind === 'LOCALE' && locale ? { kind: 'LOCALE', locale } : { kind: 'FULL' });
+    this.dialogRef.close(kind === 'locale' && locale ? { kind: 'locale', locale } : { kind: 'full' });
   }
 }

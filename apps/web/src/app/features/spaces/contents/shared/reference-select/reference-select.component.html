@@ -3,6 +3,9 @@
     <fieldset hlmFieldSet class="gap-2">
       <legend hlmFieldLegend class="flex w-full justify-between">
         {{ component().displayName || component().name }}
+        @if (required()) {
+          <span class="text-destructive" aria-hidden="true">*</span><span class="sr-only">(required)</span>
+        }
         <button
           hlmBtn
           variant="ghost"
@@ -20,7 +23,7 @@
       <hlm-field-separator />
       <div hlmItemGroup role="list" class="gap-2">
         @if (content(); as content) {
-          @if (content.kind === 'DOCUMENT') {
+          @if (content.kind === 'document') {
             <div hlmItem variant="outline" role="listitem">
               <div hlmItemMedia>
                 <ll-document-status [updatedAt]="content.updatedAt" [publishedAt]="content.publishedAt" />
@@ -45,6 +48,26 @@
               </div>
             </div>
           }
+        }
+        @if (missing()) {
+          <div hlmItem variant="outline" role="listitem">
+            <div hlmItemContent class="min-w-0 overflow-hidden">
+              <div hlmItemTitle class="text-destructive">The document this field points to was deleted.</div>
+              <p hlmItemDescription class="line-clamp-1 truncate">{{ id() }}: the API leaves it out. Remove it, or pick another.</p>
+            </div>
+            <div role="none" hlmItemActions>
+              <button
+                hlmBtn
+                size="icon"
+                variant="outline"
+                [disabled]="locked()"
+                (click)="deleteReference()"
+                hlmTooltip="Remove"
+                aria-label="Remove">
+                <ng-icon hlm size="sm" name="lucideTrash" />
+              </button>
+            </div>
+          </div>
         }
       </div>
       @if (form().controls['uri'].errors; as errors) {

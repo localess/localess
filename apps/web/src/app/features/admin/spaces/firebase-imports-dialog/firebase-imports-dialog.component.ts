@@ -18,7 +18,7 @@ import { durationText, originHost, warningCount } from '../firebase-import.utils
 import { FirebaseImportProgressComponent } from '../firebase-import-progress/firebase-import-progress.component';
 import { FirebaseImportRunHeaderComponent } from '../firebase-import-run-header/firebase-import-run-header.component';
 
-const STATUS_LABELS: Record<FirebaseImport['status'], string> = { RUNNING: 'Importing', FINISHED: 'Imported', FAILED: 'Failed' };
+const STATUS_LABELS: Record<FirebaseImport['status'], string> = { running: 'Importing', finished: 'Imported', failed: 'Failed' };
 
 /**
  * Past imports from Firebase, newest first, as a list of items: the status, the source space with its warnings, where
@@ -59,7 +59,7 @@ export class FirebaseImportsDialogComponent implements OnInit {
     this.imports.findAll().subscribe(runs => {
       this.runs.set(runs);
       // A running import moves on while the list is open: followed until it ends, in the list and the open view.
-      for (const run of runs.filter(it => it.status === 'RUNNING')) {
+      for (const run of runs.filter(it => it.status === 'running')) {
         this.imports
           .poll(run.id)
           .pipe(takeUntilDestroyed(this.destroyRef))
@@ -86,7 +86,7 @@ export class FirebaseImportsDialogComponent implements OnInit {
 
   /** The status icon's tile: red for a failed run. */
   mediaClass(run: FirebaseImport): string {
-    return run.status === 'FAILED' ? 'border-destructive/30 bg-destructive/10' : 'bg-muted';
+    return run.status === 'failed' ? 'border-destructive/30 bg-destructive/10' : 'bg-muted';
   }
 
   statusLabel(run: FirebaseImport): string {

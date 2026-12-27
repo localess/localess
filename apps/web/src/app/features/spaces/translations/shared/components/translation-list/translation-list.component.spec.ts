@@ -94,7 +94,7 @@ describe('TranslationListComponent', () => {
     await fixture.whenStable();
 
     expect(findAll.mock.calls.at(-1)?.[1].toString()).toBe(
-      'page=0&size=50&locale=en&search=home&label=ui&status=PARTIALLY_TRANSLATED&localeStatus=UNTRANSLATED',
+      'page=0&size=50&locale=en&search=home&label=ui&status=partially_translated&localeStatus=untranslated',
     );
     expect(component.isFiltering()).toBe(true);
   });

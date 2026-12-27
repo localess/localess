@@ -19,9 +19,9 @@ test.describe('Contents → locales', () => {
     request,
   }) => {
     const schema = await pageSchema(api, space, [
-      { name: 'title', kind: 'TEXT', displayName: 'Title', translatable: true },
-      { name: 'subtitle', kind: 'TEXT', displayName: 'Subtitle', translatable: true },
-      { name: 'sku', kind: 'TEXT', displayName: 'SKU' },
+      { name: 'title', kind: 'text', displayName: 'Title', translatable: true },
+      { name: 'subtitle', kind: 'text', displayName: 'Subtitle', translatable: true },
+      { name: 'sku', kind: 'text', displayName: 'SKU' },
     ]);
     const doc = await api.createDocument(space.id, { name: 'Product', slug: 'product', schema: schema.name });
     const contents = new ContentsPage(page);
@@ -72,7 +72,7 @@ test.describe('Contents → locales', () => {
   });
 
   test("translates one field from the field's menu", async ({ page, api, space }) => {
-    const schema = await pageSchema(api, space, [{ name: 'title', kind: 'TEXT', displayName: 'Title', translatable: true }]);
+    const schema = await pageSchema(api, space, [{ name: 'title', kind: 'text', displayName: 'Title', translatable: true }]);
     const doc = await api.createDocument(space.id, { name: 'Home', slug: 'home', schema: schema.name });
     await api.saveDocumentData(space.id, doc, { title: 'Welcome' });
     const contents = new ContentsPage(page);
@@ -103,13 +103,13 @@ test.describe('Contents → locales', () => {
     const card = uniqueId('Card');
     await api.createSchema(space.id, {
       name: card,
-      type: 'NODE',
+      type: 'node',
       displayName: 'Card',
-      fields: [{ name: 'heading', kind: 'TEXT', displayName: 'Heading', translatable: true }],
+      fields: [{ name: 'heading', kind: 'text', displayName: 'Heading', translatable: true }],
     });
     const schema = await pageSchema(api, space, [
-      { name: 'title', kind: 'TEXT', displayName: 'Title', translatable: true },
-      { name: 'cards', kind: 'SCHEMAS', displayName: 'Cards', schemas: [card] },
+      { name: 'title', kind: 'text', displayName: 'Title', translatable: true },
+      { name: 'cards', kind: 'schemas', displayName: 'Cards', schemas: [card] },
     ]);
     const doc = await api.createDocument(space.id, { name: 'Landing', slug: 'landing', schema: schema.name });
     await api.saveDocumentData(space.id, doc, {

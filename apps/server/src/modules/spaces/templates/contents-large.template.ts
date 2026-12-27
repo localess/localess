@@ -21,7 +21,7 @@ const field = (name: string, displayName: string, kind: SchemaFieldKind): Schema
 
 const folder = (key: string, name: string, slug: string, parent?: string): TemplateContent => ({
   key,
-  kind: 'FOLDER',
+  kind: 'folder',
   name,
   slug,
   ...(parent ? { parent } : {}),
@@ -35,7 +35,7 @@ function documents(parent: string | undefined, items: { slug: string; name: stri
     const previous = index > 0 ? keyOf(items[index - 1].slug) : undefined;
     return {
       key,
-      kind: 'DOCUMENT',
+      kind: 'document',
       name,
       slug,
       ...(parent ? { parent } : {}),
@@ -43,8 +43,8 @@ function documents(parent: string | undefined, items: { slug: string; name: stri
       data: id => ({
         title: name,
         body: `Body of ${name}`,
-        ...(previous ? { related: { kind: 'REFERENCE', uri: id(previous) } } : {}),
-        link: { kind: 'LINK', type: 'url', target: '_blank', uri: `https://example.com/${key}` },
+        ...(previous ? { related: { kind: 'reference', uri: id(previous) } } : {}),
+        link: { kind: 'link', type: 'url', target: '_blank', uri: `https://example.com/${key}` },
       }),
     };
   });

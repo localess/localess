@@ -2,7 +2,7 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { TRANSLATE_NOT_CONFIGURED } from '@core/utils/translate-error';
 import { TestBed } from '@angular/core/testing';
 import { FormControl } from '@angular/forms';
-import { CONTENT_DEFAULT_LOCALE, ContentData, Locale, SchemaFieldRichText } from '@localess/shared';
+import { CONTENT_DEFAULT_LOCALE, ContentData, Locale, SchemaFieldRichText, Space } from '@localess/shared';
 import { NotificationService } from '@core/services/notification.service';
 import { TranslateService } from '@core/services/translate.service';
 import { of, throwError } from 'rxjs';
@@ -36,6 +36,7 @@ describe('RichTextEditorComponent', () => {
     fixture.componentRef.setInput('data', data);
     fixture.componentRef.setInput('form', control);
     fixture.componentRef.setInput('component', {} as unknown as SchemaFieldRichText);
+    fixture.componentRef.setInput('space', { id: 'space-1' } as Space);
     fixture.componentRef.setInput('selectedLocale', selectedLocale);
     fixture.componentRef.setInput('availableLocales', [en, de]);
     fixture.detectChanges();
@@ -70,6 +71,17 @@ describe('RichTextEditorComponent', () => {
 
     expect(Object.keys(component.editor.schema.marks)).toEqual(expect.arrayContaining(TOOLBAR_REQUIRED_MARKS));
     expect(Object.keys(component.editor.schema.nodes)).toEqual(expect.arrayContaining(TOOLBAR_REQUIRED_NODES));
+  });
+
+  it('shows an image of an asset from the app, and stores the reference only', () => {
+    const { component, control } = setup();
+
+    component.editor.commands.setAssetImage({ id: 'a1', alt: 'A team' });
+
+    expect(component.editor.view.dom.querySelector('img')?.getAttribute('src')).toBe('/api/app/spaces/space-1/assets/a1/thumbnail');
+    expect(control.value).toMatchObject({
+      content: [{ content: [{ type: 'image', attrs: { asset: { kind: 'asset', uri: 'a1' }, src: null, alt: 'A team', title: null } }] }],
+    });
   });
 
   /**
@@ -134,6 +146,18 @@ describe('RichTextEditorComponent', () => {
       // The form holds the document, written by ngx-tiptap's value accessor off the update event.
       expect(control.value).toMatchObject({ type: 'doc' });
       expect(success).toHaveBeenCalledWith('Translated');
+    });
+
+    it('keeps the asset of an image, without sending an address', () => {
+      const image = { type: 'image', attrs: { asset: { kind: 'asset', uri: 'a1' }, alt: 'A team' } };
+      const body = { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Hello ' }, image] }] };
+      const { component, control, translate } = setup({ _id: 'c1', _schema: 's1', body });
+      translate.mockImplementation(({ content }: { content: string }) => of(content.replace('Hello', 'Hallo')));
+
+      component.translate('body', CONTENT_DEFAULT_LOCALE.id, 'de');
+
+      expect(translate.mock.calls[0][0].content).toBe('<p>Hello <img data-asset="a1" alt="A team"></p>');
+      expect(control.value).toMatchObject({ content: [{ content: [{ text: 'Hallo ' }, image] }] });
     });
 
     it('notifies an error when the field has no value', () => {

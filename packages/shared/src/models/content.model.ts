@@ -67,8 +67,8 @@ export const CONTENT_SORT_FIELDS = ['name', 'schema', 'publishedAt', 'createdAt'
 export type ContentSortField = (typeof CONTENT_SORT_FIELDS)[number];
 
 export enum ContentKind {
-  FOLDER = 'FOLDER',
-  DOCUMENT = 'DOCUMENT',
+  FOLDER = 'folder',
+  DOCUMENT = 'document',
 }
 
 // App API requests: content.zod.ts
@@ -85,15 +85,15 @@ export function isContentBlock(arg: unknown): arg is ContentData {
 }
 
 export function isContentAsset(arg: unknown): arg is ContentAsset {
-  return hasKind(arg, 'ASSET');
+  return hasKind(arg, 'asset');
 }
 
 export function isContentLink(arg: unknown): arg is ContentLink {
-  return hasKind(arg, 'LINK');
+  return hasKind(arg, 'link');
 }
 
 export function isContentReference(arg: unknown): arg is ContentReference {
-  return hasKind(arg, 'REFERENCE');
+  return hasKind(arg, 'reference');
 }
 
 export interface PublishContentData {
@@ -143,6 +143,19 @@ export interface ContentDocumentApi {
    */
   references?: Record<string, ContentDocumentApi>;
 }
+
+/** The ids a document's data points to (`contentRefs`). */
+export interface ContentRefs {
+  assets: string[];
+  links: string[];
+  references: string[];
+}
+
+/**
+ * What `ContentRefs` point to, by id, as a draft read of the CDN API resolves it (`resolveAsset`, `resolveLink`,
+ * `resolveReference`). An id that points to nothing (deleted, not of that kind) is left out.
+ */
+export type ContentResolved = Required<Pick<ContentDocumentApi, keyof ContentRefs>>;
 
 /**
  * A block of document data, as the editor stores it: its id, its schema's name, and one value per field (a translatable
@@ -214,21 +227,21 @@ export interface AssetMetadata {
 }
 
 export interface ContentAsset {
-  kind: 'ASSET';
+  kind: 'asset';
   uri: string;
 }
 
 export type LinkContentType = 'url' | 'content';
 
 export interface ContentLink {
-  kind: 'LINK';
+  kind: 'link';
   type: LinkContentType;
   target: '_blank' | '_self';
   uri: string;
 }
 
 export interface ContentReference {
-  kind: 'REFERENCE';
+  kind: 'reference';
   uri: string;
 }
 

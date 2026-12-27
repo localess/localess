@@ -27,7 +27,7 @@ describe('ActiveTasksComponent', () => {
   let progress: Subject<{ id: string; progress: TaskProgress }>;
   let findActive: ReturnType<typeof vi.fn>;
 
-  function setup(tasks: Task[], role: UserRole = 'EDITOR') {
+  function setup(tasks: Task[], role: UserRole = 'editor') {
     active = new BehaviorSubject(tasks);
     progress = new Subject();
     findActive = vi.fn(() => active);
@@ -104,8 +104,8 @@ describe('ActiveTasksComponent', () => {
   });
 
   it('links a task only for a role that may open its kind', () => {
-    expect(setup([task()], 'EDITOR').componentInstance.views()[0].link).toEqual(['/features/spaces', 's1', 'tasks', 't1']);
+    expect(setup([task()], 'editor').componentInstance.views()[0].link).toEqual(['/features/spaces', 's1', 'tasks', 't1']);
     TestBed.resetTestingModule();
-    expect(setup([task()], 'TRANSLATOR').componentInstance.views()[0].link).toBeUndefined();
+    expect(setup([task()], 'translator').componentInstance.views()[0].link).toBeUndefined();
   });
 });

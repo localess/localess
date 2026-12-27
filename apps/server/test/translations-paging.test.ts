@@ -27,7 +27,7 @@ describe('app API: translations, one page or one tree level at a time', () => {
 
   beforeAll(async () => {
     t = await createTestApp();
-    admin = api(t, await userWithAccess(t, 'admin@example.com', { role: 'ADMIN' }));
+    admin = api(t, await userWithAccess(t, 'admin@example.com', { role: 'admin' }));
     const spaceId = (await admin.post('/api/app/spaces', { name: 'Tree' })).json().id;
     expect((await admin.post(`/api/app/spaces/${spaceId}/locales`, { localeId: 'de' })).statusCode).toBe(201);
     base = `/api/app/spaces/${spaceId}/translations`;
@@ -77,24 +77,24 @@ describe('app API: translations, one page or one tree level at a time', () => {
     });
 
     it('filters by status across the locales (a blank value counts, as the page shows it)', async () => {
-      expect(await keys('?status=TRANSLATED')).toEqual(['checkout.title', 'home.cta', 'home.hero.title']);
-      expect(await keys('?status=UNTRANSLATED')).toEqual(['checkout.payment.title']);
-      expect(await keys('?status=PARTIALLY_TRANSLATED')).toEqual(['checkout.payment.card', 'home', 'home.hero.subtitle', 'zebra']);
+      expect(await keys('?status=translated')).toEqual(['checkout.title', 'home.cta', 'home.hero.title']);
+      expect(await keys('?status=untranslated')).toEqual(['checkout.payment.title']);
+      expect(await keys('?status=partially_translated')).toEqual(['checkout.payment.card', 'home', 'home.hero.subtitle', 'zebra']);
     });
 
     it('filters by the status in one locale, where a blank value is none', async () => {
-      expect(await keys('?locale=de&localeStatus=UNTRANSLATED')).toEqual([
+      expect(await keys('?locale=de&localeStatus=untranslated')).toEqual([
         'checkout.payment.title',
         'checkout.title',
         'home',
         'home.hero.subtitle',
         'zebra',
       ]);
-      expect(await keys('?locale=de&localeStatus=TRANSLATED&label=cta')).toEqual(['checkout.payment.card', 'home.cta']);
+      expect(await keys('?locale=de&localeStatus=translated&label=cta')).toEqual(['checkout.payment.card', 'home.cta']);
     });
 
     it('refuses a sort, status or size outside the contract', async () => {
-      for (const query of ['?sort=locales', '?status=DONE', '?localeStatus=PARTIAL', '?size=101']) {
+      for (const query of ['?sort=locales', '?status=done', '?localeStatus=PARTIAL', '?size=101']) {
         expect((await admin.get(`${base}${query}`)).statusCode, query).toBe(400);
       }
     });
@@ -117,7 +117,7 @@ describe('app API: translations, one page or one tree level at a time', () => {
     it('applies the filter first: a group without a match is gone, counts are matches', async () => {
       expect(await level('?search=title')).toEqual(['checkout:2', 'home:2']);
       expect(await level('?search=title&parent=checkout')).toEqual(['payment:1', 'title*:0']);
-      expect(await level('?status=UNTRANSLATED')).toEqual(['checkout:1']);
+      expect(await level('?status=untranslated')).toEqual(['checkout:1']);
       expect(await level('?label=cta')).toEqual(['checkout:1', 'home:1']);
     });
 

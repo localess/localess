@@ -33,7 +33,7 @@ describe('AddDialogComponent', () => {
   it('lists every schema type', () => {
     const { component } = setup({ reservedNames: [] });
 
-    expect(component.types).toEqual(Object.keys(SchemaType));
+    expect(component.types).toEqual(Object.values(SchemaType));
   });
 
   it('auto-generates the id from the display name while untouched', () => {

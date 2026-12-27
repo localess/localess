@@ -8,7 +8,7 @@ import { anonymousRequest, expect, test, uniqueId } from '../support/fixtures';
 test.describe('Me → profile', () => {
   test.describe('view', () => {
     test('opens from the user menu and shows the role, and what it may do', async ({ createUser, signInAs }) => {
-      const user = await createUser({ role: 'VIEWER' });
+      const user = await createUser({ role: 'viewer' });
       const page = await signInAs(user);
       const me = new MePage(page);
       await page.goto('/features/welcome');
@@ -29,7 +29,7 @@ test.describe('Me → profile', () => {
     });
 
     test('shows an admin as Admin, and that they may do everything', async ({ createUser, signInAs }) => {
-      const user = await createUser({ role: 'ADMIN' });
+      const user = await createUser({ role: 'admin' });
       const page = await signInAs(user);
       const me = new MePage(page);
 
@@ -46,7 +46,7 @@ test.describe('Me → profile', () => {
       createUser,
       signInAs,
     }) => {
-      const user = await createUser({ displayName: 'Before', role: 'VIEWER' });
+      const user = await createUser({ displayName: 'Before', role: 'viewer' });
       const page = await signInAs(user);
       const me = new MePage(page);
       const newName = `After ${uniqueId('')}`;
@@ -68,7 +68,7 @@ test.describe('Me → profile', () => {
     });
 
     test('sets an avatar URL; an invalid URL is refused and nothing changes', async ({ api, createUser, signInAs }) => {
-      const user = await createUser({ role: 'VIEWER' });
+      const user = await createUser({ role: 'viewer' });
       const page = await signInAs(user);
       const me = new MePage(page);
       const avatarUrl = 'https://images.example.com/avatar.png';
@@ -93,7 +93,7 @@ test.describe('Me → profile', () => {
     });
 
     test('cancelling keeps the display name', async ({ api, createUser, signInAs }) => {
-      const user = await createUser({ displayName: 'Kept', role: 'VIEWER' });
+      const user = await createUser({ displayName: 'Kept', role: 'viewer' });
       const page = await signInAs(user);
       const me = new MePage(page);
 
@@ -120,7 +120,7 @@ test.describe('Me → profile', () => {
       cleanup,
       probe,
     }) => {
-      const user = await createUser({ role: 'VIEWER' });
+      const user = await createUser({ role: 'viewer' });
       const newEmail = `${uniqueId('moved-')}@e2e.localess.test`;
       cleanup.user(newEmail);
       const page = await signInAs(user);
@@ -146,7 +146,7 @@ test.describe('Me → profile', () => {
     });
 
     test('refuses a wrong current password', async ({ api, createUser, signInAs, probe }) => {
-      const user = await createUser({ role: 'VIEWER' });
+      const user = await createUser({ role: 'viewer' });
       const page = await signInAs(user);
       const me = new MePage(page);
       const newEmail = `${uniqueId('nope-')}@e2e.localess.test`;
@@ -166,8 +166,8 @@ test.describe('Me → profile', () => {
     });
 
     test('refuses an email another user has', async ({ api, createUser, signInAs, probe }) => {
-      const user = await createUser({ role: 'VIEWER' });
-      const other = await createUser({ role: 'VIEWER' });
+      const user = await createUser({ role: 'viewer' });
+      const other = await createUser({ role: 'viewer' });
       const page = await signInAs(user);
       const me = new MePage(page);
 
@@ -195,7 +195,7 @@ test.describe('Me → profile', () => {
       baseURL,
       probe,
     }) => {
-      const user = await createUser({ role: 'VIEWER' });
+      const user = await createUser({ role: 'viewer' });
       const page = await signInAs(user);
       const me = new MePage(page);
       const otherSession = await anonymousRequest(playwright, baseURL, CSRF);
@@ -222,7 +222,7 @@ test.describe('Me → profile', () => {
     });
 
     test('refuses a wrong current password', async ({ createUser, signInAs, probe }) => {
-      const user = await createUser({ role: 'VIEWER' });
+      const user = await createUser({ role: 'viewer' });
       const page = await signInAs(user);
       const me = new MePage(page);
 
@@ -239,7 +239,7 @@ test.describe('Me → profile', () => {
     });
 
     test('a new password under 6 characters can not be submitted; cancelling changes nothing', async ({ createUser, signInAs, probe }) => {
-      const user = await createUser({ role: 'VIEWER' });
+      const user = await createUser({ role: 'viewer' });
       const page = await signInAs(user);
       const me = new MePage(page);
 

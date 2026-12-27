@@ -148,8 +148,14 @@ export class AssetsSelectDialogComponent {
     this.folderId.set(folderId);
   }
 
+  /** Whether the field already holds the file: it can't be added again. */
+  isPicked(element: Asset): boolean {
+    return !!this.context.picked?.includes(element.id);
+  }
+
   onAssetSelect(element: Asset): void {
     if (element.kind === AssetKind.FILE) {
+      if (this.isPicked(element)) return;
       this.selection.toggle(element);
       return;
     } else if (element.kind === AssetKind.FOLDER) {

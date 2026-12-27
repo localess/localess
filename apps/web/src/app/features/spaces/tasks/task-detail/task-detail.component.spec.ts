@@ -13,8 +13,8 @@ describe('TaskDetailComponent', () => {
     const findOne = vi.fn().mockReturnValue(
       of({
         id: 't1',
-        kind: 'TRANSLATION_IMPORT',
-        status: 'ERROR',
+        kind: 'translation_import',
+        status: 'error',
         startedAt: '2026-10-24T10:00:40.000Z',
         finishedAt: '2026-10-24T10:02:50.000Z',
         createdAt: '2026-10-24T10:00:00.000Z',
@@ -45,7 +45,7 @@ describe('TaskDetailComponent', () => {
 
     expect(findOne).toHaveBeenCalledWith('space1', 't1');
     expect(findLogs).toHaveBeenCalledWith('space1', 't1');
-    expect(component.task()?.kind).toBe('TRANSLATION_IMPORT');
+    expect(component.task()?.kind).toBe('translation_import');
     expect(component.isLoading()).toBe(false);
     expect(component.isLogsLoading()).toBe(false);
   });

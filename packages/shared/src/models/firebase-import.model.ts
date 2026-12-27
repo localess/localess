@@ -1,5 +1,5 @@
 /** Admin → Spaces → Import from Firebase: one run imports one space of a Firebase environment, stage by stage. */
-export const FIREBASE_IMPORT_STATUSES = ['RUNNING', 'FINISHED', 'FAILED'] as const;
+export const FIREBASE_IMPORT_STATUSES = ['running', 'finished', 'failed'] as const;
 export type FirebaseImportStatus = (typeof FIREBASE_IMPORT_STATUSES)[number];
 export type FirebaseImportStageName =
   | 'space'
@@ -24,7 +24,7 @@ export const FIREBASE_IMPORT_STAGES: readonly FirebaseImportStageName[] = [
 ];
 export interface FirebaseImportStage {
   stage: FirebaseImportStageName;
-  status: 'PENDING' | 'RUNNING' | 'DONE' | 'FAILED';
+  status: 'pending' | 'running' | 'done' | 'failed';
   count: number;
   total?: number;
   warnings?: string[];

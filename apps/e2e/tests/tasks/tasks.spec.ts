@@ -19,7 +19,7 @@ async function ended(api: AppApi, spaceId: string, body: object): Promise<TaskDt
       },
       { timeout: TASK_ENDS_WITHIN },
     )
-    .toMatch(/^(FINISHED|ERROR)$/);
+    .toMatch(/^(finished|error)$/);
   return current;
 }
 
@@ -35,7 +35,7 @@ async function expectKinds(page: Page, spaceId: string, expected: string[]): Pro
 test.describe('Space → Tasks', () => {
   test('a finished export is listed, downloads again, shows its logs, and can be deleted', async ({ page, api, space }) => {
     await api.createTranslation(space.id, { key: 'greeting', locales: { en: 'Hello' } });
-    const task = await finishedExport(api, space.id, 'TRANSLATION_EXPORT');
+    const task = await finishedExport(api, space.id, 'translation_export');
     const fileName = task.file?.name ?? '';
     expect(fileName).toMatch(/\.localess\.zip$/);
     const tasks = new TasksPage(page);
@@ -59,7 +59,7 @@ test.describe('Space → Tasks', () => {
     await tasks.open(row);
     await expect(page.getByRole('heading', { name: 'Translation Export' })).toBeVisible();
     await expect(page.getByText('Finished', { exact: true })).toBeVisible();
-    await expect(tasks.logs.filter({ hasText: 'INFO' }).first()).toBeVisible();
+    await expect(tasks.logs.filter({ hasText: 'info' }).first()).toBeVisible();
 
     // Delete: gone from the list (also after a reload) and from the API.
     await tasks.goto(space.id);
@@ -79,27 +79,27 @@ test.describe('Space → Tasks', () => {
   }) => {
     await api.addLocale(space.id, 'de');
     await api.createTranslation(space.id, { key: 'greeting', locales: { en: 'Hello' } });
-    await ended(api, space.id, { kind: 'TRANSLATION_EXPORT' });
-    await ended(api, space.id, { kind: 'SCHEMA_EXPORT' });
-    await ended(api, space.id, { kind: 'ASSET_REGEN_METADATA' });
+    await ended(api, space.id, { kind: 'translation_export' });
+    await ended(api, space.id, { kind: 'schema_export' });
+    await ended(api, space.id, { kind: 'asset_regen_metadata' });
     await ended(api, space.id, {
-      kind: 'TRANSLATION_TRANSLATE',
+      kind: 'translation_translate',
       params: { type: 'translation-translate', sourceLocale: 'en', targetLocale: 'de', overwrite: false },
     });
 
     // Translate Locale and Regenerate Asset Metadata show only while they run, on Translations and Assets.
     await expectKinds(page, space.id, ['Schema Export', 'Translation Export']);
-    const developer = await signInAs(await createUser({ role: 'DEVELOPER' }));
+    const developer = await signInAs(await createUser({ role: 'developer' }));
     await expectKinds(developer, space.id, ['Schema Export', 'Translation Export']);
-    const editor = await signInAs(await createUser({ role: 'EDITOR' }));
+    const editor = await signInAs(await createUser({ role: 'editor' }));
     await expectKinds(editor, space.id, ['Translation Export']);
-    const translator = await signInAs(await createUser({ role: 'TRANSLATOR' }));
+    const translator = await signInAs(await createUser({ role: 'translator' }));
     await translator.goto(`/features/spaces/${space.id}/dashboard`);
     await expect(new Shell(translator).navLink('Translations')).toBeVisible();
     await expect(new Shell(translator).navLink('Tasks')).toHaveCount(0);
 
     // A viewer: no Tasks link, and the route sends them away.
-    const viewer = await signInAs(await createUser({ role: 'VIEWER' }));
+    const viewer = await signInAs(await createUser({ role: 'viewer' }));
     await viewer.goto(`/features/spaces/${space.id}/dashboard`);
     const shell = new Shell(viewer);
     await expect(shell.navLink('Translations')).toBeVisible();
@@ -110,8 +110,8 @@ test.describe('Space → Tasks', () => {
   test('search (id, file name) and the Kind and Status filters, on the server', async ({ page, api, space }) => {
     await api.addLocale(space.id, 'de');
     await api.createTranslation(space.id, { key: 'greeting', locales: { en: 'Hello' } });
-    const translationExport = await finishedExport(api, space.id, 'TRANSLATION_EXPORT');
-    const schemaExport = await finishedExport(api, space.id, 'SCHEMA_EXPORT');
+    const translationExport = await finishedExport(api, space.id, 'translation_export');
+    const schemaExport = await finishedExport(api, space.id, 'schema_export');
     const json = (name: string, values: Record<string, string>) => ({
       name,
       mimeType: 'application/json',
@@ -120,8 +120,8 @@ test.describe('Space → Tasks', () => {
     const good = await api.importTranslationsJson(space.id, 'de', json('greetings-de.json', { greeting: 'Hallo' }));
     const broken = await api.importTranslationsJson(space.id, 'de', json('broken-de.json', { 'trailing.': 'Bad' }));
     const statusOf = async (id: string) => (await api.get<TaskDto>(`/api/app/spaces/${space.id}/tasks/${id}`)).status;
-    await expect.poll(() => statusOf(good.id), { timeout: TASK_ENDS_WITHIN }).toBe('FINISHED');
-    await expect.poll(() => statusOf(broken.id), { timeout: TASK_ENDS_WITHIN }).toBe('ERROR');
+    await expect.poll(() => statusOf(good.id), { timeout: TASK_ENDS_WITHIN }).toBe('finished');
+    await expect.poll(() => statusOf(broken.id), { timeout: TASK_ENDS_WITHIN }).toBe('error');
     const tasks = new TasksPage(page);
 
     // Pre-check: all four listed.
@@ -171,7 +171,7 @@ test.describe('Space → active tasks in the action bar', () => {
     signInAs,
   }) => {
     test.slow();
-    const viewer = await signInAs(await createUser({ role: 'VIEWER' }));
+    const viewer = await signInAs(await createUser({ role: 'viewer' }));
     const indicator = (on: Page) => on.getByRole('button', { name: 'Active tasks: Translate Locale' });
     await new TranslationsPage(viewer).gotoWithoutPublish(space.id);
     await new TranslationsPage(page).goto(space.id);
@@ -181,7 +181,7 @@ test.describe('Space → active tasks in the action bar', () => {
 
     // Another user (the admin, through the API) starts Translate Locale over every German value.
     const task = await api.send<TaskDto>('post', `/api/app/spaces/${space.id}/tasks`, {
-      kind: 'TRANSLATION_TRANSLATE',
+      kind: 'translation_translate',
       params: { type: 'translation-translate', sourceLocale: 'en', targetLocale: 'de', overwrite: true },
     });
 
@@ -202,7 +202,7 @@ test.describe('Space → active tasks in the action bar', () => {
     // When it ends, the indicator goes away by itself.
     await expect(indicator(viewer)).toHaveCount(0, { timeout: 120_000 });
     await expect(indicator(page)).toHaveCount(0);
-    expect((await api.get<TaskDto>(`/api/app/spaces/${space.id}/tasks/${task.id}`)).status).toBe('FINISHED');
+    expect((await api.get<TaskDto>(`/api/app/spaces/${space.id}/tasks/${task.id}`)).status).toBe('finished');
   });
 
   test('a task of the same space waits: "+1 queued", the running one with its progress, each in the popover', async ({
@@ -217,10 +217,10 @@ test.describe('Space → active tasks in the action bar', () => {
 
     // Translate Locale over 10,000 values, then an export of the same space: it waits for the first.
     const translate = await api.send<TaskDto>('post', `/api/app/spaces/${space.id}/tasks`, {
-      kind: 'TRANSLATION_TRANSLATE',
+      kind: 'translation_translate',
       params: { type: 'translation-translate', sourceLocale: 'en', targetLocale: 'de', overwrite: true },
     });
-    const exported = await api.send<TaskDto>('post', `/api/app/spaces/${space.id}/tasks`, { kind: 'TRANSLATION_EXPORT' });
+    const exported = await api.send<TaskDto>('post', `/api/app/spaces/${space.id}/tasks`, { kind: 'translation_export' });
 
     // The pill: the running task, its step and how far it got (from its progress events: Translating, then Writing,
     // the long step here as the stub provider translates at once; the keys with an English value), and the one waiting.
@@ -246,7 +246,7 @@ test.describe('Space → active tasks in the action bar', () => {
         api.get<TaskDto & { startedAt: string; finishedAt: string }>(`/api/app/spaces/${space.id}/tasks/${it.id}`),
       ),
     );
-    expect(ended.map(it => it.status)).toEqual(['FINISHED', 'FINISHED']);
+    expect(ended.map(it => it.status)).toEqual(['finished', 'finished']);
     // The export started only once Translate Locale had finished.
     expect(Date.parse(ended[1].startedAt)).toBeGreaterThanOrEqual(Date.parse(ended[0].finishedAt));
   });

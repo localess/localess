@@ -11,31 +11,31 @@ export interface UserRoleOption {
 /** The five roles, most access first; no role (`null`) is "None": signed up or invited, no access yet. */
 export const USER_ROLE_OPTIONS: readonly UserRoleOption[] = [
   {
-    id: 'ADMIN',
+    id: 'admin',
     label: 'Admin',
     icon: 'lucideShieldCheck',
     desc: 'Runs the installation: invites and manages users, creates and deletes spaces (Admin → Spaces, the Firebase import), regenerates asset metadata, and does everything a developer does in every space.',
   },
   {
-    id: 'DEVELOPER',
+    id: 'developer',
     label: 'Developer',
     icon: 'lucideCodeXml',
     desc: 'Builds the site that reads Localess: everything an editor does, plus schemas (edit, import, export), Space Settings (general, locales, environments, API tokens), webhooks, Open API, and deleting all translations.',
   },
   {
-    id: 'EDITOR',
+    id: 'editor',
     label: 'Editor',
     icon: 'lucidePenLine',
     desc: 'Writes and publishes: contents, assets and translations (create, edit, delete, publish), translation keys (add, rename, labels), import and export tasks, Unsplash.',
   },
   {
-    id: 'TRANSLATOR',
+    id: 'translator',
     label: 'Translator',
     icon: 'lucideLanguages',
     desc: 'Translates: edits translation values, Translate Locale, machine translation; reads contents, assets and schemas. Can not add, rename or delete keys, nor publish.',
   },
   {
-    id: 'VIEWER',
+    id: 'viewer',
     label: 'Viewer',
     icon: 'lucideEye',
     desc: 'Reviews and follows along: reads contents, assets, translations and schemas; changes nothing.',

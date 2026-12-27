@@ -1,6 +1,6 @@
 # Space templates on the server, and test templates (design)
 
-> Status: built (2026-10-17): [plan](../superpowers/plans/2026-10-17-space-templates.md). Related: [Admin → Spaces](../features/admin/admin-spaces.md) ·
+> Status: built (2026-10-17). Related: [Admin → Spaces](../features/admin/admin-spaces.md) ·
 > [Translations](../features/spaces/translations.md) · [Publish flow](../publish-flow.md) ·
 > [E2E tests](../../apps/e2e/README.md), [test plan](../../apps/e2e/TEST-PLAN.md)
 
@@ -74,6 +74,7 @@ creates a space, in the same transaction.
   schemas and translations, then the events. Built on `SpaceRepository.create(name, defaultLocaleId, tx)` and the
   existing bulk writers (`SchemaRepository.createMany(…, tx)`, a bulk translation insert like
   `translation-import.repository.ts` `insertMany`), all with the same `tx`.
+  *As built:* `SpaceService.create` → `SpaceTemplateRepository.createSpace`, which writes every table itself, in chunks of 1,000 rows.
 
 ### Test templates are on in development and e2e, off in production
 
@@ -153,7 +154,7 @@ creates a space, in the same transaction.
   stability above hold and the rule is written down.
 - How `pnpm dev` sets the switch (e.g. a committed dev env file loaded before `.env`, or the dev script), as long as a
   developer's `.env` can still override it and the production start is untouched.
-- Moving `templates.spec.ts` checks (unique schema ids, references resolve, ENUM sources) to a server test, plus server
+- Moving `templates.spec.ts` checks (unique schema ids, references resolve, enum sources) to a server test, plus server
   tests for: the list with the switch on and off, create with each template, an unknown or disabled template refused
   with nothing created, a failure mid-template rolls back the space, and generator stability (two runs equal; a few
   fixed keys and values pinned).

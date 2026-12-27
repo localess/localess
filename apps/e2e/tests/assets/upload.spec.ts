@@ -28,7 +28,7 @@ test.describe('Assets → upload', () => {
     await page.reload();
     await expect(row.getByRole('cell', { name: 'image/png', exact: true })).toBeVisible();
     const stored = await assetNamed(api, space.id, 'hero.png');
-    expect(stored).toMatchObject({ kind: 'FILE', name: 'hero', extension: '.png', type: 'image/png', size: PNG_1X1.length });
+    expect(stored).toMatchObject({ kind: 'file', name: 'hero', extension: '.png', type: 'image/png', size: PNG_1X1.length });
     expect(await original(request, space.id, stored!.id)).toEqual(PNG_1X1);
   });
 
@@ -55,7 +55,7 @@ test.describe('Assets → upload', () => {
     const readme = all.find(it => listedName(it) === 'readme.txt')!;
     expect((await original(request, space.id, readme.id)).toString()).toBe('Read me');
     const terms = all.find(it => listedName(it) === 'terms.pdf')!;
-    const download = await request.get(`/api/v1/spaces/${space.id}/assets/${terms.id}/download`);
+    const download = await request.get(`/api/cdn/v1/spaces/${space.id}/assets/${terms.id}/download`);
     expect(download.headers()['content-disposition']).toContain('attachment');
     expect(download.headers()['content-disposition']).toContain('terms.pdf');
   });

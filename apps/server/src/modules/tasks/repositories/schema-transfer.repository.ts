@@ -6,8 +6,8 @@ import { schemas } from '../../../infra/database/schema.js';
 import { type Transaction, transaction } from '../../../infra/database/transaction.js';
 import { EventService } from '../../../infra/events/event.service.js';
 import type { SchemaEntity } from '../../../shared/entities/schema.entity.js';
-import { applySchemaPushPlan, lockSchemaReferences } from '../../../shared/queries/schema.query.js';
-import type { SchemaPushPlan } from '../../../shared/utils/schema.utils.js';
+import { applySchemaPushPlan, lockSchemaNames, lockSchemaReferences } from '../../../shared/queries/schema.query.js';
+import { newNameErrors, type SchemaPushPlan } from '../../../shared/utils/schema.utils.js';
 
 /** The `schemas` rows the schema export reads and the schema import writes. */
 @Injectable()
@@ -28,11 +28,13 @@ export class SchemaTransferRepository {
 
   /**
    * Writes the import's push plan in one transaction; when it creates or updates any, a `schemas` change event is
-   * published. Answers, writing nothing, when a schema the imported fields refer to went
-   * since the plan was made (the others stay locked until the commit).
+   * published. Answers, writing nothing, why the plan no longer holds: since it was made a new name was taken, or a
+   * schema the imported fields refer to went (the others stay locked until the commit).
    */
   applyImport(spaceId: string, plan: SchemaPushPlan, tx?: Transaction): Promise<string[]> {
     return transaction(this.db, tx, async t => {
+      const taken = plan.creates.length ? newNameErrors(plan, await lockSchemaNames(t, spaceId)) : [];
+      if (taken.length) return taken;
       const written = [...plan.creates, ...plan.updates].map(it => ({ name: it.id, fields: 'fields' in it ? it.fields : undefined }));
       const lost = await lockSchemaReferences(t, spaceId, written);
       if (lost.length) return [`Schemas renamed or deleted meanwhile: ${lost.join(', ')}`];

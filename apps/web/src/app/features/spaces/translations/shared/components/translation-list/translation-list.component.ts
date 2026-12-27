@@ -34,13 +34,13 @@ import { TranslationStringViewComponent } from '../translation-string-view/trans
 
 /** The filter's statuses as the server names them (`?status=`, `?localeStatus=`). */
 const STATUS_PARAM: Record<TranslationStatus, string> = {
-  [TranslationStatus.TRANSLATED]: 'TRANSLATED',
-  [TranslationStatus.PARTIALLY_TRANSLATED]: 'PARTIALLY_TRANSLATED',
-  [TranslationStatus.UNTRANSLATED]: 'UNTRANSLATED',
+  [TranslationStatus.TRANSLATED]: 'translated',
+  [TranslationStatus.PARTIALLY_TRANSLATED]: 'partially_translated',
+  [TranslationStatus.UNTRANSLATED]: 'untranslated',
 };
 const LOCALE_STATUS_PARAM: Record<LocaleStatus, string> = {
-  [LocaleStatus.TRANSLATED]: 'TRANSLATED',
-  [LocaleStatus.UNTRANSLATED]: 'UNTRANSLATED',
+  [LocaleStatus.TRANSLATED]: 'translated',
+  [LocaleStatus.UNTRANSLATED]: 'untranslated',
 };
 
 /** A row of the virtual list: a key, or the marker at its end that loads the next keys when it comes into view. */

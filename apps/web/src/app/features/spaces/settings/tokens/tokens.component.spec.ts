@@ -257,7 +257,7 @@ describe('TokensComponent', () => {
         context: {
           name: 'CI',
           token: 'mgt_x',
-          cliLogin: `localess login --origin ${window.location.origin} --space space-1 --token mgt_x`,
+          cliLogin: `npx @localess/cli@latest login --origin ${window.location.origin} --space space-1 --token mgt_x`,
         },
       }),
     );

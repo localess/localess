@@ -61,7 +61,11 @@ export class AddDialogComponent {
   form: FormGroup = this.fb.group({
     displayName: this.fb.control<string | undefined>(undefined, SchemaValidator.DISPLAY_NAME),
     // The schema's name (shown as its ID): what content, fields, the SDK and Code as Source refer to.
-    name: this.fb.control<string | undefined>('', [...SchemaValidator.ID, CommonValidator.reservedName(this.context.reservedNames)]),
+    name: this.fb.control<string | undefined>('', [
+      ...SchemaValidator.ID,
+      CommonValidator.reservedName(this.context.reservedNames),
+      SchemaValidator.typeNameFree(this.context.reservedNames),
+    ]),
     type: this.fb.control<SchemaType>(SchemaType.NODE, SchemaValidator.TYPE),
   });
 

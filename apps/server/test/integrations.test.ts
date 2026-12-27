@@ -29,7 +29,7 @@ describe('IntegrationService', () => {
   beforeAll(async () => {
     t = await createTestApp();
     service = t.app.get(IntegrationService);
-    adminId = (await createUser(t, { email: 'admin@example.com', role: 'ADMIN' })).id;
+    adminId = (await createUser(t, { email: 'admin@example.com', role: 'admin' })).id;
   });
 
   afterAll(async () => {
@@ -160,7 +160,7 @@ describe('IntegrationService with env', () => {
       LOCALESS_TRANSLATE_PRIMARY: 'google',
     });
     service = t.app.get(IntegrationService);
-    adminId = (await createUser(t, { email: 'admin@example.com', role: 'ADMIN' })).id;
+    adminId = (await createUser(t, { email: 'admin@example.com', role: 'admin' })).id;
   });
 
   afterAll(async () => {
@@ -215,8 +215,8 @@ describe('App API: Admin → Settings → Integrations', () => {
         : { status: 401, body: { errors: ['invalid'] } },
     );
     t = await createTestApp({ LOCALESS_UNSPLASH_API_URL: unsplash.url, LOCALESS_DEEPL_API_URL: 'http://127.0.0.1:1' });
-    admin = api(t, await userWithAccess(t, 'admin@example.com', { role: 'ADMIN' }));
-    developer = api(t, await userWithAccess(t, 'dev@example.com', { role: 'DEVELOPER' }));
+    admin = api(t, await userWithAccess(t, 'admin@example.com', { role: 'admin' }));
+    developer = api(t, await userWithAccess(t, 'dev@example.com', { role: 'developer' }));
   });
 
   afterAll(async () => {
@@ -307,7 +307,7 @@ describe('App API: integrations locked by the environment', () => {
 
   beforeAll(async () => {
     t = await createTestApp({ UNSPLASH_API_KEY: 'env-key', GOOGLE_CLOUD_PROJECT: 'acme', LOCALESS_TRANSLATE_PRIMARY: 'deepl' });
-    admin = api(t, await userWithAccess(t, 'admin@example.com', { role: 'ADMIN' }));
+    admin = api(t, await userWithAccess(t, 'admin@example.com', { role: 'admin' }));
   });
 
   afterAll(async () => {

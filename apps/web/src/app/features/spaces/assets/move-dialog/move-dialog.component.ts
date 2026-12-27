@@ -1,6 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { SpaceStore } from '@core/stores/space.store';
 import { breadcrumbs, folderPath, subtreeIds } from '@core/utils/folder-tree';
+import { searchMatcher } from '@core/utils/search-matcher';
 import { AssetFolderSummary, AssetKind } from '@localess/shared';
 import { provideIcons } from '@ng-icons/core';
 import { lucideFolder, lucideHouse, lucideSearch } from '@ng-icons/lucide';
@@ -55,10 +56,8 @@ export class MoveDialogComponent {
     const excluded = asset.kind === AssetKind.FOLDER ? subtreeIds(all, asset.id) : new Set<string>();
     const folders = all.filter(it => !excluded.has(it.id));
     const pathOf = (folder: AssetFolderSummary) => folderPath(map, folder.id, it => it.name);
-    const term = this.search().trim().toLowerCase();
-    const shown = term
-      ? this.withAncestors(folders, it => it.name.toLowerCase().includes(term) || pathOf(it).toLowerCase().includes(term))
-      : null;
+    const matches = searchMatcher(this.search());
+    const shown = matches ? this.withAncestors(folders, it => matches(it.name, pathOf(it))) : null;
     const childrenOf = (parentId: string | undefined): MoveTarget[] =>
       folders
         .filter(it => it.parentId === parentId && (!shown || shown.has(it.id)))

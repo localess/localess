@@ -33,10 +33,10 @@ import { HlmTooltipImports } from '@spartan-ng/helm/tooltip';
 import { saveAs } from 'file-saver-es';
 
 const TASK_STATUS_LABELS: Record<string, string> = {
-  QUEUED: 'Queued',
-  IN_PROGRESS: 'In Progress',
-  ERROR: 'Error',
-  FINISHED: 'Finished',
+  queued: 'Queued',
+  in_progress: 'In Progress',
+  error: 'Error',
+  finished: 'Finished',
 };
 
 @Component({

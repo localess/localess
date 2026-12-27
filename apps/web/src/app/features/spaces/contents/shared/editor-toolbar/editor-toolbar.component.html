@@ -169,3 +169,68 @@
   (click)="editor?.chain().focus().setHorizontalRule().run()">
   <ng-icon name="lucideMinus" />
 </button>
+<hlm-separator orientation="vertical" class="h-4!" />
+<button
+  hlmInputGroupButton
+  size="icon-xs"
+  [disabled]="inert()"
+  [variant]="active['image'] ? 'secondary' : 'ghost'"
+  [hlmTooltip]="active['image'] ? 'Replace Image' : 'Image'"
+  aria-label="Image"
+  (click)="pickImage()">
+  <ng-icon name="lucideImage" />
+</button>
+<button
+  hlmInputGroupButton
+  size="icon-xs"
+  [disabled]="inert() || !active['image']"
+  variant="ghost"
+  hlmTooltip="Alternative Text of the Image"
+  aria-label="Alternative Text"
+  (click)="editImageAlt()">
+  <ng-icon name="lucideCaptions" />
+</button>
+<button
+  hlmInputGroupButton
+  size="icon-xs"
+  [disabled]="inert()"
+  [variant]="active['table'] ? 'secondary' : 'ghost'"
+  hlmTooltip="Table"
+  aria-label="Table"
+  [hlmDropdownMenuTrigger]="tableMenu">
+  <ng-icon name="lucideTable" />
+</button>
+<ng-template #tableMenu>
+  <hlm-dropdown-menu>
+    @if (table(); as table) {
+      <button hlmDropdownMenuItem [disabled]="table.inHeader" (click)="editor?.chain().focus().addRowBefore().run()">Add row above</button>
+      <button hlmDropdownMenuItem (click)="editor?.chain().focus().addRowAfter().run()">Add row below</button>
+      <button hlmDropdownMenuItem (click)="editor?.chain().focus().deleteRow().run()">Delete row</button>
+      <hlm-dropdown-menu-separator />
+      <button hlmDropdownMenuItem (click)="editor?.chain().focus().addColumnBefore().run()">Add column left</button>
+      <button hlmDropdownMenuItem (click)="editor?.chain().focus().addColumnAfter().run()">Add column right</button>
+      <button hlmDropdownMenuItem (click)="editor?.chain().focus().deleteColumn().run()">Delete column</button>
+      <hlm-dropdown-menu-separator />
+      @for (align of columnAligns; track align.value) {
+        <button hlmDropdownMenuItem (click)="alignColumn(align.value)">
+          {{ align.label }}
+          @if (table.align === align.value) {
+            <ng-icon hlm size="sm" name="lucideCheck" class="ms-auto" />
+          }
+        </button>
+      }
+      <hlm-dropdown-menu-separator />
+      @if (headerOptional()) {
+        <button hlmDropdownMenuItem (click)="editor?.chain().focus().toggleHeaderRow().run()">
+          Header row
+          @if (table.hasHeader) {
+            <ng-icon hlm size="sm" name="lucideCheck" class="ms-auto" />
+          }
+        </button>
+      }
+      <button hlmDropdownMenuItem variant="destructive" (click)="editor?.chain().focus().deleteTable().run()">Delete table</button>
+    } @else {
+      <button hlmDropdownMenuItem (click)="insertTable()"> Insert table </button>
+    }
+  </hlm-dropdown-menu>
+</ng-template>

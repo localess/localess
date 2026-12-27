@@ -15,8 +15,6 @@ export interface InstanceLabel {
 /** Runtime settings the SPA loads from `GET /api/config` before it renders (public: the login page needs them). */
 export interface PublicAppConfig {
   auth: {
-    /** OAuth providers the login page offers, in the Firebase-era names. */
-    providers: ('GOOGLE' | 'MICROSOFT')[];
     loginMessage: string;
     passwordResetByEmail: boolean;
   };

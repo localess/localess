@@ -1,7 +1,7 @@
 import { type APIRequestContext, type APIResponse, expect } from '@playwright/test';
 
 /** A user's one role (`@localess/shared` roles.ts); `null`: signed up, no access yet. */
-export type Role = 'ADMIN' | 'DEVELOPER' | 'EDITOR' | 'TRANSLATOR' | 'VIEWER';
+export type Role = 'admin' | 'developer' | 'editor' | 'translator' | 'viewer';
 
 /**
  * The App API (`/api/app/**`) with the signed-in admin's session, for creating test data without the UI.
@@ -73,7 +73,7 @@ export class AppApi {
   /** A schema with fields: create (name and type only), then set the fields. */
   async createSchema(
     spaceId: string,
-    body: { name: string; type: 'ROOT' | 'NODE' | 'ENUM'; displayName?: string; fields?: SchemaFieldInput[] },
+    body: { name: string; type: 'root' | 'node' | 'enum'; displayName?: string; fields?: SchemaFieldInput[] },
   ): Promise<{ id: string; name: string }> {
     const { fields, ...create } = body;
     const schema = await this.send<{ id: string; name: string }>('post', `/api/app/spaces/${spaceId}/schemas`, create);
@@ -86,11 +86,11 @@ export class AppApi {
   // --- Contents -------------------------------------------------------------------------------------------
 
   createFolder(spaceId: string, body: { name: string; slug: string; parentId?: string }): Promise<ContentDto> {
-    return this.send('post', `/api/app/spaces/${spaceId}/contents`, { kind: 'FOLDER', ...body });
+    return this.send('post', `/api/app/spaces/${spaceId}/contents`, { kind: 'folder', ...body });
   }
 
   createDocument(spaceId: string, body: { name: string; slug: string; schema: string; parentId?: string }): Promise<ContentDto> {
-    return this.send('post', `/api/app/spaces/${spaceId}/contents`, { kind: 'DOCUMENT', ...body });
+    return this.send('post', `/api/app/spaces/${spaceId}/contents`, { kind: 'document', ...body });
   }
 
   /** `assets`: ids of the assets the data uses (what asset usage counts). */
@@ -137,7 +137,7 @@ export class AppApi {
     const response = await this.request.post(`/api/app/spaces/${spaceId}/tasks/import`, {
       headers: CSRF,
       // Field parts before the file part, as the app sends them.
-      multipart: { kind: 'TRANSLATION_IMPORT', type: 'translation-json-flat', locale, file },
+      multipart: { kind: 'translation_import', type: 'translation-json-flat', locale, file },
     });
     return expectOk(response, 'import translations');
   }
@@ -171,8 +171,15 @@ export class AppApi {
 
   // --- Users ----------------------------------------------------------------------------------------------
 
-  createUser(body: { email: string; password: string; displayName?: string; role?: Role | null }): Promise<{ id: string; email: string }> {
-    return this.send('post', '/api/app/users', body);
+  /** `passwordChangeRequired` is off unless asked for: most tests sign in as the user straight away. */
+  createUser(body: {
+    email: string;
+    password: string;
+    displayName?: string;
+    role?: Role | null;
+    passwordChangeRequired?: boolean;
+  }): Promise<{ id: string; email: string }> {
+    return this.send('post', '/api/app/users', { passwordChangeRequired: false, ...body });
   }
 
   /** Every user, page after page (`GET /api/app/users` answers one page). */
@@ -269,8 +276,8 @@ export interface UserDto {
   disabled?: boolean;
   /** Whether the user has a password (the credential itself is never answered). */
   hasPassword?: boolean;
-  /** The linked OAuth logins. */
-  identities?: { provider: 'google' | 'microsoft'; createdAt: string }[];
+  /** Present while the user must still replace a password someone else chose. */
+  passwordChangeRequired?: boolean;
 }
 
 export interface SchemaFieldInput {
@@ -280,12 +287,11 @@ export interface SchemaFieldInput {
   required?: boolean;
   translatable?: boolean;
   description?: string;
-  defaultValue?: string;
   /** OPTION / OPTIONS: the enum schema's name. */
   source?: string;
   /** SCHEMA / SCHEMAS: allowed node schema names. */
   schemas?: string[];
-  /** ASSET / ASSETS: the file type the picker offers (`IMAGE`, `VIDEO`, …). */
+  /** asset / assets: the file type the picker offers (`image`, `video`, …). */
   fileType?: string;
   minLength?: number;
   maxLength?: number;
@@ -297,7 +303,7 @@ export interface SchemaFieldInput {
 
 export interface ContentDto {
   id: string;
-  kind: 'DOCUMENT' | 'FOLDER';
+  kind: 'document' | 'folder';
   name: string;
   slug: string;
   fullSlug: string;

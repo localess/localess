@@ -17,8 +17,8 @@ describe('app API: webhook delivery logs, one page at a time', () => {
 
   beforeAll(async () => {
     t = await createTestApp();
-    const admin = api(t, await userWithAccess(t, 'admin@example.com', { role: 'ADMIN' }));
-    manager = api(t, await userWithAccess(t, 'manager@example.com', { role: 'DEVELOPER' }));
+    const admin = api(t, await userWithAccess(t, 'admin@example.com', { role: 'admin' }));
+    manager = api(t, await userWithAccess(t, 'manager@example.com', { role: 'developer' }));
     const spaceId = (await admin.post('/api/app/spaces', { name: 'Logs' })).json().id;
     const webhook = (
       await manager.post(`/api/app/spaces/${spaceId}/webhooks`, {
@@ -38,7 +38,7 @@ describe('app API: webhook delivery logs, one page at a time', () => {
         deliveryId: `d${String(i).padStart(2, '0')}`,
         event: i % 2 ? 'translation.published' : 'content.published',
         url: 'https://example.com/hook',
-        status: i % 3 ? 'SUCCESS' : 'FAILURE',
+        status: i % 3 ? 'success' : 'failure',
         requestSize: 10,
         data: {},
         duration: 5,
@@ -73,9 +73,9 @@ describe('app API: webhook delivery logs, one page at a time', () => {
   });
 
   it('filters by event and status (any of them), and searches the log id', async () => {
-    expect(await list('?status=FAILURE')).toMatchObject({ total: 9 });
-    expect(await list('?status=FAILURE&event=content.published')).toMatchObject({ total: 5 });
-    expect(await list('?status=FAILURE&status=SUCCESS&event=content.published&event=translation.published')).toMatchObject({ total: 25 });
+    expect(await list('?status=failure')).toMatchObject({ total: 9 });
+    expect(await list('?status=failure&event=content.published')).toMatchObject({ total: 5 });
+    expect(await list('?status=failure&status=success&event=content.published&event=translation.published')).toMatchObject({ total: 25 });
     expect(idsOf(await list(`?search=${ids[7].slice(-12).toUpperCase()}`))).toEqual([ids[7]]);
     expect(await list('?search=%25')).toMatchObject({ items: [], total: 0 });
   });

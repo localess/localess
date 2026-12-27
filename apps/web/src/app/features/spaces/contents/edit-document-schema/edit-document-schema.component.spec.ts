@@ -3,8 +3,18 @@ import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { Router } from '@angular/router';
-import { CONTENT_DEFAULT_LOCALE, ContentData, Locale, Schema, SchemaComponent, SchemaFieldKind, SchemaType } from '@localess/shared';
+import {
+  CONTENT_DEFAULT_LOCALE,
+  ContentData,
+  Locale,
+  Schema,
+  SchemaComponent,
+  SchemaField,
+  SchemaFieldKind,
+  SchemaType,
+} from '@localess/shared';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { SpaceStore } from '@core/stores/space.store';
 import { UserStore } from '@core/stores/user.store';
 
 import { EditDocumentSchemaComponent } from './edit-document-schema.component';
@@ -22,7 +32,19 @@ function setup(config: { schemas?: Schema[]; data?: ContentData; locale?: Locale
       { provide: Router, useValue: {} },
       // On a non-default locale the translate menu renders, and its canUserPerform pipe reads
       // UserStore, which would otherwise read the session.
-      { provide: UserStore, useValue: { role: signal('ADMIN') } },
+      { provide: UserStore, useValue: { role: signal('admin') } },
+      // The pickers read the documents and files of the space from it.
+      {
+        provide: SpaceStore,
+        useValue: {
+          contentsLoaded: signal(true),
+          contentById: signal(new Map()),
+          contentFolders: signal([]),
+          assetFilesLoaded: signal(true),
+          assetFileById: signal(new Map()),
+          loadAssetFiles: () => undefined,
+        },
+      },
     ],
   });
   const fixture = TestBed.createComponent(EditDocumentSchemaComponent);
@@ -196,6 +218,37 @@ describe('EditDocumentSchemaComponent', () => {
     });
   });
 
+  describe('blocks of a schema the field no longer lists, or that was deleted', () => {
+    const card = { id: 'card', name: 'card', displayName: 'Card', type: SchemaType.NODE, fields: [] } as unknown as SchemaComponent;
+    const hero = { id: 'hero', name: 'hero', displayName: 'Hero', type: SchemaType.NODE, fields: [] } as unknown as SchemaComponent;
+    const root = schema([{ name: 'body', kind: SchemaFieldKind.SCHEMAS, schemas: ['hero'] } as never]);
+    const data: ContentData = {
+      _id: '1',
+      _schema: 'root-1',
+      body: [
+        { _id: 'a', _schema: 'hero' },
+        { _id: 'b', _schema: 'card' },
+        { _id: 'c', _schema: 'banner' },
+      ],
+    };
+
+    it('keeps every block in its row, and flags the unlisted and the deleted ones', () => {
+      const { fixture, component } = setup({ schemas: [root, hero, card], data });
+      fixture.detectChanges();
+      const rows = [...(fixture.nativeElement as HTMLElement).querySelectorAll('[role="listitem"]')].map(it =>
+        (it.textContent ?? '').replace(/\s+/g, ' '),
+      );
+
+      expect(rows).toHaveLength(3);
+      expect(rows[0]).not.toContain('No longer allowed');
+      expect(rows[1]).toContain('No longer allowed in this field');
+      expect(rows[2]).toContain("Block of a deleted schema 'banner'");
+      const field = (root.fields ?? [])[0] as SchemaField;
+      expect(component.isUnlistedBlock(field, (data['body'] as ContentData[])[1])).toBe(true);
+      expect(component.isUnlistedBlock(field, (data['body'] as ContentData[])[2])).toBe(false);
+    });
+  });
+
   describe('filterSchema', () => {
     it('resolves node schemas by id and sorts by displayName, falling back to id', () => {
       const nodeB = { id: 'b', name: 'b', type: SchemaType.NODE, displayName: 'Bravo' } as SchemaComponent;
@@ -260,7 +313,7 @@ describe('EditDocumentSchemaComponent', () => {
     }
 
     it('never writes a non-translatable REFERENCE back from another locale', () => {
-      const shared = { kind: 'REFERENCE' as const, uri: 'doc-en' };
+      const shared = { kind: 'reference' as const, uri: 'doc-en' };
       const data: ContentData = { _id: '1', _schema: 'root-1', author: shared };
       const references = schema([{ name: 'author', kind: SchemaFieldKind.REFERENCE } as never]);
       const { component } = setup({ schemas: [], data, locale: { id: 'de', name: 'German' } });
@@ -272,7 +325,7 @@ describe('EditDocumentSchemaComponent', () => {
     });
 
     it('treats a leftover translatable flag on a REFERENCE as not translatable', () => {
-      const shared = { kind: 'REFERENCE' as const, uri: 'doc-en' };
+      const shared = { kind: 'reference' as const, uri: 'doc-en' };
       const data: ContentData = { _id: '1', _schema: 'root-1', author: shared };
       const leftover = schema([{ name: 'author', kind: SchemaFieldKind.REFERENCE, translatable: true } as never]);
       const { component } = setup({ schemas: [], data, locale: { id: 'de', name: 'German' } });
@@ -294,6 +347,37 @@ describe('EditDocumentSchemaComponent', () => {
 
       expect(data['image_i18n_de']).toEqual(german);
       expect(data['image']).toBeUndefined();
+    });
+
+    it('stores an emptied RICH_TEXT editor as no value, so another locale falls back to the default', () => {
+      const body = schema([{ name: 'body', kind: SchemaFieldKind.RICH_TEXT, translatable: true } as never]);
+      const german = {
+        _id: '1',
+        _schema: 'root-1',
+        body: { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Hello' }] }] },
+        body_i18n_de: { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Hallo' }] }] },
+      } as unknown as ContentData;
+      const inGerman = setup({ schemas: [], data: german, locale: { id: 'de', name: 'German' } }).component;
+
+      writeBack(inGerman, body, { body: { type: 'doc', content: [{ type: 'paragraph' }] } });
+
+      expect(german['body_i18n_de']).toBeUndefined();
+      expect(german['body']).toEqual({ type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Hello' }] }] });
+    });
+
+    it('stores an emptied RICH_TEXT editor as no value in the default locale', () => {
+      TestBed.resetTestingModule();
+      const body = schema([{ name: 'body', kind: SchemaFieldKind.RICH_TEXT } as never]);
+      const data = {
+        _id: '1',
+        _schema: 'root-1',
+        body: { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Hello' }] }] },
+      } as unknown as ContentData;
+      const { component } = setup({ schemas: [], data });
+
+      writeBack(component, body, { body: { type: 'doc', content: [{ type: 'paragraph' }] } });
+
+      expect(data['body']).toBeUndefined();
     });
 
     it('locks shared fields only outside the default locale', () => {
@@ -406,7 +490,274 @@ describe('EditDocumentSchemaComponent', () => {
     });
   });
 
+  describe('field labels and counters', () => {
+    const title = {
+      name: 'title',
+      kind: SchemaFieldKind.TEXT,
+      displayName: 'Title',
+      required: true,
+      translatable: true,
+      maxLength: 50,
+    } as never;
+
+    it('marks a required field and counts the characters left of an empty one in the default locale', () => {
+      const { fixture } = setup({ schemas: [schema([title])] });
+      fixture.detectChanges();
+      const text = ((fixture.nativeElement as HTMLElement).textContent ?? '').replace(/\s+/g, ' ');
+
+      expect(text).toContain('Title *(required)');
+      expect(text).toContain('50 characters left');
+    });
+
+    it('does not mark it in another locale, where it may stay empty and fall back', () => {
+      const { fixture } = setup({ schemas: [schema([title])], locale: { id: 'fr', name: 'French' } });
+      fixture.detectChanges();
+
+      expect((fixture.nativeElement as HTMLElement).textContent).not.toContain('(required)');
+    });
+  });
+
+  describe('COLOR field', () => {
+    const color = schema([{ name: 'accent', kind: SchemaFieldKind.COLOR, translatable: true } as never]);
+    const textOf = (fixture: { nativeElement: HTMLElement }) => (fixture.nativeElement.textContent ?? '').replace(/\s+/g, ' ');
+
+    it('says Not set instead of showing black when the field has no color', () => {
+      const { fixture } = setup({ schemas: [color] });
+      fixture.detectChanges();
+
+      expect(textOf(fixture)).toContain('Not set');
+      expect((fixture.nativeElement as HTMLElement).querySelector('button[aria-label="Clear the color"]')).toBeNull();
+    });
+
+    it('shows the color with a clear button, which removes it from the data', () => {
+      vi.useFakeTimers();
+      const data: ContentData = { _id: '1', _schema: 'root-1', accent: '#ff0000' };
+      const { fixture } = setup({ schemas: [color], data });
+      fixture.detectChanges();
+      expect(textOf(fixture)).toContain('#ff0000');
+
+      (fixture.nativeElement as HTMLElement).querySelector<HTMLButtonElement>('button[aria-label="Clear the color"]')!.click();
+      vi.advanceTimersByTime(600);
+
+      expect(data['accent']).toBeUndefined();
+      vi.useRealTimers();
+    });
+
+    it("shows the default locale's color in another locale until it has its own", () => {
+      const data: ContentData = { _id: '1', _schema: 'root-1', accent: '#00ff00' };
+      const { fixture } = setup({ schemas: [color], data, locale: { id: 'fr', name: 'French' } });
+      fixture.detectChanges();
+
+      expect(textOf(fixture)).toContain('#00ff00 (default)');
+    });
+  });
+
+  describe('DATE field', () => {
+    const date = schema([{ name: 'day', kind: SchemaFieldKind.DATE, translatable: true } as never]);
+    const textOf = (fixture: { nativeElement: HTMLElement }) => (fixture.nativeElement.textContent ?? '').replace(/\s+/g, ' ');
+
+    it('stores a cleared date as no value, never an empty string', () => {
+      vi.useFakeTimers();
+      const data: ContentData = { _id: '1', _schema: 'root-1', day: '2026-05-05' };
+      const { fixture, component } = setup({ schemas: [date], data });
+      fixture.detectChanges();
+
+      component.form.controls['day'].setValue('');
+      vi.advanceTimersByTime(600);
+
+      expect('day' in data).toBe(false);
+      vi.useRealTimers();
+    });
+
+    it("shows the default locale's date in another locale until it has its own", () => {
+      const data: ContentData = { _id: '1', _schema: 'root-1', day: '2026-05-05' };
+      const { fixture } = setup({ schemas: [date], data, locale: { id: 'fr', name: 'French' } });
+      fixture.detectChanges();
+      expect(textOf(fixture)).toContain('2026-05-05 (default)');
+    });
+
+    it('drops the default hint once the locale has its own date', () => {
+      const data: ContentData = { _id: '1', _schema: 'root-1', day: '2026-05-05', day_i18n_fr: '2026-06-06' };
+      const { fixture } = setup({ schemas: [date], data, locale: { id: 'fr', name: 'French' } });
+      fixture.detectChanges();
+
+      expect(textOf(fixture)).not.toContain('(default)');
+    });
+  });
+
+  describe('BOOLEAN field', () => {
+    const flag = schema([{ name: 'flag', kind: SchemaFieldKind.BOOLEAN, translatable: true } as never]);
+    const textOf = (fixture: { nativeElement: HTMLElement }) => (fixture.nativeElement.textContent ?? '').replace(/\s+/g, ' ');
+    const french = { id: 'fr', name: 'French' };
+
+    it('says what another locale falls back to while it has no value of its own', () => {
+      const { fixture } = setup({ schemas: [flag], data: { _id: '1', _schema: 'root-1', flag: true }, locale: french });
+      fixture.detectChanges();
+
+      expect(textOf(fixture)).toContain('Default: on');
+      expect(textOf(fixture)).not.toContain('Use default');
+    });
+
+    it("goes back to the default locale's value with Use default", () => {
+      vi.useFakeTimers();
+      const data: ContentData = { _id: '1', _schema: 'root-1', flag: true, flag_i18n_fr: false };
+      const { fixture } = setup({ schemas: [flag], data, locale: french });
+      fixture.detectChanges();
+      const button = [...(fixture.nativeElement as HTMLElement).querySelectorAll('button')].find(it =>
+        it.textContent?.includes('Use default'),
+      );
+
+      button!.click();
+      vi.advanceTimersByTime(600);
+      fixture.detectChanges();
+
+      expect('flag_i18n_fr' in data).toBe(false);
+      expect(textOf(fixture)).toContain('Default: on');
+      vi.useRealTimers();
+    });
+
+    it('shows nothing of the kind in the default locale', () => {
+      const { fixture } = setup({ schemas: [flag], data: { _id: '1', _schema: 'root-1' } });
+      fixture.detectChanges();
+
+      expect(textOf(fixture)).not.toContain('Default:');
+    });
+  });
+
+  describe('OPTION and OPTIONS fields', () => {
+    const colors = {
+      id: 'colors',
+      name: 'colors',
+      displayName: 'Colors',
+      type: SchemaType.ENUM,
+      values: [
+        { name: 'Zebra', value: 'z' },
+        { name: 'Apple', value: 'a' },
+      ],
+    } as unknown as Schema;
+    const root = schema([
+      { name: 'color', kind: SchemaFieldKind.OPTION, source: 'colors', translatable: true } as never,
+      { name: 'tags', kind: SchemaFieldKind.OPTIONS, source: 'colors', translatable: true } as never,
+    ]);
+    const textOf = (fixture: { nativeElement: HTMLElement }) => (fixture.nativeElement.textContent ?? '').replace(/\s+/g, ' ');
+
+    it("keeps the enum's own order and leaves the shared enum as it is", () => {
+      const { component } = setup({ schemas: [root, colors] });
+      expect(
+        component
+          .schemaEnumMapByName()
+          .get('colors')
+          ?.values?.map(it => it.value),
+      ).toEqual(['z', 'a']);
+      expect((colors as unknown as { values: { value: string }[] }).values.map(it => it.value)).toEqual(['z', 'a']);
+    });
+
+    it('says which values the enum no longer has', () => {
+      const data: ContentData = { _id: '1', _schema: 'root-1', color: 'gone', tags: ['a', 'old', 'older'] };
+      const { fixture } = setup({ schemas: [root, colors], data });
+      fixture.detectChanges();
+
+      expect(textOf(fixture)).toContain("'gone' was removed from Colors: the API leaves it out.");
+      expect(textOf(fixture)).toContain("'old', 'older' were removed from Colors: the API leaves them out.");
+    });
+
+    it('keeps the values the enum no longer has until Remove takes them out', () => {
+      vi.useFakeTimers();
+      const data: ContentData = { _id: '1', _schema: 'root-1', color: 'gone', tags: ['a', 'old'] };
+      const { component } = setup({ schemas: [root, colors], data });
+      const [color, tags] = (root.fields ?? []) as SchemaField[];
+
+      component.form.controls['tags'].markAsDirty();
+      vi.advanceTimersByTime(600);
+      expect(data['color']).toBe('gone');
+      expect(data['tags']).toEqual(['a', 'old']);
+
+      component.removeUnlistedOptions(color);
+      component.removeUnlistedOptions(tags);
+      vi.advanceTimersByTime(600);
+      expect('color' in data).toBe(false);
+      expect(data['tags']).toEqual(['a']);
+      expect(component.unlistedOptionsMessage(color)).toBeUndefined();
+      expect(component.unlistedOptionsMessage(tags)).toBeUndefined();
+      vi.useRealTimers();
+    });
+
+    it("names the default locale's values in another locale's placeholder", () => {
+      const data: ContentData = { _id: '1', _schema: 'root-1', color: 'a', tags: ['z', 'a'] };
+      const { component } = setup({ schemas: [root, colors], data, locale: { id: 'fr', name: 'French' } });
+      const [color, tags] = (root.fields ?? []) as SchemaField[];
+
+      expect(component['optionPlaceholder'](color)).toBe('Apple');
+      expect(component['optionPlaceholder'](tags)).toBe('Zebra, Apple');
+    });
+
+    it("stores an OPTIONS selection in the enum's order, whatever the order it was picked in", () => {
+      vi.useFakeTimers();
+      const data: ContentData = { _id: '1', _schema: 'root-1' };
+      const { fixture, component } = setup({ schemas: [root, colors], data });
+      fixture.detectChanges();
+
+      component.form.controls['tags'].setValue(['a', 'gone', 'z']);
+      vi.advanceTimersByTime(600);
+
+      expect(data['tags']).toEqual(['z', 'a', 'gone']);
+      vi.useRealTimers();
+    });
+
+    it('names the values in a block preview', () => {
+      const { component } = setup({ schemas: [root, colors] });
+      const previewSchema = {
+        previewField: 'tags',
+        fields: [{ name: 'tags', kind: SchemaFieldKind.OPTIONS, source: 'colors' }],
+      } as unknown as SchemaComponent;
+      expect(component.previewText({ _id: '1', _schema: 'x', tags: ['a', 'gone'] }, previewSchema, 'en')).toBe('Apple, gone');
+      expect(component.previewText({ _id: '1', _schema: 'x', tags: ['a', 'z'] }, previewSchema, 'en')).toBe('Zebra, Apple');
+    });
+  });
+
+  describe('LINK, REFERENCE and ASSET fields', () => {
+    const root = schema([
+      { name: 'title', kind: SchemaFieldKind.TEXT } as never,
+      { name: 'link', kind: SchemaFieldKind.LINK } as never,
+      { name: 'ref', kind: SchemaFieldKind.REFERENCE } as never,
+      { name: 'asset', kind: SchemaFieldKind.ASSET } as never,
+    ]);
+
+    it('stores no value for a picker nobody filled when another field changes', () => {
+      vi.useFakeTimers();
+      const data: ContentData = { _id: '1', _schema: 'root-1' };
+      const { fixture, component } = setup({ schemas: [root], data });
+      fixture.detectChanges();
+
+      component.form.controls['title'].setValue('Hello');
+      vi.advanceTimersByTime(600);
+
+      expect(data).toEqual({ _id: '1', _schema: 'root-1', title: 'Hello' });
+      vi.useRealTimers();
+    });
+
+    it('refuses a link that runs script', () => {
+      const { fixture, component } = setup({ schemas: [root] });
+      fixture.detectChanges();
+      const uri = component.form.get(['link', 'uri'])!;
+
+      uri.setValue('javascript:alert(1)');
+
+      expect(uri.errors).toEqual({ unsafeUrl: { scheme: 'javascript' } });
+    });
+  });
+
   describe('previewText', () => {
+    it('shows a BOOLEAN preview field as Yes or No', () => {
+      const { component } = setup({ locale: { id: 'fr', name: 'French' } });
+      const previewSchema = {
+        previewField: 'on',
+        fields: [{ name: 'on', kind: 'boolean', translatable: true }],
+      } as unknown as SchemaComponent;
+      expect(component.previewText({ _id: '1', _schema: 'x', on: true }, previewSchema, 'fr')).toBe('Yes');
+      expect(component.previewText({ _id: '1', _schema: 'x', on: true, on_i18n_fr: false }, previewSchema, 'fr')).toBe('No');
+    });
+
     it('returns the base value on the default locale', () => {
       const { component } = setup();
       const previewSchema = { previewField: 'title', fields: [{ name: 'title', translatable: true }] } as unknown as SchemaComponent;
@@ -418,6 +769,14 @@ describe('EditDocumentSchemaComponent', () => {
       const previewSchema = { previewField: 'title', fields: [{ name: 'title', translatable: true }] } as unknown as SchemaComponent;
       const content = { _id: '1', _schema: 'x', title: 'Hello', title_i18n_fr: 'Bonjour' };
       expect(component.previewText(content, previewSchema, 'fr')).toBe('Bonjour');
+    });
+
+    it('falls back to the default locale value when the locale has none, as the API serves it', () => {
+      const { component } = setup({ locale: { id: 'fr', name: 'French' } });
+      const previewSchema = { previewField: 'title', fields: [{ name: 'title', translatable: true }] } as unknown as SchemaComponent;
+
+      expect(component.previewText({ _id: '1', _schema: 'x', title: 'Hello' }, previewSchema, 'fr')).toBe('Hello');
+      expect(component.previewText({ _id: '1', _schema: 'x', title: 'Hello', title_i18n_fr: '' }, previewSchema, 'fr')).toBe('');
     });
 
     it('returns undefined when the schema has no previewField', () => {

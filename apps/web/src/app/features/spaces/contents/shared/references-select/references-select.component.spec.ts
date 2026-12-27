@@ -23,7 +23,7 @@ describe('ReferencesSelectComponent', () => {
     TestBed.configureTestingModule({
       providers: [
         { provide: HlmDialogService, useValue: { open } },
-        { provide: SpaceStore, useValue: { contentById } },
+        { provide: SpaceStore, useValue: { contentById, contentsLoaded: signal(true) } },
       ],
     });
     const fb = TestBed.inject(FormBuilder);
@@ -78,6 +78,26 @@ describe('ReferencesSelectComponent', () => {
     expect(component.contents()).toEqual(selected);
     expect(form.length).toBe(1);
     expect(form.at(0).value).toEqual({ uri: 'c1', kind: SchemaFieldKind.REFERENCE });
+  });
+
+  it('adds each document once, tells the dialog what is already there, and drops a stored duplicate', () => {
+    const known = [doc('c1', 'First'), doc('c2', 'Second')];
+    const { component, open, form } = setup(['c1', 'c1'], known);
+    open.mockReturnValue({ closed$: of([known[0], known[1]]) });
+
+    component.openReferenceSelectDialog();
+
+    expect(open.mock.calls[0][1].context.picked).toEqual(['c1', 'c1']);
+    expect(component.ids()).toEqual(['c1', 'c2']);
+    expect(form.value.map(it => it.uri)).toEqual(['c1', 'c2']);
+  });
+
+  it('shows the ids whose document was deleted, to remove', () => {
+    const { component } = setup(['c1', 'gone'], [doc('c1', 'First')]);
+
+    expect(component.missingIds()).toEqual(['gone']);
+    component.deleteReference('gone');
+    expect(component.missingIds()).toEqual([]);
   });
 
   it('deleteReference() removes the document by id', () => {

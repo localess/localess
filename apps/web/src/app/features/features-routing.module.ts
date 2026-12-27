@@ -59,7 +59,7 @@ const routes: Routes = [
             data: {
               breadcrumb: {
                 label: 'Translations',
-                helpUrl: 'https://localess.org/docs/translations',
+                helpUrl: 'https://localess.app/docs/translations',
               } satisfies BreadcrumbItem,
             },
           },
@@ -71,7 +71,7 @@ const routes: Routes = [
             data: {
               breadcrumb: {
                 label: 'Contents',
-                helpUrl: 'https://localess.org/docs/content',
+                helpUrl: 'https://localess.app/docs/content',
               } satisfies BreadcrumbItem,
             },
           },
@@ -83,7 +83,7 @@ const routes: Routes = [
             data: {
               breadcrumb: {
                 label: 'Assets',
-                helpUrl: 'https://localess.org/docs/assets',
+                helpUrl: 'https://localess.app/docs/assets',
               } satisfies BreadcrumbItem,
             },
           },
@@ -95,7 +95,7 @@ const routes: Routes = [
             data: {
               breadcrumb: {
                 label: 'Schemas',
-                helpUrl: 'https://localess.org/docs/schemas',
+                helpUrl: 'https://localess.app/docs/schemas',
               } satisfies BreadcrumbItem,
             },
           },

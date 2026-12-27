@@ -42,8 +42,6 @@ import {
   uuid,
 } from 'drizzle-orm/pg-core';
 
-import { OAUTH_PROVIDERS } from '../config/oauth-providers.js';
-
 /*
  * Every id is a UUIDv7 (`newUuid()`, see docs/roadmap/firebase-migration-uuidv7.md). What other rows, customer code,
  * the SDK and Code as Source refer to stays human readable where it always was: a schema's `name`, a translation's
@@ -54,8 +52,8 @@ import { OAUTH_PROVIDERS } from '../config/oauth-providers.js';
  * The import rewrites every other reference to the new UUIDs.
  *
  * A column with a fixed set of values is `text({ enum })` over the list in @localess/shared (typed in TypeScript) plus a
- * CHECK from the same list (refused by the database): UPPERCASE values, except identifiers of external things (OAuth
- * providers, the password hash algorithm, file formats) and values the public API spells lowercase (translation snapshot
+ * CHECK from the same list (refused by the database): UPPERCASE values, except identifiers of external things (the
+ * password hash algorithm, file formats) and values the public API spells lowercase (translation snapshot
  * versions, as in `?version=draft`). Adding a value is a generated migration.
  *
  * Content and asset keys are (space_id, id): the export/import tasks reuse the ids of an export in another space.
@@ -131,26 +129,12 @@ export const userCredentials = pgTable(
       .references(() => users.id, { onDelete: 'cascade' }),
     passwordHash: text('password_hash').notNull(),
     hashAlgo: text('hash_algo', { enum: values(HASH_ALGORITHMS) }).notNull(),
+    // Someone else chose this password (generated on first boot, LOCALESS_ADMIN_PASSWORD, Add User): until the user sets
+    // their own, every App API route but changing it is refused (AuthGuard).
+    passwordChangeRequired: boolean('password_change_required').notNull().default(false),
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
   },
   t => [oneOf('user_credentials_hash_algo_check', t.hashAlgo, HASH_ALGORITHMS)],
-);
-
-export const userIdentities = pgTable(
-  'user_identities',
-  {
-    userId: uuid('user_id')
-      .notNull()
-      .references(() => users.id, { onDelete: 'cascade' }),
-    provider: text('provider', { enum: values(OAUTH_PROVIDERS) }).notNull(),
-    providerSubject: text('provider_subject').notNull(),
-    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
-  },
-  t => [
-    primaryKey({ columns: [t.provider, t.providerSubject] }),
-    index('user_identities_user_idx').on(t.userId),
-    oneOf('user_identities_provider_check', t.provider, OAUTH_PROVIDERS),
-  ],
 );
 
 export const sessions = pgTable(
@@ -170,15 +154,19 @@ export const sessions = pgTable(
   t => [index('sessions_user_idx').on(t.userId)],
 );
 
-export const passwordResetTokens = pgTable('password_reset_tokens', {
-  tokenHash: text('token_hash').primaryKey(),
-  userId: uuid('user_id')
-    .notNull()
-    .references(() => users.id, { onDelete: 'cascade' }),
-  expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
-  usedAt: timestamp('used_at', { withTimezone: true }),
-  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
-});
+export const passwordResetTokens = pgTable(
+  'password_reset_tokens',
+  {
+    tokenHash: text('token_hash').primaryKey(),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+    usedAt: timestamp('used_at', { withTimezone: true }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  t => [index('password_reset_tokens_user_idx').on(t.userId)],
+);
 
 // ---------------------------------------------------------------------------------------------------
 // Locales: every locale a space can use. Database data only, seeded and changed by migrations; the API only reads it.
@@ -187,6 +175,11 @@ export const passwordResetTokens = pgTable('password_reset_tokens', {
 export const locales = pgTable('locales', {
   id: text('id').primaryKey(),
   name: text('name').notNull(),
+  /**
+   * The name as search compares it, `searchText(name)` (`@localess/shared`): `maori` for `Māori`. Written by the
+   * migrations next to the name; a test keeps every row equal to `searchText(name)`.
+   */
+  searchName: text('search_name').notNull(),
 });
 
 // ---------------------------------------------------------------------------------------------------
@@ -358,7 +351,7 @@ export const assets = pgTable(
     index('assets_parent_idx').on(t.spaceId, t.parentId, t.kind.desc(), t.name),
     index('assets_kind_idx').on(t.spaceId, t.kind, t.name),
     oneOf('assets_kind_check', t.kind, values(AssetKind)),
-    check('assets_original_name_check', sql`(${t.kind} = 'FILE') = (${t.originalName} is not null)`),
+    check('assets_original_name_check', sql`(${t.kind} = 'file') = (${t.originalName} is not null)`),
   ],
 );
 
@@ -486,15 +479,17 @@ export const tasks = pgTable(
   },
   t => [
     index('tasks_space_idx').on(t.spaceId, t.createdAt.desc()),
+    // A user's delete sets this to null: without the index, every delete scans the tasks.
+    index('tasks_created_by_idx').on(t.createdById),
     index('tasks_queue_idx')
       .on(t.createdAt)
-      .where(sql`${t.status} = 'QUEUED'`),
+      .where(sql`${t.status} = 'queued'`),
     oneOf('tasks_kind_check', t.kind, values(TaskKind)),
     oneOf('tasks_status_check', t.status, values(TaskStatus)),
     // One running task per space (the worker's claim skips such spaces; this stops two instances racing).
     uniqueIndex('tasks_running_space_idx')
       .on(t.spaceId)
-      .where(sql`${t.status} = 'IN_PROGRESS'`),
+      .where(sql`${t.status} = 'in_progress'`),
   ],
 );
 
@@ -626,7 +621,7 @@ export const firebaseImports = pgTable(
     // At most one running import per install, whichever instance started it.
     uniqueIndex('firebase_imports_running_idx')
       .on(t.status)
-      .where(sql`${t.status} = 'RUNNING'`),
+      .where(sql`${t.status} = 'running'`),
     oneOf('firebase_imports_status_check', t.status, FIREBASE_IMPORT_STATUSES),
     uniqueIndex('firebase_imports_space_idx').on(t.spaceId),
     // One local space per Firebase space: its legacy id resolves to one space.
@@ -660,7 +655,7 @@ export const integrationSettings = pgTable(
     // The last provider error in plain words (`rejected`, `quota`).
     statusMessage: text('status_message'),
     statusAt: timestamp('status_at', { withTimezone: true }),
-    updatedBy: uuid('updated_by').references(() => users.id, { onDelete: 'set null' }),
+    updatedById: uuid('updated_by_id').references(() => users.id, { onDelete: 'set null' }),
     ...timestamps,
   },
   // No check on `id`: a new integration is a definition in @localess/shared, not a migration.
@@ -671,6 +666,6 @@ export const integrationSettings = pgTable(
 export const appSettings = pgTable('app_settings', {
   key: text('key').primaryKey(),
   value: jsonb('value').$type<unknown>().notNull(),
-  updatedBy: uuid('updated_by').references(() => users.id, { onDelete: 'set null' }),
+  updatedById: uuid('updated_by_id').references(() => users.id, { onDelete: 'set null' }),
   ...timestamps,
 });

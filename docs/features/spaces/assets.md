@@ -6,7 +6,7 @@
 
 ## Purpose
 
-Browse, upload, organise, and manage binary assets (images, videos, documents, fonts) stored by the server under `$LOCALESS_STORAGE_DIR` (`spaces/{spaceId}/assets/{assetId}/{original_name}`: the upload's file name made safe, never sent by the API, kept on a rename), with their metadata in the `assets` table. Supports folder hierarchy, drag-and-drop upload, clipboard paste upload, image resizing preview, and Unsplash integration.
+Browse, upload, organise, and manage binary assets (images, videos, documents, fonts) stored by the server in its [storage](../../deployment/configuration.md#storage), a folder or a bucket (`spaces/{spaceId}/assets/{assetId}/{original_name}`: the upload's file name made safe, never sent by the API, kept on a rename), with their metadata in the `assets` table. Supports folder hierarchy, drag-and-drop upload, clipboard paste upload, image resizing preview, and Unsplash integration.
 
 ## Route
 
@@ -29,7 +29,7 @@ apps/web/src/app/features/spaces/assets/
 
 File/folder browser driven by `SpaceStore.assetFolderId` (`null`: the root). Every folder of the space comes from `SpaceStore.assetFolders()` (`GET …/assets/folders`, live) as a map `id → folder`; the breadcrumbs are built from it (`@core/utils/folder-tree`). Supports two layout modes (**list** and **grid**) persisted in `LocalSettingsStore.assetLayout`. On a narrow screen the table drops its optional columns first (type and dates below `@md/table`, size and preview below `@lg/table`), the toolbar wraps, and the grid fits two cards of 160 px a row; the picker does the same.
 
-**Injected services:** `AssetService`, `HlmDialogService`, `TaskService`, `UnsplashService`, `NotificationService`, `SpaceStore`, `LocalSettingsStore`
+**Injected services:** `AssetService`, `HlmDialogService`, `TaskService`, `TaskNotifierService`, `UnsplashService`, `NotificationService`, `SpaceStore`, `LocalSettingsStore`
 
 **Key behaviour:**
 
@@ -55,11 +55,11 @@ File/folder browser driven by `SpaceStore.assetFolderId` (`null`: the root). Eve
 - `openEditDialog(asset)` — dispatches to `openEditFileDialog()` or `openEditFolderDialog()` by `kind`
 - `openEditFileDialog(asset)` — edit metadata: display name, alt text
 - `openEditFolderDialog(asset)` — rename folder
-- `openDeleteDialog(asset)` — delete file or folder (with cascade for folders, done by the server: the rows go in the transaction, which queues their stored files and renditions in `storage_deletions`; the storage sweeper deletes them right after the commit and retries if storage fails — see [Storage deletions](../../roadmap/database-structure.md#storage-deletions)). Before asking, it reads `GET …/assets/:assetId/usage` (`{ contents }`: how many contents' draft data holds `{ kind: 'ASSET', uri }` for the file, or any file under the folder) and, when some do, says "It is used by N contents, which will show it as missing." Deleting stays allowed; a failed count just leaves the warning out
+- `openDeleteDialog(asset)` — delete file or folder (with cascade for folders, done by the server: the rows go in the transaction, which queues their stored files and renditions in `storage_deletions`; the storage sweeper deletes them right after the commit and retries if storage fails — see [Storage deletions](../../roadmap/database-structure.md#storage-deletions)). Before asking, it reads `GET …/assets/:assetId/usage` (`{ contents }`: how many contents' draft data holds `{ kind: 'asset', uri }` for the file, or any file under the folder) and, when some do, says "It is used by N contents, which will show it as missing." Deleting stays allowed; a failed count just leaves the warning out
 - `openMoveDialog(asset)` — moves a file or a folder (with everything under it) into another folder (`AssetService.move()`: `PATCH /api/app/spaces/:s/assets/:assetId { parentId }`, `null`: the root; the same route renames, as for contents): one row on the server. The dialog is a folder tree (`ll-tree` with `selectGroups`, as the Contents Move dialog): the root and every folder from `SpaceStore.assetFolders()`, the path to where the asset is open and marked "(current)" (not a target); for a folder, itself and everything under it are left out (400 "A folder cannot be moved into itself" on the server). The filter matches a folder's name or path and keeps its parents
-- `openRegenerateMetadataDialog()` — admins only: confirms, then creates an `ASSET_REGEN_METADATA` Task (`TaskService.createAssetRegenerateMetadata()`) that reads every file's metadata again, shown in the action bar (`ll-active-tasks`) while it runs, a toast when it ends ([Tasks](tasks.md))
+- `openRegenerateMetadataDialog()` — admins only: confirms, then creates an `asset_regen_metadata` Task (`TaskService.createAssetRegenerateMetadata()`) that reads every file's metadata again, shown in the action bar (`ll-active-tasks`) while it runs, a toast when it ends ([Tasks](tasks.md))
 - `onDownload(asset)` — opens the asset `/download` route to force a browser download
-- `openUnsplashDialog()` — Unsplash integration, shown only when `UnsplashService.enabled()` (the runtime `plugins.unsplash` flag from `GET /api/config`, true when the Unsplash integration is on: `UNSPLASH_API_KEY`, or a key saved in Admin → Settings → Integrations; it updates live on an `integrations` change event) — opens `UnsplashAssetsSelectDialogComponent`. The `GET /api/app/plugins/unsplash/{search,random}` endpoints it uses require `ASSET_CREATE`, because they spend the operator's Unsplash quota. `perPage` is capped at 30, Unsplash's own maximum (`apps/server/src/modules/plugins/unsplash-paging.ts`)
+- `openUnsplashDialog()` — Unsplash integration, shown only when `UnsplashService.enabled()` (the runtime `plugins.unsplash` flag from `GET /api/config`, true when the Unsplash integration is on: `UNSPLASH_API_KEY`, or a key saved in Admin → Settings → Integrations; it updates live on an `integrations` change event) — opens `UnsplashAssetsSelectDialogComponent`. The `GET /api/app/plugins/unsplash/{search,random}` endpoints it uses require a content writer (`@RequireRole(CONTENT_WRITERS)`), because they spend the operator's Unsplash quota. `perPage` is capped at 30, Unsplash's own maximum (`apps/server/src/modules/plugins/utils/unsplash-paging.ts`)
 
 ## CDN Asset Endpoint
 
@@ -67,9 +67,9 @@ File/folder browser driven by `SpaceStore.assetFolderId` (`null`: the root). Eve
 
 | Route | Serves |
 |---|---|
-| `GET /api/v1/spaces/{spaceId}/assets/{assetId}` | A rendition. Accepts `w`, `h`, `q`, `f`, `fit`, `thumbnail`. **Re-encodes a still raster at its format default quality even with no parameters.** |
-| `GET /api/v1/spaces/{spaceId}/assets/{assetId}/original` | The stored bytes, exactly as uploaded, `inline` for safe types (see below). No parameters. |
-| `GET /api/v1/spaces/{spaceId}/assets/{assetId}/download` | The stored bytes, as an attachment. No parameters. |
+| `GET /api/cdn/v1/spaces/{spaceId}/assets/{assetId}` | A rendition. Accepts `w`, `h`, `q`, `f`, `fit`, `thumbnail`. **Re-encodes a still raster at its format default quality even with no parameters.** |
+| `GET /api/cdn/v1/spaces/{spaceId}/assets/{assetId}/original` | The stored bytes, exactly as uploaded, `inline` for safe types (see below). No parameters. |
+| `GET /api/cdn/v1/spaces/{spaceId}/assets/{assetId}/download` | The stored bytes, as an attachment. No parameters. |
 
 No auth required (public). Responses are cached for 365 days (`Cache-Control: public, max-age=31536000`).
 
@@ -311,19 +311,19 @@ Omitting `w`/`h` does **not** return the untouched original — a still raster i
 
 > See [V1 API — Asset resize combinations](../../v1-api.md) for the full implementation detail.
 
-Generated renditions are cached in storage under `spaces/{spaceId}/assets/{assetId}/renditions/` (`w400.jpg`, `w200-frame.webp`, see [CDN caching](../../cdn-caching.md)) and deleted with the asset. There is no CDN in front by default; the `Cache-Control` headers above take effect once a CDN or caching reverse proxy is put in front.
+Transforms run in the request and are never stored on the server (see [CDN caching](../../cdn-caching.md#transforms-are-not-stored)): only the platform thumbnail and preview are, under `spaces/{spaceId}/assets/{assetId}/renditions/`, deleted with the asset. There is no CDN in front by default; the `Cache-Control` headers above take effect once a CDN or caching reverse proxy is put in front.
 
 ## Thumbnail
 
 Every list, grid card and Asset field shows the platform thumbnail: `GET /api/app/spaces/{spaceId}/assets/{assetId}/thumbnail` (App API, any role).
 
 - **What:** one WebP per asset, the longest side at most 512 px, never enlarged, quality 75 (transparency kept): the first frame of an animation, a frame of a video, an SVG rasterised. About 16 KB on average for photos, screenshots and logos.
-- **When:** generated on the first request, for every asset (uploads, Firebase imports, space templates); requests that arrive together (a grid and a list, two tabs) share one generation and one write. Not on upload: a background job racing the first request wrote the file twice, and most of its work was for files nobody opened. Stored as `renditions/thumbnail.webp`, even with `LOCALESS_RENDITION_CACHE=off`.
+- **When:** generated on the first request, for every asset (uploads, Firebase imports, space templates); requests that arrive together (a grid and a list, two tabs) share one generation and one write. Not on upload: a background job racing the first request wrote the file twice, and most of its work was for files nobody opened. Stored as `renditions/thumbnail.webp`.
 - **Caching:** `Cache-Control: private, max-age=31536000, immutable` and an ETag from the original's md5: an asset's bytes never change.
 - **None:** `404` for a folder or a file that is neither an image nor a video, or one that can't be read; the platform shows the file's icon.
 - **Why 512 px:** a grid card is up to 320 px wide, so 512 is sharp on 2× screens everywhere but the widest cards. Changing the size or quality needs the stored `thumbnail.webp` files deleted.
 
-The public CDN API is unchanged: customer sites keep `?w=` and `?thumbnail` on `GET /api/v1/…/assets/{assetId}`.
+The public CDN API is unchanged: customer sites keep `?w=` and `?thumbnail` on `GET /api/cdn/v1/…/assets/{assetId}`.
 
 ## Image Preview
 
@@ -331,7 +331,7 @@ The preview dialog (`ImagePreviewDialogComponent`, opened from the list, the gri
 
 | Route | What |
 |---|---|
-| `GET /api/app/spaces/{spaceId}/assets/{assetId}/preview` | An image: WebP, the longest side at most 2048 px, never enlarged (a smaller image keeps its size, only re-encoded), quality 85. Generated the first time it is previewed, not on upload, and stored as `renditions/preview.webp`, even with `LOCALESS_RENDITION_CACHE=off`. An SVG (vector) and an animation (it plays) are served as stored. `404` for anything else. |
+| `GET /api/app/spaces/{spaceId}/assets/{assetId}/preview` | An image: WebP, the longest side at most 2048 px, never enlarged (a smaller image keeps its size, only re-encoded), quality 85. Generated the first time it is previewed, not on upload, and stored as `renditions/preview.webp`. An SVG (vector) and an animation (it plays) are served as stored. `404` for anything else. |
 | `GET /api/app/spaces/{spaceId}/assets/{assetId}/original` | The stored file, with Range requests; inline only where that can't script, an SVG under a sandboxing CSP, as on the CDN API. |
 | `GET /api/app/spaces/{spaceId}/assets/{assetId}/download` | The stored file as an attachment named `name` + `extension` (also the Download action of the list). |
 
@@ -363,5 +363,5 @@ The Asset/Assets content fields show thumbnails for images and videos (`filePrev
 | `AssetService` | `/api/app/spaces/:s/assets`: live reads, folder create, multipart file upload, rename/edit, move, delete |
 | `TaskService` | Create the Regenerate Metadata task |
 | `UnsplashService` | Unsplash search/random via `/api/app/plugins/unsplash/*` |
-| `NotificationService` | Snackbar feedback |
+| `NotificationService` | Toast feedback |
 | `SpaceStore` | Current space + `assetFolderId` (the folder shown) |

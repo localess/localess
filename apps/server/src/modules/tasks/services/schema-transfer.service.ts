@@ -8,7 +8,7 @@ import { SpaceLookupRepository } from '../../../shared/repositories/space-lookup
 import { schemasByName, toSchema } from '../../../shared/transformers/schema.transformer.js';
 import { docSchemaToExport, planSchemaPush } from '../../../shared/utils/schema.utils.js';
 import { SchemaTransferRepository } from '../repositories/schema-transfer.repository.js';
-import { LINES_ENTRY, writeLocalessFile } from '../utils/localess-file.js';
+import { LINES_ENTRY, type LocalessFile, writeLocalessFile } from '../utils/localess-file.js';
 import { exportFileName, formatCounts, taskFileKey, type TaskOutcome, type TaskProblem } from '../utils/task.utils.js';
 import type { TaskProgressReporter } from '../utils/task-progress.js';
 import { ImportFileService } from './import-file.service.js';
@@ -39,7 +39,7 @@ export class SchemaTransferService {
     const space = await this.spaceLookupRepository.findOne(task.spaceId);
     if (!space) throw new NotFoundException('Space not found');
     const rows = await this.schemaTransferRepository.findAllByName(task.spaceId);
-    await this.taskLogService.log(task, 'INFO', `exporting all ${rows.length} schemas`);
+    await this.taskLogService.log(task, 'info', `exporting all ${rows.length} schemas`);
     await progress.report('Writing', 0, rows.length);
     async function* lines(): AsyncIterable<object> {
       for (const row of rows) {
@@ -52,13 +52,13 @@ export class SchemaTransferService {
     const size = await writeLocalessFile(
       this.storage,
       taskFileKey(task, name),
-      { kind: 'SCHEMA', source, count: rows.length },
-      LINES_ENTRY.SCHEMA,
+      { kind: 'schema', source, count: rows.length },
+      LINES_ENTRY.schema,
       lines(),
     );
     await progress.report('Writing', rows.length, rows.length);
     await progress.flush();
-    return { status: 'FINISHED', file: { name, size } };
+    return { status: 'finished', file: { name, size } };
   }
 
   /**
@@ -67,13 +67,15 @@ export class SchemaTransferService {
    */
   async import(task: TaskEntity, progress: TaskProgressReporter): Promise<TaskOutcome> {
     await progress.report('Reading file', 0);
-    const opened = await this.importFileService.open(task, 'SCHEMA');
-    if (!('lines' in opened)) return opened;
+    return this.importFileService.read(task, 'schema', file => this.importLines(task, file, progress));
+  }
+
+  private async importLines(task: TaskEntity, file: LocalessFile, progress: TaskProgressReporter): Promise<TaskOutcome> {
     const incoming: SchemaExport[] = [];
     const problems: TaskProblem[] = [];
     let problemCount = 0;
     const seen = new Set<string>();
-    for await (const { index, value } of opened.lines()) {
+    for await (const { index, value } of file.lines()) {
       const line = zSchemaLine.safeParse(value);
       if (!line.success) {
         for (const issue of line.error.issues) {
@@ -95,7 +97,7 @@ export class SchemaTransferService {
     if (problemCount) return this.importFileService.refused(task, problemCount, problems);
     await progress.report('Checking', 0, incoming.length);
     const rows = await this.schemaTransferRepository.findAll(task.spaceId);
-    const plan = planSchemaPush(schemasByName(rows), incoming, 'upsert');
+    const plan = planSchemaPush(schemasByName(rows), incoming);
     if (plan.errors.length) return this.importFileService.refused(task, plan.errors.length, plan.errors.map(toProblem));
     await progress.report('Writing', 0, incoming.length);
     const lost = await this.schemaTransferRepository.applyImport(task.spaceId, plan);
@@ -104,9 +106,9 @@ export class SchemaTransferService {
     await progress.flush();
     await this.taskLogService.log(
       task,
-      'INFO',
+      'info',
       formatCounts({ created: plan.creates.length, updated: plan.updates.length, unchanged: plan.unchanged.length, skipped: 0 }),
     );
-    return { status: 'FINISHED' };
+    return { status: 'finished' };
   }
 }

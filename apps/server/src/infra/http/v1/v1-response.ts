@@ -31,5 +31,10 @@ export function sendV1Error(
     .send(JSON.stringify({ ...(options.details === undefined ? {} : { details: options.details }), message, status: STATUS[code] }));
 }
 
+/** A body the zod schema refuses, as `details`: where each problem is (`['schemas', 0, 'id']`, empty for the body itself) and what it is. */
+export const bodyIssues = (error: { issues: { path: PropertyKey[]; message: string }[] }) => ({
+  issues: error.issues.map(({ path, message }) => ({ path, message })),
+});
+
 /** Same as Express `encodeURIComponent` re-insertion in `cv` redirects (see functions/src/v1/cdn.ts `q`). */
 export const q = (value: unknown): string => encodeURIComponent(String(value));

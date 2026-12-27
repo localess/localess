@@ -36,7 +36,7 @@ test.describe('Contents → a prepared space with every field kind', () => {
     const cdn = new Cdn(request, api, space.id);
     for (const locale of FIELDS.locales) {
       const plain = (await cdn.get({ id: ids[FIELDS.documents.plain] }, { version: 'draft', locale })).body?.data;
-      expect(plain, `plain ${locale}`).toMatchObject({ ...FIELDS.plain, reference: { kind: 'REFERENCE', uri: ids['Alpha'] } });
+      expect(plain, `plain ${locale}`).toMatchObject({ ...FIELDS.plain, reference: { kind: 'reference', uri: ids['Alpha'] } });
       const own = (await cdn.get({ id: ids[FIELDS.documents.translated] }, { version: 'draft', locale })).body?.data;
       expect(own, `translated ${locale}`).toMatchObject(translated(locale));
       const nested = (await cdn.get({ id: ids[FIELDS.documents.nested] }, { version: 'draft', locale })).body?.data as Data;
@@ -103,7 +103,7 @@ test.describe('Contents → a prepared space with every field kind', () => {
     await expect(contents.field('Number')).toHaveValue('99');
     const data = (await contentById(api, space.id, id)).data as Data;
     expect(data).toMatchObject({ text_i18n_de: 'Geändert', number_i18n_de: 99, option_i18n_de: 'blue' });
-    expect(data['link_i18n_de']).toMatchObject({ kind: 'LINK', type: 'content', uri: ids['Gamma'] });
+    expect(data['link_i18n_de']).toMatchObject({ kind: 'link', type: 'content', uri: ids['Gamma'] });
     const files = await api.everyPageOf<{ id: string; name: string }>(
       `/api/app/spaces/${space.id}/assets?parentId=${await mediaId(api, space.id)}`,
     );
@@ -248,11 +248,11 @@ test.describe('Contents → a prepared space with every field kind', () => {
       boolean: true,
       option: 'red',
       options: ['green', 'blue'],
-      link: { kind: 'LINK', type: 'url', uri: 'https://example.com/fresh' },
-      reference: { kind: 'REFERENCE', uri: ids['Alpha'] },
+      link: { kind: 'link', type: 'url', uri: 'https://example.com/fresh' },
+      reference: { kind: 'reference', uri: ids['Alpha'] },
       references: [
-        { kind: 'REFERENCE', uri: ids['Beta'] },
-        { kind: 'REFERENCE', uri: ids['Gamma'] },
+        { kind: 'reference', uri: ids['Beta'] },
+        { kind: 'reference', uri: ids['Gamma'] },
       ],
       block: { _schema: 'cardplain', title: 'Fresh block' },
       blocks: [{ _schema: 'cardplain', title: 'Fresh blocks 1' }],
@@ -263,7 +263,7 @@ test.describe('Contents → a prepared space with every field kind', () => {
       type: 'doc',
       content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Fresh rich text' }] }],
     });
-    expect((data['asset'] as { kind: string }).kind).toBe('ASSET');
+    expect((data['asset'] as { kind: string }).kind).toBe('asset');
     expect(data['assets']).toHaveLength(2);
     expect((await cdn.get({ id: ids['Fresh'] }, { version: 'draft' })).body?.data).toMatchObject(expected);
     await page.reload();

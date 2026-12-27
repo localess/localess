@@ -33,10 +33,9 @@ export class FormErrorHandlerService {
             return `Should contain with a-z, A-Z, 0-9, - and underscore (_). Should start with a-z and end with a-z or A-Z or 0-9.`;
           case `^${CommonPattern.ID}$`:
             return `Should contain only a-z, A-Z, 0-9, hyphen (-), dot (.) and underscore (_). Should start with a-z or A-Z and end with a-z or A-Z or 0-9.`;
-          case `^${CommonPattern.SCHEMA_ID}$`:
-            return `Should contain only a-z, A-Z, and 0-9. Should start with a-z or A-Z and end with a-z or A-Z or 0-9.`;
           case `^${CommonPattern.ENUM_VALUE}$`:
-            return `Should contain only a-z, A-Z, 0-9 and underscore (_). Should start with a-z and end with a-z or A-Z or 0-9.`;
+            return `Should contain only a-z, A-Z, 0-9, hyphen (-) and underscore (_). Should start with a letter and end with a letter or a digit.`;
+          // A schema name follows the same pattern (SCHEMA_NAME_PATTERN), with its own length limit.
           case String(TRANSLATION_KEY_PATTERN):
             return 'Should contain only a-z, A-Z, 0-9, dot (.), hyphen (-) and underscore (_). Should start with a letter and end with a letter or a digit.';
           case CommonPattern.SCHEMA_FIELD_NAME_TRANSLATION:
@@ -71,6 +70,27 @@ export class FormErrorHandlerService {
       }
       if (errors['requireObject']) {
         return `Choose value from the drop-down.`;
+      }
+      if (errors['duplicateEnumValue']) {
+        return `The value '${errors['duplicateEnumValue'].value}' is used twice.`;
+      }
+      if (errors['unsafeUrl']) {
+        return `A link can't be a ${errors['unsafeUrl'].scheme}: URL: it would run script on the site.`;
+      }
+      if (errors['wholeNumber']) {
+        return `Should be a whole number.`;
+      }
+      if (errors['fieldRange']) {
+        return `${errors['fieldRange'].message}.`;
+      }
+      if (errors['typeNameTaken']) {
+        const { typeName, other, otherTypeName } = errors['typeNameTaken'];
+        return typeName === otherTypeName
+          ? `Takes the name ${typeName} in types and components, as the schema '${other}' does.`
+          : `Takes the name ${typeName} in types and components, which differs only in case from ${otherTypeName} of the schema '${other}'.`;
+      }
+      if (errors['reservedPrefix']) {
+        return `Names starting with ${errors['reservedPrefix'].prefix} are reserved.`;
       }
       if (errors['reservedName']) {
         return `The value is already reserved.`;

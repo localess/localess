@@ -124,7 +124,7 @@ test.describe('Admin → Spaces', () => {
       await api.createTranslation(space.id, { key: 'gone.with.space', locales: { en: 'Bye' } });
       await api.publishTranslations(space.id);
       const { token } = await api.createToken(space.id, { name: 'Website', type: 'public' });
-      const cdn = () => request.get(`/api/v1/spaces/${space.id}/translations/en?token=${token}`);
+      const cdn = () => request.get(`/api/cdn/v1/spaces/${space.id}/translations/en?token=${token}`);
       const spaces = new AdminSpacesPage(page);
 
       // Pre-check: listed, readable, with content.

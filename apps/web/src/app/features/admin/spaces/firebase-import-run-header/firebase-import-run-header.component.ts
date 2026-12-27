@@ -20,8 +20,8 @@ export class FirebaseImportRunHeaderComponent {
   /** Importing, Failed, Imported, or Imported with its warnings counted. */
   readonly statusText = computed(() => {
     const run = this.run();
-    if (run.status === 'RUNNING') return 'Importing';
-    if (run.status === 'FAILED') return 'Failed';
+    if (run.status === 'running') return 'Importing';
+    if (run.status === 'failed') return 'Failed';
     const warnings = this.warningCount();
     return warnings ? `Imported · ${warnings} ${warnings === 1 ? 'warning' : 'warnings'}` : 'Imported';
   });

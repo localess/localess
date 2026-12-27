@@ -3,6 +3,9 @@
     <legend hlmFieldLegend class="flex w-full justify-between">
       <span>
         {{ component().displayName || component().name }}
+        @if (required()) {
+          <span class="text-destructive" aria-hidden="true">*</span><span class="sr-only">(required)</span>
+        }
         @if (component().translatable) {
           <ng-icon hlm size="sm" name="lucideLanguages" hlmTooltip="The field is translatable" />
         }
@@ -23,7 +26,7 @@
     }
     <hlm-field-separator />
     <div hlmItemGroup role="list" class="gap-2" cdkDropList [cdkDropListDisabled]="locked()" (cdkDropListDropped)="assetDropDrop($event)">
-      @for (asset of assets(); track asset.id) {
+      @for (asset of assets(); track $index) {
         <div
           hlmItem
           variant="outline"
@@ -57,6 +60,9 @@
                 | W{{ metadata.width }} x H{{ metadata.height }}
               }
             </p>
+            @if (mismatch(asset); as message) {
+              <p class="text-destructive text-sm">{{ message }}</p>
+            }
           </div>
           <div role="none" hlmItemActions (click)="$event.preventDefault(); $event.stopImmediatePropagation()">
             <button
@@ -84,6 +90,26 @@
         </div>
       }
     </div>
+    @for (id of missingIds(); track $index) {
+      <div hlmItem variant="outline" role="listitem">
+        <div hlmItemContent class="min-w-0 overflow-hidden">
+          <div hlmItemTitle class="text-destructive">The file this field points to was deleted.</div>
+          <p hlmItemDescription class="line-clamp-1 truncate">Remove it, or pick another.</p>
+        </div>
+        <div role="none" hlmItemActions>
+          <button
+            hlmBtn
+            size="icon"
+            variant="outline"
+            [disabled]="locked()"
+            (click)="deleteAsset(id)"
+            hlmTooltip="Remove"
+            aria-label="Remove">
+            <ng-icon hlm size="sm" name="lucideTrash" />
+          </button>
+        </div>
+      </div>
+    }
     @if (form().errors; as errors) {
       <hlm-field-error>{{ fe.errors(errors) }}</hlm-field-error>
     }

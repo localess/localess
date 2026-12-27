@@ -63,15 +63,15 @@ export class FirebaseImportService implements OnApplicationBootstrap, OnApplicat
   /** Stops a running import: failed at the stage it reached; the half-imported space is deleted like any failed one. */
   async cancel(id: string, user: UserEntity): Promise<FirebaseImport> {
     const run = await this.requireRun(id);
-    const cancelled = run.status === 'RUNNING' && (await this.failAtCurrentStage(run, `Cancelled by ${user.email}`));
+    const cancelled = run.status === 'running' && (await this.failAtCurrentStage(run, `Cancelled by ${user.email}`));
     if (!cancelled) throw new ConflictException('The import is not running');
     return this.findOne(id);
   }
 
   /** False when the run ended meanwhile. */
   private failAtCurrentStage(run: FirebaseImportEntity, message: string): Promise<boolean> {
-    const current = run.stages.find(it => it.status === 'RUNNING') ?? run.stages.find(it => it.status === 'PENDING') ?? run.stages[0];
-    const stages = run.stages.map(it => (it.stage === current.stage ? { ...it, status: 'FAILED' as const, error: message } : it));
+    const current = run.stages.find(it => it.status === 'running') ?? run.stages.find(it => it.status === 'pending') ?? run.stages[0];
+    const stages = run.stages.map(it => (it.stage === current.stage ? { ...it, status: 'failed' as const, error: message } : it));
     return this.firebaseImportRepository.fail(run.id, stages);
   }
 
@@ -125,8 +125,8 @@ export class FirebaseImportService implements OnApplicationBootstrap, OnApplicat
       origin: client.origin,
       sourceSpaceId,
       sourceSpaceName: source.name,
-      status: 'RUNNING',
-      stages: FIREBASE_IMPORT_STAGES.map(stage => ({ stage, status: 'PENDING' as const, count: 0 })),
+      status: 'running',
+      stages: FIREBASE_IMPORT_STAGES.map(stage => ({ stage, status: 'pending' as const, count: 0 })),
       startedBy: { name: user.displayName ?? user.email, email: user.email },
     });
     // In the background: the caller polls GET /:id. The runner records every outcome itself.

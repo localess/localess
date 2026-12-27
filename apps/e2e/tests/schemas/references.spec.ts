@@ -15,7 +15,7 @@ test.describe('Schemas → references between schemas', () => {
       { name: 'Green', value: 'green' },
     ]);
     const pageName = uniqueId('Page');
-    const root = await api.createSchema(space.id, { name: pageName, type: 'ROOT', fields: [{ name: 'color', kind: 'TEXT' }] });
+    const root = await api.createSchema(space.id, { name: pageName, type: 'root', fields: [{ name: 'color', kind: 'text' }] });
     const doc = await api.createDocument(space.id, { name: 'Home', slug: 'home', schema: pageName });
     const schemas = new SchemasPage(page);
 
@@ -28,12 +28,12 @@ test.describe('Schemas → references between schemas', () => {
     await schemas.save();
 
     // Post-check: the API, then the content editor's options, and the stored choice.
-    expect((await schemaNamed(api, space.id, pageName))?.fields?.[0]).toMatchObject({ kind: 'OPTION', source: colors });
+    expect((await schemaNamed(api, space.id, pageName))?.fields?.[0]).toMatchObject({ kind: 'option', source: colors });
     const contents = new ContentsPage(page);
     await contents.gotoDocument(space.id, doc.id);
     await contents.field('Color').click();
-    // Sorted by name in the content editor, whatever their order in the enum (TEST-PLAN.md, open findings).
-    await expect(page.getByRole('option')).toHaveText([/Green/, /Red/]);
+    // In the enum's own order, not sorted by name.
+    await expect(page.getByRole('option')).toHaveText([/Red/, /Green/]);
     await page.keyboard.press('Escape');
     await contents.chooseOption('Color', 'Green');
     await contents.save();
@@ -43,9 +43,9 @@ test.describe('Schemas → references between schemas', () => {
 
   test('a Schemas field allows Node blocks; the content editor adds one', async ({ page, api, space }) => {
     const card = uniqueId('Card');
-    await api.createSchema(space.id, { name: card, type: 'NODE', displayName: 'Card', fields: [{ name: 'heading', kind: 'TEXT' }] });
+    await api.createSchema(space.id, { name: card, type: 'node', displayName: 'Card', fields: [{ name: 'heading', kind: 'text' }] });
     const pageName = uniqueId('Page');
-    const root = await api.createSchema(space.id, { name: pageName, type: 'ROOT', fields: [{ name: 'blocks', kind: 'TEXT' }] });
+    const root = await api.createSchema(space.id, { name: pageName, type: 'root', fields: [{ name: 'blocks', kind: 'text' }] });
     const doc = await api.createDocument(space.id, { name: 'Home', slug: 'home', schema: pageName });
     const schemas = new SchemasPage(page);
 
@@ -59,7 +59,7 @@ test.describe('Schemas → references between schemas', () => {
     await schemas.save();
 
     // Post-check: the API; the content editor offers the block and adds it.
-    expect((await schemaNamed(api, space.id, pageName))?.fields?.[0]).toMatchObject({ kind: 'SCHEMAS', schemas: [card] });
+    expect((await schemaNamed(api, space.id, pageName))?.fields?.[0]).toMatchObject({ kind: 'schemas', schemas: [card] });
     const contents = new ContentsPage(page);
     await contents.gotoDocument(space.id, doc.id);
     await page.getByRole('button', { name: 'Add Schema at the end' }).click();
@@ -72,15 +72,15 @@ test.describe('Schemas → references between schemas', () => {
   test('refuses a reference to the wrong type of schema (server rule)', async ({ api, space, request }) => {
     const pageName = uniqueId('Page');
     const other = uniqueId('Other');
-    await api.createSchema(space.id, { name: other, type: 'ROOT' });
-    const root = await api.createSchema(space.id, { name: pageName, type: 'ROOT' });
+    await api.createSchema(space.id, { name: other, type: 'root' });
+    const root = await api.createSchema(space.id, { name: pageName, type: 'root' });
     const put = (fields: unknown[]) => request.put(`/api/app/spaces/${space.id}/schemas/${root.id}`, { headers: CSRF, data: { fields } });
 
     // A Root schema as a block, and a Root schema as an option source: both refused, with the reason.
-    const asBlock = await put([{ name: 'blocks', kind: 'SCHEMAS', schemas: [other] }]);
+    const asBlock = await put([{ name: 'blocks', kind: 'schemas', schemas: [other] }]);
     expect(asBlock.status()).toBe(400);
     expect(await asBlock.text()).toContain("field 'blocks' allows");
-    const asSource = await put([{ name: 'color', kind: 'OPTION', source: other }]);
+    const asSource = await put([{ name: 'color', kind: 'option', source: other }]);
     expect(asSource.status()).toBe(400);
     expect(await asSource.text()).toContain("field 'color' takes its options from");
     expect((await schemaNamed(api, space.id, pageName))?.fields ?? []).toEqual([]);
@@ -90,12 +90,12 @@ test.describe('Schemas → references between schemas', () => {
     const names = { root: uniqueId('Root'), node: uniqueId('Node'), enum: uniqueId('Enum') };
     const editing = await api.createSchema(space.id, {
       name: uniqueId('Page'),
-      type: 'ROOT',
-      fields: [{ name: 'f1', kind: 'TEXT' }],
+      type: 'root',
+      fields: [{ name: 'f1', kind: 'text' }],
     });
-    await api.createSchema(space.id, { name: names.root, type: 'ROOT' });
-    await api.createSchema(space.id, { name: names.node, type: 'NODE' });
-    await api.createSchema(space.id, { name: names.enum, type: 'ENUM' });
+    await api.createSchema(space.id, { name: names.root, type: 'root' });
+    await api.createSchema(space.id, { name: names.node, type: 'node' });
+    await api.createSchema(space.id, { name: names.enum, type: 'enum' });
     const schemas = new SchemasPage(page);
     await schemas.gotoEditor(space.id, editing);
     await schemas.item('f1').click();

@@ -35,7 +35,7 @@ export class FirebaseImportRepository {
   /** RUNNING runs whose heartbeat is older than `before`. */
   findStale(before: Date): Promise<FirebaseImportEntity[]> {
     return this.db.query.firebaseImports.findMany({
-      where: and(eq(firebaseImports.status, 'RUNNING'), lt(firebaseImports.heartbeatAt, before)),
+      where: and(eq(firebaseImports.status, 'running'), lt(firebaseImports.heartbeatAt, before)),
     });
   }
 
@@ -78,7 +78,7 @@ export class FirebaseImportRepository {
       await t
         .update(firebaseImports)
         .set({ heartbeatAt: new Date() })
-        .where(and(eq(firebaseImports.id, id), eq(firebaseImports.status, 'RUNNING')));
+        .where(and(eq(firebaseImports.id, id), eq(firebaseImports.status, 'running')));
     });
   }
 
@@ -90,8 +90,8 @@ export class FirebaseImportRepository {
     return transaction(this.db, tx, async t => {
       const failed = await t
         .update(firebaseImports)
-        .set({ status: 'FAILED', stages, finishedAt: new Date() })
-        .where(and(eq(firebaseImports.id, id), eq(firebaseImports.status, 'RUNNING')))
+        .set({ status: 'failed', stages, finishedAt: new Date() })
+        .where(and(eq(firebaseImports.id, id), eq(firebaseImports.status, 'running')))
         .returning({ id: firebaseImports.id });
       return failed.length > 0;
     });
@@ -102,7 +102,7 @@ export class FirebaseImportRepository {
       const updated = await t
         .update(firebaseImports)
         .set(values)
-        .where(and(eq(firebaseImports.id, id), eq(firebaseImports.status, 'RUNNING')))
+        .where(and(eq(firebaseImports.id, id), eq(firebaseImports.status, 'running')))
         .returning({ id: firebaseImports.id });
       if (!updated.length) throw new RunAbandoned();
     });

@@ -11,7 +11,7 @@ import { DIALOG_WIDTH_FULL_SCREEN, DIALOG_WIDTH_IMAGE_PREVIEW } from '@shared/co
 import { ImagePreviewDialogComponent } from '@shared/components/image-preview-dialog/image-preview-dialog.component';
 import { ImagePreviewDialogContext } from '@shared/components/image-preview-dialog/image-preview-dialog.model';
 import { ImagePreviewDirective } from '@shared/directives/image-preview.directive';
-import { filePreview } from '@shared/models/asset.model';
+import { filePreview, fileTypeMismatch } from '@shared/models/asset.model';
 import { FormatFileSizePipe } from '@shared/pipes/digital-store.pipe';
 import { HlmAccordionImports } from '@spartan-ng/helm/accordion';
 import { HlmButtonImports } from '@spartan-ng/helm/button';
@@ -58,6 +58,8 @@ export class AssetSelectComponent implements OnInit {
   private readonly dialog = inject(HlmDialogService);
 
   // Input
+  /** Marks the label required (the editor's default locale only). */
+  required = input(false);
   form = input.required<FormGroup>();
   component = input.required<SchemaFieldAsset>();
   space = input.required<Space>();
@@ -73,6 +75,14 @@ export class AssetSelectComponent implements OnInit {
   readonly asset = computed(() => {
     const id = this.id();
     return id ? this.spaceStore.assetFileById().get(id) : undefined;
+  });
+
+  /** Whether the file picked was deleted: known once the space's files are loaded, so nothing flashes before. */
+  readonly missing = computed(() => !!this.id() && this.spaceStore.assetFilesLoaded() && !this.asset());
+  /** Why the field should not hold the file picked (a file type it does not take); `undefined` when it takes it. */
+  readonly mismatch = computed(() => {
+    const asset = this.asset();
+    return asset ? fileTypeMismatch(assetFieldFileType(this.component()), asset.type) : undefined;
   });
 
   //Settings

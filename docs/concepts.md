@@ -33,11 +33,11 @@ Postgres: schemas (id uuid, space_id, name)   ← name: user-chosen, unique per 
 Three schema types:
 | Type | Purpose |
 |------|---------|
-| `ROOT` | Top-level page schema (used as the root of a Content document) |
-| `NODE` | Reusable nested component (embedded inside ROOT or other NODEs) |
-| `ENUM` | A fixed set of named values (used in option/select fields) |
+| `root` | Top-level page schema (used as the root of a Content document) |
+| `node` | Reusable nested component (embedded inside root or other node schemas) |
+| `enum` | A fixed set of named values (used in option/select fields) |
 
-Field kinds: `TEXT`, `TEXTAREA`, `RICH_TEXT`, `MARKDOWN`, `NUMBER`, `COLOR`, `DATE`, `DATETIME`, `BOOLEAN`, `OPTION`, `OPTIONS`, `SCHEMA` (single node), `SCHEMAS` (array of nodes), `LINK`, `REFERENCE`, `REFERENCES`, `ASSET`, `ASSETS`.
+Field kinds: `text`, `textarea`, `richtext`, `markdown`, `number`, `color`, `date`, `datetime`, `boolean`, `option`, `options`, `schema` (single node), `schemas` (array of nodes), `link`, `reference`, `references`, `asset`, `assets`.
 
 New spaces can be created from a template that seeds a ready-made set of schemas — see [Admin → Spaces](features/admin/admin-spaces.md#space-templates).
 
@@ -45,7 +45,7 @@ New spaces can be created from a template that seeds a ready-made set of schemas
 
 ## Content
 
-A **Content** is either a `FOLDER` (organisational) or a `DOCUMENT` (actual page/entry).
+A **Content** is either a `folder` (organisational) or a `document` (actual page/entry).
 
 ```
 Postgres: contents (space_id, id)                                  ← what the editor saves
@@ -55,10 +55,11 @@ Postgres: contents (space_id, id)                                  ← what the 
 ```
 
 Key properties on a `ContentDocument`:
-- `schema` — references a Schema by ID
+- `schema` — references a Schema by its name
 - `slug` — URL-safe segment for this node
-- `fullSlug` — full path from root (e.g. `blog/2024/my-post`)
-- `parentSlug` — parent's fullSlug (used for tree queries)
+- `parentId` — the folder it is in (absent at the root): the tree itself
+- `fullSlug` — full path from root (e.g. `blog/2024/my-post`), computed by the server, read only
+- `parentSlug` — parent's fullSlug, computed the same way
 - `data` — the content payload (typed by the Schema)
 - `assets`, `links`, `references` — IDs of related resources for resolution
 
@@ -84,7 +85,7 @@ Three consequences follow, and all of them are load-bearing:
 
 **The default locale is the fallback value.** It sits in the bare key precisely so a reader can ask
 for `_i18n_<locale>` and fall back to it when the translation is missing. `extractContent()` — the
-publish/serve path, in both `features/spaces/contents/shared/content.utils.ts` and `apps/server/src/modules/contents/utils/content-extract.ts` —
+publish/serve path, in `packages/shared/src/content.ts`, used by both the web app and `apps/server/src/modules/contents/utils/content-extract.ts` —
 does exactly that, which is why an untranslated field still serves content rather than a blank.
 
 **The editor deliberately does *not* fall back.** `extractSchemaContent()` returns the locale's own
@@ -98,14 +99,14 @@ talking to a translation provider must resolve it first — see `toProviderLocal
 `locale.model.ts` and [Contents → AI translation](features/spaces/contents.md#ai-translation).
 
 **`_i18n_` is reserved.** Schema field names are rejected if they contain it, on both sides:
-`CommonValidator.SCHEMA_FIELD_NAME_TRANSLATION` in the UI and a `refine` in
+`CommonPattern.SCHEMA_FIELD_NAME_TRANSLATION` in the UI and a `refine` in
 `packages/shared/src/models/schema.zod.ts`. A field called `title_i18n_de` would be indistinguishable
 from a German translation of `title`.
 
 **Not every field kind can be translatable.** `translatable` lives on `SchemaFieldTranslatable`,
-mixed into every kind except `REFERENCE`, `REFERENCES`, `SCHEMA` and `SCHEMAS` — their value is
+mixed into every kind except `reference`, `references`, `schema` and `schemas` — their value is
 shared by every locale, and nested blocks translate their own fields. Read it through
-`isFieldTranslatable()` (in both `schema.model.ts` files), never `field.translatable`: it also
+`isFieldTranslatable()` (`packages/shared/src/models/schema.model.ts`), never `field.translatable`: it also
 ignores a leftover flag that schemas pushed through the API before the push started stripping it
 can still carry. A non-translatable field is read-only outside the default locale; reference and
 asset pickers keep their controls enabled to show the shared value but take `[locked]`, and
@@ -114,7 +115,7 @@ asset pickers keep their controls enabled to show the shared value but take `[lo
 **Only `_`-prefixed keys are internal.** A block's identity lives in `_id` and `_schema`, and those
 two are the only reserved field names, so `schema` is an ordinary field name. Blocks stored before
 `_schema` existed carry the schema id under a legacy `schema` key instead. It is never served:
-`extractContent()` on the server reads it only as a fallback (`contentSchemaId()`), and the
+`extractContent()` reads it only as a fallback (`contentSchemaId()`), and the
 editor's `normalizeContent()` moves it to `_schema` on load, so the next save migrates the block.
 
 > Any code that reads or writes a localised value applies the table above — writing the default to
@@ -153,19 +154,19 @@ Postgres: translations (id uuid, space_id, key)   ← key: the translation key, 
 **key** (export files carry it as `id`). Renaming changes only `key`.
 
 A translation is plain text: one string per locale. Keys follow one rule (a letter first, then letters, digits, `-`,
-`_` or `.`, ending in a letter or digit, at most 150 characters), and a value is at most 10,000 characters; see
+`_` or `.`, ending in a letter or digit, 2 to 150 characters), and a value is at most 10,000 characters; see
 [translations.md](features/spaces/translations.md#keys-and-values).
 
 ---
 
 ## Asset
 
-An **Asset** is either a `FOLDER` or a `FILE`. Metadata is a Postgres row; the file lives in the server's storage directory (`LOCALESS_STORAGE_DIR`, default `$LOCALESS_DATA_DIR/storage`).
+An **Asset** is either a `folder` or a `file`. Metadata is a Postgres row; the file lives in the install's storage: a folder (`LOCALESS_STORAGE_DIR`, default `$LOCALESS_DATA_DIR/storage`) or a [bucket](deployment/configuration.md#storage).
 
 ```
 Postgres: assets (space_id, id uuid, legacy_id, parent_id)        ← parent_id: its folder (null: root), FK with cascade
 Storage:  spaces/{spaceId}/assets/{assetId}/{original_name}        ← raw file
-          spaces/{spaceId}/assets/{assetId}/renditions/…           ← cached image transforms
+          spaces/{spaceId}/assets/{assetId}/renditions/…           ← platform thumbnail.webp, preview.webp
 ```
 
 A file's `original_name` is its upload's file name made safe for any filesystem or object store
@@ -173,29 +174,29 @@ A file's `original_name` is its upload's file name made safe for any filesystem 
 It is never sent by the API: `name` + `extension` is what the API shows, renames and uses as the download file name,
 and a rename never touches storage.
 
-The CDN endpoint (`/api/v1/spaces/:spaceId/assets/:assetId`) supports:
+The CDN endpoint (`/api/cdn/v1/spaces/:spaceId/assets/:assetId`) supports:
 - `?w=<px>` — resize images on-the-fly via Sharp
-- `?thumbnail=true` — extract first frame of animated GIF/WebP or video thumbnail
-- `/api/v1/spaces/:spaceId/assets/:assetId/download` — the stored bytes as `Content-Disposition: attachment` (the old `?download` flag was removed and now returns `400`); `/original` serves them inline when the type is safe to render; HTML, XML and unknown types are always served as attachments (see [assets.md](features/spaces/assets.md))
+- `?thumbnail` (or `=true`) — extract first frame of animated GIF/WebP or video thumbnail
+- `/api/cdn/v1/spaces/:spaceId/assets/:assetId/download` — the stored bytes as `Content-Disposition: attachment` (the old `?download` flag was removed and now returns `400`); `/original` serves them inline when the type is safe to render; HTML, XML and unknown types are always served as attachments (see [assets.md](features/spaces/assets.md))
 
-> Assets are referenced from Content documents via `ASSET` / `ASSETS` schema fields.
+> Assets are referenced from Content documents via `asset` / `assets` schema fields.
 
 ---
 
 ## Task
 
-A **Task** is a background job (import, export, asset metadata regeneration). The `tasks` table is the queue: the server's `TaskWorker` claims the oldest `QUEUED` task and runs it (see [Tasks](features/spaces/tasks.md)).
+A **Task** is a background job (import, export, Translate Locale, asset metadata regeneration). The `tasks` table is the queue: the server's `TaskWorker` claims the oldest `queued` task and runs it (see [Tasks](features/spaces/tasks.md)).
 
 ```
 Postgres: tasks (id), task_logs (task_id)
-Storage:  spaces/{spaceId}/tasks/{taskId}/original   ← import upload / export archive
+Storage:  spaces/{spaceId}/tasks/{taskId}/{name}     ← import upload / export archive
 ```
 
 ---
 
 ## Token
 
-An API token (`tokens` table; the `token` column is the secret, `id` a UUIDv7) grants programmatic access to the public CDN API. See [Auth Tokens](auth-tokens.md) for the full permission model.
+An API token (`tokens` table; the `token` column is the secret, null for a management token, kept only as its `token_hash`; `id` a UUIDv7) grants programmatic access to the CDN API or the Management API. See [Auth Tokens](auth-tokens.md) for the full permission model.
 
 ---
 
@@ -204,10 +205,9 @@ An API token (`tokens` table; the `token` column is the secret, `id` a UUIDv7) g
 All tables are defined in `apps/server/src/infra/database/schema.ts` (Drizzle; migrations in `apps/server/drizzle/`). Spaces, users, tokens, webhooks, webhook logs, schemas, translations, assets and contents have UUIDv7 ids (`uuid` columns, `newUuid()`). What everything else refers to stays human readable where it already was: a schema's `name`, a translation's `key`, a token's secret `token`. A space imported from Firebase (Admin → Spaces → Import from Firebase, [design](roadmap/firebase-space-import.md)) keeps its Firestore id in its run's `firebase_imports.source_space_id` (one run per space, one import per Firebase space; deleting the space deletes the run), and its assets keep theirs in `assets.legacy_id`, so the space's old asset URLs redirect to the UUID ones; every other reference is rewritten to the new UUIDs during the import. Content and asset keys are `(space_id, id)`: the export/import tasks reuse ids in another space. JSON-shaped parts (`contents.data`, `schemas.fields`, `translations.locales`, `assets.metadata`) are `jsonb`; timestamps are `timestamptz` and the API returns ISO strings.
 
 ```
-settings                          single row: global UI settings
-users                             role, permissions, lock, disabled
+app_settings, integration_settings  install-wide settings (Admin → Settings)
+users                             role, disabled
   user_credentials                password hash (argon2id)
-  user_identities                 Google / Microsoft sign-in links
   sessions, password_reset_tokens
 locales                           every locale a space can use (seeded by migrations, read-only API)
 spaces                            default_locale_id
@@ -216,24 +216,26 @@ spaces                            default_locale_id
   contents          (space_id, id)
     content_snapshots (space_id, content_id, version, locale)
   content_link_snapshots (space_id, version)
-  translations      (space_id, id)
+  translations      (id)
   translation_snapshots (space_id, version, locale)
-  schemas           (space_id, id)
+  schemas           (id)
   assets            (space_id, id)
   tasks             (id)
     task_logs
   tokens            (id)
   webhooks          (id)
     webhook_logs
+  firebase_imports  (id)                    one run per imported space
+storage_deletions (prefix)        stored files waiting to be deleted, no foreign keys
 ```
 
-Storage (`LOCALESS_STORAGE_DIR`) holds only binaries:
+Storage (a folder, or the bucket of `LOCALESS_STORAGE_URL`) holds only binaries, under the same names in both:
 
 ```
 spaces/{spaceId}/assets/{assetId}/{original_name}
 spaces/{spaceId}/assets/{assetId}/renditions/…
-spaces/{spaceId}/tasks/{taskId}/original
+spaces/{spaceId}/tasks/{taskId}/{name}
 ```
 
 > Every space-owned table references `spaces` with `on delete cascade`, so deleting a Space removes all its rows in one statement; the server then deletes the `spaces/{spaceId}/` storage prefix.
-> Deleting a content FOLDER deletes its whole subtree (the `parent_id` foreign key cascades), and their `content_snapshots` rows with it. Renaming or moving a folder rewrites its descendants' slugs in one statement.
+> Deleting a content folder deletes its whole subtree (the `parent_id` foreign key cascades), and their `content_snapshots` rows with it. Renaming or moving a folder rewrites its descendants' slugs in one statement.

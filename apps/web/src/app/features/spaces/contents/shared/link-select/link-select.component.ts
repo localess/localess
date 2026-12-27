@@ -4,10 +4,12 @@ import { toObservable, toSignal } from '@angular/core/rxjs-interop';
 import { FormGroup, ReactiveFormsModule } from '@angular/forms';
 import { FormErrorHandlerService } from '@core/error-handler/form-error-handler.service';
 import { LocalSettingsStore } from '@core/stores/local-settings.store';
+import { SpaceStore } from '@core/stores/space.store';
 import { ContentSummaryWithPath } from '@core/utils/content-summaries';
+import { searchMatcher } from '@core/utils/search-matcher';
 import { ContentLink, LinkContentType, SchemaFieldKind, SchemaFieldLink } from '@localess/shared';
 import { provideIcons } from '@ng-icons/core';
-import { lucideFileSymlink, lucideInfo, lucideLanguages, lucideLink } from '@ng-icons/lucide';
+import { lucideFileSymlink, lucideInfo, lucideLanguages, lucideLink, lucideTrash } from '@ng-icons/lucide';
 import { HlmAccordionImports } from '@spartan-ng/helm/accordion';
 import { HlmButtonImports } from '@spartan-ng/helm/button';
 import { HlmComboboxImports } from '@spartan-ng/helm/combobox';
@@ -15,6 +17,7 @@ import { HlmDropdownMenuImports } from '@spartan-ng/helm/dropdown-menu';
 import { HlmFieldImports } from '@spartan-ng/helm/field';
 import { HlmIconImports } from '@spartan-ng/helm/icon';
 import { HlmInputImports } from '@spartan-ng/helm/input';
+import { HlmItemImports } from '@spartan-ng/helm/item';
 import { HlmSwitchImports } from '@spartan-ng/helm/switch';
 import { HlmTooltipImports } from '@spartan-ng/helm/tooltip';
 import { map, startWith, switchMap } from 'rxjs';
@@ -36,6 +39,7 @@ import { map, startWith, switchMap } from 'rxjs';
     HlmInputImports,
     HlmComboboxImports,
     HlmAccordionImports,
+    HlmItemImports,
   ],
   providers: [
     provideIcons({
@@ -43,13 +47,17 @@ import { map, startWith, switchMap } from 'rxjs';
       lucideLanguages,
       lucideLink,
       lucideFileSymlink,
+      lucideTrash,
     }),
   ],
 })
 export class LinkSelectComponent implements OnInit {
   readonly fe = inject(FormErrorHandlerService);
+  private readonly spaceStore = inject(SpaceStore);
 
   // Input
+  /** Marks the label required (the editor's default locale only). */
+  required = input(false);
   form = input.required<FormGroup>();
   component = input.required<SchemaFieldLink>();
   documents = input.required<ContentSummaryWithPath[]>();
@@ -76,12 +84,22 @@ export class LinkSelectComponent implements OnInit {
     { initialValue: 'url' },
   );
 
+  /** The form's value, tracked like `linkType`. */
+  private readonly value = toSignal(toObservable(this.form).pipe(switchMap(form => form.valueChanges.pipe(startWith(form.value)))));
+
+  /** The id of the document an Internal Reference points to, when it was deleted (once the documents arrived): shown, to remove. */
+  readonly deletedDocumentId = computed(() => {
+    const value = this.value() as Partial<ContentLink> | undefined;
+    if (value?.type !== 'content' || !value.uri || !this.spaceStore.contentsLoaded()) return undefined;
+    return this.documents().some(it => it.id === value.uri) ? undefined : value.uri;
+  });
+
   // Search
   search = signal('');
   filteredOptions = computed(() => {
-    const search = this.search().toLowerCase();
-    if (search) {
-      return this.documents().filter(it => it.name.toLowerCase().includes(search) || it.fullSlug.toLowerCase().includes(search));
+    const matches = searchMatcher(this.search());
+    if (matches) {
+      return this.documents().filter(it => matches(it.name, it.fullSlug));
     }
     return this.documents();
   });

@@ -6,7 +6,7 @@ import { createEnum, schemaNamed } from '../support/schemas';
 test.describe('Schemas → enum values', () => {
   test('adds, edits, deletes and reorders values @smoke', async ({ page, api, space }) => {
     const name = uniqueId('Colors');
-    const schema = await api.createSchema(space.id, { name, type: 'ENUM' });
+    const schema = await api.createSchema(space.id, { name, type: 'enum' });
     const schemas = new SchemasPage(page);
 
     // Pre-check: no values.

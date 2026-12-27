@@ -11,14 +11,14 @@ import { createTestApp, insertSpace, TestApp } from './test-app.js';
 describe('content tree', () => {
   let t: TestApp;
   const id = { blog: newUuid(), news: newUuid(), y2026: newUuid(), post: newUuid(), home: newUuid() };
-  const row = (key: keyof typeof id, kind: 'FOLDER' | 'DOCUMENT', slug: string, parentId: string | null) => ({
+  const row = (key: keyof typeof id, kind: 'folder' | 'document', slug: string, parentId: string | null) => ({
     id: id[key],
     spaceId: S1,
     kind,
     name: key,
     slug,
     parentId,
-    ...(kind === 'DOCUMENT' ? { schema: 'page' } : {}),
+    ...(kind === 'document' ? { schema: 'page' } : {}),
   });
 
   beforeAll(async () => {
@@ -30,11 +30,11 @@ describe('content tree', () => {
     await t.db
       .insert(contents)
       .values([
-        row('blog', 'FOLDER', 'blog', null),
-        row('news', 'FOLDER', 'news', null),
-        row('y2026', 'FOLDER', '2026', id.blog),
-        row('post', 'DOCUMENT', 'post', id.y2026),
-        row('home', 'DOCUMENT', 'home', null),
+        row('blog', 'folder', 'blog', null),
+        row('news', 'folder', 'news', null),
+        row('y2026', 'folder', '2026', id.blog),
+        row('post', 'document', 'post', id.y2026),
+        row('home', 'document', 'home', null),
       ]);
   });
   afterAll(() => t?.close());
@@ -66,7 +66,7 @@ describe('content tree', () => {
 
   it('answers a subtree, the item included', async () => {
     expect((await subtree(t.db, S1, id.blog)).map(it => it.id).sort()).toEqual([id.blog, id.y2026, id.post].sort());
-    expect(await subtree(t.db, S1, id.home)).toEqual([{ id: id.home, kind: 'DOCUMENT' }]);
+    expect(await subtree(t.db, S1, id.home)).toEqual([{ id: id.home, kind: 'document' }]);
   });
 
   it('tells whether a target is a folder or below it (cycles)', async () => {
@@ -80,8 +80,8 @@ describe('content tree', () => {
     const a = newUuid();
     const b = newUuid();
     await t.db.insert(contents).values([
-      { id: a, spaceId: S2, kind: 'FOLDER', name: 'a', slug: 'a' },
-      { id: b, spaceId: S2, kind: 'FOLDER', name: 'b', slug: 'b', parentId: a },
+      { id: a, spaceId: S2, kind: 'folder', name: 'a', slug: 'a' },
+      { id: b, spaceId: S2, kind: 'folder', name: 'b', slug: 'b', parentId: a },
     ]);
     await t.db
       .update(contents)
@@ -94,7 +94,7 @@ describe('content tree', () => {
 
   it('keeps slugs unique per parent, root being one parent', async () => {
     const insert = (slug: string, parentId: string | null) =>
-      t.db.insert(contents).values({ id: newUuid(), spaceId: S1, kind: 'FOLDER', name: slug, slug, parentId });
+      t.db.insert(contents).values({ id: newUuid(), spaceId: S1, kind: 'folder', name: slug, slug, parentId });
     expect(await refusal(insert('home', null))).toMatch(/contents_slug_idx/);
     expect(await refusal(insert('2026', id.blog))).toMatch(/contents_slug_idx/);
     await insert('2026', id.news); // the same slug under another parent
@@ -103,12 +103,12 @@ describe('content tree', () => {
   it('refuses a parent that does not exist, and cascades a delete to the subtree', async () => {
     expect(
       await refusal(
-        t.db.insert(contents).values({ id: newUuid(), spaceId: S1, kind: 'FOLDER', name: 'x', slug: 'x', parentId: newUuid() }),
+        t.db.insert(contents).values({ id: newUuid(), spaceId: S1, kind: 'folder', name: 'x', slug: 'x', parentId: newUuid() }),
       ),
     ).toMatch(/foreign key/);
     // A parent of another space is refused too: the key is (space_id, parent_id).
     expect(
-      await refusal(t.db.insert(contents).values({ id: newUuid(), spaceId: S2, kind: 'FOLDER', name: 'x', slug: 'x', parentId: id.blog })),
+      await refusal(t.db.insert(contents).values({ id: newUuid(), spaceId: S2, kind: 'folder', name: 'x', slug: 'x', parentId: id.blog })),
     ).toMatch(/foreign key/);
     await t.db.delete(contents).where(and(eq(contents.spaceId, S1), eq(contents.id, id.blog)));
     const left = (await t.db.select({ id: contents.id }).from(contents).where(eq(contents.spaceId, S1))).map(it => it.id);

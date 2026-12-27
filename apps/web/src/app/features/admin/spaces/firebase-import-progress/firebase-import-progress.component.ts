@@ -27,10 +27,10 @@ const HINTS: Partial<Record<FirebaseImportStageName, string>> = {
 
 /** The segment of each stage status. */
 const SEGMENTS: Record<FirebaseImportStage['status'], string> = {
-  DONE: 'bg-primary',
-  RUNNING: 'bg-primary/40 animate-pulse',
-  FAILED: 'bg-destructive',
-  PENDING: 'bg-muted',
+  done: 'bg-primary',
+  running: 'bg-primary/40 animate-pulse',
+  failed: 'bg-destructive',
+  pending: 'bg-muted',
 };
 
 /** What a stage counts, for "50 of 109 files". */
@@ -51,14 +51,14 @@ export class FirebaseImportProgressComponent {
   readonly run = input.required<FirebaseImport>();
 
   /** The stage at work, or the one that failed. */
-  readonly current = computed(() => this.run().stages.find(it => it.status === 'RUNNING' || it.status === 'FAILED'));
+  readonly current = computed(() => this.run().stages.find(it => it.status === 'running' || it.status === 'failed'));
   /** Its position, from 1. */
   readonly currentNumber = computed(() => {
     const current = this.current();
     return current ? this.run().stages.indexOf(current) + 1 : 0;
   });
-  readonly done = computed(() => this.run().stages.filter(it => it.status === 'DONE'));
-  readonly pending = computed(() => this.run().stages.filter(it => it.status === 'PENDING'));
+  readonly done = computed(() => this.run().stages.filter(it => it.status === 'done'));
+  readonly pending = computed(() => this.run().stages.filter(it => it.status === 'pending'));
   /** What was imported, every stage but the space itself. */
   readonly imported = computed(() => this.run().stages.filter(it => it.stage !== 'space'));
   readonly webhooksImported = computed(() => !!this.run().stages.find(it => it.stage === 'webhooks')?.count);
@@ -68,7 +68,7 @@ export class FirebaseImportProgressComponent {
   /** A failed run is not resumed: its space (if it got that far) is deleted, then the space imported again. */
   readonly failureHint = computed(() => {
     const run = this.run();
-    if (run.status !== 'FAILED') return undefined;
+    if (run.status !== 'failed') return undefined;
     return run.spaceId
       ? 'The space it created is kept as it is: delete it in Admin → Spaces, then import again.'
       : 'Nothing was created: start the import again.';

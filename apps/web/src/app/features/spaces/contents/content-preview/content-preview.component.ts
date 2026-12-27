@@ -214,7 +214,11 @@ export class ContentPreviewComponent {
     const origin = this.previewOrigin();
     const contentWindow = this.preview()?.nativeElement.contentWindow;
     if (!origin || !contentWindow) return;
-    if (event.source !== contentWindow || event.origin !== origin) return;
+    if (event.origin !== origin) return;
+    // A leaving page posts `unload` from `pagehide`, and the browser delivers it once that page is gone, with a `null`
+    // source; it only resets the connection, so the preview's origin is enough to accept it.
+    const fromPreview = event.source === contentWindow || (event.source === null && event.data?.type === 'unload');
+    if (!fromPreview) return;
     if (event.isTrusted && event.data && event.data.owner === 'LOCALESS') {
       if (event.data.type === 'ping') {
         const { protocol, sdk, scriptOrigin } = event.data;

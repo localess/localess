@@ -6,7 +6,7 @@ import { FirebaseImportProgressComponent } from './firebase-import-progress.comp
 function stages(at: number, status: FirebaseImportStage['status'], extra: Partial<Record<string, Partial<FirebaseImportStage>>> = {}) {
   return FIREBASE_IMPORT_STAGES.map((stage, index) => ({
     stage,
-    status: index < at ? 'DONE' : index === at ? status : 'PENDING',
+    status: index < at ? 'done' : index === at ? status : 'pending',
     count: index < at ? 2 : 0,
     ...extra[stage],
   })) as FirebaseImportStage[];
@@ -18,8 +18,8 @@ function run(patch: Partial<FirebaseImport>): FirebaseImport {
     origin: 'https://localess-prod.web.app',
     sourceSpaceId: 'fb1',
     sourceSpaceName: 'Site',
-    status: 'RUNNING',
-    stages: stages(0, 'PENDING'),
+    status: 'running',
+    stages: stages(0, 'pending'),
     startedBy: { name: 'Admin', email: 'admin@example.com' },
     startedAt: '2026-10-26T09:00:00.000Z',
     ...patch,
@@ -38,15 +38,15 @@ describe('FirebaseImportProgressComponent', () => {
   it('words counts with their unit and total, and labels stages', () => {
     const { component } = render(run({}));
     expect(component.label('contentMigration')).toBe('References');
-    expect(component.countText({ stage: 'assets', status: 'RUNNING', count: 50, total: 109 })).toBe('50 of 109 files');
-    expect(component.countText({ stage: 'schemas', status: 'DONE', count: 41 })).toBe('41');
-    expect(component.percent({ stage: 'assets', status: 'RUNNING', count: 50, total: 109 })).toBe(46);
+    expect(component.countText({ stage: 'assets', status: 'running', count: 50, total: 109 })).toBe('50 of 109 files');
+    expect(component.countText({ stage: 'schemas', status: 'done', count: 41 })).toBe('41');
+    expect(component.percent({ stage: 'assets', status: 'running', count: 50, total: 109 })).toBe(46);
     // No total: the bar moves without an end.
-    expect(component.percent({ stage: 'contents', status: 'RUNNING', count: 3 })).toBeNull();
+    expect(component.percent({ stage: 'contents', status: 'running', count: 3 })).toBeNull();
   });
 
   it('draws a segment per stage: done, at work, waiting', () => {
-    const { el } = render(run({ stages: stages(6, 'RUNNING', { assets: { count: 50, total: 109 } }) }));
+    const { el } = render(run({ stages: stages(6, 'running', { assets: { count: 50, total: 109 } }) }));
     const segments = [...el.querySelectorAll('ol[aria-hidden] li')];
     expect(segments).toHaveLength(9);
     expect(
@@ -55,7 +55,7 @@ describe('FirebaseImportProgressComponent', () => {
   });
 
   it('while running, shows the stage at work with its bar, what is done and what is next', () => {
-    const { el } = render(run({ stages: stages(6, 'RUNNING', { assets: { count: 50, total: 109 } }) }));
+    const { el } = render(run({ stages: stages(6, 'running', { assets: { count: 50, total: 109 } }) }));
     expect(text(el)).toContain('Assets');
     expect(text(el)).toContain('Stage 7 of 9');
     expect(text(el)).toContain('50 of 109 files');
@@ -68,8 +68,8 @@ describe('FirebaseImportProgressComponent', () => {
   it('once finished, shows what was imported and the warnings', () => {
     const { el } = render(
       run({
-        status: 'FINISHED',
-        stages: stages(9, 'DONE', {
+        status: 'finished',
+        stages: stages(9, 'done', {
           webhooks: { count: 1 },
           schemas: { count: 21, warningCount: 3, warnings: ["productVariant: field 'color'", "productVariant: field 'size'"] },
         }),
@@ -88,9 +88,9 @@ describe('FirebaseImportProgressComponent', () => {
   it('once failed, names the stage, shows its error, what finished, and what to do', () => {
     const { el } = render(
       run({
-        status: 'FAILED',
+        status: 'failed',
         spaceId: 's1',
-        stages: stages(6, 'FAILED', { assets: { count: 50, total: 109 } }),
+        stages: stages(6, 'failed', { assets: { count: 50, total: 109 } }),
         error: { stage: 'assets', message: 'Asset answered 500: grant the role' },
       }),
     );
@@ -102,8 +102,8 @@ describe('FirebaseImportProgressComponent', () => {
   });
 
   it('a run that failed before creating its space says to start again', () => {
-    const { component } = render(run({ status: 'FAILED', stages: stages(0, 'FAILED'), error: { stage: 'space', message: 'x' } }));
+    const { component } = render(run({ status: 'failed', stages: stages(0, 'failed'), error: { stage: 'space', message: 'x' } }));
     expect(component.failureHint()).toBe('Nothing was created: start the import again.');
-    expect(render(run({ status: 'FINISHED', spaceId: 's1' })).component.failureHint()).toBeUndefined();
+    expect(render(run({ status: 'finished', spaceId: 's1' })).component.failureHint()).toBeUndefined();
   });
 });

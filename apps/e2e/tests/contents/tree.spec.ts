@@ -99,7 +99,7 @@ test.describe('Contents → folders and documents', () => {
 
   test('creates a document in the open folder; only Root schemas are offered @smoke', async ({ page, api, space }) => {
     const schema = await pageSchema(api, space);
-    await api.createSchema(space.id, { name: `Node${schema.name}`, type: 'NODE', displayName: 'A Node' });
+    await api.createSchema(space.id, { name: `Node${schema.name}`, type: 'node', displayName: 'A Node' });
     const folder = await api.createFolder(space.id, { name: 'Blog', slug: 'blog' });
     const contents = new ContentsPage(page);
 
@@ -121,7 +121,7 @@ test.describe('Contents → folders and documents', () => {
     await expect(contents.row('Hello World')).toContainText('#hello-world');
     await expect(contents.status('Hello World', 'Not published')).toBeVisible();
     expect(await contentNamed(api, space.id, 'Hello World')).toMatchObject({
-      kind: 'DOCUMENT',
+      kind: 'document',
       parentId: folder.id,
       schema: schema.name,
       fullSlug: 'blog/hello-world',
@@ -141,7 +141,7 @@ test.describe('Contents → folders and documents', () => {
     await cancel(form);
     const taken = await request.post(`/api/app/spaces/${space.id}/contents`, {
       headers: CSRF,
-      data: { kind: 'DOCUMENT', name: 'About again', slug: 'about', schema: schema.name },
+      data: { kind: 'document', name: 'About again', slug: 'about', schema: schema.name },
     });
     expect(taken.status()).toBe(409);
     expect(await taken.text()).toContain("'about' is already used");

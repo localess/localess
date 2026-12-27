@@ -33,16 +33,16 @@ const imageFile = { extension: '.png', type: 'image/png', bytes: image, metadata
 function bulkFile(n: number): TemplateAsset {
   const name = `file-${String(n).padStart(4, '0')}`;
   const file = n % 10 === 0 ? imageFile : { extension: '.txt', type: 'text/plain', bytes: text(n) };
-  return { key: name, kind: 'FILE', name, parent: 'bulk', file };
+  return { key: name, kind: 'file', name, parent: 'bulk', file };
 }
 
 const assets: TemplateAsset[] = [
-  { key: 'bulk', kind: 'FOLDER', name: 'Bulk' },
-  { key: 'nested', kind: 'FOLDER', name: 'Nested' },
-  { key: 'deep', kind: 'FOLDER', name: 'Deep', parent: 'nested' },
-  { key: 'empty', kind: 'FOLDER', name: 'Empty' },
-  { key: 'nested-image', kind: 'FILE', name: 'nested-image', parent: 'nested', file: imageFile },
-  { key: 'deep-image', kind: 'FILE', name: 'deep-image', parent: 'deep', file: imageFile },
+  { key: 'bulk', kind: 'folder', name: 'Bulk' },
+  { key: 'nested', kind: 'folder', name: 'Nested' },
+  { key: 'deep', kind: 'folder', name: 'Deep', parent: 'nested' },
+  { key: 'empty', kind: 'folder', name: 'Empty' },
+  { key: 'nested-image', kind: 'file', name: 'nested-image', parent: 'nested', file: imageFile },
+  { key: 'deep-image', kind: 'file', name: 'deep-image', parent: 'deep', file: imageFile },
   ...Array.from({ length: FILES }, (_, i) => bulkFile(i + 1)),
 ];
 
@@ -65,5 +65,5 @@ export const ASSETS_LARGE_TEMPLATE: SpaceTemplate = {
     },
   ],
   assets,
-  contents: [{ key: 'gallery', kind: 'DOCUMENT', name: 'Gallery', slug: 'gallery', schema: 'gallery' }],
+  contents: [{ key: 'gallery', kind: 'document', name: 'Gallery', slug: 'gallery', schema: 'gallery' }],
 };

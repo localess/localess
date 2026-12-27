@@ -4,11 +4,11 @@
     class="cursor-pointer border-b"
     role="button"
     tabindex="0"
-    [attr.aria-label]="'Open ' + asset.name + (asset.kind === 'FILE' ? asset.extension : '')"
+    [attr.aria-label]="'Open ' + asset.name + (asset.kind === 'file' ? asset.extension : '')"
     (click)="assetSelect.emit(asset)"
     (keydown.enter)="assetSelect.emit(asset)"
     (keydown.space)="$event.preventDefault(); assetSelect.emit(asset)">
-    @if (asset.kind === 'FILE' && asset.missingFile) {
+    @if (asset.kind === 'file' && asset.missingFile) {
       <!-- Imported from Firebase without its file: nothing to show until one is uploaded to it. -->
       <div class="bg-primary-foreground relative aspect-square w-full">
         @if (asset.extension; as extension) {
@@ -19,7 +19,7 @@
           File missing
         </div>
       </div>
-    } @else if (asset.kind === 'FILE' && filePreview(asset.type)) {
+    } @else if (asset.kind === 'file' && filePreview(asset.type)) {
       <div class="relative aspect-square w-full">
         @if (asset.extension; as extension) {
           <span hlmBadge class="absolute top-5 right-5">{{ extension }}</span>
@@ -33,7 +33,7 @@
           height="600"
           loading="lazy" />
       </div>
-    } @else if (asset.kind === 'FILE') {
+    } @else if (asset.kind === 'file') {
       <div class="bg-primary-foreground relative aspect-square w-full">
         @if (asset.extension; as extension) {
           <span hlmBadge class="absolute top-5 right-5">{{ extension }}</span>
@@ -51,14 +51,14 @@
     }
   </div>
   <hlm-card-header>
-    <h3 hlmCardTitle class="line-clamp-2 break-all" hlmTooltip="{{ asset.name }}{{ asset.kind === 'FILE' ? asset.extension : '' }}">
-      {{ asset.name }}{{ asset.kind === 'FILE' ? asset.extension : '' }}
+    <h3 hlmCardTitle class="line-clamp-2 break-all" hlmTooltip="{{ asset.name }}{{ asset.kind === 'file' ? asset.extension : '' }}">
+      {{ asset.name }}{{ asset.kind === 'file' ? asset.extension : '' }}
     </h3>
     <div hlmCardDescription>
       @if (path(); as path) {
         <p class="line-clamp-1 break-all" [title]="path">{{ path }}</p>
       }
-      @if (asset.kind === 'FILE') {
+      @if (asset.kind === 'file') {
         @if (asset.size; as size) {
           <p>{{ size | formatFileSize }}</p>
         }

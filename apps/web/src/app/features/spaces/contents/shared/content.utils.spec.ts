@@ -11,7 +11,7 @@ import {
 } from '@localess/shared';
 import { describe, expect, it } from 'vitest';
 
-import { collectTranslatableFields, extractSchemaContent } from './content.utils';
+import { collectTranslatableFields, extractSchemaContent, isEmptyRichText, richTextLength } from './content.utils';
 
 function field(partial: Partial<SchemaField> & Pick<SchemaField, 'name' | 'kind'>): SchemaField {
   return partial as SchemaField;
@@ -92,8 +92,11 @@ describe('content utils', () => {
     });
 
     it('recurses into a nested SCHEMA field', () => {
-      const childSchema = rootSchema([field({ name: 'label', kind: SchemaFieldKind.TEXT })]);
-      const parentSchema = rootSchema([field({ name: 'child', kind: SchemaFieldKind.SCHEMA })]);
+      const childSchema = {
+        ...rootSchema([field({ name: 'label', kind: SchemaFieldKind.TEXT })], 'child-1'),
+        type: SchemaType.NODE,
+      } as SchemaComponent;
+      const parentSchema = rootSchema([field({ name: 'child', kind: SchemaFieldKind.SCHEMA, schemas: ['child-1'] })]);
       const schemas = new Map([
         ['root-1', parentSchema],
         ['child-1', childSchema],
@@ -111,8 +114,11 @@ describe('content utils', () => {
     });
 
     it('recurses into a nested SCHEMAS array field', () => {
-      const childSchema = rootSchema([field({ name: 'label', kind: SchemaFieldKind.TEXT })]);
-      const parentSchema = rootSchema([field({ name: 'children', kind: SchemaFieldKind.SCHEMAS })]);
+      const childSchema = {
+        ...rootSchema([field({ name: 'label', kind: SchemaFieldKind.TEXT })], 'child-1'),
+        type: SchemaType.NODE,
+      } as SchemaComponent;
+      const parentSchema = rootSchema([field({ name: 'children', kind: SchemaFieldKind.SCHEMAS, schemas: ['child-1'] })]);
       const schemas = new Map([
         ['root-1', parentSchema],
         ['child-1', childSchema],
@@ -123,6 +129,36 @@ describe('content utils', () => {
         children: [{ _id: '2', _schema: 'child-1', label: 'A' }],
       };
       expect(extractContent(content, schemas, 'default')['children']).toEqual([{ _id: '2', _schema: 'child-1', label: 'A' }]);
+    });
+  });
+
+  describe('rich text emptiness and length', () => {
+    it('counts the text characters of a document, across nodes and marks, and of a plain string', () => {
+      const twoParagraphs = {
+        type: 'doc',
+        content: [
+          {
+            type: 'paragraph',
+            content: [
+              { type: 'text', text: 'Hello ' },
+              { type: 'text', text: 'world', marks: [{ type: 'bold' }] },
+            ],
+          },
+          { type: 'paragraph', content: [{ type: 'text', text: '!' }] },
+        ],
+      };
+      expect(richTextLength(twoParagraphs)).toBe(12);
+      expect(richTextLength('plain')).toBe(5);
+      expect(richTextLength(undefined)).toBe(0);
+    });
+
+    it('takes a document of empty paragraphs as empty, and one with text or an image as content', () => {
+      expect(isEmptyRichText({ type: 'doc', content: [{ type: 'paragraph' }] })).toBe(true);
+      expect(isEmptyRichText({ type: 'doc', content: [{ type: 'paragraph' }, { type: 'paragraph', content: [] }] })).toBe(true);
+      expect(isEmptyRichText(undefined)).toBe(true);
+      expect(isEmptyRichText('')).toBe(true);
+      expect(isEmptyRichText({ type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Hi' }] }] })).toBe(false);
+      expect(isEmptyRichText({ type: 'doc', content: [{ type: 'image', attrs: { src: 'a.png' } }] })).toBe(false);
     });
   });
 
