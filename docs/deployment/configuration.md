@@ -21,10 +21,31 @@ Run [`check`](check.md) after changing configuration to see what is enabled.
 |----------|---------|---------|
 | `PORT` | `3000` | Listen port |
 | `HOST` | `0.0.0.0` | Listen address |
+| `LOCALESS_HTTP2` | `false` | `true`: speak HTTP/2 instead of HTTP/1. For Cloud Run only, see [HTTP/2](#http2). Another value than `true` or `false` stops the server at boot |
 | `LOCALESS_PUBLIC_URL` | the request's origin | Public origin, e.g. `https://cms.example.com`. Used for password reset links. Set it whenever a proxy sits in front. **Required with `LOCALESS_SMTP_URL`**: reset emails always link to it, never to the request's `Host` / `X-Forwarded-Host` (which the caller chooses), and the server refuses to start without it |
 | `LOCALESS_TRUST_PROXY` | `loopback,linklocal,uniquelocal` | The proxies whose `X-Forwarded-For` / `-Proto` / `-Host` are believed: comma-separated IPs, CIDRs, or `loopback` (127.0.0.0/8, ::1), `linklocal` (169.254.0.0/16, fe80::/10), `uniquelocal` (10/8, 172.16/12, 192.168/16, fc00::/7); `none` for none. The client address (login rate limit, sessions) is the last address in `X-Forwarded-For` that isn't one of them. A proxy on a public address (a cloud load balancer, Cloudflare) must be listed. With no proxy in front (the server reached directly, on an intranet or a LAN), set `none`: the default trusts private addresses, so a client on one could choose its own address with `X-Forwarded-For` and get past the per-IP sign-in limit. `true` (trust everything) is refused: it lets any client choose its address. See [Production](production.md) |
 | `LOCALESS_STATIC_DIR` | `apps/web/dist/browser` in the checkout | Angular build to serve. Empty string → serve the API only |
 | `LOCALESS_LOG_LEVEL` | `log` | `fatal`, `error`, `warn`, `log`, `debug`, `verbose`. `debug` and up include the embedded Postgres log |
+
+### HTTP/2
+
+Leave `LOCALESS_HTTP2` off unless Localess runs on **Google Cloud Run**. Cloud Run limits a request to 32 MiB over HTTP/1,
+and not at all over HTTP/2; the [Google Cloud guide](google-cloud.md#files-over-32-mib-http2) switches it on.
+
+With `true`, the port speaks **only** unencrypted HTTP/2 (h2c):
+
+| | `false` (default) | `true` |
+|---|---|---|
+| Cloud Run | Without `--use-http2` | With `--use-http2` |
+| A browser opening the port directly, `docker compose up` | Works | No answer: browsers use HTTP/2 over HTTPS only |
+| nginx, Caddy, Traefik, a load balancer | Works | No answer, unless it is set to use h2c towards Localess |
+| `curl` | Works | With `--http2-prior-knowledge` |
+| The image's health check | Works | Works |
+
+**Users get HTTP/2 without it.** What the browser speaks is decided by the proxy that has the certificate; the setting is
+only about the last step, from the proxy to Localess.
+
+The log says which one is on: `Localess listening on http://0.0.0.0:3000 (HTTP/2 only: LOCALESS_HTTP2)`.
 
 ## Instance label
 

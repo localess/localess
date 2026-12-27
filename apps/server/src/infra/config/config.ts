@@ -19,6 +19,9 @@ const envSchema = z
   .object({
     PORT: z.coerce.number().int().positive().default(3000),
     HOST: z.string().default('0.0.0.0'),
+    // Unencrypted HTTP/2 (h2c) instead of HTTP/1, for Cloud Run with --use-http2 (no 32 MiB limit then). Never both:
+    // HTTP/1 requests, browsers' included, get no answer.
+    LOCALESS_HTTP2: zBoolean.default(false),
     // When unset, an embedded Postgres is started inside LOCALESS_DATA_DIR.
     DATABASE_URL: z.string().url().optional(),
     // Defaults to `.data` in the repository root, resolved from this file (src/, dist/ and dist-dev/ are equally
@@ -160,6 +163,8 @@ export type StorageConfig = { type: 'local'; dir: string } | S3StorageConfig | E
 export interface AppConfig {
   port: number;
   host: string;
+  /** LOCALESS_HTTP2: the server speaks unencrypted HTTP/2 only (h2c), not HTTP/1. */
+  http2: boolean;
   database: { url: string } | { embedded: { dataDir: string; port: number } };
   dataDir: string;
   storage: StorageConfig;
@@ -238,6 +243,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
   return {
     port: parsed.PORT,
     host: parsed.HOST,
+    http2: parsed.LOCALESS_HTTP2,
     database: parsed.DATABASE_URL
       ? { url: parsed.DATABASE_URL }
       : { embedded: { dataDir: resolve(dataDir, 'pgdata'), port: parsed.LOCALESS_EMBEDDED_PG_PORT } },

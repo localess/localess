@@ -25,6 +25,7 @@ export async function createApp(config: AppConfig): Promise<NestFastifyApplicati
       trustProxy: config.trustProxy,
       // Schema push payloads carry a whole space's schemas in one body.
       bodyLimit: 5 * 1024 * 1024,
+      ...(config.http2 ? { http2: true as const } : {}),
     }),
     {
       logger: config.logLevels,

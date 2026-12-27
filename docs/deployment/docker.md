@@ -25,7 +25,7 @@ both into a `node:24-slim` runtime with `ffmpeg` (video thumbnails) and `perl` (
 | Port | `3000` (`EXPOSE 3000`) |
 | Data | `VOLUME /data`, `LOCALESS_DATA_DIR=/data` — files in `/data/storage` (unless they are in a [bucket](configuration.md#storage)), embedded Postgres in `/data/pgdata`, the generated `/data/secret.key` that encrypts the integration keys, webhook secrets and header values saved in the app. Keep it on a persistent volume, and back `secret.key` up apart from the database (or set `LOCALESS_SECRET_KEY`) |
 | Command | `node server/dist/main.js` (the server at `/app/server`, the Angular build at `/app/web/dist/browser`) |
-| Health check | Built in: `GET /api/health` every 30 s (60 s start period) |
+| Health check | Built in: `GET /api/health` every 30 s (60 s start period), also with [`LOCALESS_HTTP2`](configuration.md#http2) |
 
 CI builds the image and runs the end-to-end smoke suite against it on every push and pull request to `main` and `dev`, as a single container with the embedded
 Postgres (job `e2e-docker` in `.github/workflows/build.yml`; see [apps/e2e/README.md](../../apps/e2e/README.md)). The

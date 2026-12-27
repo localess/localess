@@ -25,6 +25,12 @@ describe('loadConfig', () => {
     expect(config.port).toBe(8080);
   });
 
+  it('speaks HTTP/1 unless LOCALESS_HTTP2 is true', () => {
+    expect(loadConfig({}).http2).toBe(false);
+    expect(loadConfig({ LOCALESS_HTTP2: 'true' }).http2).toBe(true);
+    expect(() => loadConfig({ LOCALESS_HTTP2: 'yes' })).toThrow(/LOCALESS_HTTP2/);
+  });
+
   it('defaults the static dir to the Angular build output and allows disabling it', () => {
     expect(loadConfig({}).staticDir).toBe(resolve(import.meta.dirname, '../../../../web/dist/browser'));
     expect(loadConfig({ LOCALESS_STATIC_DIR: '' }).staticDir).toBeUndefined();
