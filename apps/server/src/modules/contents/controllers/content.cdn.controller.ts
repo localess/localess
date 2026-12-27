@@ -55,8 +55,11 @@ export class ContentCdnController {
   @Get('links')
   async links(@Req() request: FastifyRequest, @Res() reply: FastifyReply, @CurrentToken() token: ApiToken): Promise<void> {
     const { spaceId } = request.params as Params;
-    const { kind, parentSlug, cv, version, token: tokenId } = request.query as Query;
+    const { parentSlug, cv, version, token: tokenId } = request.query as Query;
     const { excludeChildren } = readQueryFlags(request.query as Query, ['excludeChildren']);
+    // Sites on a 4.x SDK send `DOCUMENT` / `FOLDER`: kinds are lower case since 5.0, and the old spelling still filters
+    // (the redirect then names the lower-case one, so both share one cached URL).
+    const kind = (request.query as Query).kind?.toLowerCase();
     // A misspelt kind used to return the whole list, unfiltered.
     assertOneOf('kind', kind, LINK_KINDS);
 

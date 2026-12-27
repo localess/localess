@@ -482,7 +482,23 @@ describe('v1 CDN API', () => {
       ).toEqual(['archive', 'blog']);
     });
 
-    it.each([['DOCUMENT'], ['PAGE'], ['']])('answers kind=%s with a cached 400 instead of the unfiltered list', async kind => {
+    it('still filters by the upper-case kinds of 4.x SDKs, redirecting to the lower-case one', async () => {
+      const first = await get(`/api/cdn/v1/spaces/${S1}/links?token=${TOKEN_PUBLIC}&kind=FOLDER`);
+      expect(first.statusCode).toBe(302);
+      expect(first.headers.location).toContain('&kind=folder&');
+      expect(first.headers.location).not.toContain('FOLDER');
+      expect(
+        Object.keys((await links('&kind=FOLDER')).json())
+          .map(contentName)
+          .sort(),
+      ).toEqual(
+        Object.keys((await links('&kind=folder')).json())
+          .map(contentName)
+          .sort(),
+      );
+    });
+
+    it.each([['PAGE'], ['']])('answers kind=%s with a cached 400 instead of the unfiltered list', async kind => {
       const response = await get(`/api/cdn/v1/spaces/${S1}/links?token=${TOKEN_PUBLIC}&kind=${kind}`);
       expect(response.statusCode).toBe(400);
       expect(response.json()).toEqual({
