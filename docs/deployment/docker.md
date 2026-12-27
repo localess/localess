@@ -38,7 +38,7 @@ To build it yourself instead, see [Building from source](#building-from-source).
 | Tag (for example) | Published on | Use |
 |-----|--------------|-----|
 | `dev` | every push to `dev` | The newest development version, with the CLI's and SDKs' `@dev` packages |
-| `5.0.0-dev.20261217160258` | the same push; never moves | A test installation that changes only when you change the tag. The newest 20 are kept |
+| `5.0.0-dev.20261217160258` | the same push; never moves | A test installation that changes only when you change the tag. The newest 5 are kept |
 | `edge` | every push to `main` | What the next release will be |
 | `5.1.0-rc.1` | a pre-release tag `v5.1.0-rc.1` on any branch | Trying a coming version; kept |
 

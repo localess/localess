@@ -16,7 +16,7 @@ const IMAGE = 'localess';
 const DAY_MS = 86_400_000;
 
 /** How many dated dev images (`5.0.0-dev.<date>`) stay. */
-export const KEEP_DEV = 20;
+export const KEEP_DEV = 5;
 /** Days an untagged manifest stays: a running build pushes its platforms before the index that names them. */
 const KEEP_UNTAGGED_DAYS = 1;
 
