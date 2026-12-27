@@ -65,8 +65,10 @@ By `.github/workflows/build.yml`, only after every test job passed for the commi
 The image's `assets/version.json` carries its version and commit (the build arguments `BUILD_VERSION` and
 `COMMIT_SHA`). When an older commit's run ends last, or is repeated, `dev` and `edge` stay with the newer commit.
 
-**Making a release:** bump the version (`pnpm version:patch`, `:minor` or `:major`), merge it into `main`, then tag
-that commit and push the tag:
+**Making a release:** bump the version (`pnpm version:patch`, `:minor` or `:major`), record the migrations it ships
+(`pnpm --filter @localess/server db:release`, which writes `apps/server/drizzle/released.json`: from then on they are
+never edited, and a schema change is a new migration), commit both, merge it into `main`, then tag that commit and push
+the tag:
 
 ```bash
 git tag v5.0.1 && git push origin v5.0.1

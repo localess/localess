@@ -50,6 +50,31 @@ answers; tabs already open reconnect on their own.
 
 ### Upgrade notes
 
+**5.0.0** is the first self-hosted release. Coming from a Firebase install (4.x), there is nothing to upgrade in place:
+install 5.0.0, then bring the spaces over as [Migrating from Firebase](migrate-from-firebase.md) describes. What changes
+for the people and sites that use it:
+
+- **Postgres 18 or later, database in UTF8.** The server refuses anything else at boot, before any migration. The
+  embedded Postgres and the Compose file are 18 and UTF8. A database in another encoding (`SHOW server_encoding`) can't
+  hold text in every script; create it again with `ENCODING 'UTF8'` and import a dump.
+- **API tokens are not carried over.** Create new ones in Space Settings → Tokens (Public for sites, Preview for drafts
+  and the Visual Editor, Management for the CLI and CI), then update the sites (`?token=`) and CI.
+- **The CLI is `@localess/cli` 5.** Version 4 does not work with this server. Run it as `npx @localess/cli …` (the
+  `localess` package on npm is not Localess's) and log in with a Management token.
+- **Management API.** Writes moved to `/api/management/v1` (`Authorization: Bearer` with a Management token). The old
+  dev-tools and manage routes under `/api/v1` answer `404`. The CDN API answers on `/api/cdn/v1` and still on `/api/v1`.
+  See [V1 API](../v1-api.md).
+- **Kinds and types are lower case** in API data (`DOCUMENT` → `document`, `LINK` → `link`, `RICH_TEXT` → `richtext`):
+  a site comparing `kind === 'LINK'` must compare the new value. Upper-case values stored or sent by older clients are
+  still read, and `/links?kind=DOCUMENT` still filters.
+- **Stricter CDN parameters.** An on/off flag (`resolveReference`, `resolveLink`, `resolveAsset`, `excludeChildren`,
+  `thumbnail`) takes `true`, `false` or no value; `version` takes `published` or `draft`. Anything else (`1`, `TRUE`,
+  `Draft`) answers a `400` cached for an hour, where 4.x ignored it.
+- **Email and password only.** Google and Microsoft sign-in were removed: [Social login](../roadmap/social-login.md) says
+  how users who had no password get one.
+
+Also in 5.0.0:
+
 - **Files in a bucket.** Files can now be stored on AWS S3, Google Cloud Storage or Cloudflare R2. Nothing changes for an
   install that doesn't set `LOCALESS_STORAGE_URL`. Not yet tested on the real services: try yours with a test
   installation first. See [Configuration](configuration.md#storage), also for moving the files.
@@ -59,6 +84,10 @@ answers; tabs already open reconnect on their own.
   language pairs DeepL doesn't support, and retries on Google when DeepL fails (key, quota, network). Set
   `LOCALESS_TRANSLATE_PRIMARY` to pick the provider tried first. See
   [Configuration](configuration.md#integrations-environment-or-admin--settings).
+- **More languages, and machine translation for regional locales.** A space can add 88 more languages (every one Google
+  Cloud Translation offers; 588 in all). A regional locale is now translated through its language (`de-AT` as `de`,
+  `zh-Hant-TW` as Traditional Chinese) where 4.x offered no Translate button. Translating into English or Portuguese with
+  DeepL no longer fails: it is sent `en-US` / `en-GB` and `pt-BR` / `pt-PT`.
 
 ### How migrations behave
 
