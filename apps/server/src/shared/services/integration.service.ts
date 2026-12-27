@@ -149,13 +149,13 @@ export class IntegrationService implements OnModuleInit, OnModuleDestroy {
       status,
       statusMessage: null,
       statusAt: new Date(),
-      updatedBy: userId,
+      updatedById: userId,
     });
     this.forget();
   }
 
   async setEnabled(id: IntegrationId, enabled: boolean, userId: string): Promise<void> {
-    await this.integrationSettingRepository.update(id, { enabled, updatedBy: userId });
+    await this.integrationSettingRepository.update(id, { enabled, updatedById: userId });
     this.forget();
   }
 

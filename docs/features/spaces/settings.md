@@ -58,7 +58,7 @@ Add, remove and reorder the space's locales, and set the **default locale**: new
 its values in the bare field, and a locale with no value falls back to it. The table is one page from the server
 (`GET /api/app/spaces/:s/locales`, `Page<SpaceLocale>`, a `PagedList`, see [pagination](../../server/pagination.md)): in the
 space's order (the order used everywhere in the app) until the Id or Name header sorts it (cleared: the space's order again), and
-searched by the locale's id or name through an `<ll-filter-toolbar>` (`onFilterChange()`). It reloads on the space's `spaces` change
+searched by the locale's id, or its name ignoring case and accents (`maori` finds Māori, through `locales.search_name`), through an `<ll-filter-toolbar>` (`onFilterChange()`). It reloads on the space's `spaces` change
 event, so a change answers nothing the screen reads. The default is the space's `defaultLocaleId`.
 `GET /api/app/spaces/:s/locales/names` answers every locale of the space as `IdName[]`, in its order.
 

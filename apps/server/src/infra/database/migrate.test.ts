@@ -1,3 +1,4 @@
+import { searchText } from '@localess/shared';
 import pg from 'pg';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
@@ -86,6 +87,15 @@ describe('migrateDatabase', () => {
       { id: 'de', name: 'German' },
       { id: 'en', name: 'English' },
     ]);
+  });
+
+  it('seeds every locale with its name as search compares it', async () => {
+    await migrateDatabase(pool);
+    const { rows } = await pool.query<{ id: string; name: string; search_name: string }>('select id, name, search_name from locales');
+    // A migration that adds or renames a locale writes search_name too: searchText(name), as the web's filters compare.
+    const wrong = rows.filter(it => it.search_name !== searchText(it.name));
+    expect(wrong).toEqual([]);
+    expect(rows.find(it => it.id === 'mi')).toEqual({ id: 'mi', name: 'Māori', search_name: 'maori' });
   });
 
   it('refuses locales that are not in the locales table', async () => {

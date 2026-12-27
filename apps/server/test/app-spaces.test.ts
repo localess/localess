@@ -424,6 +424,9 @@ describe('app API: spaces, locales, instance label', () => {
         ]),
       );
       expect(response.json().length).toBeGreaterThan(400);
+      // Sorted as English reads, not by code point: Māori between Manx and Marathi.
+      const names = response.json<{ name: string }[]>().map(it => it.name);
+      expect(names.slice(names.indexOf('Māori') - 1, names.indexOf('Māori') + 2)).toEqual(['Manx (United Kingdom)', 'Māori', 'Marathi']);
       expect((await noRole.get('/api/app/locales')).statusCode).toBe(403);
       expect((await admin.post('/api/app/locales', { id: 'xx', name: 'X' })).statusCode).toBe(404);
     });

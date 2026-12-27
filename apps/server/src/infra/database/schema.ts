@@ -154,15 +154,19 @@ export const sessions = pgTable(
   t => [index('sessions_user_idx').on(t.userId)],
 );
 
-export const passwordResetTokens = pgTable('password_reset_tokens', {
-  tokenHash: text('token_hash').primaryKey(),
-  userId: uuid('user_id')
-    .notNull()
-    .references(() => users.id, { onDelete: 'cascade' }),
-  expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
-  usedAt: timestamp('used_at', { withTimezone: true }),
-  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
-});
+export const passwordResetTokens = pgTable(
+  'password_reset_tokens',
+  {
+    tokenHash: text('token_hash').primaryKey(),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+    usedAt: timestamp('used_at', { withTimezone: true }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  t => [index('password_reset_tokens_user_idx').on(t.userId)],
+);
 
 // ---------------------------------------------------------------------------------------------------
 // Locales: every locale a space can use. Database data only, seeded and changed by migrations; the API only reads it.
@@ -171,6 +175,11 @@ export const passwordResetTokens = pgTable('password_reset_tokens', {
 export const locales = pgTable('locales', {
   id: text('id').primaryKey(),
   name: text('name').notNull(),
+  /**
+   * The name as search compares it, `searchText(name)` (`@localess/shared`): `maori` for `Māori`. Written by the
+   * migrations next to the name; a test keeps every row equal to `searchText(name)`.
+   */
+  searchName: text('search_name').notNull(),
 });
 
 // ---------------------------------------------------------------------------------------------------
@@ -470,6 +479,8 @@ export const tasks = pgTable(
   },
   t => [
     index('tasks_space_idx').on(t.spaceId, t.createdAt.desc()),
+    // A user's delete sets this to null: without the index, every delete scans the tasks.
+    index('tasks_created_by_idx').on(t.createdById),
     index('tasks_queue_idx')
       .on(t.createdAt)
       .where(sql`${t.status} = 'queued'`),
@@ -644,7 +655,7 @@ export const integrationSettings = pgTable(
     // The last provider error in plain words (`rejected`, `quota`).
     statusMessage: text('status_message'),
     statusAt: timestamp('status_at', { withTimezone: true }),
-    updatedBy: uuid('updated_by').references(() => users.id, { onDelete: 'set null' }),
+    updatedById: uuid('updated_by_id').references(() => users.id, { onDelete: 'set null' }),
     ...timestamps,
   },
   // No check on `id`: a new integration is a definition in @localess/shared, not a migration.
@@ -655,6 +666,6 @@ export const integrationSettings = pgTable(
 export const appSettings = pgTable('app_settings', {
   key: text('key').primaryKey(),
   value: jsonb('value').$type<unknown>().notNull(),
-  updatedBy: uuid('updated_by').references(() => users.id, { onDelete: 'set null' }),
+  updatedById: uuid('updated_by_id').references(() => users.id, { onDelete: 'set null' }),
   ...timestamps,
 });

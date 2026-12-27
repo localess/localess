@@ -18,12 +18,13 @@ describe('app API: space locales, one page at a time', () => {
   let manager: ReturnType<typeof api>;
   let reader: ReturnType<typeof api>;
   let noRole: ReturnType<typeof api>;
+  let admin: ReturnType<typeof api>;
   let base: string;
 
   beforeAll(async () => {
     t = await createTestApp();
     // Creating a space is an admin's; its settings are a developer's.
-    const admin = api(t, await userWithAccess(t, 'admin@example.com', { role: 'admin' }));
+    admin = api(t, await userWithAccess(t, 'admin@example.com', { role: 'admin' }));
     manager = api(t, await userWithAccess(t, 'manager@example.com', { role: 'developer' }));
     reader = api(t, await userWithAccess(t, 'reader@example.com', { role: 'viewer' }));
     noRole = api(t, await userWithAccess(t, 'new@example.com', { role: null }));
@@ -70,6 +71,17 @@ describe('app API: space locales, one page at a time', () => {
     expect(await list('?search=Germ&size=1')).toMatchObject({ total: 3 });
     // LIKE wildcards are text.
     expect(await list('?search=%25')).toMatchObject({ items: [], total: 0 });
+  });
+
+  it('searches a name ignoring its diacritics, typed with them or without', async () => {
+    const spaceId = (await admin.post('/api/app/spaces', { name: 'Accents' })).json().id;
+    const accents = `/api/app/spaces/${spaceId}/locales`;
+    for (const localeId of ['mi', 'nb', 'fr-CI']) await manager.post(accents, { localeId });
+    const search = async (text: string) => ids((await reader.get(`${accents}?search=${encodeURIComponent(text)}`)).json());
+    expect(await search('maori')).toEqual(['mi']);
+    expect(await search('MĀORI')).toEqual(['mi']);
+    expect(await search('bokmal')).toEqual(['nb']);
+    expect(await search("cote d'ivoire")).toEqual(['fr-CI']);
   });
 
   it('refuses a sort, direction or size outside the contract', async () => {

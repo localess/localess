@@ -150,5 +150,5 @@ export const firebaseImportsRelations = relations(firebaseImports, ({ one }) => 
 }));
 
 export const integrationSettingsRelations = relations(integrationSettings, ({ one }) => ({
-  updatedByUser: one(users, { fields: [integrationSettings.updatedBy], references: [users.id] }),
+  updatedByUser: one(users, { fields: [integrationSettings.updatedById], references: [users.id] }),
 }));

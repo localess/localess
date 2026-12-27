@@ -10,7 +10,7 @@ users (id PK): email (unique on lower(email)), email_verified, display_name, pho
        created_at, updated_at
 user_credentials (user_id PK → users CASCADE): password_hash, hash_algo, password_change_required, updated_at
 sessions (id = sha256 of the cookie, user_id → users CASCADE): expires_at, last_seen_at, user_agent, ip, created_at
-password_reset_tokens (token_hash PK, user_id → users CASCADE): expires_at, used_at, created_at
+password_reset_tokens (token_hash PK, user_id → users CASCADE, indexed): expires_at, used_at, created_at
 ```
 
 | Column / rule | Decision |
@@ -98,7 +98,7 @@ A space imported from Firebase is linked to its one run (one-to-one); the space 
 ### Locales
 
 ```
-locales        (id text PK, name text)                       -- every locale a space can use
+locales        (id text PK, name text, search_name text)     -- every locale a space can use
 space_locales  (space_id → spaces CASCADE, locale_id → locales RESTRICT,
                 position int, created_at, PK (space_id, locale_id))
 ```
@@ -106,6 +106,10 @@ space_locales  (space_id → spaces CASCADE, locale_id → locales RESTRICT,
 - `locales` is pure database data: seeded and changed only by migrations (the seed is `drizzle/0001_locales.sql`, applied on a new database's first boot). The App API only reads it
   (`GET /api/app/locales`); nothing creates, edits or deletes a locale through the API. It replaces `AVAILABLE_LOCALES`
   in `@localess/shared` (the Google/DeepL support lists stay there: they describe the providers, not the list).
+- `search_name` is the name as search compares it, `searchText(name)` from `@localess/shared` (lower case, accents on
+  Latin and Greek letters dropped: `maori` for `Māori`), the same function the web's filters use. The migrations write
+  it next to the name; a test (`migrate.test.ts`) fails on any row where it differs. A space's Locales search matches it,
+  with no Postgres extension. Changing `searchText` means a migration that rewrites the column.
 - A space adds a locale by id; an id not in `locales` is refused. `position` orders a space's locales (users can
   reorder them), `created_at` records when it was added.
 - A Firebase space's locales that are not in `locales` are skipped by the import, which reports them: their values
