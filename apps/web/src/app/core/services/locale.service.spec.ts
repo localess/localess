@@ -40,6 +40,17 @@ describe('LocaleService', () => {
     expect(service.isLocaleTranslatableTo('ka')).toBe(false);
   });
 
+  it('matches a regional locale to the code the provider knows, in the same script only', () => {
+    const service = setup();
+    translate({ enabled: true, sourceLocales: ['en', 'sr'], targetLocales: ['de', 'en-GB', 'zh-TW'] });
+    expect(service.isLocaleTranslatableFrom('en-AU')).toBe(true);
+    expect(service.isLocaleTranslatableFrom('sr-Latn-RS')).toBe(false);
+    expect(service.isLocaleTranslatableTo('de-CH')).toBe(true);
+    expect(service.isLocaleTranslatableTo('en-IE')).toBe(true);
+    expect(service.isLocaleTranslatableTo('zh-Hant-HK')).toBe(true);
+    expect(service.isLocaleTranslatableTo('zh-Hans-CN')).toBe(false);
+  });
+
   it('translates nothing when no provider is connected', () => {
     const service = setup();
     translate({ enabled: false, sourceLocales: [], targetLocales: [] });

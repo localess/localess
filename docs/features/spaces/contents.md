@@ -338,7 +338,8 @@ Its `placement` input exists because the two contexts need different nudging to 
 | `toolbar` (default) | richtext / markdown editors  | `ms-auto` pushes it to the end of the block-start toolbar row. An `align="inline-end"` addon can't be used: an input group containing a block-start addon is switched to `flex-col`, so the addon would stack _below_ the editor.         |
 | `addon`             | text / textarea              | Sits alone in an `align="inline-end"` addon. That addon pulls a button flush with `has-[>button]:me-[-0.3rem]`, which only matches a **direct** child — this component sits in between — so the offset is reapplied on the button itself. |
 
-**Unsupported locales are disabled, not offered.** A space can hold any of the 500 selectable locales, but the provider accepts roughly 200,
+**Unsupported locales are disabled, not offered.** A space can hold any of the 588 selectable locales, but the provider accepts roughly 200
+(a regional locale counts when its language does, as [Space Settings](settings.md) explains),
 and it answers the two directions separately — Google's `SupportedLanguage` carries `supportSource` and `supportTarget`. So:
 
 | Where                                      | What is disabled                                                                                                                                                                                         |

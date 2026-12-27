@@ -96,6 +96,14 @@ The lists are defined once, in `packages/shared/src/locales.ts` (Google's and, i
 connected providers support in `GET /api/config` (`translate.sourceLocales` / `targetLocales`: the union of their lists, empty when none
 is connected), and `LocaleService` uses that to decide what the UI offers and when to enable the translate button.
 
+The lists hold provider codes, mostly bare languages (`de`), while a space locale is often regional (`de-AT`, `zh-Hant-TW`).
+`toTranslationLocale(locale, codes)` (same file) finds the code a provider is sent: the locale itself, then its language with the
+region or script (`pt-BR`, `zh-Hant`), then Chinese by script (`zh-TW` / `zh-CN`), English and Portuguese with a region for DeepL's
+targets (`en-US` / `en-GB`, `pt-BR` / `pt-PT`), and last the bare language, only when it is written in the same script (`sr-Latn`
+never becomes Cyrillic `sr`). The server sends what it finds (`TranslateService`), and the web uses the same function on the lists
+from `/api/config`, so a Translate button is offered exactly when the server can translate. Two forms of one language and script
+(`en-US` → `en-GB`) are copied unchanged: there is nothing to translate, and Google refuses the pair.
+
 ### Locale icons
 
 `ll-locale-icon` (`apps/web/src/app/shared/components/locale-icon/`) renders the badge shown in the locales table and in the add-locale dropdown.

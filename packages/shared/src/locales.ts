@@ -253,6 +253,10 @@ export const DEEPL_SOURCE_SUPPORT_LOCALES = new Set([
   'uk',
   'zh',
 ]);
+/**
+ * As a target DeepL wants English and Portuguese with their region (`deepl-node` refuses `en` and `pt`), and names
+ * Latin American Spanish and the two Chinese scripts. `zh` alone is Simplified.
+ */
 export const DEEPL_TARGET_SUPPORT_LOCALES = new Set([
   'ar',
   'bg',
@@ -260,8 +264,10 @@ export const DEEPL_TARGET_SUPPORT_LOCALES = new Set([
   'da',
   'de',
   'el',
-  'en',
+  'en-GB',
+  'en-US',
   'es',
+  'es-419',
   'et',
   'fi',
   'fr',
@@ -275,7 +281,8 @@ export const DEEPL_TARGET_SUPPORT_LOCALES = new Set([
   'nb',
   'nl',
   'pl',
-  'pt',
+  'pt-BR',
+  'pt-PT',
   'ro',
   'ru',
   'sk',
@@ -284,4 +291,52 @@ export const DEEPL_TARGET_SUPPORT_LOCALES = new Set([
   'tr',
   'uk',
   'zh',
+  'zh-Hans',
+  'zh-Hant',
 ]);
+
+/** The language, script and region of a locale, filled in by CLDR (`zh-TW` → `zh-Hant-TW`), or undefined for an invalid id. */
+function maximize(localeId: string): { language: string; script?: string; region?: string } | undefined {
+  try {
+    const { language, script, region } = new Intl.Locale(localeId).maximize();
+    return { language, script, region };
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * The code a translation provider is sent for a space locale, or undefined when `supported` (one provider's codes, for one
+ * direction) has none for it. Space locales are CLDR ids (`de-AT`, `zh-Hant-TW`, `sr-Latn-RS`); the providers list fewer,
+ * mostly bare languages (`de`). Tried in order, the first the provider lists wins:
+ * 1. the locale itself;
+ * 2. its language with its region (`pt-BR` for `pt-Latn-BR`), then with its script (`zh-Hant`);
+ * 3. Chinese by script, as Google names it: `zh-TW` for Traditional, `zh-CN` for Simplified;
+ * 4. English and Portuguese with a region, for a provider that wants one (DeepL's targets): `en-US` in the United States,
+ *    `en-GB` elsewhere; `pt-BR` in Brazil, `pt-PT` elsewhere;
+ * 5. the bare language, only when that is written in the same script: `sr-Latn` never becomes `sr` (Cyrillic), nor
+ *    `zh-Hant` `zh` (Simplified).
+ */
+export function toTranslationLocale(localeId: string, supported: ReadonlySet<string>): string | undefined {
+  if (supported.has(localeId)) return localeId;
+  const locale = maximize(localeId);
+  if (!locale) return undefined;
+  const { language, script, region } = locale;
+  const candidates: string[] = [];
+  if (region) candidates.push(`${language}-${region}`);
+  if (script) candidates.push(`${language}-${script}`);
+  if (language === 'zh') candidates.push(script === 'Hant' ? 'zh-TW' : 'zh-CN');
+  if (language === 'en') candidates.push(region === 'US' ? 'en-US' : 'en-GB');
+  if (language === 'pt') candidates.push(region === 'BR' ? 'pt-BR' : 'pt-PT');
+  if (maximize(language)?.script === script) candidates.push(language);
+  return candidates.find(it => supported.has(it));
+}
+
+/**
+ * Whether two locales are one language in one script (`en-US` and `en-GB`, `pt-BR` and `pt`): a provider has nothing to
+ * translate between them, and Google refuses the pair. `zh-CN` and `zh-TW` differ (Simplified and Traditional).
+ */
+export function isSameTranslationLanguage(a: string, b: string): boolean {
+  const [x, y] = [maximize(a), maximize(b)];
+  return !!x && !!y && x.language === y.language && x.script === y.script;
+}

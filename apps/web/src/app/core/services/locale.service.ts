@@ -1,7 +1,7 @@
 import { HttpClient } from '@angular/common/http';
 import { computed, inject, Injectable } from '@angular/core';
 import { AppConfigService } from '@core/api/app-config.service';
-import { Locale } from '@localess/shared';
+import { Locale, toTranslationLocale } from '@localess/shared';
 import { toProviderLocale } from '@shared/models/locale.model';
 import { Observable } from 'rxjs';
 
@@ -13,7 +13,10 @@ import { Observable } from 'rxjs';
 export class LocaleService {
   private readonly http = inject(HttpClient);
   private readonly appConfig = inject(AppConfigService);
-  /** What the connected providers translate (`GET /api/config`, live): empty when none is connected. */
+  /**
+   * What the connected providers translate (`GET /api/config`, live): empty when none is connected. Provider codes (`de`,
+   * `zh-TW`): a space locale matches by `toTranslationLocale` (`de-AT` → `de`), as the server sends it.
+   */
   private readonly sources = computed(() => new Set(this.appConfig.config().translate.sourceLocales));
   private readonly targets = computed(() => new Set(this.appConfig.config().translate.targetLocales));
 
@@ -33,7 +36,7 @@ export class LocaleService {
    * @param defaultLocale the space's default locale id, when `locale` may be the sentinel
    */
   isLocaleTranslatableFrom(locale: string, defaultLocale?: string): boolean {
-    return this.sources().has(toProviderLocale(locale, defaultLocale));
+    return toTranslationLocale(toProviderLocale(locale, defaultLocale), this.sources()) !== undefined;
   }
 
   /**
@@ -43,6 +46,6 @@ export class LocaleService {
    * @param defaultLocale the space's default locale id, when `locale` may be the sentinel
    */
   isLocaleTranslatableTo(locale: string, defaultLocale?: string): boolean {
-    return this.targets().has(toProviderLocale(locale, defaultLocale));
+    return toTranslationLocale(toProviderLocale(locale, defaultLocale), this.targets()) !== undefined;
   }
 }
