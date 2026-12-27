@@ -35,7 +35,10 @@ test.describe('Server CLI', () => {
   test('check reports a healthy install', async () => {
     const { code, out } = await cli(['check']);
     expect(code, out).toBe(0);
-    expect(out).toContain(E2E_DATABASE_URL ? '✓ database: reachable, migrations applied' : '✓ database: embedded Postgres');
+    // The line names the server's version: "Postgres 18.7, reachable, …" or "embedded Postgres 18.4 in …".
+    expect(out).toMatch(
+      E2E_DATABASE_URL ? /✓ database: Postgres \d+\.\d+, reachable, migrations applied/ : /✓ database: embedded Postgres \d+\.\d+ in /,
+    );
     expect(out).toMatch(/✓ admin user: \d+ admin\(s\)/);
     expect(out).toContain('✓ storage: writable');
   });
