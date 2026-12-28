@@ -35,7 +35,7 @@ the API, not only by the toast.
 | Fresh install: migrations on boot, first admin and "Hello World" seeded | UI, every run starts on an empty database | ✅ `auth/login` |
 | Seeded admin (`LOCALESS_ADMIN_PASSWORD`) must choose a new password at first sign-in, through the form | UI (`auth.setup.ts`, every run; the `limits` server's admin through the API) | ✅ `auth.setup` |
 | First admin with a **generated** password: logged, in `$LOCALESS_DATA_DIR/initial-admin-password` (0600), deleted once changed | Server test (the e2e servers seed a known password) | ➖ `apps/server/test/first-admin.test.ts` |
-| Works without internet access (no GitHub, no fonts) | All external requests aborted in every UI test | ✅ (fixture) |
+| Works without internet access (no fonts) | All external requests aborted in every UI test | ✅ (fixture) |
 | CLI `check`, `admin:create` (password from the environment; the new admin signs in), usage | `node apps/server/dist/cli.js` next to the running server (it attaches to the same embedded Postgres) | ✅ `api/cli` |
 | Docker image boots and serves the app | CI job `e2e-docker`: builds the image, runs it (embedded Postgres), then the smoke suite against it (`E2E_BASE_URL`) | ✅ CI |
 | Released migrations stay as they shipped: `pnpm --filter @localess/server db:release` records them (SHA-256 of the SQL) in `drizzle/released.json` when a release is tagged; an edited, removed or reordered one fails the server tests, and `db:regenerate` refuses to run | Server test | ➖ `apps/server/src/infra/database/released-migrations.test.ts` |
@@ -430,7 +430,7 @@ regression test.
 | A page opened or reloaded while the server restarted (no answer, a proxy's 502/503) landed on the login page, as if signed out | Only a 401 signs out; other failures of the session check are retried, with a message on the loading screen |
 | Translators got "Lost connection…" toasts and endless 403 retries for documents and schemas | `SpaceStore` only listens to what the user may read |
 | Every role but developers saw Draft / Published JSON and Links items that always failed ("Tokens could not be loaded": the tokens endpoint is for developers) | The items are shown to developers only; an empty More menu is hidden |
-| An install without internet access (or a GitHub rate limit) threw an uncaught error on every page | The release check handles its error |
+| An install without internet access (or a GitHub rate limit) threw an uncaught error on every page | The release check handled its error; the check itself was removed in 5.1.0 |
 | The webhook detail page threw NG0951 and never paginated its logs | The paginator query is optional and wired when it appears |
 | Translation labels: the label rules were applied to the list, not each label: a single label made Save disabled (no message), while duplicates, labels with spaces and 1-character labels were accepted | Each label is checked when it is entered, with the reason shown; the list only keeps the server's limit (Add and Edit dialogs) |
 | Tree view of translations never showed the selected key (and never the saving spinner): it was given the translation's id, the nodes are keyed by key | The list passes the selected key |

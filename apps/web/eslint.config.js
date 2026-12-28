@@ -7,7 +7,7 @@ import tseslint from 'typescript-eslint';
 
 export default tseslint.config(
   {
-    ignores: ['src/app/shared/generated/**/*', 'src/environments/*', '**/*.spec.ts'],
+    ignores: ['src/environments/*', '**/*.spec.ts'],
   },
   {
     files: ['**/*.ts'],

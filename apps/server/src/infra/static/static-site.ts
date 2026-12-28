@@ -25,8 +25,7 @@ export function contentSecurityPolicy(scriptHashes: readonly string[]): string {
     "font-src 'self' data: https://fonts.gstatic.com",
     "img-src 'self' data: blob: https:",
     "media-src 'self' blob: https:",
-    // Uploads from a link and Unsplash imports are downloaded by the browser, from any https site (the release check
-    // on api.github.com included).
+    // Uploads from a link and Unsplash imports are downloaded by the browser, from any https site.
     "connect-src 'self' https:",
     // The Visual Editor shows the customer's site, local development servers included.
     "frame-src 'self' https: http://localhost:* http://127.0.0.1:*",

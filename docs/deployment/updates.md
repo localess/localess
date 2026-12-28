@@ -51,6 +51,17 @@ still running 5.0.0, and going back to an older version. Tell your users to relo
 
 ### Upgrade notes
 
+**5.1.0** has no migrations and no new required settings. What to know:
+
+- **Reload open tabs once.** A tab still running 5.0.0 doesn't notice the upgrade: tell your users to reload the page.
+  From 5.1.0 on, open tabs ask by themselves, and never reload on their own.
+- **No notice of new releases in the app.** The sidebar no longer asks GitHub for the latest release. To hear of one,
+  watch the releases of the repository on GitHub (Watch → Custom → Releases).
+- **`/assets/version.json` is gone.** A script that read it finds the version in the `X-Localess-Version` header of every
+  answer ([V1 API](../v1-api.md#versions-x-localess-version-and-426)).
+- **Files over 32 MiB on Cloud Run** need `LOCALESS_HTTP2=true` and `--use-http2` together
+  ([Google Cloud](google-cloud.md)). Leave it off everywhere else.
+
 **5.0.0** is the first self-hosted release. Coming from a Firebase install (4.x), there is nothing to upgrade in place:
 install 5.0.0, then bring the spaces over as [Migrating from Firebase](migrate-from-firebase.md) describes. What changes
 for the people and sites that use it:

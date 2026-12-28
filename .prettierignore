@@ -6,16 +6,14 @@
 # Spartan/Helm components: generated source with its own style (tabs).
 packages/ui/
 
-# Third-party copies, kept as shipped: Spartan's style, highlight.js themes, GitHub's OpenAPI spec.
+# Third-party copies, kept as shipped: Spartan's style, highlight.js themes.
 apps/web/src/styles/style-nova.css
 apps/web/src/styles/highlightjs/
-tools/openapi/
 
 # Build output, generated files, local data.
 dist/
 coverage/
 pnpm-lock.yaml
-apps/web/src/app/shared/generated/
 apps/server/drizzle/meta/
 apps/e2e/test-results/
 apps/e2e/playwright-report/

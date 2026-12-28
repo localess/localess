@@ -75,11 +75,11 @@ git tag v5.0.1 && git push origin v5.0.1
 ```
 
 The tagged commit runs the whole CI again; then the image gets the version tags and `latest`, and a GitHub release with
-generated notes is created (the app's update check reads the latest release).
+generated notes is created.
 
 **Making a pre-release:** set the exact version on the branch (`pnpm version:set 5.1.0-rc.1`, any suffix after `-`
 counts), commit, then tag and push `v5.1.0-rc.1` the same way. The image gets that one tag, and the GitHub release is
-marked as a pre-release, so the update check does not offer it.
+marked as a pre-release.
 
 Checked first, in seconds, before anything is built (job `release-tag`): the tag must name `package.json`'s version, and
 a release (no `-suffix`) must be a commit of `main`; otherwise the run fails and nothing is published. A release made in

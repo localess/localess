@@ -40,7 +40,7 @@ export const demo = base.extend<Fixtures>({
 
   context: async ({ context, baseURL }, use) => {
     await context.addInitScript(CURSOR_SCRIPT);
-    // Only the app: no release check against GitHub, no fonts from Google (offline, like the tests).
+    // Only the app: no fonts from Google (offline, like the tests).
     await context.route(/^https?:\/\//, route =>
       route.request().url().startsWith(baseURL!) ? route.continue() : route.abort('internetdisconnected'),
     );

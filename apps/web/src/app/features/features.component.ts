@@ -38,7 +38,6 @@ import {
   lucidePlus,
   lucideSend,
   lucideSettings,
-  lucideShieldAlert,
   lucideShieldCheck,
   lucideSparkles,
   lucideSun,
@@ -50,8 +49,6 @@ import {
 import { tablerApi, tablerSpaces } from '@ng-icons/tabler-icons';
 import { InstanceLabelComponent } from '@shared/components/instance-label';
 import { LogoComponent } from '@shared/components/logo';
-import { Release } from '@shared/generated/github/models/release';
-import { ReposService } from '@shared/generated/github/services/repos.service';
 import { BreadcrumbItem } from '@shared/models/breadcrumb.model';
 import { releaseOf, shortVersion } from '@shared/models/version.model';
 import { HasRolePipe } from '@shared/pipes/has-role.pipe';
@@ -62,7 +59,6 @@ import { HlmCollapsibleImports } from '@spartan-ng/helm/collapsible';
 import { HlmDialogService } from '@spartan-ng/helm/dialog';
 import { HlmDropdownMenuImports } from '@spartan-ng/helm/dropdown-menu';
 import { HlmFieldImports } from '@spartan-ng/helm/field';
-import { HlmHoverCardImports } from '@spartan-ng/helm/hover-card';
 import { HlmIconImports } from '@spartan-ng/helm/icon';
 import { HlmInputImports } from '@spartan-ng/helm/input';
 import { HlmSeparatorImports } from '@spartan-ng/helm/separator';
@@ -75,14 +71,8 @@ import { filter } from 'rxjs';
 import { buildInfo } from '../../environments/build-info';
 import { environment } from '../../environments/environment';
 import { WHATS_NEW } from './whats-new/whats-new.data';
-import { isVersionAtLeast, isVersionNewer, WHATS_NEW_DIALOG_CONTENT_CLASS } from './whats-new/whats-new.model';
+import { isVersionNewer, WHATS_NEW_DIALOG_CONTENT_CLASS } from './whats-new/whats-new.model';
 import { WhatsNewDialogComponent } from './whats-new/whats-new-dialog.component';
-
-/**
- * The oldest release this build recognises. 4.0.0 is where support starts, so anything below the floor is
- * ignored outright - GitHub's newest release can sit in the 3.x range for as long as it likes.
- */
-const MIN_SUPPORTED_VERSION = '4.0.0';
 
 interface SideMenuItem {
   icon: IconType;
@@ -115,7 +105,6 @@ const SIDEBAR_AUTO_COLLAPSED_KEY = 'll-sidebar-auto-collapsed';
     LogoComponent,
     HlmSidebarImports,
     HlmIconImports,
-    HlmHoverCardImports,
     HlmTooltipImports,
     HlmDropdownMenuImports,
     HlmInputImports,
@@ -148,7 +137,6 @@ const SIDEBAR_AUTO_COLLAPSED_KEY = 'll-sidebar-auto-collapsed';
       lucideChevronDown,
       lucideLogOut,
       lucideUserCircle,
-      lucideShieldAlert,
       lucideShieldCheck,
       lucideBookOpen,
       lucideSend,
@@ -169,7 +157,6 @@ const SIDEBAR_AUTO_COLLAPSED_KEY = 'll-sidebar-auto-collapsed';
 })
 export class FeaturesComponent {
   private readonly router = inject(Router);
-  private readonly reposService = inject(ReposService);
   private readonly authApi = inject(AuthApiService);
   private route = inject(ActivatedRoute);
   private readonly hlmDialog = inject(HlmDialogService);
@@ -188,8 +175,6 @@ export class FeaturesComponent {
   isDebug = environment.debug;
   showDebugSettings = signal(false);
 
-  /** Undefined until GitHub answers, and stays that way if it never does - the row still renders. */
-  latestRelease = signal<Release | undefined>(undefined);
   /** Undefined in a development build. */
   build = signal(buildInfo);
 
@@ -201,41 +186,12 @@ export class FeaturesComponent {
   versionLabel = computed(() => shortVersion(this.version()));
   isPreRelease = computed(() => this.version() !== releaseOf(this.version()));
 
-  /** Whether GitHub has published a release newer than this build: for a pre-release, the release it leads to too. */
-  hasNewVersion = computed(() => {
-    const tag = this.latestRelease()?.tag_name;
-    if (!tag) return false;
-    const release = releaseOf(this.version());
-    return isVersionNewer(tag, release) || (this.isPreRelease() && !isVersionNewer(release, tag));
-  });
-
-  /**
-   * How far this install has drifted, in whole days between its build and the newest release.
-   * Deployments are automated, so the build date tracks the release the install is running.
-   *
-   * Zero means "nothing to report": no update, no build date, or an unparsable date. The
-   * template keys off `> 0`, so an unknown gap prints nothing rather than a misleading number.
-   */
-  daysBehind = computed(() => {
-    const publishedAt = this.latestRelease()?.published_at;
-    const buildDate = this.build()?.time;
-    if (!publishedAt || !buildDate || !this.hasNewVersion()) return 0;
-    const days = Math.floor((Date.parse(publishedAt) - Date.parse(buildDate)) / 86_400_000);
-    return days > 0 ? days : 0;
-  });
-
   versionTooltip = computed(() => {
-    const release = this.latestRelease();
-    if (!release || !this.hasNewVersion()) {
-      if (!this.isPreRelease()) return `You are on the latest version.`;
-      const commit = this.build()?.commit;
-      return `Pre-release ${this.version()}, not for production.${commit ? ` Commit ${commit.slice(0, 7)}.` : ''}`;
+    const build = this.build();
+    if (this.isPreRelease()) {
+      return `Pre-release ${this.version()}, not for production.${build ? ` Commit ${build.commit.slice(0, 7)}.` : ''}`;
     }
-    const buildDate = this.build()?.time;
-    const built = buildDate ? ` This build is from ${new Date(buildDate).toLocaleDateString()}.` : '';
-    const behind = this.daysBehind();
-    const gap = behind > 0 ? ` It was released ${behind} ${behind === 1 ? 'day' : 'days'} after your build.` : '';
-    return `Version ${release.tag_name} is available. Open the release notes on GitHub.${gap}${built}`;
+    return `Localess ${this.version()}${build ? `, built on ${new Date(build.time).toLocaleDateString()}` : ''}`;
   });
 
   /**
@@ -347,24 +303,6 @@ export class FeaturesComponent {
       if (this.sidebarService.open() && this.narrowWindow()) localStorage.removeItem(SIDEBAR_AUTO_COLLAPSED_KEY);
     });
 
-    const reposService = this.reposService;
-
-    reposService
-      .reposGetLatestRelease({ owner: 'localess', repo: 'localess' })
-      .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe({
-        next: value => {
-          // A 3.x release is history, not an upgrade this build offers, so it is dropped here rather
-          // than guarded against in every computed downstream. Tags carry a `v` (`v5.0.0`), versions don't.
-          const version = value.tag_name?.replace(/^v/, '') ?? '';
-          if (isVersionAtLeast(version, MIN_SUPPORTED_VERSION)) {
-            this.latestRelease.set({ ...value, tag_name: version });
-          }
-        },
-        // Best effort: GitHub rate-limits anonymous calls and an install may have no internet access. Unhandled,
-        // the error surfaced as an uncaught error on every page load.
-        error: () => undefined,
-      });
     effect(async () => {
       if (!this.userStore.isAuthenticated()) {
         await this.router.navigate(['auth', 'login']);

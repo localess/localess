@@ -77,7 +77,6 @@ packages/shared/           # @localess/shared — domain contract used by server
 packages/ui/               # @localess/ui — Spartan/Helm components (source only), imported as @spartan-ng/helm/*
 packages/visual-editor-sync/ # sync-v1.js for customer sites in the Visual Editor, built into the web assets
 tools/scripts/             # repo tooling: version bump, build info, CI image tags and cleanup, locale flags generator
-tools/openapi/             # third-party OpenAPI specs for code generation
 docs/                      # project knowledge base (see table below)
 ```
 
