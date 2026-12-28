@@ -9,6 +9,41 @@ import { WhatsNewRelease } from './whats-new.model';
  */
 export const WHATS_NEW: WhatsNewRelease[] = [
   {
+    version: '5.1.0',
+    date: '2026-12-28',
+    description: 'You decide when to reload after an update, and Localess is easier to run on Google Cloud, AWS and Cloudflare.',
+    items: [
+      {
+        label: 'improved',
+        title: 'Updates no longer interrupt your work',
+        description:
+          'After an update, Localess asks you to reload instead of reloading the page by itself. Save your work first, or choose Later.',
+      },
+      {
+        label: 'improved',
+        title: 'A warning before you lose changes',
+        description: 'With unsaved changes in a document or a schema, your browser now asks before you reload the page or close the tab.',
+      },
+      {
+        label: 'new',
+        title: 'Guides for Google Cloud, AWS and Cloudflare',
+        description:
+          'The documentation shows how to set up Localess on each of them, with the database, the file storage and the limits to know about. On Google Cloud Run, a new setting allows files over 32 MiB.',
+      },
+      {
+        label: 'improved',
+        title: 'Tabs you are not using disconnect',
+        description:
+          'A tab that is hidden for 5 minutes, or open but unused for 30, stops its live updates and catches up when you return. A server that runs only on request can then stop, so you do not pay for idle time.',
+      },
+      {
+        label: 'fixed',
+        title: 'Faster server restarts',
+        description: 'Open tabs no longer hold up the server when it stops for an update.',
+      },
+    ],
+  },
+  {
     version: '5.0.0',
     date: '2026-12-16',
     description:
