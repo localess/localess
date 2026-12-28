@@ -13,6 +13,7 @@ import {
   sessions,
   spaceEnvironments,
   spaceLocales,
+  spaceMembers,
   spaces,
   taskLogs,
   tasks,
@@ -34,6 +35,7 @@ export const usersRelations = relations(users, ({ one, many }) => ({
   credential: one(userCredentials),
   sessions: many(sessions),
   passwordResetTokens: many(passwordResetTokens),
+  spaceMembers: many(spaceMembers),
   tasks: many(tasks),
 }));
 
@@ -57,6 +59,7 @@ export const spacesRelations = relations(spaces, ({ one, many }) => ({
   defaultLocale: one(locales, { fields: [spaces.defaultLocaleId], references: [locales.id] }),
   spaceLocales: many(spaceLocales),
   environments: many(spaceEnvironments),
+  spaceMembers: many(spaceMembers),
   contents: many(contents),
   contentLinkSnapshots: many(contentLinkSnapshots),
   assets: many(assets),
@@ -67,6 +70,11 @@ export const spacesRelations = relations(spaces, ({ one, many }) => ({
   tokens: many(tokens),
   webhooks: many(webhooks),
   firebaseImport: one(firebaseImports),
+}));
+
+export const spaceMembersRelations = relations(spaceMembers, ({ one }) => ({
+  space: one(spaces, { fields: [spaceMembers.spaceId], references: [spaces.id] }),
+  user: one(users, { fields: [spaceMembers.userId], references: [users.id] }),
 }));
 
 export const spaceEnvironmentsRelations = relations(spaceEnvironments, ({ one }) => ({

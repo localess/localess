@@ -57,6 +57,7 @@ describe('AssetsSelectDialogComponent', () => {
         {
           provide: SpaceStore,
           useValue: {
+            role: signal('admin'),
             assetFolders: signal([
               { id: 'a', name: 'A' },
               { id: 'b', name: 'B', parentId: 'a' },
@@ -223,7 +224,7 @@ describe('AssetsSelectDialogComponent', () => {
             createFile: vi.fn(),
           },
         },
-        { provide: SpaceStore, useValue: { assetFolders: signal([]) } },
+        { provide: SpaceStore, useValue: { role: signal('admin'), assetFolders: signal([]) } },
         { provide: NotificationService, useValue: { error: vi.fn() } },
         provideHttpClient(),
         provideHttpClientTesting(),

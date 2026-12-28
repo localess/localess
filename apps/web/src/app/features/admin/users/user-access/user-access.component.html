@@ -1,0 +1,53 @@
+<div hlmField>
+  <label hlmFieldLabel for="global-role">Global role</label>
+  <p hlmFieldDescription>Applies in every space, also in ones created later.</p>
+  <ll-role-select [control]="form().controls.role" scope="global" buttonId="global-role" />
+</div>
+
+<hlm-separator />
+
+@if (globalRole() === 'admin') {
+  <p class="text-muted-foreground flex items-center gap-2 text-sm">
+    <ng-icon hlm size="sm" class="shrink-0" name="lucideShieldCheck" />
+    <span>
+      An admin has full access to every space.
+      @if (rows.length) {
+        Their space roles are kept, and apply again when the global role is lowered.
+      }
+    </span>
+  </p>
+} @else {
+  <fieldset hlmFieldSet>
+    <legend hlmFieldLegend variant="label">Space roles</legend>
+    <p hlmFieldDescription>Give a higher role in single spaces. The higher of the two applies.</p>
+    @for (row of rows; track row; let index = $index) {
+      <div class="grid gap-1.5" role="group" [attr.aria-label]="'Space role ' + (index + 1)">
+        <div class="flex items-start gap-2">
+          <ll-space-picker class="min-w-0 flex-1" [control]="row.controls.spaceId" [spaces]="spacesFor(row)" [inputId]="'space-' + index" />
+          <label class="sr-only" [for]="'space-role-' + index">Role</label>
+          <ll-role-select
+            class="w-36 shrink-0 sm:w-44"
+            [control]="row.controls.role"
+            scope="space"
+            [buttonId]="'space-role-' + index"
+            [showDescription]="false" />
+          <button hlmBtn type="button" variant="ghost" size="icon" aria-label="Remove space role" (click)="remove(row)">
+            <ng-icon hlm size="sm" name="lucideTrash" />
+          </button>
+        </div>
+        @if (noEffect(row); as reason) {
+          <p class="text-muted-foreground flex items-center gap-2 text-sm">
+            <ng-icon hlm size="sm" class="shrink-0" name="lucideInfo" />
+            {{ reason }}
+          </p>
+        }
+      </div>
+    }
+    <div>
+      <button hlmBtn type="button" variant="outline" size="sm" [disabled]="!canAdd" (click)="add()">
+        <ng-icon hlm size="sm" name="lucidePlus" />
+        Add space
+      </button>
+    </div>
+  </fieldset>
+}

@@ -8,18 +8,18 @@ import { SpaceService } from '@core/services/space.service';
 import { SpaceEnvironmentService } from '@core/services/space-environment.service';
 import { ContentDocumentWithPath, ContentFolderWithPath, withFullSlugs } from '@core/utils/content-summaries';
 import {
-  ANY_ROLE,
   AssetFileSummary,
   AssetFolderSummary,
   ContentDocumentSummary,
   ContentFolderSummary,
   ContentKind,
-  hasRole,
   IdName,
   IdNameUrl,
   Locale,
   Schema,
   Space,
+  SpaceSummary,
+  UserRole,
 } from '@localess/shared';
 import { tapResponse } from '@ngrx/operators';
 import { patchState, signalStore, withComputed, withHooks, withMethods, withProps, withState } from '@ngrx/signals';
@@ -43,16 +43,10 @@ import { UserStore } from './user.store';
 
 const LS_KEY = 'LL-SPACE-STATE';
 export type SpaceState = {
-  /** Every space the user can open, by name: the sidebar's list (`GET /spaces/names`). */
-  spaces: IdName[];
-  /**
-   * Whether `load()` has resolved at least once, however it resolved.
-   *
-   * Without this, an empty `spaces` is ambiguous: it is also the initial state, so "this user has
-   * no spaces" and "we have not asked yet" look identical and any onboarding prompt flashes on
-   * every login before the response arrives.
-   */
-  loaded: boolean;
+  /** Every space the user has a role in, by name, with that role: the sidebar's list (`GET /spaces/names`). */
+  spaces: SpaceSummary[];
+  /** The user `spaces` was read for (see the computed `loaded`): the signed-in user can change under an open page. */
+  loadedFor: string | undefined;
   selectedSpaceId: string | undefined;
   selectedEnvironmentBySpaceId: Record<string, string>;
   /** The content folder the editor shows; `null`: the root. */
@@ -88,7 +82,7 @@ export type SpaceState = {
 
 const initialState: SpaceState = {
   spaces: [],
-  loaded: false,
+  loadedFor: undefined,
   selectedSpaceId: undefined,
   selectedEnvironmentBySpaceId: {},
   contentFolderId: null,
@@ -165,6 +159,26 @@ const initialStateFactory = (): SpaceState => {
 export const SpaceStore = signalStore(
   { providedIn: 'root' },
   withState<SpaceState>(initialStateFactory),
+  withComputed((state, userStore = inject(UserStore)) => ({
+    /**
+     * Whether the signed-in user's spaces were read at least once, however that ended.
+     *
+     * Without this, an empty `spaces` is ambiguous: it is also the initial state, so "this user has
+     * no spaces" and "we have not asked yet" look identical and any onboarding prompt flashes on
+     * every login before the response arrives.
+     */
+    loaded: computed(() => {
+      const userId = userStore.activeUserId();
+      return userId !== undefined && state.loadedFor() === userId;
+    }),
+    /**
+     * The user's role on this page, which every check in the web reads (`hasRole` pipe, `roleGuard`): the one in the
+     * selected space, as the server worked it out (the higher of the role in every space and the one in this space), or
+     * the role in every space while no space is selected. `admin` is never a role in one space, so checks for admins
+     * hold on the admin pages too.
+     */
+    role: computed((): UserRole | undefined => state.spaces().find(it => it.id === state.selectedSpaceId())?.role ?? userStore.role()),
+  })),
   withProps(store => ({
     /**
      * `loaded` as an observable, created once with the store. Route guards need to wait for the
@@ -179,10 +193,6 @@ export const SpaceStore = signalStore(
     const assetService = inject(AssetService);
     const schemaService = inject(SchemaService);
     const notificationService = inject(NotificationService);
-    const userStore = inject(UserStore);
-    // The server's rule for the two lists (`ANY_ROLE`): without a role every request is a 403, retried forever with a
-    // "Lost connection" toast.
-    const canRead = (): boolean => hasRole({ role: userStore.role() }, ANY_ROLE);
 
     const listen = <T>(query: () => Observable<T>, logMessage: string, notification: string): Observable<T> =>
       defer(query).pipe(retryWithBackoff<T>(notificationService, logMessage, notification));
@@ -235,34 +245,26 @@ export const SpaceStore = signalStore(
                       environment: resolveEnvironment(spaceId, environments, state.selectedEnvironmentBySpaceId()),
                     })),
                   ),
-                  canRead()
-                    ? listen(
-                        () => contentService.findFolders(spaceId),
-                        'contentService.findFolders listener failed',
-                        'Lost connection to content updates. Retrying…',
-                      ).pipe(map(contentFolderSummaries => ({ contentFolderSummaries, contentFoldersLoaded: true })))
-                    : EMPTY,
-                  canRead()
-                    ? listen(
-                        () => contentService.findDocuments(spaceId),
-                        'contentService.findDocuments listener failed',
-                        'Lost connection to content updates. Retrying…',
-                      ).pipe(map(contentDocumentSummaries => ({ contentDocumentSummaries, contentDocumentsLoaded: true })))
-                    : EMPTY,
-                  canRead()
-                    ? listen(
-                        () => assetService.findFolders(spaceId),
-                        'assetService.findFolders listener failed',
-                        'Lost connection to asset updates. Retrying…',
-                      ).pipe(map(assetFolders => ({ assetFolders, assetFoldersLoaded: true })))
-                    : EMPTY,
-                  canRead()
-                    ? listen(
-                        () => schemaService.findAll(spaceId),
-                        'schemaService.findAll listener failed',
-                        'Lost connection to schema updates. Retrying…',
-                      ).pipe(map(schemas => ({ schemas, schemasLoaded: true })))
-                    : EMPTY,
+                  listen(
+                    () => contentService.findFolders(spaceId),
+                    'contentService.findFolders listener failed',
+                    'Lost connection to content updates. Retrying…',
+                  ).pipe(map(contentFolderSummaries => ({ contentFolderSummaries, contentFoldersLoaded: true }))),
+                  listen(
+                    () => contentService.findDocuments(spaceId),
+                    'contentService.findDocuments listener failed',
+                    'Lost connection to content updates. Retrying…',
+                  ).pipe(map(contentDocumentSummaries => ({ contentDocumentSummaries, contentDocumentsLoaded: true }))),
+                  listen(
+                    () => assetService.findFolders(spaceId),
+                    'assetService.findFolders listener failed',
+                    'Lost connection to asset updates. Retrying…',
+                  ).pipe(map(assetFolders => ({ assetFolders, assetFoldersLoaded: true }))),
+                  listen(
+                    () => schemaService.findAll(spaceId),
+                    'schemaService.findAll listener failed',
+                    'Lost connection to schema updates. Retrying…',
+                  ).pipe(map(schemas => ({ schemas, schemasLoaded: true }))),
                 )
               : EMPTY,
           ),
@@ -293,34 +295,43 @@ export const SpaceStore = signalStore(
       loadAssetFiles: (): void => {
         if (!state.assetFilesWanted()) patchState(state, { assetFilesWanted: true });
       },
-      load: rxMethod<void>(
+      /** Keeps the given user's spaces, live; `undefined` (signed out) drops the list and stops listening. */
+      _syncSpaces: rxMethod<string | undefined>(
         pipe(
-          // The server leaves out a space being imported from Firebase, or whose import failed: it cannot be opened
-          // (Admin → Spaces shows it).
-          switchMap(() => spaceService.findAllNames()),
-          tapResponse({
-            next: spaces => {
-              const selectedEnvironmentBySpaceId = state.selectedEnvironmentBySpaceId();
-              const selectedSpaceId = state.selectedSpaceId();
-              // The list is live: it reloads whenever any space changes. The same space stays selected with its open
-              // content and asset folders; a space no longer listed (deleted, new install) falls back to the first.
-              const stillListed = spaces.some(space => space.id === selectedSpaceId);
-              const nextSpaceId = stillListed ? selectedSpaceId : spaces[0]?.id;
-              patchState(
-                state,
-                stillListed
-                  ? { spaces, loaded: true }
-                  : { spaces, loaded: true, selectedSpaceId: nextSpaceId, assetFolderId: null, contentFolderId: null },
-              );
-              persistSpaceState(nextSpaceId, selectedEnvironmentBySpaceId);
-            },
-            error: error => {
-              console.error('Error loading spaces', error);
-              // Still "loaded": the question was asked and answered, badly. Leaving it false would
-              // hang any consumer waiting to know, and `spaces` stays empty either way.
-              patchState(state, { loaded: true });
-            },
-          }),
+          distinctUntilChanged(),
+          tap(() => patchState(state, { spaces: [], loadedFor: undefined })),
+          switchMap(userId =>
+            userId === undefined
+              ? EMPTY
+              : // The server leaves out a space being imported from Firebase, or whose import failed: it cannot be opened
+                // (Admin → Spaces shows it).
+                spaceService.findAllNames().pipe(
+                  tapResponse({
+                    next: spaces => {
+                      const selectedEnvironmentBySpaceId = state.selectedEnvironmentBySpaceId();
+                      const selectedSpaceId = state.selectedSpaceId();
+                      // The list is live: it reloads whenever any space, or the user's access, changes. The same space
+                      // stays selected with its open content and asset folders; a space no longer listed (deleted, no
+                      // role in it any more, new install) falls back to the first.
+                      const stillListed = spaces.some(space => space.id === selectedSpaceId);
+                      const nextSpaceId = stillListed ? selectedSpaceId : spaces[0]?.id;
+                      patchState(
+                        state,
+                        stillListed
+                          ? { spaces, loadedFor: userId }
+                          : { spaces, loadedFor: userId, selectedSpaceId: nextSpaceId, assetFolderId: null, contentFolderId: null },
+                      );
+                      persistSpaceState(nextSpaceId, selectedEnvironmentBySpaceId);
+                    },
+                    error: error => {
+                      console.error('Error loading spaces', error);
+                      // Still "loaded": the question was asked and answered, badly. Leaving it false would
+                      // hang any consumer waiting to know, and `spaces` stays empty either way.
+                      patchState(state, { loadedFor: userId });
+                    },
+                  }),
+                ),
+          ),
         ),
       ),
       spaceById: (id: string) => computed(() => state.spaces().find(space => space.id === id)),
@@ -394,18 +405,14 @@ export const SpaceStore = signalStore(
   }),
   withHooks({
     onInit: store => {
-      const userStore = inject(UserStore);
-      store.load();
-      // Gated on auth: this store outlives the signed-in shell, and listeners left running after
-      // sign-out would fail on the rules and retry forever. And only a space in the loaded list:
-      // the id restored from localStorage may name a space that no longer exists (deleted, new
-      // install), which would answer 404 and show "Lost connection" toasts until the list arrives.
-      // `loaded` too: `isAuthenticated` comes from localStorage at first, before the role and
-      // permissions that decide which lists may be read are known.
+      store._syncSpaces(inject(UserStore).activeUserId);
+      // Only while the signed-in user's list is there: this store outlives the signed-in shell, and listeners left
+      // running after sign-out would fail and retry forever. And only a space in that list, which is one the user has
+      // a role in (every role reads what is synced): the id restored from localStorage may name one that is gone
+      // (deleted, access taken away, new install), which would answer 404 and show "Lost connection" toasts.
       const syncedSpaceId = computed(() => {
         const spaceId = store.selectedSpaceId();
-        const listed = spaceId !== undefined && store.spaces().some(space => space.id === spaceId);
-        return userStore.loaded() && userStore.isAuthenticated() && listed ? spaceId : undefined;
+        return store.loaded() && store.spaces().some(space => space.id === spaceId) ? spaceId : undefined;
       });
       store._syncSpaceData(syncedSpaceId);
       store._syncAssetFiles(computed(() => (store.assetFilesWanted() ? syncedSpaceId() : undefined)));

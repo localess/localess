@@ -1,6 +1,6 @@
 import { provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
-import { signal } from '@angular/core';
+import { signal, WritableSignal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { ActivatedRoute, Router } from '@angular/router';
 import { NotificationService } from '@core/services/notification.service';
@@ -26,23 +26,28 @@ function configureModule(overrides: {
   buildVersion?: string;
   /** The spaces the store holds (the space switcher's list). */
   spaces?: { id: string; name: string }[];
+  /** The URL shown. */
+  url?: string;
+  warning?: ReturnType<typeof vi.fn>;
 }) {
   TestBed.overrideComponent(FeaturesComponent, { set: { template: '<div></div>' } });
   TestBed.configureTestingModule({
     providers: [
-      { provide: NotificationService, useValue: { error: overrides.notifyError } },
+      { provide: NotificationService, useValue: { error: overrides.notifyError, warning: overrides.warning ?? vi.fn() } },
       provideHttpClient(),
       provideHttpClientTesting(),
-      { provide: Router, useValue: { events: of(), navigate: vi.fn() } },
+      { provide: Router, useValue: { url: overrides.url ?? '/features/welcome', events: of(), navigate: vi.fn() } },
       { provide: ActivatedRoute, useValue: { root: { snapshot: { data: {} }, children: [] } } },
       {
         provide: SpaceStore,
         useValue: {
           selectedSpaceId: signal('space-1'),
           spaces: signal(overrides.spaces ?? []),
+          loaded: signal(true),
+          role: signal('admin'),
         },
       },
-      { provide: UserStore, useValue: { isAuthenticated: signal(true) } },
+      { provide: UserStore, useValue: { isAuthenticated: signal(true), activeUserId: signal('u1') } },
       {
         provide: LocalSettingsStore,
         useValue: {
@@ -92,6 +97,60 @@ describe('FeaturesComponent: the space switcher', () => {
     component.spaceSearch.set('mark');
     component.onSpaceMenuClosed();
     expect(component.spaceSearch()).toBe('');
+  });
+});
+
+describe('FeaturesComponent: the open space leaves the list', () => {
+  const listed = [
+    { id: 'space-1', name: 'One' },
+    { id: 'space-2', name: 'Two' },
+  ];
+
+  function open(url: string) {
+    const warning = vi.fn();
+    const fixture = configureModule({ notifyError: vi.fn(), warning, spaces: listed, url });
+    fixture.detectChanges();
+    const store = TestBed.inject(SpaceStore) as unknown as {
+      spaces: WritableSignal<{ id: string; name: string }[]>;
+      selectedSpaceId: WritableSignal<string | undefined>;
+      loaded: WritableSignal<boolean>;
+    };
+    const navigate = TestBed.inject(Router).navigate as ReturnType<typeof vi.fn>;
+    return { store, navigate, warning };
+  }
+
+  it('goes to the space the store fell back to, and says why', () => {
+    const { store, navigate, warning } = open('/features/spaces/space-2/contents?x=1');
+    expect(navigate).not.toHaveBeenCalled();
+
+    store.spaces.set([listed[0]]);
+    TestBed.tick();
+
+    expect(navigate).toHaveBeenCalledWith(['/features', 'spaces', 'space-1', 'dashboard']);
+    expect(warning).toHaveBeenCalledTimes(1);
+  });
+
+  it('goes to Welcome when no space is left', () => {
+    const { store, navigate } = open('/features/spaces/space-1/settings/general');
+    store.selectedSpaceId.set(undefined);
+    store.spaces.set([]);
+    TestBed.tick();
+    expect(navigate).toHaveBeenCalledWith(['/features', 'welcome']);
+  });
+
+  it('stays on a page of no space, and while the list is not known (signing out)', () => {
+    const admin = open('/features/admin/spaces');
+    admin.store.spaces.set([]);
+    TestBed.tick();
+    expect(admin.navigate).not.toHaveBeenCalled();
+    TestBed.resetTestingModule();
+
+    const signingOut = open('/features/spaces/space-1/dashboard');
+    signingOut.store.loaded.set(false);
+    signingOut.store.spaces.set([]);
+    TestBed.tick();
+    expect(signingOut.navigate).not.toHaveBeenCalled();
+    expect(signingOut.warning).not.toHaveBeenCalled();
   });
 });
 

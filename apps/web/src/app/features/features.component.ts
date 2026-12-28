@@ -1,11 +1,23 @@
 import { BreakpointObserver } from '@angular/cdk/layout';
 import { CommonModule } from '@angular/common';
-import { ChangeDetectionStrategy, Component, computed, DestroyRef, effect, inject, Signal, signal, WritableSignal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  DestroyRef,
+  effect,
+  inject,
+  Signal,
+  signal,
+  untracked,
+  WritableSignal,
+} from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ReactiveFormsModule } from '@angular/forms';
 import { ActivatedRoute, NavigationEnd, Router, RouterModule } from '@angular/router';
 import { AppConfigService } from '@core/api/app-config.service';
 import { AuthApiService } from '@core/services/auth-api.service';
+import { NotificationService } from '@core/services/notification.service';
 import { TabActivityService } from '@core/services/tab-activity.service';
 import { TaskNotifierService } from '@core/services/task-notifier.service';
 import { LocalSettingsStore } from '@core/stores/local-settings.store';
@@ -160,6 +172,7 @@ export class FeaturesComponent {
   private readonly authApi = inject(AuthApiService);
   private route = inject(ActivatedRoute);
   private readonly hlmDialog = inject(HlmDialogService);
+  private readonly notificationService = inject(NotificationService);
   public readonly sidebarService = inject(HlmSidebarService);
   private readonly breakpoints = inject(BreakpointObserver);
   /** Whether the window is narrow (`SIDEBAR_COLLAPSE_QUERY`). */
@@ -205,7 +218,7 @@ export class FeaturesComponent {
     const lastSuccessfulNavigation = this.router.lastSuccessfulNavigation();
     const url = lastSuccessfulNavigation?.finalUrl?.toString() ?? this.router.url;
     console.log('User Side Menu Computed : Selected Space Id :', selectedSpaceId);
-    console.log('User Side Menu Computed : User Role :', this.userStore.role());
+    console.log('User Side Menu Computed : User Role :', this.spaceStore.role());
     if (selectedSpaceId) {
       return [
         { link: `spaces/${selectedSpaceId}/dashboard`, label: 'Dashboard', icon: 'lucideGauge' },
@@ -223,7 +236,7 @@ export class FeaturesComponent {
         },
         { link: `spaces/${selectedSpaceId}/assets`, label: 'Assets', icon: 'lucideImage', role: 'ANY_ROLE' },
         { link: `spaces/${selectedSpaceId}/schemas`, label: 'Schemas', icon: 'lucideToyBrick', role: 'ANY_ROLE' },
-        { link: `spaces/${selectedSpaceId}/tasks`, label: 'Tasks', icon: 'lucideFileCheck', role: 'CONTENT_WRITERS' },
+        { link: `spaces/${selectedSpaceId}/tasks`, label: 'Tasks', icon: 'lucideFileCheck', role: 'DEVELOPERS' },
         {
           link: '',
           label: 'Developers',
@@ -235,7 +248,7 @@ export class FeaturesComponent {
               link: `spaces/${selectedSpaceId}/developers/webhooks`,
               label: 'Webhooks',
               icon: 'lucideWebhook',
-              role: 'DEVELOPERS',
+              role: 'SPACE_ADMINS',
             },
             {
               link: `spaces/${selectedSpaceId}/developers/open-api`,
@@ -249,7 +262,7 @@ export class FeaturesComponent {
           link: `spaces/${selectedSpaceId}/settings`,
           label: 'Settings',
           icon: 'lucideSettings',
-          role: 'DEVELOPERS',
+          role: 'SPACE_ADMINS',
         },
       ];
     } else {
@@ -307,6 +320,22 @@ export class FeaturesComponent {
       if (!this.userStore.isAuthenticated()) {
         await this.router.navigate(['auth', 'login']);
       }
+    });
+
+    // The open space left the list: deleted, or the user's access taken away. Its page can load nothing any more, so the
+    // app goes to the space the store fell back to, or to Welcome. (A link to such a space: `spaceSelectionGuard`.)
+    effect(() => {
+      const spaces = this.spaceStore.spaces();
+      if (!this.spaceStore.loaded()) return;
+      untracked(() => {
+        const openSpaceId = /^\/features\/spaces\/([^/?#]+)/.exec(this.router.url)?.[1];
+        if (!openSpaceId || spaces.some(it => it.id === openSpaceId)) return;
+        this.notificationService.warning('This space can no longer be opened', {
+          description: 'It was deleted, or your access to it was taken away.',
+        });
+        const next = this.spaceStore.selectedSpaceId();
+        void this.router.navigate(next ? ['/features', 'spaces', next, 'dashboard'] : ['/features', 'welcome']);
+      });
     });
 
     this.router.events

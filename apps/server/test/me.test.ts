@@ -117,7 +117,8 @@ describe('own profile', () => {
     expect(
       (await call(cookie, 'PUT', '/api/app/me/password', { currentPassword: 'pending-pass', newPassword: 'pending-2' })).statusCode,
     ).toBe(204);
-    // Everything else needs a role.
-    expect((await call(cookie, 'GET', '/api/app/spaces/names')).statusCode).toBe(403);
+    // The list of their spaces answers, empty; everything else needs a role.
+    expect((await call(cookie, 'GET', '/api/app/spaces/names')).json()).toEqual([]);
+    expect((await call(cookie, 'GET', '/api/app/users')).statusCode).toBe(403);
   });
 });

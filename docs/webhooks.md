@@ -17,7 +17,7 @@ webhook_logs   (id uuid, webhook_id → webhooks on delete cascade, delivery fie
 
 Postgres tables defined in `apps/server/src/infra/database/schema.ts`. Enabled webhooks for an event are found with `events @> array[event]` among the space's webhooks (`WebhookDeliveryRepository.findTargets`; the only index is `webhooks_space_idx` on `space_id, name`, there is no GIN index on `events`).
 
-**Access control:** Developers and Admins (`@RequireRole(DEVELOPERS)` on `WebhookController` and `WebhookLogController`; the Developers route has `roleGuard(DEVELOPERS)`, the `webhooks` / `webhook_logs` events go to the same roles). Logs are read-only through the API; only the server's dispatcher writes them.
+**Access control:** Space Admins and Admins (`@RequireRole(SPACE_ADMINS)` on `WebhookController` and `WebhookLogController`; the `webhooks` route has `roleGuard(SPACE_ADMINS)`, the `webhooks` / `webhook_logs` events go to the same roles). Logs are read-only through the API; only the server's dispatcher writes them.
 
 App API (`apps/server/src/modules/webhooks/controllers/webhook.controller.ts`, the logs in `webhook-log.controller.ts`):
 
@@ -278,8 +278,8 @@ All call `WebhookDispatcher.dispatch(spaceId, event, data)` from `apps/server/sr
 **Routes:** part of the **Developers** module (see [Open API](features/spaces/open-api.md) for the sibling module and route shell)
 
 ```
-/features/spaces/:spaceId/developers/webhooks             [DEVELOPERS]  ← WebhooksComponent (list)
-/features/spaces/:spaceId/developers/webhooks/:webhookId  [DEVELOPERS]  ← WebhookDetailComponent
+/features/spaces/:spaceId/developers/webhooks             [SPACE_ADMINS]  ← WebhooksComponent (list)
+/features/spaces/:spaceId/developers/webhooks/:webhookId  [SPACE_ADMINS]  ← WebhookDetailComponent
 ```
 
 **Form validation** (`WebhookDialogComponent`):

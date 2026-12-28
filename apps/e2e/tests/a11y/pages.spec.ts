@@ -9,6 +9,7 @@ import { cancel, dialog, rowMenu } from '../pages/dialogs';
 import { EnvironmentsPage } from '../pages/environments.page';
 import { LocalesPage } from '../pages/locales.page';
 import { MePage } from '../pages/me.page';
+import { MembersPage } from '../pages/members.page';
 import { SchemasPage } from '../pages/schemas.page';
 import { TokensPage } from '../pages/tokens.page';
 import { TranslationsPage } from '../pages/translations.page';
@@ -30,8 +31,8 @@ import { expect, test } from '../support/fixtures';
 const KNOWN_CONTRAST = [
   /^kbd$/,
   /#brn-tabs-label-danger-zone$/,
-  // The description of a choice card (token type, space template, user role) on the selected card's background: 4.27:1.
-  /^#(token-type-\w+|empty|blog|ecommerce|marketing|role-[a-z]+)-description$/,
+  // The description of a choice card (token type, space template) on the selected card's background: 4.27:1.
+  /^#(token-type-\w+|empty|blog|ecommerce|marketing)-description$/,
   // The destructive button: white on the destructive colour (a confirmation's OK, the Danger Zone's button).
   /\.spartan-button-variant-destructive$/,
   /^#deleteTranslations$/,
@@ -120,6 +121,7 @@ test.describe('Accessibility', () => {
     { name: 'Settings → Access Tokens', path: () => 'settings/tokens', ready: 'Auto Generated Preview Token' },
     { name: 'Developers → Webhooks', path: () => 'developers/webhooks', ready: 'Deploy' },
     { name: 'Developers → Webhooks → a webhook', path: data => `developers/webhooks/${data.webhookId}`, ready: 'Logs' },
+    { name: 'Settings → Members', path: () => 'settings/members', ready: 'Global role' },
     { name: 'Settings → Danger Zone', path: () => 'settings/danger-zone', ready: 'Delete All Translations' },
   ];
   for (const { name, path, ready } of SPACE_PAGES) {
@@ -232,6 +234,11 @@ test.describe('Accessibility of dialogs', () => {
         }),
     },
     {
+      name: 'Add Member',
+      open: (page, id) =>
+        gotoThen(page, `/features/spaces/${id}/settings/members`, () => new MembersPage(page).openAdd('someone@example.com', 'Developer')),
+    },
+    {
       name: 'Add Locale',
       open: (page, id) => gotoThen(page, `/features/spaces/${id}/settings/locales`, () => new LocalesPage(page).openAdd('Romanian')),
     },
@@ -280,7 +287,10 @@ test.describe('Accessibility of dialogs', () => {
     await expectAccessible(page, add);
     await cancel(add);
     await users.action(user.email, 'Edit');
-    await expectAccessible(page, await dialog(page, 'User'));
+    const edit = await dialog(page, user.email);
+    // With a row of the space roles.
+    await edit.getByRole('button', { name: 'Add space' }).click();
+    await expectAccessible(page, edit);
   });
 
   test('Admin → Spaces: Create Space and Edit Space', async ({ page, space }) => {

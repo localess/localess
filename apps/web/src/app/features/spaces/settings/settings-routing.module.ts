@@ -4,6 +4,7 @@ import { RouterModule, Routes } from '@angular/router';
 import { DangerZoneComponent } from './danger-zone/danger-zone.component';
 import { GeneralComponent } from './general/general.component';
 import { LocalesComponent } from './locales/locales.component';
+import { MembersComponent } from './members/members.component';
 import { SettingsComponent } from './settings.component';
 import { TokensComponent } from './tokens/tokens.component';
 import { VisualEditorComponent } from './visual-editor/visual-editor.component';
@@ -29,6 +30,10 @@ const routes: Routes = [
       {
         path: 'tokens',
         component: TokensComponent,
+      },
+      {
+        path: 'members',
+        component: MembersComponent,
       },
       {
         path: 'danger-zone',

@@ -2,7 +2,7 @@ import { HttpErrorResponse, HttpParams } from '@angular/common/http';
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { HlmDialogService } from '@spartan-ng/helm/dialog';
-import { Page, User } from '@localess/shared';
+import { Page, SpaceMember, User } from '@localess/shared';
 import { NotificationService } from '@core/services/notification.service';
 import { UserService } from './user.service';
 import { UserStore } from '@core/stores/user.store';
@@ -185,6 +185,35 @@ describe('UsersComponent', () => {
     expect(success).toHaveBeenCalledWith('User has been updated.');
   });
 
+  it('openEditDialog() opens with the email and both kinds of role', () => {
+    const { component, open } = setup();
+    open.mockReturnValue({ closed$: of(undefined) });
+    const spaceMembers = [{ spaceId: 's1', role: 'editor' } as SpaceMember];
+
+    component.openEditDialog(user({ role: 'viewer', spaceMembers }));
+
+    expect(open).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ context: { email: 'user@example.com', role: 'viewer', spaceMembers } }),
+    );
+  });
+
+  it('names two space roles by the name of the space, and counts the rest', () => {
+    const { component } = setup();
+    const member = (name: string, role: SpaceMember['role']) => ({ spaceId: name, role, space: { name } }) as SpaceMember;
+
+    const roles = component['spaceRolesOf'](
+      user({ role: 'viewer', spaceMembers: [member('Shop', 'space_admin'), member('Docs', 'editor'), member('Blog', 'viewer')] }),
+    );
+
+    expect(roles.shown).toEqual([
+      { spaceId: 'Blog', text: 'Blog: Viewer', noEffect: true },
+      { spaceId: 'Docs', text: 'Docs: Editor', noEffect: false },
+    ]);
+    expect(roles.more).toEqual({ count: 1, names: 'Shop: Space Admin' });
+    expect(component['spaceRolesOf'](user())).toEqual({ shown: [] });
+  });
+
   it('openEditDialog() notifies an error on failure', () => {
     const { component, open, update, error } = setup();
     update.mockReturnValue(throwError(() => new Error('boom')));
@@ -195,7 +224,7 @@ describe('UsersComponent', () => {
     expect(error).toHaveBeenCalledWith('User can not be updated.');
   });
 
-  describe('a refusal of the server (409)', () => {
+  describe('a refusal of the server', () => {
     const lastAdmin = () =>
       throwError(() => new HttpErrorResponse({ status: 409, error: { message: 'At least one active admin must remain', status: 409 } }));
     const reason = { description: 'At least one active admin must remain' };
@@ -206,6 +235,14 @@ describe('UsersComponent', () => {
       open.mockReturnValue({ closed$: of({ role: null }) });
       component.openEditDialog(user());
       expect(error).toHaveBeenCalledWith('User can not be updated.', reason);
+    });
+
+    it('is shown when a space went meanwhile (400)', () => {
+      const { component, open, update, error } = setup();
+      update.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 400, error: { message: 'Space s1 does not exist' } })));
+      open.mockReturnValue({ closed$: of({ role: null, spaceMembers: [{ spaceId: 's1', role: 'editor' }] }) });
+      component.openEditDialog(user());
+      expect(error).toHaveBeenCalledWith('User can not be updated.', { description: 'Space s1 does not exist' });
     });
 
     it('is shown on a failed delete', () => {
@@ -327,12 +364,5 @@ describe('UsersComponent', () => {
 
     expect(component.canChangeStatus(user({ id: 'u1' }))).toBe(true);
     expect(component.canChangeStatus(user({ id: 'adm' }))).toBe(false);
-  });
-
-  it('shows a role by its label, no role as None', () => {
-    const { component } = setup();
-
-    expect(component['roleLabel']('editor')).toBe('Editor');
-    expect(component['roleLabel'](undefined)).toBe('None');
   });
 });

@@ -158,8 +158,8 @@
             </button>
           </hlm-dropdown-menu-group>
         }
-        <!-- The JSON items look up an API token: Developers only, as the tokens endpoint. -->
-        @if ('DEVELOPERS' | hasRole | async) {
+        <!-- The JSON items look up an API token: Space Admins only, as the tokens endpoint. -->
+        @if ('SPACE_ADMINS' | hasRole | async) {
           <hlm-dropdown-menu-separator />
           <hlm-dropdown-menu-group>
             <hlm-dropdown-menu-label class="flex items-center gap-2">

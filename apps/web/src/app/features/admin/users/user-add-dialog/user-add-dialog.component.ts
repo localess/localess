@@ -1,16 +1,17 @@
 import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
-import { FormBuilder, FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
+import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { FormErrorHandlerService } from '@core/error-handler/form-error-handler.service';
 import { LocalSettingsStore } from '@core/stores/local-settings.store';
-import { UserRole } from '@localess/shared';
 import { BrnDialogRef } from '@spartan-ng/brain/dialog';
 import { HlmButtonImports } from '@spartan-ng/helm/button';
 import { HlmCheckboxImports } from '@spartan-ng/helm/checkbox';
 import { HlmDialogImports } from '@spartan-ng/helm/dialog';
 import { HlmFieldImports } from '@spartan-ng/helm/field';
 import { HlmInputImports } from '@spartan-ng/helm/input';
+import { HlmSeparatorImports } from '@spartan-ng/helm/separator';
 
-import { NO_ROLE, UserRoleChoiceComponent } from '../user-role-choice/user-role-choice.component';
+import { UserAccessComponent } from '../user-access/user-access.component';
+import { toUserAccess, userAccessForm } from '../user-access/user-access.model';
 import { UserAddDialogResult } from './user-add-dialog.model';
 
 @Component({
@@ -25,41 +26,41 @@ import { UserAddDialogResult } from './user-add-dialog.model';
     HlmCheckboxImports,
     HlmFieldImports,
     HlmInputImports,
-    UserRoleChoiceComponent,
+    HlmSeparatorImports,
+    UserAccessComponent,
   ],
 })
 export class UserAddDialogComponent {
-  private readonly fb = inject(FormBuilder);
+  private readonly fb = inject(FormBuilder).nonNullable;
   readonly fe = inject(FormErrorHandlerService);
   private readonly dialogRef = inject<BrnDialogRef<UserAddDialogResult>>(BrnDialogRef);
 
-  form: FormGroup = this.fb.group({
+  readonly form = this.fb.group({
     email: this.fb.control('', [Validators.required, Validators.minLength(2), Validators.email]),
     // Optional: a password reset link can set it.
     password: this.fb.control('', [Validators.minLength(6)]),
-    passwordChangeRequired: this.fb.control(true, { nonNullable: true }),
+    passwordChangeRequired: true,
     displayName: this.fb.control('', [Validators.minLength(2)]),
-    role: this.fb.control<string>(NO_ROLE, { nonNullable: true }),
+    access: userAccessForm(),
   });
 
   settingsStore = inject(LocalSettingsStore);
-
-  protected readonly roleControl = this.form.controls['role'] as FormControl<string>;
 
   /** Whether a password is typed: only then is "Change password at first sign-in" asked. */
   protected get hasPassword(): boolean {
     return Boolean(this.form.controls['password'].value);
   }
 
-  /** None (`NO_ROLE`) is answered as `null`; without a password, neither it nor `passwordChangeRequired` is sent. */
+  /** Without a password, neither it nor `passwordChangeRequired` is sent; without space roles, no `spaceMembers`. */
   save(): void {
-    const { role, password, passwordChangeRequired, ...rest } = this.form.value as Required<Omit<UserAddDialogResult, 'role'>> & {
-      role: string;
-    };
+    const { email, displayName, password, passwordChangeRequired } = this.form.getRawValue();
+    const { role, spaceMembers } = toUserAccess(this.form.controls.access);
     this.dialogRef.close({
-      ...rest,
+      email,
+      displayName,
       ...(password ? { password, passwordChangeRequired } : {}),
-      role: (role || null) as UserRole | null,
+      role,
+      ...(spaceMembers.length ? { spaceMembers } : {}),
     });
   }
 }

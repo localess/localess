@@ -1,6 +1,7 @@
 import type { users } from '../../infra/database/schema.js';
 import type { PasswordResetTokenSelect } from './password-reset-token.entity.js';
 import type { SessionSelect } from './session.entity.js';
+import type { SpaceMemberSelect } from './space-member.entity.js';
 import type { TaskSelect } from './task.entity.js';
 import type { UserCredentialSelect } from './user-credential.entity.js';
 
@@ -14,5 +15,6 @@ export type UserSelect = UserEntity & {
   credential?: UserCredentialSelect | null;
   sessions?: SessionSelect[] | null;
   passwordResetTokens?: PasswordResetTokenSelect[] | null;
+  spaceMembers?: SpaceMemberSelect[] | null;
   tasks?: TaskSelect[] | null;
 };

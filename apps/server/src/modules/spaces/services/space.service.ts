@@ -1,12 +1,14 @@
-import type { IdName, Page, Space, SpaceCreate, SpaceDefaultLocaleUpdate, SpacePageable, SpaceUpdate } from '@localess/shared';
-import { DEFAULT_LOCALE, type SpaceOverview, type SpaceTemplateId } from '@localess/shared';
+import type { Page, Space, SpaceCreate, SpaceDefaultLocaleUpdate, SpacePageable, SpaceSummary, SpaceUpdate } from '@localess/shared';
+import { DEFAULT_LOCALE, highestRole, type SpaceOverview, type SpaceTemplateId } from '@localess/shared';
 import { BadRequestException, ConflictException, Inject, Injectable, NotFoundException } from '@nestjs/common';
 
+import { SpaceAccessService } from '../../../auth/services/space-access.service.js';
 import { APP_CONFIG, type AppConfig } from '../../../infra/config/config.js';
 import { newUuid } from '../../../infra/database/id.js';
 import { STORAGE_DRIVER, type StorageDriver } from '../../../infra/storage/storage.driver.js';
 import { spaceFilesPrefix } from '../../../shared/data-rules/storage-deletions.js';
 import type { SpaceWithLocales } from '../../../shared/entities/space.entity.js';
+import type { UserEntity } from '../../../shared/entities/user.entity.js';
 import { SpaceLookupRepository } from '../../../shared/repositories/space-lookup.repository.js';
 import { AssetMetadataService } from '../../../shared/services/asset-metadata.service.js';
 import { StorageSweeperService } from '../../../shared/services/storage-sweeper.service.js';
@@ -27,6 +29,7 @@ export class SpaceService {
   constructor(
     private readonly spaceRepository: SpaceRepository,
     private readonly spaceLookupRepository: SpaceLookupRepository,
+    private readonly spaceAccessService: SpaceAccessService,
     private readonly spaceOverviewRepository: SpaceOverviewRepository,
     private readonly storageSweeperService: StorageSweeperService,
     private readonly spaceTemplateRepository: SpaceTemplateRepository,
@@ -41,9 +44,14 @@ export class SpaceService {
     return toPage(rows, total, query, toSpace);
   }
 
-  /** Every space that can be opened, by name: the sidebar's list. */
-  async findAllNames(): Promise<IdName[]> {
-    return this.spaceRepository.findAllNames();
+  /** Every space that can be opened and that the user has a role in, by name, with that role: the sidebar's list. */
+  async findAllNames(user: UserEntity): Promise<SpaceSummary[]> {
+    const spaceRoles = await this.spaceAccessService.findSpaceRoles(user);
+    const spaces = await this.spaceRepository.findAllNames(user.role ? undefined : [...spaceRoles.keys()]);
+    return spaces.flatMap(({ id, name }) => {
+      const role = highestRole(user.role, spaceRoles.get(id));
+      return role ? [{ id, name, role }] : [];
+    });
   }
 
   /** The selected space: with its default locale and its locales. */

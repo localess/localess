@@ -26,7 +26,9 @@ Docs drift; checks do not. `apps/server/test/architecture.test.ts` (part of `pnp
 
 - **Imports:** a controller imports neither `zod` nor a repository; a repository imports no service.
 - **Access:** every route declares who may call it: `@Public`, a token (`@CdnToken`, `@ManagementToken`), `@RequireRole` or
-  `@SignedIn` (on the method or its controller); the guard refuses a session route that declares none.
+  `@SignedIn` (on the method or its controller); the guard refuses a session route that declares none. A route without `:spaceId` declares
+  `ADMINS` or `@SignedIn` (a role in one space can't be checked there), a route with it never `@SignedIn`; feature code takes
+  the role from `@CurrentRole()`, not from `user.role`.
 - **Return types:** every public method and exported function of a module (`modules/`) declares one.
 - **Queries:** a count or an existence check is `$count` (no `count()` imported from `drizzle-orm`), in every
   module. Relational reads over `select` are reviewed, not checked.

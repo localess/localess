@@ -44,8 +44,15 @@ describe('task requests', () => {
 
 describe('task kinds by role', () => {
   it('each role may start its kinds', () => {
-    expect(taskKindsFor({ role: 'translator' })).toEqual(['translation_translate']);
-    expect(taskKindsFor({ role: 'editor' })).toEqual(['translation_export', 'translation_import', 'translation_translate']);
+    expect(taskKindsFor({ role: 'editor' })).toEqual(['translation_translate']);
+    expect(taskKindsFor({ role: 'developer' })).toEqual([
+      'schema_export',
+      'schema_import',
+      'translation_export',
+      'translation_import',
+      'translation_translate',
+    ]);
+    expect(taskKindsFor({ role: 'space_admin' })).toHaveLength(6);
     expect(taskKindsFor({ role: 'admin' })).toHaveLength(6);
     expect(taskKindsFor({ role: 'viewer' })).toEqual([]);
   });

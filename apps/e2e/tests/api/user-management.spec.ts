@@ -1,7 +1,7 @@
 import { CSRF, type Role } from '../support/app-api';
 import { anonymousRequest, expect, test, type TestUser, uniqueId } from '../support/fixtures';
 
-// Users are managed by admins only (`ADMINS` on `UserController`): every other role, a developer included, gets 403 on
+// Users are managed by admins only (`ADMINS` on `UserController`): every other role, a space admin included, gets 403 on
 // every route and changes nothing. What an admin may do is covered by admin/users.spec.ts.
 
 async function signedIn(playwright: Parameters<typeof anonymousRequest>[0], baseURL: string | undefined, user: TestUser) {
@@ -11,8 +11,8 @@ async function signedIn(playwright: Parameters<typeof anonymousRequest>[0], base
 }
 
 test.describe('App API → users, for admins only', () => {
-  for (const role of ['developer', 'editor', 'translator', 'viewer'] satisfies Role[]) {
-    test(`a ${role.toLowerCase()} may not invite, change, disable, reset or delete anyone`, async ({
+  for (const role of ['space_admin', 'developer', 'editor', 'viewer'] satisfies Role[]) {
+    test(`a ${role.replace('_', ' ')} may not invite, change, disable, reset or delete anyone`, async ({
       api,
       createUser,
       playwright,

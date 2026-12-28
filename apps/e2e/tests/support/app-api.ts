@@ -1,7 +1,13 @@
 import { type APIRequestContext, type APIResponse, expect } from '@playwright/test';
 
-/** A user's one role (`@localess/shared` roles.ts); `null`: signed up, no access yet. */
-export type Role = 'admin' | 'developer' | 'editor' | 'translator' | 'viewer';
+/** A user's role in every space (`@localess/shared` roles.ts); `null`: none, only what `spaceMembers` gives. */
+export type Role = 'admin' | 'space_admin' | 'developer' | 'editor' | 'viewer';
+
+/** A role in one space, on top of the user's role in every space (the higher one applies). */
+export interface SpaceMemberInput {
+  spaceId: string;
+  role: Exclude<Role, 'admin'>;
+}
 
 /**
  * The App API (`/api/app/**`) with the signed-in admin's session, for creating test data without the UI.
@@ -177,9 +183,15 @@ export class AppApi {
     password: string;
     displayName?: string;
     role?: Role | null;
+    spaceMembers?: SpaceMemberInput[];
     passwordChangeRequired?: boolean;
   }): Promise<{ id: string; email: string }> {
     return this.send('post', '/api/app/users', { passwordChangeRequired: false, ...body });
+  }
+
+  /** Changes a user's role in every space and, when given, their roles in single spaces (the whole list). */
+  updateUser(id: string, body: { role: Role | null; spaceMembers?: SpaceMemberInput[] }): Promise<unknown> {
+    return this.send('patch', `/api/app/users/${id}`, body);
   }
 
   /** Every user, page after page (`GET /api/app/users` answers one page). */
@@ -276,6 +288,8 @@ export interface UserDto {
   disabled?: boolean;
   /** Whether the user has a password (the credential itself is never answered). */
   hasPassword?: boolean;
+  /** The roles in single spaces. */
+  spaceMembers?: SpaceMemberInput[];
   /** Present while the user must still replace a password someone else chose. */
   passwordChangeRequired?: boolean;
 }

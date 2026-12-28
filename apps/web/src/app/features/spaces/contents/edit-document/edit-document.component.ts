@@ -783,7 +783,7 @@ export class EditDocumentComponent implements OnInit, DirtyFormGuardComponent {
           const byId = new Map(fields.map(field => [field.id, field]));
           const defaultLocaleId = this.selectedSpace()?.defaultLocale?.id;
           return this.translateService
-            .translateBatch({
+            .translateBatch(this.spaceId(), {
               items: fields.map(({ id, content, format }) => ({ id, content, format })),
               sourceLocale: toProviderLocale(it.sourceLocale, defaultLocaleId),
               targetLocale: toProviderLocale(it.targetLocale, defaultLocaleId),

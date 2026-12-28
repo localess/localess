@@ -35,7 +35,7 @@ describe('UnsplashAssetsSelectDialogComponent', () => {
   it('loads a random set of photos on init', () => {
     const { component, random } = setup({ spaceId: 'space-1' });
 
-    expect(random).toHaveBeenCalled();
+    expect(random).toHaveBeenCalledWith('space-1');
     expect(component.assets()).toEqual([photo('p1')]);
     expect(component.limit()).toBe(50);
     expect(component.remaining()).toBe(49);
@@ -47,7 +47,7 @@ describe('UnsplashAssetsSelectDialogComponent', () => {
 
     component.search('cats');
 
-    expect(search).toHaveBeenCalledWith({ query: 'cats', orientation: undefined, page: undefined });
+    expect(search).toHaveBeenCalledWith('space-1', { query: 'cats', orientation: undefined, page: undefined });
     expect(component.assets()).toEqual([photo('p2')]);
     expect(component.total()).toBe(1);
     expect(component.totalPages()).toBe(1);

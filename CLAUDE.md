@@ -112,14 +112,14 @@ apps/server/src/   # NestJS server: infra/ (config, database, storage, events, h
 ### State Management
 
 Three NgRx Signal stores initialized at app startup:
-- **`UserStore`**: Auth state and the user's one role (loaded from `/api/auth/me`)
-- **`SpaceStore`**: Selected workspace, content hierarchy, schemas, documents
+- **`UserStore`**: Auth state and the user's global role (loaded from `/api/auth/me`)
+- **`SpaceStore`**: The user's spaces, their role in the selected one (`role`: what `hasRole` and `roleGuard` read), selected workspace, content hierarchy, schemas, documents
 - **`LocalSettingsStore`**: User preferences (persisted to localStorage)
 
 ### Routing & Guards
 
 - Root redirects to `/features`, authenticated via `authGuard()`
-- Feature routes use `roleGuard(list)` in `features-routing.module.ts`; the server enforces the same role lists (`packages/shared/src/roles.ts`: `ANY_ROLE`, `TRANSLATORS`, `CONTENT_WRITERS`, `DEVELOPERS`, `ADMINS`) with `@RequireRole` on every App API route
+- Feature routes use `roleGuard(list)` in `features-routing.module.ts`; the server enforces the same role lists (`packages/shared/src/roles.ts`: `ANY_ROLE`, `CONTENT_WRITERS`, `DEVELOPERS`, `SPACE_ADMINS`, `ADMINS`) with `@RequireRole` on every App API route
 - All features are lazy-loaded
 
 ### Services Pattern
@@ -176,7 +176,8 @@ Detailed documentation lives in `docs/`. Read the relevant file when working on 
 | API token types (public, preview, management), values, guards | [docs/auth-tokens.md](docs/auth-tokens.md) | Middleware, token management, public API |
 | Frontend architecture, routing, packages/ui | [docs/frontend-architecture.md](docs/frontend-architecture.md) | Any Angular feature work |
 | NgRx Signal stores, state patterns | [docs/frontend-state.md](docs/frontend-state.md) | Adding/editing stores or components |
-| User roles (Admin, Developer, Editor, Translator, Viewer), the role lists, `@RequireRole`, route guards, `hasRole` | [docs/frontend-permissions.md](docs/frontend-permissions.md) | Auth, guards, user management, any new route or button that changes data |
+| User roles (Admin, Space Admin, Developer, Editor, Viewer; global and per space), the role lists, `@RequireRole`, route guards, `hasRole` | [docs/frontend-permissions.md](docs/frontend-permissions.md) | Auth, guards, user management, any new route or button that changes data |
+| Space permissions (phases 1 to 3 of 5 done: server, web role, screens) — a space role (`space_members`) on top of the global role (`users.role`), the higher one applies; Space Admin added, Translator removed, the table of what each role may do; Webhooks into Space Settings, Open API page and the Tasks sidebar item out, the system preview token; 404 without a role, `SpaceAccessService`, routes without a space, change streams, the Members tab, phases | [docs/roadmap/space-permissions.md](docs/roadmap/space-permissions.md) | User roles, `AuthGuard`, `@RequireRole`, `event-access.ts`, any App API route without `:spaceId` |
 | Spartan UI migration (checkbox, select, notifications) | [docs/spartan-ui-migration.md](docs/spartan-ui-migration.md) | Migrating Material → Spartan, dialogs, forms |
 | **Shared components** (`ll-table`, `ll-paginator`, `ll-tree`, `ll-filter-toolbar`, `ll-upload-queue`) — index, required doc structure | [docs/components/README.md](docs/components/README.md) | Anything in `apps/web/src/app/shared/components/`; read before adding or changing one |
 | **Firebase → NestJS/Postgres migration** — plan, phases, progress log | [docs/roadmap/firebase-to-nestjs-postgres.md](docs/roadmap/firebase-to-nestjs-postgres.md), [apps/server/README.md](apps/server/README.md) | Anything in `apps/server/`, or replacing a Firebase dependency |

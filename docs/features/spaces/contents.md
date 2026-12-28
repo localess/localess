@@ -84,7 +84,7 @@ File-system-like browser that shows a breadcrumb path and lists folders/document
 - `openUnpublishDialog(element)` — stops serving a published document, or every published document under a folder (`POST …/:contentId/unpublish` deletes the published `content_snapshots` rows)
 - `openMoveDialog()` — moves a document or folder (`PATCH …/:contentId { parentId }`, `null`: the root). The dialog (`move-dialog/`) shows a tree (`ll-tree` with `selectGroups`): Root, with every folder of `SpaceStore.contentFolders()` under it by name; the path to where the item is opens, and that folder is marked *(current)*, Move staying disabled until another one is chosen; a folder with folders under it is a target like any other (a click selects and opens it); a moved folder and everything under it are left out. The filter box (as you type: every folder is already there) keeps a match's parents, with every branch open
 - `openCloneDialog()` — deep clones a document (`POST …/:contentId/clone`): a new name and slug with a random suffix, never published; the server works out the asset, link and reference ids of its data again, so the CDN resolves them before anyone edits the clone
-- `openLinksV1InNewTab()` — developers only (the **Links** item): opens the CDN API links URL of the space in a browser tab
+- `openLinksV1InNewTab()` — space admins only (the **Links** item): opens the CDN API links URL of the space in a browser tab
 - `copiedSlug()` / `copiedFullSlug()` — success toast after copying the slug / full slug to the clipboard
 
 ## EditDocumentComponent (routed)
@@ -542,6 +542,6 @@ renders identically, and flagging it would disable WYSIWYG for most documents.
 | Service               | Purpose                                                |
 | --------------------- | ------------------------------------------------------ |
 | `ContentService`      | CRUD, publish, unpublish, move, clone via `/api/app/spaces/:s/contents` (reads are live) |
-| `SpaceTokenService`   | API token for CDN preview links (developers only: the Draft / Published JSON and Links items) |
+| `SpaceTokenService`   | API token for CDN preview links (space admins only: the Draft / Published JSON and Links items) |
 | `NotificationService` | Toast feedback                                         |
 | `SpaceStore`          | Current space, its schemas, `contentFolderId` (the folder shown) and `contentFolders()` for the breadcrumbs |

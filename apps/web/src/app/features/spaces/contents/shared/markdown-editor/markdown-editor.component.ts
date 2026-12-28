@@ -149,7 +149,7 @@ export class MarkdownEditorComponent implements OnDestroy {
       this.notificationService.error('No content to translate');
     } else {
       this.translateService
-        .translate({
+        .translate(this.space().id, {
           content: content,
           sourceLocale: toProviderLocale(sourceLocale, this.defaultLocale()?.id),
           targetLocale: toProviderLocale(targetLocale, this.defaultLocale()?.id),

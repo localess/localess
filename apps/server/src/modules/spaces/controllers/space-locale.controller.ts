@@ -1,8 +1,8 @@
 import {
   ANY_ROLE,
-  DEVELOPERS,
   type IdName,
   type Page,
+  SPACE_ADMINS,
   type SpaceLocale,
   type SpaceLocaleCreate,
   type SpaceLocaleMove,
@@ -38,7 +38,7 @@ export class SpaceLocaleController {
   }
 
   @Post()
-  @RequireRole(DEVELOPERS)
+  @RequireRole(SPACE_ADMINS)
   create(
     @Param('spaceId', UuidParamPipe) spaceId: string,
     @Body({ schema: zSpaceLocaleCreate }) body: SpaceLocaleCreate,
@@ -48,7 +48,7 @@ export class SpaceLocaleController {
 
   @Post(':localeId/move')
   @HttpCode(204)
-  @RequireRole(DEVELOPERS)
+  @RequireRole(SPACE_ADMINS)
   async move(
     @Param('spaceId', UuidParamPipe) spaceId: string,
     @Param('localeId') localeId: string,
@@ -59,7 +59,7 @@ export class SpaceLocaleController {
 
   @Delete(':localeId')
   @HttpCode(204)
-  @RequireRole(DEVELOPERS)
+  @RequireRole(SPACE_ADMINS)
   async remove(@Param('spaceId', UuidParamPipe) spaceId: string, @Param('localeId') localeId: string): Promise<void> {
     await this.spaceLocaleService.remove(spaceId, localeId);
   }

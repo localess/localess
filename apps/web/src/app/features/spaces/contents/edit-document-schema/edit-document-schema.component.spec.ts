@@ -15,7 +15,6 @@ import {
 } from '@localess/shared';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { SpaceStore } from '@core/stores/space.store';
-import { UserStore } from '@core/stores/user.store';
 
 import { EditDocumentSchemaComponent } from './edit-document-schema.component';
 
@@ -30,13 +29,12 @@ function setup(config: { schemas?: Schema[]; data?: ContentData; locale?: Locale
       provideHttpClient(),
       provideHttpClientTesting(),
       { provide: Router, useValue: {} },
-      // On a non-default locale the translate menu renders, and its canUserPerform pipe reads
-      // UserStore, which would otherwise read the session.
-      { provide: UserStore, useValue: { role: signal('admin') } },
-      // The pickers read the documents and files of the space from it.
+      // The pickers read the documents and files of the space from it; on a non-default locale the translate menu
+      // renders, and its hasRole pipe reads the role.
       {
         provide: SpaceStore,
         useValue: {
+          role: signal('admin'),
           contentsLoaded: signal(true),
           contentById: signal(new Map()),
           contentFolders: signal([]),

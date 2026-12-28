@@ -10,6 +10,7 @@ import {
   type SchemaEnumValue,
   type SchemaField,
   SchemaType,
+  SPACE_ROLES,
   type TaskFile,
   TaskKind,
   TaskLogLevel,
@@ -114,7 +115,7 @@ export const users = pgTable(
     displayName: text('display_name'),
     photoUrl: text('photo_url'),
     disabled: boolean('disabled').notNull().default(false),
-    // null = signed up, no access yet
+    // The role in every space; null: none, only the spaces of `space_members`.
     role: text('role', { enum: values(USER_ROLES) }),
     ...timestamps,
   },
@@ -229,6 +230,24 @@ export const spaceLocales = pgTable(
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   },
   t => [primaryKey({ columns: [t.spaceId, t.localeId] })],
+);
+
+/** A user's role in one space, on top of `users.role` (their role in every space): the higher one applies. */
+export const spaceMembers = pgTable(
+  'space_members',
+  {
+    spaceId: spaceId(),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    role: text('role', { enum: values(SPACE_ROLES) }).notNull(),
+    ...timestamps,
+  },
+  t => [
+    primaryKey({ columns: [t.spaceId, t.userId] }),
+    index('space_members_user_idx').on(t.userId),
+    oneOf('space_members_role_check', t.role, SPACE_ROLES),
+  ],
 );
 
 // ---------------------------------------------------------------------------------------------------

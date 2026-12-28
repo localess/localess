@@ -1,5 +1,7 @@
 import { CUSTOM_ELEMENTS_SCHEMA, NgModule } from '@angular/core';
 import { RouterModule, Routes } from '@angular/router';
+import { roleGuard } from '@core/guards/role.guard';
+import { SPACE_ADMINS } from '@localess/shared';
 import { BreadcrumbItem } from '@shared/models/breadcrumb.model';
 
 import { DevelopersComponent } from './developers.component';
@@ -8,13 +10,14 @@ import { WebhookDetailComponent } from './webhooks/webhook-detail/webhook-detail
 import { WebhooksComponent } from './webhooks/webhooks.component';
 
 const routes: Routes = [
-  { path: '', redirectTo: 'webhooks', pathMatch: 'full' },
+  { path: '', redirectTo: 'open-api', pathMatch: 'full' },
   {
     path: '',
     component: DevelopersComponent,
     children: [
       {
         path: 'webhooks',
+        canActivate: [roleGuard(SPACE_ADMINS)],
         data: {
           breadcrumb: {
             label: 'Webhooks',

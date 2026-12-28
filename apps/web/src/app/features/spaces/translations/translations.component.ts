@@ -269,7 +269,7 @@ export class TranslationsComponent implements OnInit {
           return forkJoin(
             otherLocales.map(locale =>
               this.translateService
-                .translate({
+                .translate(this.spaceId(), {
                   content: it!.value,
                   sourceLocale: defaultLocale.id,
                   targetLocale: locale.id,

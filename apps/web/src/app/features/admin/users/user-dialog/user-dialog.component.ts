@@ -1,49 +1,39 @@
-import { ChangeDetectionStrategy, Component, inject, OnInit } from '@angular/core';
-import { FormBuilder, FormControl, FormGroup, ReactiveFormsModule } from '@angular/forms';
-import { FormErrorHandlerService } from '@core/error-handler/form-error-handler.service';
-import { LocalSettingsStore } from '@core/stores/local-settings.store';
-import { UserRole } from '@localess/shared';
+import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
 import { BrnDialogRef, injectBrnDialogContext } from '@spartan-ng/brain/dialog';
 import { HlmButtonImports } from '@spartan-ng/helm/button';
 import { HlmDialogImports } from '@spartan-ng/helm/dialog';
-import { HlmFieldImports } from '@spartan-ng/helm/field';
 
-import { NO_ROLE, UserRoleChoiceComponent } from '../user-role-choice/user-role-choice.component';
+import { UserAccessComponent } from '../user-access/user-access.component';
+import { toUserAccess, userAccessForm } from '../user-access/user-access.model';
 import { UserDialogContext, UserDialogResult } from './user-dialog.model';
 
+/** What an existing user may do: their global role and their space roles. */
 @Component({
   selector: 'll-user-dialog',
   templateUrl: './user-dialog.component.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'grid gap-4' },
-  imports: [HlmDialogImports, ReactiveFormsModule, HlmButtonImports, HlmFieldImports, UserRoleChoiceComponent],
+  imports: [HlmDialogImports, HlmButtonImports, UserAccessComponent],
 })
-export class UserDialogComponent implements OnInit {
-  private readonly fb = inject(FormBuilder);
-  readonly fe = inject(FormErrorHandlerService);
+export class UserDialogComponent {
   private readonly dialogRef = inject<BrnDialogRef<UserDialogResult>>(BrnDialogRef);
 
-  /** Optional so a dialog opened without a context still renders, with an unset role. */
-  private readonly context = injectBrnDialogContext<UserDialogContext>({ optional: true });
+  readonly context = injectBrnDialogContext<UserDialogContext>();
+  readonly form = userAccessForm(this.context.role, this.context.spaceMembers);
+  readonly userSpaces = (this.context.spaceMembers ?? []).flatMap(it => (it.space ? [{ id: it.space.id, name: it.space.name }] : []));
 
-  form: FormGroup = this.fb.group({
-    role: this.fb.control<string>(NO_ROLE, { nonNullable: true }),
-  });
+  /** The space roles as opened, to tell whether they changed. */
+  private readonly opened = this.spaceRoles();
 
-  settingsStore = inject(LocalSettingsStore);
-
-  ngOnInit(): void {
-    // `?.` because the injection above is optional - without it this throws when no context was passed.
-    if (this.context != null) {
-      this.form.patchValue({ role: this.context.role ?? NO_ROLE });
-    }
+  save(): void {
+    const { role, spaceMembers } = toUserAccess(this.form);
+    this.dialogRef.close(this.spaceRoles() === this.opened ? { role } : { role, spaceMembers });
   }
 
-  protected readonly roleControl = this.form.controls['role'] as FormControl<string>;
-
-  /** None (`NO_ROLE`) is answered as `null`. */
-  save(): void {
-    const role = this.roleControl.value;
-    this.dialogRef.close({ role: (role || null) as UserRole | null });
+  private spaceRoles(): string {
+    return toUserAccess(this.form)
+      .spaceMembers.map(it => `${it.spaceId} ${it.role}`)
+      .sort()
+      .join();
   }
 }

@@ -39,7 +39,9 @@
     }
   </div>
 
-  <ll-user-role-choice [control]="roleControl" />
+  <hlm-separator />
+
+  <ll-user-access [form]="form.controls.access" />
 </form>
 <hlm-dialog-footer>
   <button hlmBtn variant="outline" hlmDialogClose>Cancel</button>

@@ -1,3 +1,4 @@
+import type { SpaceMember } from './space.model.js';
 import type { Timestamp } from './timestamp.js';
 
 /**
@@ -12,8 +13,10 @@ export interface User {
   displayName?: string;
   photoUrl?: string;
   disabled: boolean;
-  /** Absent: signed up or invited, no access yet. */
+  /** The role in every space. Absent: none, the user opens only the spaces they are a member of. */
   role?: UserRole;
+  /** The roles in single spaces, on top of `role`; present when the endpoint loaded them. */
+  spaceMembers?: SpaceMember[];
   hasPassword?: boolean;
   /**
    * Present (`true`) while the password was chosen by someone else (generated on first boot, LOCALESS_ADMIN_PASSWORD,
@@ -38,8 +41,13 @@ export const USER_SORT_FIELDS = ['email', 'name', 'role', 'createdAt', 'updatedA
 export type UserSortField = (typeof USER_SORT_FIELDS)[number];
 
 /**
- * A user's one role (what each may do: `roles.ts`, docs/frontend-permissions.md). No role (`null`): signed up or invited,
- * no access yet.
+ * The roles, highest first (`highestRole` relies on the order; what each may do: `roles.ts`,
+ * docs/frontend-permissions.md). `User.role` applies in every space; `null` there: no access but to the spaces the user is
+ * a member of.
  */
-export const USER_ROLES = ['admin', 'developer', 'editor', 'translator', 'viewer'] as const;
+export const USER_ROLES = ['admin', 'space_admin', 'developer', 'editor', 'viewer'] as const;
 export type UserRole = (typeof USER_ROLES)[number];
+
+/** The roles a user may have in one space (`SpaceMember.role`): any but `admin`, which is about the installation. */
+export const SPACE_ROLES = ['space_admin', 'developer', 'editor', 'viewer'] as const satisfies readonly UserRole[];
+export type SpaceRole = (typeof SPACE_ROLES)[number];

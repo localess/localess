@@ -100,7 +100,7 @@ tests/
 ├── auth.setup.ts           # signs in once for the other specs
 ├── seed.spec.ts            # where the Playwright Test Agents start (a fresh space)
 ├── api/                    # platform, CDN API, Management API (translations, schemas, OpenAPI), role matrix, users for admins only, CLI, test templates
-├── auth/                   # login, logout, deep links, password reset (link and email), restricted users
+├── auth/                   # login, logout, deep links, password reset (link and email), restricted users, roles in single spaces
 ├── admin/                  # Admin → Users, Admin → Spaces (templates, paging), Admin → Settings → Integrations
 ├── me/                     # profile
 ├── space/                  # settings (general, locales, environments, tokens, danger zone), dashboard, navigation
@@ -149,7 +149,7 @@ Import `test` and `expect` from `./support/fixtures` (not `@playwright/test`):
 |---|---|
 | `space` | A new space (default locale English, plus its auto-generated preview token), deleted after the test. With `test.use({ spaceTemplate: 'translations_large' })` it is made from that template in the same request (below) |
 | `api` | `AppApi` as the admin, for test data: `createTranslation`, `createSchema` (with fields), `createDocument`, `saveDocumentData`, `publishContent`, `uploadAsset`, `createToken`, `createWebhook`, `createUser`, ... It has its own session, so it works in specs that start signed out |
-| `createUser(options)` | A user with a unique email and known password (`role`: a viewer unless given, `null` for none), deleted after the test. The password is the user's own unless `passwordChangeRequired: true` (then the first sign-in asks for a new one) |
+| `createUser(options)` | A user with a unique email and known password (`role`, in every space: a viewer unless given, `null` for none; `spaceMembers`: a role in single spaces), deleted after the test. The password is the user's own unless `passwordChangeRequired: true` (then the first sign-in asks for a new one) |
 | `signInAs(user)` | A page in its own browser context, signed in as that user (no localStorage: like a fresh browser) |
 | `signedOutPage()` | A page in its own browser context, signed out (no session, no localStorage), with the error guard and offline routing |
 | `page` | As usual, plus the **error guard** (below) |

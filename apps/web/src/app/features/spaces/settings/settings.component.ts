@@ -2,7 +2,14 @@ import { ChangeDetectionStrategy, Component, inject, input, signal } from '@angu
 import { Router, RouterModule } from '@angular/router';
 import { Space } from '@localess/shared';
 import { provideIcons } from '@ng-icons/core';
-import { lucideFingerprintPattern, lucideGlobe, lucideLayoutDashboard, lucideShredder, lucideVectorSquare } from '@ng-icons/lucide';
+import {
+  lucideFingerprintPattern,
+  lucideGlobe,
+  lucideLayoutDashboard,
+  lucideShredder,
+  lucideUsers,
+  lucideVectorSquare,
+} from '@ng-icons/lucide';
 import { HlmIconImports } from '@spartan-ng/helm/icon';
 import { HlmTabsImports } from '@spartan-ng/helm/tabs';
 
@@ -27,6 +34,7 @@ interface TabItem {
       lucideVectorSquare,
       lucideFingerprintPattern,
       lucideShredder,
+      lucideUsers,
     }),
   ],
 })
@@ -43,6 +51,7 @@ export class SettingsComponent {
     { icon: 'lucideGlobe', label: 'Locales', link: 'locales' },
     { icon: 'lucideVectorSquare', label: 'Visual Editor', link: 'visual-editor' },
     { icon: 'lucideFingerprintPattern', label: 'Access Tokens', link: 'tokens' },
+    { icon: 'lucideUsers', label: 'Members', link: 'members' },
     {
       icon: 'lucideShredder',
       label: 'Danger Zone',

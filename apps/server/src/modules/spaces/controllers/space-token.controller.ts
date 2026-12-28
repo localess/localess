@@ -1,4 +1,11 @@
-import { DEVELOPERS, type Page, type SpaceTokenCreate, type SpaceTokenPageable, type SpaceTokenUpdate, type Token } from '@localess/shared';
+import {
+  type Page,
+  SPACE_ADMINS,
+  type SpaceTokenCreate,
+  type SpaceTokenPageable,
+  type SpaceTokenUpdate,
+  type Token,
+} from '@localess/shared';
 import { zSpaceTokenCreate, zSpaceTokenPageable, zSpaceTokenUpdate } from '@localess/shared/zod';
 import { Body, Controller, Delete, Get, HttpCode, Param, Post, Put, Query } from '@nestjs/common';
 
@@ -8,10 +15,10 @@ import { SpaceTokenService } from '../services/space-token.service.js';
 
 /**
  * A space's API tokens. Routes use the UUID `tokenId`; the value is `token`, which only this controller returns (to
- * developers), and for management tokens only once.
+ * space admins), and for management tokens only once.
  */
 @Controller('api/app/spaces/:spaceId/tokens')
-@RequireRole(DEVELOPERS)
+@RequireRole(SPACE_ADMINS)
 export class SpaceTokenController {
   constructor(private readonly spaceTokenService: SpaceTokenService) {}
 

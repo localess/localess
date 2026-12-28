@@ -25,9 +25,9 @@ describe('app API: space tokens, one page at a time', () => {
 
   beforeAll(async () => {
     t = await createTestApp();
-    // Creating a space is an admin's; its settings are a developer's.
+    // Creating a space is an admin's; its settings are a space admin's.
     admin = api(t, await userWithAccess(t, 'admin@example.com', { role: 'admin' }));
-    manager = api(t, await userWithAccess(t, 'manager@example.com', { role: 'developer' }));
+    manager = api(t, await userWithAccess(t, 'manager@example.com', { role: 'space_admin' }));
     reader = api(t, await userWithAccess(t, 'reader@example.com', { role: 'viewer' }));
     spaceId = (await admin.post('/api/app/spaces', { name: 'Tokens' })).json().id;
     base = `/api/app/spaces/${spaceId}/tokens`;
@@ -85,7 +85,7 @@ describe('app API: space tokens, one page at a time', () => {
     }
   });
 
-  it('answers 404 for a space that is not there, or not a UUID, on every route; 403 for a role short of developer', async () => {
+  it('answers 404 for a space that is not there, or not a UUID, on every route; 403 for a role short of space admin', async () => {
     const tokenId = ids[1];
     for (const space of [newUuid(), 'not-a-uuid']) {
       const other = `/api/app/spaces/${space}/tokens`;

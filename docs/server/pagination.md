@@ -83,7 +83,7 @@ interface Pageable<S> { page: number; size: number; sort: S; direction: 'asc' | 
   `llTableSortDirection`, `[llTableSortDisableClear]="true"`); the filter toolbar's `(filterChange)` calls
   `list.setFilters({ search, … })` (arrays for multi-select filters).
 - **A whole list** (a store or picker that truly needs every item): prefer a narrow, unpaged endpoint answering only
-  what the list shows (`GET /spaces/names` → `IdName[]` for the sidebar). The e2e helpers read every page
+  what the list shows (`GET /spaces/names` → `SpaceSummary[]` for the sidebar). The e2e helpers read every page
   (`AppApi.everyPage`).
 - **Unit tests:** the service (URL and params), the component (first load, a filter and a sort reaching the query from
   page 0, a failed load told and the next change loading again). A resource answers through a promise: let it settle
@@ -169,5 +169,5 @@ Contents; the folder read from `SpaceStore.assetFolderId`, the picker's from its
     read only once an editor shows an Asset or Assets field (`SpaceStore.loadAssetFiles()`): what those fields show.
   Each is read again on every change event of its entity; patching from the event instead is a roadmap item
   ([content-store-patch](../roadmap/content-store-patch.md)).
-- `SpaceStore` reads every space's id and name (`GET /spaces/names`, unpaged): paging Spaces buys consistency and a
+- `SpaceStore` reads the id and name of every space the user may open (`GET /spaces/names`, unpaged): paging Spaces buys consistency and a
   faster admin table, not scalability, until the switcher searches the server.

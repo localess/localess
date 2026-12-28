@@ -211,7 +211,7 @@ describe('TranslationDetailComponent', () => {
 
       component.translate();
 
-      expect(translate).toHaveBeenCalledWith({ content: 'Hello', sourceLocale: 'en', targetLocale: 'en' });
+      expect(translate).toHaveBeenCalledWith('space-1', { content: 'Hello', sourceLocale: 'en', targetLocale: 'en' });
       expect(component.selectedTranslationLocaleValue()).toBe('translated');
       expect(success).toHaveBeenCalledWith('Translated');
       expect(component.isTranslateLoading()).toBe(true);

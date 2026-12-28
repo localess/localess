@@ -58,9 +58,9 @@ locales of the selected space.
 - Add and rename dialogs ask the server whether a key is taken (`isKeyTaken`: `?key=` in any letter case), so they work in a space of any size
 - Inline editing — clicking a row opens `TranslationDetailComponent` (see below) for the key
 - `publish()` — publishes all translations (`POST /api/app/spaces/:s/translations/publish`), which writes one published `translation_snapshots` row per locale (see [Publish Flow](../../publish-flow.md))
-- `openImportDialog()` — content writers: the file only (a key-value `.json` also asks its locale, preselected from the file name, `de.json` → German) → a `translation_import` task, shown in the action bar (`ll-active-tasks`) while it runs, a toast when it ends ([Tasks](tasks.md)). Missing keys are added, existing ones updated; nothing is deleted; all or nothing
-- `openExportDialog()` — content writers: **All translations** → a `translation_export` task (`.localess.zip`), shown in the action bar (`ll-active-tasks`) while it runs, a toast when it ends ([Tasks](tasks.md)), its toast offering **Download**; **One locale** → downloads `{ key: value }` of the draft values at once (`TranslationService.exportLocaleUrl()`, `GET …/translations/export/:locale`), no task
-- `openTranslateLocaleDialog()` — opens the shared `TranslateLocaleDialogComponent` in `save` mode (it says every key is translated and saved at once, the button reads **Translate and Save**, and ticking Overwrite warns that it cannot be undone; source preselected as the space default locale, target as the locale the list shows) → a `translation_translate` task (`TaskService.createTranslationTranslate()`), shown in the action bar (`ll-active-tasks`) while it runs, a toast when it ends ([Tasks](tasks.md)); translators may start it
+- `openImportDialog()` — developers and up: the file only (a key-value `.json` also asks its locale, preselected from the file name, `de.json` → German) → a `translation_import` task, shown in the action bar (`ll-active-tasks`) while it runs, a toast when it ends ([Tasks](tasks.md)). Missing keys are added, existing ones updated; nothing is deleted; all or nothing
+- `openExportDialog()` — developers and up: **All translations** → a `translation_export` task (`.localess.zip`), shown in the action bar (`ll-active-tasks`) while it runs, a toast when it ends ([Tasks](tasks.md)), its toast offering **Download**; **One locale** → downloads `{ key: value }` of the draft values at once (`TranslationService.exportLocaleUrl()`, `GET …/translations/export/:locale`), no task
+- `openTranslateLocaleDialog()` — opens the shared `TranslateLocaleDialogComponent` in `save` mode (it says every key is translated and saved at once, the button reads **Translate and Save**, and ticking Overwrite warns that it cannot be undone; source preselected as the space default locale, target as the locale the list shows) → a `translation_translate` task (`TaskService.createTranslationTranslate()`), shown in the action bar (`ll-active-tasks`) while it runs, a toast when it ends ([Tasks](tasks.md)); editors may start it
 - Layout toggle: **list** (flat) ↔ **tree** (hierarchical), persisted in `LocalSettingsStore.translationLayout`
 
 The page fills the window below the header; its columns follow the width the page has (container queries): list,
@@ -73,7 +73,7 @@ dialog opened from it can collide.
 
 `TranslationDetailComponent` (`shared/components/translation-detail/`) owns per-key editing: it injects `PlatformService`, `LocaleService`,
 `TranslateService`, `TranslationService`, `NotificationService`, `HlmDialogService`, handles keyboard shortcuts via a `(window:keydown)` host listener
-(`captureKeyboard()`), and runs AI-assisted translation in `translate()`, which goes through `TranslateService.translate()` → `POST /api/app/translate`
+(`captureKeyboard()`), and runs AI-assisted translation in `translate()`, which goes through `TranslateService.translate()` → `POST /api/app/spaces/:spaceId/translate`
 (the provider — DeepL, Google Cloud Translation, or a development stub — is chosen server-side: the integrations connected in the environment or in [Admin → Settings](../admin/settings.md)). It also opens the per-key dialogs: `openEditDialog()`, `openEditIdDialog()` and
 `openDeleteDialog()` (`EditDialogComponent`, `EditIdDialogComponent`, `ConfirmationDialogComponent`).
 
@@ -118,8 +118,8 @@ users, are gone; the Firebase import keeps such a value as the text it was store
 | --------------------- | -------------------------------------------------------------------------------------------------------- |
 | `TranslationService`  | CRUD + publish + the key-value export URL via `/api/app/spaces/:s/translations` (reads are live)                 |
 | `TaskService`         | Create import, export and translate-locale tasks                                                                               |
-| `SpaceTokenService`   | Retrieve API token for CDN preview links (the More menu's Draft / Published JSON items: developers only) |
-| `TranslateService`    | AI translation via `POST /api/app/translate` (`translate()` single, `translateBatch()` batch)            |
+| `SpaceTokenService`   | Retrieve API token for CDN preview links (the More menu's Draft / Published JSON items: space admins only) |
+| `TranslateService`    | AI translation via `POST /api/app/spaces/:spaceId/translate` (`translate()` single, `translateBatch()` batch)            |
 | `NotificationService` | Toast feedback                                                                                           |
 | `LocaleService`       | Load space locales (used by `TranslationDetailComponent`, not the main component)                        |
 | `PlatformService`     | Platform detection for keyboard shortcuts (used by `TranslationDetailComponent`, not the main component) |
@@ -143,7 +143,7 @@ locale the space does not have.
 `AddDialogComponent` has an "auto-translate" switch (**Translate other locales**). Rather than a server-side hook on create,
 `TranslationsComponent.openAddDialog()` resolves every locale value client-side **before** writing anything:
 
-1. If auto-translate is checked, it calls the generic `POST /api/app/translate` endpoint (`TranslateService.translate()`, also used for
+1. If auto-translate is checked, it calls the generic `POST /api/app/spaces/:spaceId/translate` endpoint (`TranslateService.translate()`, also used for
    single-cell AI translation) in parallel (`forkJoin`) for each of `space.locales` other than the default locale.
 2. All resulting values (default + translated locales) are merged into a single `locales` map.
 3. `TranslationService.create()` sends **one** `POST /api/app/spaces/:s/translations` with the full `locales` map already populated — no follow-up per-locale

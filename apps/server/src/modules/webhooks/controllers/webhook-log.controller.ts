@@ -1,4 +1,4 @@
-import { DEVELOPERS, type Page, type WebhookLog, type WebhookLogPageable } from '@localess/shared';
+import { type Page, SPACE_ADMINS, type WebhookLog, type WebhookLogPageable } from '@localess/shared';
 import { zWebhookLogPageable } from '@localess/shared/zod';
 import { Controller, Get, Param, Query } from '@nestjs/common';
 
@@ -8,7 +8,7 @@ import { WebhookLogService } from '../services/webhook-log.service.js';
 
 /** A webhook's delivery logs. */
 @Controller('api/app/spaces/:spaceId/webhooks/:webhookId/logs')
-@RequireRole(DEVELOPERS)
+@RequireRole(SPACE_ADMINS)
 export class WebhookLogController {
   constructor(private readonly webhookLogService: WebhookLogService) {}
 

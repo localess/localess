@@ -1,6 +1,6 @@
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { IdName, IdNameUrl, Space, UserRole } from '@localess/shared';
+import { IdNameUrl, Space, SpaceSummary, UserRole } from '@localess/shared';
 import { AssetService } from '@core/services/asset.service';
 import { ContentService } from '@core/services/content.service';
 import { NotificationService } from '@core/services/notification.service';
@@ -20,9 +20,9 @@ describe('SpaceStore', () => {
     localStorage.clear();
   });
 
-  /** A space of the sidebar list. */
-  function space(id: string): IdName {
-    return { id, name: `Space ${id}` };
+  /** A space of the sidebar list, with the user's role in it. */
+  function space(id: string, role: UserRole = 'admin'): SpaceSummary {
+    return { id, name: `Space ${id}`, role };
   }
 
   /** The selected space as `GET /spaces/:id` answers it: with its default locale and its locales. */
@@ -60,14 +60,14 @@ describe('SpaceStore', () => {
     findAssetFiles?: (spaceId: string) => Observable<unknown>;
     findAllSchemas?: (spaceId: string) => Observable<unknown>;
     notifyError?: ReturnType<typeof vi.fn>;
-    isAuthenticated?: ReturnType<typeof signal<boolean>>;
-    /** The signed-in user; an admin unless a test says otherwise. */
-    /** `null`: no role (signed up, no access yet). */
-    role?: UserRole | null;
+    /** Who is signed in (`UserStore.activeUserId`); `undefined`: nobody. */
+    userId?: ReturnType<typeof signal<string | undefined>>;
+    /** The user's role in every space; none unless a test says so. */
+    role?: UserRole;
   };
 
   /** The space data listeners stay silent unless a test hands them something to emit. */
-  function configure(findAll: () => Observable<IdName[]>, listeners: Listeners = {}) {
+  function configure(findAll: () => Observable<SpaceSummary[]>, listeners: Listeners = {}) {
     TestBed.configureTestingModule({
       providers: [
         {
@@ -97,17 +97,19 @@ describe('SpaceStore', () => {
         {
           provide: UserStore,
           useValue: {
-            isAuthenticated: listeners.isAuthenticated ?? signal(true),
-            loaded: signal(true),
-            role: signal(listeners.role === undefined ? 'admin' : listeners.role),
+            activeUserId: listeners.userId ?? signal('u1'),
+            role: signal(listeners.role),
           },
         },
       ],
     });
-    return TestBed.inject(SpaceStore);
+    const store = TestBed.inject(SpaceStore);
+    // The list is read for the signed-in user, by an effect.
+    TestBed.tick();
+    return store;
   }
 
-  function createStore(spaces: IdName[], listeners?: Listeners) {
+  function createStore(spaces: SpaceSummary[], listeners?: Listeners) {
     return configure(() => of(spaces), listeners);
   }
 
@@ -222,6 +224,69 @@ describe('SpaceStore', () => {
     expect(store.contentFolderId()).toBeNull();
   });
 
+  describe('role', () => {
+    it("is the one in the selected space, not the user's in every space", () => {
+      const store = createStore([space('a', 'editor'), space('b', 'space_admin')], { role: 'viewer' });
+      expect(store.role()).toBe('editor');
+
+      store.changeSpace(space('b'));
+      expect(store.role()).toBe('space_admin');
+    });
+
+    it('is the one in every space while no space is selected, and none without either', () => {
+      expect(createStore([], { role: 'admin' }).role()).toBe('admin');
+      TestBed.resetTestingModule();
+      expect(createStore([]).role()).toBeUndefined();
+    });
+
+    it('follows the live list: a role changed there applies at once', () => {
+      const spaces = new Subject<SpaceSummary[]>();
+      const store = configure(() => spaces);
+      spaces.next([space('a', 'viewer')]);
+      expect(store.role()).toBe('viewer');
+
+      spaces.next([space('a', 'developer')]);
+      expect(store.role()).toBe('developer');
+    });
+  });
+
+  describe('per user (another one may sign in under an open page)', () => {
+    it('asks for no spaces while nobody is signed in', () => {
+      const findAll = vi.fn(() => of([space('a')]));
+      const userId = signal<string | undefined>(undefined);
+      const store = configure(findAll, { userId });
+      expect(findAll).not.toHaveBeenCalled();
+      expect(store.loaded()).toBe(false);
+
+      userId.set('u1');
+      TestBed.tick();
+      expect(store.spaces().map(it => it.id)).toEqual(['a']);
+      expect(store.loaded()).toBe(true);
+    });
+
+    it("never shows the next user the previous one's spaces or role", () => {
+      const lists = [new Subject<SpaceSummary[]>(), new Subject<SpaceSummary[]>()];
+      let call = 0;
+      const userId = signal<string | undefined>('u1');
+      const store = configure(() => lists[call++], { userId });
+      lists[0].next([space('a', 'space_admin')]);
+      expect(store.role()).toBe('space_admin');
+
+      userId.set('u2');
+      // At once, before any effect ran: nothing may decide on the old list.
+      expect(store.loaded()).toBe(false);
+      TestBed.tick();
+      expect(lists[0].observed).toBe(false);
+      expect(store.spaces()).toEqual([]);
+      expect(store.role()).toBeUndefined();
+
+      lists[1].next([space('b', 'viewer')]);
+      expect(store.loaded()).toBe(true);
+      expect(store.selectedSpaceId()).toBe('b');
+      expect(store.role()).toBe('viewer');
+    });
+  });
+
   describe('space data listeners', () => {
     afterEach(() => {
       vi.useRealTimers();
@@ -289,7 +354,7 @@ describe('SpaceStore', () => {
 
     it('waits for the space list before listening to the persisted space', () => {
       localStorage.setItem(LS_KEY, JSON.stringify({ selectedSpaceId: 'a', selectedEnvironmentBySpaceId: {} }));
-      const spaces = new Subject<IdName[]>();
+      const spaces = new Subject<SpaceSummary[]>();
       const findDocuments = vi.fn().mockReturnValue(NEVER);
       configure(() => spaces, { findDocuments });
       TestBed.tick();
@@ -304,17 +369,18 @@ describe('SpaceStore', () => {
 
     it('listens to documents and schemas for every role, a viewer included (as the server)', () => {
       const findDocuments = vi.fn(() => of([{ id: 'doc' }]));
-      const store = createStore([space('a')], { findDocuments, findAllSchemas: () => of([{ id: 'schema' }]), role: 'viewer' });
+      const store = createStore([space('a', 'viewer')], { findDocuments, findAllSchemas: () => of([{ id: 'schema' }]) });
       TestBed.tick();
 
       expect(findDocuments.mock.calls).toEqual([['a']]);
       expect(store.schemas()).toEqual([{ id: 'schema' }]);
     });
 
-    it('listens to nothing for a user without a role (as the server)', () => {
+    it('listens to nothing for a user without a role in any space', () => {
+      localStorage.setItem(LS_KEY, JSON.stringify({ selectedSpaceId: 'a', selectedEnvironmentBySpaceId: {} }));
       const findDocuments = vi.fn(() => of([{ id: 'doc' }]));
       const findAllSchemas = vi.fn(() => of([{ id: 'schema' }]));
-      createStore([space('a')], { findDocuments, findAllSchemas, role: null });
+      createStore([], { findDocuments, findAllSchemas });
       TestBed.tick();
 
       expect(findDocuments).not.toHaveBeenCalled();
@@ -359,12 +425,12 @@ describe('SpaceStore', () => {
 
     it('stops listening and drops the data on sign-out', () => {
       const documents = subjectsBySpace();
-      const isAuthenticated = signal(true);
-      const store = createStore([space('a')], { findDocuments: documents.listen, isAuthenticated });
+      const userId = signal<string | undefined>('u1');
+      const store = createStore([space('a')], { findDocuments: documents.listen, userId });
       TestBed.tick();
       documents.subjects.get('a')?.next([{ id: 'doc' }]);
 
-      isAuthenticated.set(false);
+      userId.set(undefined);
       TestBed.tick();
 
       expect(documents.subjects.get('a')?.observed).toBe(false);
@@ -477,7 +543,7 @@ describe('SpaceStore', () => {
   });
 
   it('keeps the open folders when the live space list reloads with the same space selected', () => {
-    const spaces = new Subject<IdName[]>();
+    const spaces = new Subject<SpaceSummary[]>();
     const store = configure(() => spaces);
     spaces.next([space('a'), space('b')]);
     store.changeContentFolder('f1');

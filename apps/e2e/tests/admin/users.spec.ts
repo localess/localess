@@ -1,10 +1,10 @@
 import { AdminUsersPage } from '../pages/admin-users.page';
-import { dialog, expectRowMenu } from '../pages/dialogs';
+import { choose, dialog, expectRowMenu } from '../pages/dialogs';
 import { expectToast } from '../pages/notifications';
 import { ResetPasswordPage } from '../pages/reset-password.page';
 import { Shell } from '../pages/shell.page';
 import { ADMIN } from '../support/env';
-import { expect, test, type TestUser, uniqueId } from '../support/fixtures';
+import { expect, test, type TestUser, uniqueId, uniqueName } from '../support/fixtures';
 
 function newEmail(): string {
   return `${uniqueId('added-')}@e2e.localess.test`;
@@ -36,13 +36,20 @@ test.describe('Admin → Users', () => {
       await users.find(email);
       await expect(await users.roleCell(email)).toHaveText('Admin');
       expect(await api.findUserByEmail(email)).toMatchObject({ email, displayName: 'New Admin', role: 'admin' });
-      expect(await probe.accessOf(email, 'admin-password')).toMatchObject({ signIn: true, role: 'admin', users: 200, spaces: 200 });
+      expect(await probe.accessOf(email, 'admin-password')).toMatchObject({ signIn: true, role: 'admin', users: 200, spaces: 'some' });
       const own = await signInAs({ id: '', email, password: 'admin-password' });
       await own.goto('/features/welcome');
       await expect(new Shell(own).navLink('Users')).toBeVisible();
     });
 
-    test('as Translator: the user edits translations and sees no admin area', async ({ page, api, cleanup, space, signInAs, probe }) => {
+    test('as Space Admin: the user opens the space settings and sees no admin area', async ({
+      page,
+      api,
+      cleanup,
+      space,
+      signInAs,
+      probe,
+    }) => {
       const users = new AdminUsersPage(page);
       const email = newEmail();
       cleanup.user(email);
@@ -53,19 +60,18 @@ test.describe('Admin → Users', () => {
       expect(await api.findUserByEmail(email)).toBeUndefined();
 
       // Action
-      await users.add({ email, password: 'translator-password', role: 'Translator', passwordChangeRequired: false });
+      await users.add({ email, password: 'space-admin-password', role: 'Space Admin', passwordChangeRequired: false });
 
       // Post-check
-      await expect(await users.roleCell(email)).toHaveText('Translator');
+      await expect(await users.roleCell(email)).toHaveText('Space Admin');
       await page.reload();
       await users.find(email);
-      await expect(await users.roleCell(email)).toHaveText('Translator');
-      expect(await api.findUserByEmail(email)).toMatchObject({ role: 'translator' });
-      expect(await probe.accessOf(email, 'translator-password')).toMatchObject({ signIn: true, role: 'translator', users: 403 });
-      const own = await signInAs({ id: '', email, password: 'translator-password' });
+      await expect(await users.roleCell(email)).toHaveText('Space Admin');
+      expect(await api.findUserByEmail(email)).toMatchObject({ role: 'space_admin' });
+      expect(await probe.accessOf(email, 'space-admin-password')).toMatchObject({ signIn: true, role: 'space_admin', users: 403 });
+      const own = await signInAs({ id: '', email, password: 'space-admin-password' });
       await own.goto(`/features/spaces/${space.id}/dashboard`);
-      await expect(new Shell(own).navLink('Translations')).toBeVisible();
-      await expect(new Shell(own).navLink('Settings')).toHaveCount(0);
+      await expect(new Shell(own).navLink('Settings')).toBeVisible();
       await expect(new Shell(own).navLink('Users')).toHaveCount(0);
     });
 
@@ -96,36 +102,34 @@ test.describe('Admin → Users', () => {
       await users.find(email);
       await expect(await users.roleCell(email)).toHaveText('Editor');
       expect(await api.findUserByEmail(email)).toMatchObject({ role: 'editor', passwordChangeRequired: true });
-      expect(await probe.accessOf(email, 'given-password')).toEqual({ signIn: true, role: 'editor', users: 403, spaces: 403 });
+      expect(await probe.accessOf(email, 'given-password')).toEqual({ signIn: true, role: 'editor', users: 403, spaces: 'refused' });
     });
 
-    test('the role cards offer None and the five roles, each with what it lets the user do', async ({ page }) => {
+    test('the global role is a list of None and the five roles, each with what it lets the user do', async ({ page }) => {
       const users = new AdminUsersPage(page);
       await users.goto();
       await page.getByRole('button', { name: 'Add User' }).click();
       const form = await dialog(page, 'Add User');
+      const role = users.globalRole(form);
 
-      const cards = users.roleCards(form);
-      await expect(cards).toHaveCount(6);
-      const names = await cards.evaluateAll(all => all.map(it => it.getAttribute('aria-labelledby')));
-      expect(names).toEqual([
-        'role-none-title',
-        'role-admin-title',
-        'role-developer-title',
-        'role-editor-title',
-        'role-translator-title',
-        'role-viewer-title',
-      ]);
-      // None is chosen at first; each card says what the role may do.
-      await expect(form.getByRole('radio', { name: 'None', exact: true })).toBeChecked();
-      await expect(form.getByRole('radio', { name: 'Editor', exact: true })).toHaveAccessibleDescription(
-        /^Writes and publishes: contents, assets and translations/,
-      );
-      await expect(form.getByRole('radio', { name: 'Translator', exact: true })).toHaveAccessibleDescription(
-        /Can not add, rename or delete keys, nor publish\.$/,
-      );
-      await users.chooseRole(form, 'Developer');
-      await expect(form.getByRole('radio', { name: 'None', exact: true })).not.toBeChecked();
+      // None is chosen at first; each item says what the role may do, and so does the line below the list.
+      await expect(role).toHaveText('None');
+      await role.click();
+      const names = ['None', 'Viewer', 'Editor', 'Developer', 'Space Admin', 'Admin'];
+      await expect(page.getByRole('option')).toHaveCount(names.length);
+      for (const name of names) await expect(page.getByRole('option', { name, exact: true })).toHaveAccessibleDescription(/\S/);
+      await page.getByRole('option', { name: 'Editor', exact: true }).click();
+      await expect(role).toHaveText('Editor');
+      await expect(form.getByText('Writes and publishes: contents, assets and translations.')).toBeVisible();
+
+      // By keyboard, None included. The pointer goes first: the list opens under it, and what it is on becomes the active option.
+      await page.mouse.move(0, 0);
+      await role.press('Enter');
+      await expect(page.getByRole('option', { name: 'Editor', exact: true })).toHaveAttribute('data-highlighted');
+      await role.press('Home');
+      await expect(page.getByRole('option', { name: 'None', exact: true })).toHaveAttribute('data-highlighted');
+      await role.press('Enter');
+      await expect(role).toHaveText('None');
       await form.getByRole('button', { name: 'Cancel' }).click();
       await expect(form).toBeHidden();
     });
@@ -147,8 +151,9 @@ test.describe('Admin → Users', () => {
       await page.reload();
       await users.find(email);
       await expect(await users.roleCell(email)).toHaveText('None');
+      await expect(await users.spaceRolesCell(email)).toHaveText('No access yet');
       expect((await api.findUserByEmail(email))?.role ?? null).toBeNull();
-      expect(await probe.accessOf(email, 'none-password')).toMatchObject({ signIn: true, role: null, users: 403, spaces: 403 });
+      expect(await probe.accessOf(email, 'none-password')).toMatchObject({ signIn: true, role: null, users: 403, spaces: 'none' });
       const own = await signInAs({ id: '', email, password: 'none-password' });
       await own.goto('/features/welcome');
       await expect(own.getByText('Please contact your administrator to grant you access to resources.')).toBeVisible();
@@ -199,20 +204,20 @@ test.describe('Admin → Users', () => {
       // Pre-check: a viewer reads, writes nothing, no admin access.
       await users.goto(user.email);
       await expect(await users.roleCell(user.email)).toHaveText('Viewer');
-      expect(await probe.accessOf(user.email, user.password)).toMatchObject({ role: 'viewer', users: 403, spaces: 200 });
+      expect(await probe.accessOf(user.email, user.password)).toMatchObject({ role: 'viewer', users: 403, spaces: 'some' });
       expect((await createFolder()).status()).toBe(403);
 
       // Action 1: → Admin. Post-check.
       await users.editAccess(user.email, { role: 'Admin' });
       await expect(await users.roleCell(user.email)).toHaveText('Admin');
       expect(await api.findUserByEmail(user.email)).toMatchObject({ role: 'admin' });
-      expect(await probe.accessOf(user.email, user.password)).toMatchObject({ role: 'admin', users: 200, spaces: 200 });
+      expect(await probe.accessOf(user.email, user.password)).toMatchObject({ role: 'admin', users: 200, spaces: 'some' });
 
       // Action 2: → None. Post-check.
       await users.editAccess(user.email, { role: 'None' });
       await expect(await users.roleCell(user.email)).toHaveText('None');
       expect((await api.findUserByEmail(user.email))?.role ?? null).toBeNull();
-      expect(await probe.accessOf(user.email, user.password)).toMatchObject({ role: null, users: 403, spaces: 403 });
+      expect(await probe.accessOf(user.email, user.password)).toMatchObject({ role: null, users: 403, spaces: 'none' });
 
       // Action 3: → Editor. Post-check (also after a reload): writes contents and assets, still no admin area.
       await users.editAccess(user.email, { role: 'Editor' });
@@ -222,6 +227,113 @@ test.describe('Admin → Users', () => {
       expect(await api.findUserByEmail(user.email)).toMatchObject({ role: 'editor' });
       expect(await probe.accessOf(user.email, user.password)).toMatchObject({ role: 'editor', users: 403 });
       expect((await createFolder()).status()).toBe(201);
+    });
+  });
+
+  test.describe('space roles', () => {
+    test('added with a role in one space: the user opens that space, and no other', async ({ page, api, space, cleanup, probe }) => {
+      const users = new AdminUsersPage(page);
+      const email = newEmail();
+      cleanup.user(email);
+      const otherName = uniqueName('Other');
+      cleanup.space(otherName);
+      const other = await api.createSpace(otherName);
+
+      // Pre-check
+      await users.goto(email);
+      await expect(users.row(email)).toHaveCount(0);
+
+      // Action
+      await users.add({
+        email,
+        password: 'space-password',
+        role: 'None',
+        spaceRoles: [{ space: space.name, role: 'Editor' }],
+        passwordChangeRequired: false,
+      });
+
+      // Post-check: listed, also after a reload; in the API; and what the user can open.
+      await page.reload();
+      await users.find(email);
+      await expect(await users.roleCell(email)).toHaveText('None');
+      await expect(await users.spaceRolesCell(email)).toHaveText(`${space.name}: Editor`);
+      expect((await api.findUserByEmail(email))?.spaceMembers).toEqual([expect.objectContaining({ spaceId: space.id, role: 'editor' })]);
+      expect(await probe.accessOf(email, 'space-password')).toMatchObject({ signIn: true, role: null, users: 403, spaces: 'some' });
+      expect((await probe.request.get(`/api/app/spaces/${space.id}`)).status()).toBe(200);
+      expect((await probe.request.get(`/api/app/spaces/${other.id}`)).status()).toBe(404);
+    });
+
+    test('adds, changes and removes the space roles of a user; one without effect says so', async ({
+      page,
+      api,
+      space,
+      cleanup,
+      createUser,
+    }) => {
+      const otherName = uniqueName('Other');
+      cleanup.space(otherName);
+      const other = await api.createSpace(otherName);
+      const user = await createUser({ role: 'viewer', spaceMembers: [{ spaceId: space.id, role: 'editor' }] });
+      const users = new AdminUsersPage(page);
+      const rolesOf = async () =>
+        Object.fromEntries((await api.findUserByEmail(user.email))!.spaceMembers!.map(it => [it.spaceId, it.role]));
+
+      // Pre-check
+      await users.goto(user.email);
+      await expect(await users.spaceRolesCell(user.email)).toHaveText(`${space.name}: Editor`);
+
+      // Action 1: a second space, in which the role gives nothing more than the global one.
+      let form = await users.openEditAccess(user.email, { spaceRoles: [{ space: other.name, role: 'Viewer' }] });
+      await expect(
+        (await users.spaceRoleRow(form, other.name)).getByText('No effect: the global role Viewer already gives as much.'),
+      ).toBeVisible();
+      await expect((await users.spaceRoleRow(form, space.name)).getByText('No effect')).toHaveCount(0);
+      // Every other row's space is taken: the list of a new row does not offer it.
+      await form.getByRole('button', { name: 'Add space' }).click();
+      const newRow = users.spaceRoleRows(form).last();
+      await newRow.getByRole('combobox', { name: 'Space', exact: true }).fill(space.name);
+      await expect(page.getByText('No space found.')).toBeVisible();
+      await expect(form.getByRole('button', { name: 'Save' })).toBeDisabled();
+      await newRow.getByRole('button', { name: 'Remove space role' }).click();
+      await users.saveAccess(form);
+
+      // Post-check
+      await expect(await users.spaceRolesCell(user.email)).toContainText(`${other.name}: Viewer`);
+      expect(await rolesOf()).toEqual({ [space.id]: 'editor', [other.id]: 'viewer' });
+
+      // Action 2: one changed, one removed. Post-check, also after a reload.
+      form = await users.openEditAccess(user.email, {});
+      await choose(page, (await users.spaceRoleRow(form, space.name)).getByRole('combobox', { name: 'Role' }), 'Space Admin');
+      await (await users.spaceRoleRow(form, other.name)).getByRole('button', { name: 'Remove space role' }).click();
+      await users.saveAccess(form);
+      await page.reload();
+      await users.find(user.email);
+      await expect(await users.spaceRolesCell(user.email)).toHaveText(`${space.name}: Space Admin`);
+      expect(await rolesOf()).toEqual({ [space.id]: 'space_admin' });
+    });
+
+    test('an admin has none to give: theirs are kept, and apply again without the global role', async ({
+      page,
+      api,
+      space,
+      createUser,
+    }) => {
+      const user = await createUser({ role: null, spaceMembers: [{ spaceId: space.id, role: 'developer' }] });
+      const users = new AdminUsersPage(page);
+      await users.goto(user.email);
+
+      // Action 1: → Admin.
+      const form = await users.openEditAccess(user.email, { role: 'Admin' });
+      await expect(users.spaceRoleRows(form)).toHaveCount(0);
+      await expect(form.getByText('An admin has full access to every space.')).toBeVisible();
+      await users.saveAccess(form);
+      await expect(await users.roleCell(user.email)).toHaveText('Admin');
+      await expect(await users.spaceRolesCell(user.email)).toHaveText('—');
+
+      // Action 2: → None.
+      await users.editAccess(user.email, { role: 'None' });
+      await expect(await users.spaceRolesCell(user.email)).toHaveText(`${space.name}: Developer`);
+      expect(await api.findUserByEmail(user.email)).toMatchObject({ spaceMembers: [{ spaceId: space.id, role: 'developer' }] });
     });
   });
 

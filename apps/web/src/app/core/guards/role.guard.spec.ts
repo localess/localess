@@ -1,6 +1,7 @@
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { ActivatedRouteSnapshot, Router, RouterStateSnapshot, UrlTree } from '@angular/router';
+import { SpaceStore } from '@core/stores/space.store';
 import { UserStore } from '@core/stores/user.store';
 import { ADMINS, CONTENT_WRITERS, UserRole } from '@localess/shared';
 import { firstValueFrom, Observable } from 'rxjs';
@@ -13,7 +14,8 @@ describe('roleGuard', () => {
     const redirect = {} as UrlTree;
     TestBed.configureTestingModule({
       providers: [
-        { provide: UserStore, useValue: { loaded, role: signal(state.role) } },
+        { provide: UserStore, useValue: { loaded } },
+        { provide: SpaceStore, useValue: { role: signal(state.role) } },
         { provide: Router, useValue: { createUrlTree: () => redirect } },
       ],
     });
@@ -30,7 +32,7 @@ describe('roleGuard', () => {
   });
 
   it('redirects a role outside the list, or a user without a role', async () => {
-    const denied = run({ role: 'translator' }, CONTENT_WRITERS);
+    const denied = run({ role: 'viewer' }, CONTENT_WRITERS);
     expect(await firstValueFrom(denied.result)).toBe(denied.redirect);
     TestBed.resetTestingModule();
     const noRole = run({}, ADMINS);

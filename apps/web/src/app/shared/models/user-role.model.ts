@@ -1,6 +1,6 @@
-import { UserRole } from '@localess/shared';
+import { highestRole, SpaceRole, UserRole } from '@localess/shared';
 
-/** A role as Admin → Users offers it: what to call it, its icon, and what it lets the user do (docs/frontend-permissions.md). */
+/** A role as the app shows it: what to call it, its icon, and what it lets the user do (docs/frontend-permissions.md). */
 export interface UserRoleOption {
   id: UserRole;
   label: string;
@@ -8,53 +8,63 @@ export interface UserRoleOption {
   desc: string;
 }
 
-/** The five roles, most access first; no role (`null`) is "None": signed up or invited, no access yet. */
+/** The five roles, least access first, as the role lists offer them; no role (`null`) is "None". */
 export const USER_ROLE_OPTIONS: readonly UserRoleOption[] = [
   {
-    id: 'admin',
-    label: 'Admin',
-    icon: 'lucideShieldCheck',
-    desc: 'Runs the installation: invites and manages users, creates and deletes spaces (Admin → Spaces, the Firebase import), regenerates asset metadata, and does everything a developer does in every space.',
-  },
-  {
-    id: 'developer',
-    label: 'Developer',
-    icon: 'lucideCodeXml',
-    desc: 'Builds the site that reads Localess: everything an editor does, plus schemas (edit, import, export), Space Settings (general, locales, environments, API tokens), webhooks, Open API, and deleting all translations.',
+    id: 'viewer',
+    label: 'Viewer',
+    icon: 'lucideEye',
+    desc: 'Reads contents, assets, translations and schemas; changes nothing.',
   },
   {
     id: 'editor',
     label: 'Editor',
     icon: 'lucidePenLine',
-    desc: 'Writes and publishes: contents, assets and translations (create, edit, delete, publish), translation keys (add, rename, labels), import and export tasks, Unsplash.',
+    desc: 'Writes and publishes: contents, assets and translations.',
   },
   {
-    id: 'translator',
-    label: 'Translator',
-    icon: 'lucideLanguages',
-    desc: 'Translates: edits translation values, Translate Locale, machine translation; reads contents, assets and schemas. Can not add, rename or delete keys, nor publish.',
+    id: 'developer',
+    label: 'Developer',
+    icon: 'lucideCodeXml',
+    desc: 'Everything an editor does, plus schemas, and import and export of translations.',
   },
   {
-    id: 'viewer',
-    label: 'Viewer',
-    icon: 'lucideEye',
-    desc: 'Reviews and follows along: reads contents, assets, translations and schemas; changes nothing.',
+    id: 'space_admin',
+    label: 'Space Admin',
+    icon: 'lucideUserCog',
+    desc: 'Everything a developer does, plus settings, members, tokens and webhooks of the space.',
+  },
+  {
+    id: 'admin',
+    label: 'Admin',
+    icon: 'lucideShieldCheck',
+    desc: 'Runs the installation: users, spaces and integrations, with full access to every space.',
   },
 ];
 
-/** "None" as the role cards show it: no role yet. */
+/** "None" as a global role: the user opens only the spaces they have a space role in. */
 export const NO_ROLE_OPTION = {
   label: 'None',
   icon: 'lucideUserX',
-  desc: 'No access yet: can sign in, and is asked to contact an administrator.',
+  desc: 'No access, except to spaces with a space role.',
 } as const;
+
+/** The role's label, icon and description; those of `None` without one. */
+export function roleOption(role: UserRole | null | undefined): Omit<UserRoleOption, 'id'> {
+  return USER_ROLE_OPTIONS.find(it => it.id === role) ?? NO_ROLE_OPTION;
+}
 
 /** The label of a role, `None` without one. */
 export function roleLabel(role: UserRole | null | undefined): string {
-  return USER_ROLE_OPTIONS.find(it => it.id === role)?.label ?? NO_ROLE_OPTION.label;
+  return roleOption(role).label;
 }
 
-/** What a role lets the user do; without one, that there is no access yet. */
+/** What a role lets the user do. */
 export function roleDescription(role: UserRole | null | undefined): string {
-  return USER_ROLE_OPTIONS.find(it => it.id === role)?.desc ?? NO_ROLE_OPTION.desc;
+  return roleOption(role).desc;
+}
+
+/** Whether a space role gives its user nothing: their global role is as high, or higher. */
+export function hasNoEffect(spaceRole: SpaceRole, globalRole: UserRole | null | undefined): boolean {
+  return globalRole != null && highestRole(globalRole, spaceRole) === globalRole;
 }

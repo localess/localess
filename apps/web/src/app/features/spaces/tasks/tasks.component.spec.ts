@@ -2,7 +2,7 @@ import { TestBed } from '@angular/core/testing';
 import { HlmDialogService } from '@spartan-ng/helm/dialog';
 import { Router } from '@angular/router';
 import { signal } from '@angular/core';
-import { UserStore } from '@core/stores/user.store';
+import { SpaceStore } from '@core/stores/space.store';
 import { Task, TaskKind, TaskProgress, TaskStatus, UserRole } from '@localess/shared';
 import { NotificationService } from '@core/services/notification.service';
 import { TaskService } from '@core/services/task.service';
@@ -59,7 +59,7 @@ describe('TasksComponent', () => {
         { provide: NotificationService, useValue: { success, error } },
         { provide: Router, useValue: { navigate } },
         { provide: HlmDialogService, useValue: { open } },
-        { provide: UserStore, useValue: { role: signal(role) } },
+        { provide: SpaceStore, useValue: { role: signal(role) } },
       ],
     });
     const fixture = TestBed.createComponent(TasksComponent);
@@ -85,22 +85,22 @@ describe('TasksComponent', () => {
 
   it('the Kind filter offers only the imports and exports the role may start', () => {
     const kinds = (role: UserRole) => setup([], role).component.filters[0].options.map(it => it.value);
-    expect(kinds('translator')).toEqual([]);
+    expect(kinds('viewer')).toEqual([]);
     TestBed.resetTestingModule();
-    expect(kinds('editor')).toEqual(['translation_export', 'translation_import']);
+    expect(kinds('editor')).toEqual([]);
     TestBed.resetTestingModule();
-    expect(kinds('admin')).toEqual(['schema_export', 'schema_import', 'translation_export', 'translation_import']);
+    expect(kinds('developer')).toEqual(['schema_export', 'schema_import', 'translation_export', 'translation_import']);
   });
 
   it('asks only for the imports and exports, also when the Kind filter is cleared', () => {
-    const { fixture, component, findAll } = setup([], 'editor');
-    const editorKinds = 'kind=translation_export&kind=translation_import';
-    expect(findAll.mock.lastCall![1].toString()).toBe(`page=0&size=20&${editorKinds}`);
+    const { fixture, component, findAll } = setup([], 'developer');
+    const pageKinds = 'kind=schema_export&kind=schema_import&kind=translation_export&kind=translation_import';
+    expect(findAll.mock.lastCall![1].toString()).toBe(`page=0&size=20&${pageKinds}`);
 
     component.onFilterChange({ search: '', kind: [], status: [] });
     fixture.detectChanges();
 
-    expect(findAll.mock.lastCall![1].toString()).toBe(`page=0&size=20&${editorKinds}`);
+    expect(findAll.mock.lastCall![1].toString()).toBe(`page=0&size=20&${pageKinds}`);
   });
 
   it("shows a running task's progress from the space's progress events", () => {

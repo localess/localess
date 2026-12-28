@@ -48,11 +48,11 @@ export class SpaceRepository {
     return this.db.$count(spaces, this.where(query));
   }
 
-  /** Every space that can be opened (not importing, no failed import), by name: the sidebar list. */
-  findAllNames(): Promise<Pick<SpaceEntity, 'id' | 'name'>[]> {
+  /** Every space that can be opened (not importing, no failed import), by name; with `ids`, only those of them. */
+  findAllNames(ids?: string[]): Promise<Pick<SpaceEntity, 'id' | 'name'>[]> {
     return this.db.query.spaces.findMany({
       columns: { id: true, name: true },
-      where: this.openable(),
+      where: ids ? and(inArray(spaces.id, ids), this.openable()) : this.openable(),
       orderBy: [asc(sql`lower(${spaces.name})`), asc(spaces.id)],
     });
   }

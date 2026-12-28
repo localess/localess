@@ -1,9 +1,11 @@
 import { NgOptimizedImage } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
-import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
 import { NotificationService } from '@core/services/notification.service';
+import { SpaceStore } from '@core/stores/space.store';
 import { UserStore } from '@core/stores/user.store';
 import { DIALOG_WIDTH_SM } from '@shared/components/dialog/dialog-width';
+import { RoleLabelComponent } from '@shared/components/role-label';
 import { roleDescription, roleLabel } from '@shared/models/user-role.model';
 import { HlmButtonImports } from '@spartan-ng/helm/button';
 import { HlmCardImports } from '@spartan-ng/helm/card';
@@ -24,7 +26,7 @@ import { MePasswordDialogResult } from './me-password-dialog/me-password-dialog.
   templateUrl: './me.component.html',
   styleUrls: ['./me.component.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [HlmCardImports, HlmSeparatorImports, HlmButtonImports, NgOptimizedImage],
+  imports: [HlmCardImports, HlmSeparatorImports, HlmButtonImports, NgOptimizedImage, RoleLabelComponent],
 })
 export class MeComponent {
   protected readonly roleLabel = roleLabel;
@@ -34,6 +36,14 @@ export class MeComponent {
   private readonly meService = inject(MeService);
 
   userStore = inject(UserStore);
+  private readonly spaceStore = inject(SpaceStore);
+
+  /** The spaces the user may open, with the role that applies in each and which one it is; none listed for an admin, who opens all. */
+  protected readonly spaces = computed(() => {
+    const globalRole = this.userStore.role();
+    if (globalRole === 'admin') return [];
+    return this.spaceStore.spaces().map(it => ({ ...it, source: it.role === globalRole ? 'Global role' : 'Space role' }));
+  });
 
   openEditDialog(): void {
     this.dialog

@@ -228,7 +228,7 @@ describe('TranslationsComponent', () => {
 
       component.openAddDialog();
 
-      expect(translate).toHaveBeenCalledWith({ content: 'Hello', sourceLocale: 'en', targetLocale: 'de' });
+      expect(translate).toHaveBeenCalledWith('space-1', { content: 'Hello', sourceLocale: 'en', targetLocale: 'de' });
       expect(create).toHaveBeenCalledWith('space-1', {
         key: 'new.id',
         locales: { en: 'Hello', de: 'translated' },

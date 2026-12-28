@@ -339,7 +339,8 @@ server-only lists), plus a CHECK built from the same list:
 
 | Column | Values |
 |---|---|
-| `users.role` | `USER_ROLES` (`admin`, `developer`, `editor`, `translator`, `viewer`) |
+| `users.role` | `USER_ROLES` (`admin`, `space_admin`, `developer`, `editor`, `viewer`) |
+| `space_members.role` | `SPACE_ROLES` (`USER_ROLES` without `admin`) |
 | `user_credentials.hash_algo` | `HASH_ALGORITHMS` |
 | `contents.kind`, `assets.kind`, `schemas.type` | `ContentKind`, `AssetKind`, `SchemaType` |
 | `tasks.kind`, `tasks.status`, `task_logs.level` | `TaskKind`, `TaskStatus`, `TaskLogLevel` |

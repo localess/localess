@@ -680,11 +680,13 @@ export class EditDocumentSchemaComponent {
     if (content === undefined || content === null || content === '') {
       this.notificationService.error('No content to translate');
     } else {
+      const space = this.space();
+      if (!space) return;
       this.translateService
-        .translate({
+        .translate(space.id, {
           content: content,
-          sourceLocale: toProviderLocale(sourceLocale, this.space()?.defaultLocale?.id),
-          targetLocale: toProviderLocale(targetLocale, this.space()?.defaultLocale?.id),
+          sourceLocale: toProviderLocale(sourceLocale, space.defaultLocale?.id),
+          targetLocale: toProviderLocale(targetLocale, space.defaultLocale?.id),
         })
         .subscribe({
           next: result => {

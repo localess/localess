@@ -11,8 +11,23 @@
       <div hlmCardContent class="flex flex-col gap-2 py-2">
         <div><b>Email:</b> {{ user.email() }}</div>
         <div><b>Email Verified:</b> {{ user.emailVerified() ? 'Yes' : 'No' }}</div>
-        <div><b>Role:</b> {{ roleLabel(user.role()) }}</div>
+        <div><b>Global role:</b> {{ roleLabel(user.role()) }}</div>
         <p class="text-muted-foreground text-sm">{{ roleDescription(user.role()) }}</p>
+        @if (spaces().length) {
+          <h3 class="mt-2 font-bold" id="your-spaces">Your spaces</h3>
+          <!-- Someone with a global role sees every space: a long list scrolls. -->
+          <ul class="max-h-80 divide-y overflow-y-auto" aria-labelledby="your-spaces" tabindex="0">
+            @for (space of spaces(); track space.id) {
+              <li class="flex items-center justify-between gap-4 py-2">
+                <span class="break-all">{{ space.name }}</span>
+                <span class="grid justify-items-end">
+                  <ll-role-label [role]="space.role" />
+                  <span class="text-muted-foreground text-xs">{{ space.source }}</span>
+                </span>
+              </li>
+            }
+          </ul>
+        }
       </div>
       <hlm-separator />
       <div hlmCardFooter class="flex flex-wrap gap-2">

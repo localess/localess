@@ -105,7 +105,7 @@
         <ll-translation-string-view [value]="translation.locales[selectedSourceLocale().id]" />
       </div>
 
-      @if ('TRANSLATORS' | hasRole | async) {
+      @if ('CONTENT_WRITERS' | hasRole | async) {
         <div class="flex items-center">
           <div aria-hidden="true" class="w-full border-t"></div>
           <div class="relative flex justify-center">

@@ -29,12 +29,14 @@ describe('TaskNotifierService', () => {
   let streams: Map<string, Subject<ChangeEvent>>;
   let listeners: Map<string, number>;
   let selectedSpaceId: ReturnType<typeof signal<string | undefined>>;
+  let activeUserId: ReturnType<typeof signal<string | undefined>>;
   let current: Task;
 
   function setup() {
     streams = new Map();
     listeners = new Map();
     selectedSpaceId = signal<string | undefined>('s1');
+    activeUserId = signal<string | undefined>('me');
     const changes = (spaceId: string) =>
       new Observable<ChangeEvent>(subscriber => {
         if (!streams.has(spaceId)) streams.set(spaceId, new Subject());
@@ -56,7 +58,7 @@ describe('TaskNotifierService', () => {
         { provide: TabPresenceService, useValue: { setBusy } },
         { provide: TaskService, useValue: { findOne, downloadUrl: () => of('/url') } },
         { provide: NotificationService, useValue: { success, error, info } },
-        { provide: UserStore, useValue: { id: signal('me') } },
+        { provide: UserStore, useValue: { id: signal('me'), activeUserId } },
         { provide: SpaceStore, useValue: { selectedSpaceId } },
       ],
     });
@@ -171,6 +173,17 @@ describe('TaskNotifierService', () => {
     streams.get('s1')!.next(RESYNC_EVENT);
     expect(findOne).toHaveBeenCalledTimes(1);
     expect(error.mock.calls[0][0]).toBe('Translation Import failed');
+  });
+
+  it('lets go of the streams on sign-out, and opens them again for the next user', () => {
+    setup();
+    expect(listeners.get('s1')).toBe(1);
+    activeUserId.set(undefined);
+    TestBed.tick();
+    expect(listeners.get('s1')).toBe(0);
+    activeUserId.set('someone-else');
+    TestBed.tick();
+    expect(listeners.get('s1')).toBe(1);
   });
 
   it('keeps listening to the space of a task the user started until it ends, after they moved to another space', () => {

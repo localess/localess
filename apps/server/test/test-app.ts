@@ -3,7 +3,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import type { UserRole } from '@localess/shared';
+import type { SpaceRole, UserRole } from '@localess/shared';
 import type { NestFastifyApplication } from '@nestjs/platform-fastify';
 import { and, asc, eq } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/node-postgres';
@@ -120,7 +120,10 @@ export interface TestUserSeed {
   password?: string;
   displayName?: string;
   emailVerified?: boolean;
+  /** The role in all spaces. */
   role?: UserRole | null;
+  /** The roles in single spaces. */
+  spaceMembers?: { spaceId: string; role: SpaceRole }[];
 }
 
 /** Writes a user (and their password) straight through the repository, as the first-admin seeding does. */
@@ -132,14 +135,19 @@ export async function createUser(t: TestApp, seed: TestUserSeed): Promise<UserEn
     .create(
       { email: seed.email, emailVerified: seed.emailVerified ?? false, displayName: seed.displayName ?? null, role: seed.role ?? null },
       seed.password ? { hash: await hashPassword(seed.password), changeRequired: false } : undefined,
+      seed.spaceMembers,
     );
   const [user] = await t.db.select().from(schema.users).where(eq(schema.users.id, id));
   return user;
 }
 
 /** Creates a user with the given access and returns a signed-in session cookie. */
-export async function userWithAccess(t: TestApp, email: string, access: { role: UserRole | null }): Promise<string> {
-  await createUser(t, { email, password: 'secret1', role: access.role });
+export async function userWithAccess(
+  t: TestApp,
+  email: string,
+  access: { role: UserRole | null; spaceMembers?: { spaceId: string; role: SpaceRole }[] },
+): Promise<string> {
+  await createUser(t, { email, password: 'secret1', ...access });
   return login(t, email, 'secret1');
 }
 

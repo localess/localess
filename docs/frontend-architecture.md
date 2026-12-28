@@ -53,11 +53,11 @@ All authenticated routes live under `/features` and are protected by `authGuard(
     contents                        → ContentsModule      [ANY_ROLE]
     assets                          → AssetsModule        [ANY_ROLE]
     schemas                         → SchemasModule       [ANY_ROLE]
-    tasks                           → TasksModule         [TRANSLATORS]
+    tasks                           → TasksModule         [CONTENT_WRITERS]
     developers/                     → DevelopersModule    [DEVELOPERS]
-      webhooks, webhooks/:webhookId → WebhooksComponent / WebhookDetailComponent
+      webhooks, webhooks/:webhookId → WebhooksComponent / WebhookDetailComponent [SPACE_ADMINS]
       open-api                      → OpenApiComponent (nested under developers, not a standalone route)
-    settings                        → SettingsModule      [DEVELOPERS]
+    settings                        → SettingsModule      [SPACE_ADMINS]
   admin/
     users                           → UsersModule         [ADMINS]
     spaces                          → SpacesModule        [ADMINS]

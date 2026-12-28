@@ -4,7 +4,7 @@
 
 ## Purpose
 
-Configure a specific space — manage locales, API tokens, visual editor integration, general metadata, and destructive danger-zone
+Configure a specific space — manage locales, API tokens, members, visual editor integration, general metadata, and destructive danger-zone
 operations.
 
 > Webhooks moved out of Settings into the **Developers** section — see [Webhooks](../../webhooks.md).
@@ -12,12 +12,13 @@ operations.
 ## Routes
 
 ```
-/features/spaces/:spaceId/settings    [DEVELOPERS]
+/features/spaces/:spaceId/settings    [SPACE_ADMINS]
   → redirects to /settings/general
   /general          ← GeneralComponent
   /locales          ← LocalesComponent
   /visual-editor    ← VisualEditorComponent
   /tokens           ← TokensComponent
+  /members          ← MembersComponent
   /danger-zone      ← DangerZoneComponent
 ```
 
@@ -34,6 +35,8 @@ apps/web/src/app/features/spaces/settings/
   tokens/
     token-dialog/
     token-secret-dialog/
+  members/
+    member-dialog/
   danger-zone/
 ```
 
@@ -222,6 +225,31 @@ Form fields (`form` in `token-dialog.component.ts`):
 
 ---
 
+## MembersComponent
+
+Who may open the space, and their role in it ([User Roles](../../frontend-permissions.md)): one page from the server
+(`PagedList`, `SpaceMemberService.findAll`, `GET …/members?page=&size=&sort=&direction=&search=`), sorted by Email or Name;
+the search box matches either. It holds the users with a **space role** here and those with a **global role**, admins
+included. It reloads on `space_members` change events; a changed global role shows when the page is loaded again.
+
+- **Role in This Space** is the higher of the two roles.
+- **Comes From** says which one it is, *Space role* or *Global role*, and names the other when there is one: *Global role:
+  Viewer*, or *Space role: Viewer, no effect*.
+- **Add Member** (`member-dialog/`): the whole email of a user who exists, and a role, Editor to begin with. The dialog stays
+  open and says so when no user has the email (404; an admin adds them in Admin → Users) or the user has a space role here
+  already (409).
+- **Edit** (pencil) changes the space role, or gives one on top of a global role, starting with the next higher one; the
+  dialog says what the global role gives, and when the space role has no effect. Not offered for a global Space Admin or an
+  Admin: there is no higher role to give.
+- **Remove** (bin) takes the space role away, after a confirmation that says what is left: nothing, or the global role. A
+  space admin may remove themself and then leaves the space.
+
+A global role changes only in [Admin → Users](../admin/admin-users.md).
+
+**Services:** `SpaceMemberService`, `NotificationService`, `HlmDialogService`, `SpaceStore`, `UserStore`
+
+---
+
 ## VisualEditorComponent
 
 Configure the **visual editor** integration — allows in-context editing when Localess is embedded in a preview environment. Environments
@@ -296,6 +324,7 @@ in this component.
 | `SpaceEnvironmentService` | The space's Visual Editor environments: page, names, add, update, delete, move (`SpaceEnvironmentController`) |
 | `LocaleService`       | The locale catalog (`LocaleController`) and what the translation provider supports |
 | `SpaceTokenService`   | CRUD for API tokens                          |
+| `SpaceMemberService`  | The space's members: page, add, change, remove (`SpaceMemberController`; in `settings/members/`) |
 | `TranslationService`  | Delete all translations (Danger Zone)        |
 | `NotificationService` | Toast feedback                               |
 | `SpaceStore`          | Read selected space data                     |

@@ -1,9 +1,13 @@
+import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
 import { searchText } from '@localess/shared';
 import pg from 'pg';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { createTestDatabase, MIGRATION_COUNT, TestDatabase } from '../../../test/database.js';
-import { databaseEncodingProblem, migrateDatabase, postgresVersion, postgresVersionProblem } from './migrate.js';
+import { databaseEncodingProblem, migrateDatabase, MIGRATIONS_FOLDER, postgresVersion, postgresVersionProblem } from './migrate.js';
 
 const A = '00000000-0000-7000-8000-00000000000a';
 const B = '00000000-0000-7000-8000-00000000000b';
@@ -22,6 +26,7 @@ const EXPECTED_TABLES = [
   'sessions',
   'space_environments',
   'space_locales',
+  'space_members',
   'spaces',
   'storage_deletions',
   'task_logs',
@@ -78,6 +83,44 @@ describe('migrateDatabase', () => {
     expect(await tables()).toEqual(EXPECTED_TABLES);
     const applied = await pool.query('select count(*)::int as n from drizzle.__drizzle_migrations');
     expect(applied.rows[0].n).toBe(MIGRATION_COUNT);
+  });
+
+  it('makes a translator of 5.1 a viewer, and leaves every other role as it is', async () => {
+    // The database as 5.1 left it: only the migrations it shipped.
+    const old = mkdtempSync(join(tmpdir(), 'migrations-5.1-'));
+    try {
+      cpSync(MIGRATIONS_FOLDER, old, { recursive: true });
+      const path = join(old, 'meta/_journal.json');
+      const journal = JSON.parse(readFileSync(path, 'utf8')) as { entries: unknown[] };
+      writeFileSync(path, JSON.stringify({ ...journal, entries: journal.entries.slice(0, 2) }));
+      await migrateDatabase(pool, old);
+    } finally {
+      rmSync(old, { recursive: true, force: true });
+    }
+    const roles = ['admin', 'developer', 'editor', 'translator', 'viewer', null];
+    for (const [i, role] of roles.entries()) {
+      await pool.query(`insert into users (id, email, role) values ($1, $2, $3)`, [
+        `00000000-0000-7000-8000-00000000000${i}`,
+        `${i}@example.com`,
+        role,
+      ]);
+    }
+
+    await migrateDatabase(pool);
+
+    const { rows } = await pool.query<{ role: string | null }>('select role from users order by email');
+    expect(rows.map(it => it.role)).toEqual(['admin', 'developer', 'editor', 'viewer', 'viewer', null]);
+    await expect(pool.query(`update users set role = 'translator'`)).rejects.toThrow(/users_role_check/);
+  });
+
+  it('a space role is any but admin, one per user and space', async () => {
+    await migrateDatabase(pool);
+    await pool.query(`insert into spaces (id, name, default_locale_id) values ($1, 'S', 'en')`, [A]);
+    await pool.query(`insert into users (id, email) values ($1, 'user@example.com')`, [B]);
+    const add = (role: string) => pool.query(`insert into space_members (space_id, user_id, role) values ($1, $2, $3)`, [A, B, role]);
+    await expect(add('admin')).rejects.toThrow(/space_members_role_check/);
+    await add('space_admin');
+    await expect(add('viewer')).rejects.toThrow(/duplicate key/);
   });
 
   it('seeds the locales', async () => {

@@ -1,0 +1,121 @@
+import { cancel } from '../pages/dialogs';
+import { MembersPage } from '../pages/members.page';
+import { expectToast } from '../pages/notifications';
+import { Shell } from '../pages/shell.page';
+import { expect, test } from '../support/fixtures';
+
+/** A changed role ends the change stream; the browser opens it again after a few seconds. */
+const APPLIES_WITHIN = { timeout: 20_000 };
+
+// Space Settings → Members, as a space admin with a role in this space only: what they may do for their own space. That
+// the server keeps every other role out: api/role-matrix.spec.ts.
+test.describe('Space Settings → Members', () => {
+  test('adds someone by their email, changes their role and removes them; access follows @smoke', async ({
+    space,
+    createUser,
+    signInAs,
+    probe,
+  }) => {
+    const owner = await createUser({ role: null, spaceMembers: [{ spaceId: space.id, role: 'space_admin' }] });
+    const user = await createUser({ role: null });
+    const members = new MembersPage(await signInAs(owner));
+    const spaceStatus = async () => {
+      await probe.accessOf(user.email, user.password);
+      return (await probe.request.get(`/api/app/spaces/${space.id}`)).status();
+    };
+    const createFolder = () => probe.request.post(`/api/app/spaces/${space.id}/assets/folders`, { data: { name: 'Images' } });
+
+    // Pre-check: not listed, and the space does not exist for them.
+    await members.goto(space.id, user.email);
+    await expect(members.row(user.email)).toHaveCount(0);
+    expect(await spaceStatus()).toBe(404);
+
+    // Added: listed without a reload.
+    await members.add(user.email, 'Viewer');
+    await expect(await members.roleCell(user.email)).toHaveText('Viewer');
+    await expect(await members.sourceCell(user.email)).toHaveText('Space role');
+    expect(await spaceStatus()).toBe(200);
+    expect((await createFolder()).status()).toBe(403);
+
+    // Changed.
+    await members.edit(user.email, 'Editor');
+    await expect(await members.roleCell(user.email)).toHaveText('Editor');
+    expect((await createFolder()).status()).toBe(201);
+
+    // Removed.
+    await members.remove(user.email, 'They can no longer open this space.');
+    await expect(members.row(user.email)).toHaveCount(0);
+    expect(await spaceStatus()).toBe(404);
+  });
+
+  test('refuses an email nobody has, and a user who is a member already, in the dialog', async ({ page, api, space, createUser }) => {
+    const user = await createUser({ role: null, spaceMembers: [{ spaceId: space.id, role: 'viewer' }] });
+    const members = new MembersPage(page);
+    await members.goto(space.id, user.email);
+
+    const form = await members.openAdd('nobody@e2e.localess.test');
+    const add = form.getByRole('button', { name: 'Add', exact: true });
+    await add.click();
+    await expect(form.getByText('No user has this email. An admin can add them in Admin → Users.')).toBeVisible();
+
+    // Another email: the message goes, until that one is refused.
+    await form.getByLabel('Email').fill(user.email.toUpperCase());
+    await expect(form.getByText('No user has this email.')).toHaveCount(0);
+    await add.click();
+    await expect(form.getByText('This user already has a role in this space.')).toBeVisible();
+    await cancel(form);
+
+    await expect(await members.roleCell(user.email)).toHaveText('Viewer');
+    expect((await api.findUserByEmail(user.email))?.spaceMembers).toEqual([expect.objectContaining({ role: 'viewer' })]);
+  });
+
+  test('a global role is shown and stays: a higher one is given in the space, and taken away again', async ({
+    page,
+    api,
+    space,
+    createUser,
+  }) => {
+    const developer = await createUser({ role: 'developer' });
+    const everywhere = await createUser({ role: 'space_admin' });
+    const members = new MembersPage(page);
+
+    // Nothing is higher than Space Admin in a space: no button.
+    await members.goto(space.id, everywhere.email);
+    await expect(await members.sourceCell(everywhere.email)).toHaveText('Global role');
+    await expect(members.button(everywhere.email, 'Edit')).toHaveCount(0);
+    await expect(members.button(everywhere.email, 'Remove')).toHaveCount(0);
+
+    await members.find(developer.email);
+    await expect(await members.roleCell(developer.email)).toHaveText('Developer');
+    await expect(members.button(developer.email, 'Remove')).toHaveCount(0);
+
+    // Given: the dialog starts with the next higher role, and says when one gives nothing.
+    const form = await members.openEdit(developer.email);
+    await expect(members.role(form)).toHaveText('Space Admin');
+    await members.chooseRole(form, 'Editor');
+    await expect(form.getByText('No effect: the global role Developer already gives as much.')).toBeVisible();
+    await members.chooseRole(form, 'Space Admin');
+    await form.getByRole('button', { name: 'Save' }).click();
+    await expectToast(page, 'Member has been updated.');
+    await expect(await members.roleCell(developer.email)).toHaveText('Space Admin');
+    await expect(await members.sourceCell(developer.email)).toContainText('Global role: Developer');
+
+    // Taken away: the global role is what they are left with.
+    await members.remove(developer.email, 'The global role stays: they are Developer in this space from now on.');
+    await expect(await members.roleCell(developer.email)).toHaveText('Developer');
+    await expect(await members.sourceCell(developer.email)).toHaveText('Global role');
+    expect(await api.findUserByEmail(developer.email)).toMatchObject({ role: 'developer', spaceMembers: [] });
+  });
+
+  test('a space admin who removes themself leaves the space', async ({ space, createUser, signInAs }) => {
+    const owner = await createUser({ role: null, spaceMembers: [{ spaceId: space.id, role: 'space_admin' }] });
+    const page = await signInAs(owner);
+    const members = new MembersPage(page);
+    await members.goto(space.id, owner.email);
+
+    await members.remove(owner.email, 'You can no longer open this space');
+
+    await expect(page).toHaveURL(/\/features\/welcome/, APPLIES_WITHIN);
+    await expect(new Shell(page).navLink('Settings')).toHaveCount(0);
+  });
+});

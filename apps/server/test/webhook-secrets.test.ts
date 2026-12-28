@@ -27,7 +27,7 @@ describe('webhook secrets and header values, stored sealed', () => {
     receiver = await fakeServer(() => ({ status: 200, body: 'ok' }));
     t = await createTestApp({ LOCALESS_WEBHOOK_ALLOW_INTERNAL: 'true' });
     await insertSpace(t.db, SPACE);
-    manager = api(t, await userWithAccess(t, 'manager@example.com', { role: 'developer' }));
+    manager = api(t, await userWithAccess(t, 'manager@example.com', { role: 'space_admin' }));
   });
 
   afterAll(async () => {
@@ -138,7 +138,7 @@ describe('webhook secrets without a secret key on the server', () => {
     await chmod(dataDir, 0o500);
     t = await createTestApp({ LOCALESS_SECRET_KEY: '', LOCALESS_DATA_DIR: dataDir });
     await insertSpace(t.db, SPACE);
-    manager = api(t, await userWithAccess(t, 'manager@example.com', { role: 'developer' }));
+    manager = api(t, await userWithAccess(t, 'manager@example.com', { role: 'space_admin' }));
   });
 
   afterAll(async () => {

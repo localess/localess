@@ -40,8 +40,8 @@
         Publish
       </button>
     }
-    <!-- A viewer has none of its items. The JSON items look up an API token: Developers only, as the tokens endpoint. -->
-    @if ('TRANSLATORS' | hasRole | async) {
+    <!-- A viewer has none of its items. The JSON items look up an API token: Space Admins only, as the tokens endpoint. -->
+    @if ('CONTENT_WRITERS' | hasRole | async) {
       <button hlmBtn size="icon" variant="ghost" aria-label="More" [hlmDropdownMenuTrigger]="extraMenu">
         <ng-icon hlm size="sm" name="lucideEllipsisVertical" />
       </button>
@@ -54,7 +54,7 @@
             Translate Locale
           </button>
         </hlm-dropdown-menu-group>
-        @if ('CONTENT_WRITERS' | hasRole | async) {
+        @if ('DEVELOPERS' | hasRole | async) {
           <hlm-dropdown-menu-separator />
           <hlm-dropdown-menu-group>
             <button hlmDropdownMenuItem (click)="openImportDialog(spaceStore.locales())">
@@ -67,7 +67,7 @@
             </button>
           </hlm-dropdown-menu-group>
         }
-        @if ('DEVELOPERS' | hasRole | async) {
+        @if ('SPACE_ADMINS' | hasRole | async) {
           <hlm-dropdown-menu-separator />
           <hlm-dropdown-menu-group>
             <hlm-dropdown-menu-label class="flex items-center gap-2">

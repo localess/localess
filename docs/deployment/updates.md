@@ -51,6 +51,23 @@ still running 5.0.0, and going back to an older version. Tell your users to relo
 
 ### Upgrade notes
 
+**Next version** (not released yet) changes what each role may do, and adds roles per space. Migration `0002` applies on
+boot. Nobody gets access to a space they could not open before; some people can do **less** until you change their role, so
+go through Admin → Users before or right after the upgrade:
+
+- **Translators become viewers.** The role Translator is gone: until you give them another role, they read and change
+  nothing. Make those who go on translating an Editor, who may also write contents and assets, publish and delete. To list
+  them before the upgrade: `SELECT email FROM users WHERE role = 'translator';`
+- **Editors no longer import or export translations.** Make those who do a Developer.
+- **Developers no longer manage a space:** its settings, locales, Visual Editor environments, API tokens and webhooks, and
+  deleting all translations, are for the new role **Space Admin**. The CLI and your sites go on working: their tokens don't
+  change.
+- **Roles per space.** The role a user has today is their **global role** and applies in every space, as before. Admin →
+  Users and Space Settings → Members now also give a role in a single space; the higher of the two applies. To keep someone
+  to one space, set their global role to None and give them a role there ([User Roles](../frontend-permissions.md)).
+- **Going back** to 5.1.0 takes access away, never gives more: it ignores the roles per space, and Space Admins have no
+  access in it. Former translators stay viewers. Restore the backup to get the old roles back.
+
 **5.1.0** has no migrations and no new required settings. What to know:
 
 - **Reload open tabs once.** A tab still running 5.0.0 doesn't notice the upgrade: tell your users to reload the page.

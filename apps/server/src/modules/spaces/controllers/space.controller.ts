@@ -1,22 +1,24 @@
 import {
   ADMINS,
   ANY_ROLE,
-  DEVELOPERS,
-  type IdName,
   type Page,
   type Space,
+  SPACE_ADMINS,
   type SpaceCreate,
   type SpaceDefaultLocaleUpdate,
   type SpaceOverview,
   type SpacePageable,
+  type SpaceSummary,
   type SpaceTemplateId,
   type SpaceUpdate,
 } from '@localess/shared';
 import { zSpaceCreate, zSpaceDefaultLocaleUpdate, zSpacePageable, zSpaceUpdate } from '@localess/shared/zod';
 import { Body, Controller, Delete, Get, HttpCode, Param, Patch, Post, Put, Query } from '@nestjs/common';
 
-import { RequireRole } from '../../../auth/decorators.js';
+import { RequireRole, SignedIn } from '../../../auth/decorators.js';
+import { CurrentUser } from '../../../auth/request-context.js';
 import { UuidParamPipe } from '../../../infra/http/uuid-param.pipe.js';
+import type { UserEntity } from '../../../shared/entities/user.entity.js';
 import { SpaceService } from '../services/space.service.js';
 
 /** Spaces and the dashboard overview (their locales and environments: `SpaceLocaleController`, `SpaceEnvironmentController`). */
@@ -34,11 +36,14 @@ export class SpaceController {
     return this.spaceService.findAll(query);
   }
 
-  /** Every space that can be opened, as `{ id, name }`: the sidebar's list (before `:spaceId`, as `templates`). */
+  /**
+   * Every space the caller may open, as `{ id, name, role }` (their role in it): the sidebar's list, empty for a user
+   * without any access (before `:spaceId`, as `templates`).
+   */
   @Get('names')
-  @RequireRole(ANY_ROLE)
-  findAllNames(): Promise<IdName[]> {
-    return this.spaceService.findAllNames();
+  @SignedIn()
+  findAllNames(@CurrentUser() user: UserEntity): Promise<SpaceSummary[]> {
+    return this.spaceService.findAllNames(user);
   }
 
   /** The templates a space may be created from (before `:spaceId`, which would take `templates` as an id). */
@@ -61,14 +66,14 @@ export class SpaceController {
   }
 
   @Patch(':spaceId')
-  @RequireRole(DEVELOPERS)
+  @RequireRole(SPACE_ADMINS)
   update(@Param('spaceId', UuidParamPipe) spaceId: string, @Body({ schema: zSpaceUpdate }) body: SpaceUpdate): Promise<Space> {
     return this.spaceService.update(spaceId, body);
   }
 
   /** Apart from `PATCH`: a different process (the locale must be the space's; the drafts that read the default go). */
   @Put(':spaceId/default-locale')
-  @RequireRole(DEVELOPERS)
+  @RequireRole(SPACE_ADMINS)
   setDefaultLocale(
     @Param('spaceId', UuidParamPipe) spaceId: string,
     @Body({ schema: zSpaceDefaultLocaleUpdate }) body: SpaceDefaultLocaleUpdate,

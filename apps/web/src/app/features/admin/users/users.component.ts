@@ -5,7 +5,7 @@ import { takeUntilDestroyed, toObservable } from '@angular/core/rxjs-interop';
 import { NotificationService } from '@core/services/notification.service';
 import { UserStore } from '@core/stores/user.store';
 import { PagedList } from '@core/utils/paged-list';
-import { User } from '@localess/shared';
+import { SpaceMember, User } from '@localess/shared';
 import { provideIcons } from '@ng-icons/core';
 import {
   lucideCheck,
@@ -31,8 +31,10 @@ import {
 import { DIALOG_WIDTH_SM } from '@shared/components/dialog/dialog-width';
 import { FilterDef, FilterToolbarValue, LlFilterToolbarImports } from '@shared/components/filter-toolbar/filter-toolbar.imports';
 import { LlPaginatorImports } from '@shared/components/paginator/paginator.imports';
+import { RoleLabelComponent } from '@shared/components/role-label';
 import { LlTableImports, TableDataSource, TableSortState } from '@shared/components/table/table.imports';
-import { roleLabel } from '@shared/models/user-role.model';
+import { hasNoEffect, roleLabel } from '@shared/models/user-role.model';
+import { HlmBadgeImports } from '@spartan-ng/helm/badge';
 import { HlmButtonImports } from '@spartan-ng/helm/button';
 import { HlmDialogService } from '@spartan-ng/helm/dialog';
 import { HlmDropdownMenuImports } from '@spartan-ng/helm/dropdown-menu';
@@ -48,6 +50,25 @@ import { UserAddDialogResult } from './user-add-dialog/user-add-dialog.model';
 import { UserDialogComponent } from './user-dialog/user-dialog.component';
 import { UserDialogContext, UserDialogResult } from './user-dialog/user-dialog.model';
 
+/** How many space roles a row names before it counts them. */
+const SPACE_ROLES_SHOWN = 2;
+
+interface SpaceRoleBadge {
+  spaceId: string;
+  /** "Shop: Space Admin". */
+  text: string;
+  /** The user's global role is as high: shown muted. */
+  noEffect: boolean;
+}
+
+function toBadge(member: SpaceMember, user: User): SpaceRoleBadge {
+  return {
+    spaceId: member.spaceId,
+    text: `${member.space?.name ?? member.spaceId}: ${roleLabel(member.role)}`,
+    noEffect: hasNoEffect(member.role, user.role),
+  };
+}
+
 @Component({
   selector: 'll-users',
   templateUrl: './users.component.html',
@@ -58,11 +79,13 @@ import { UserDialogContext, UserDialogResult } from './user-dialog/user-dialog.m
     LlTableImports,
     LlPaginatorImports,
     LlFilterToolbarImports,
+    HlmBadgeImports,
     HlmButtonImports,
     HlmIconImports,
     HlmTooltipImports,
     HlmProgressImports,
     HlmDropdownMenuImports,
+    RoleLabelComponent,
   ],
   providers: [
     provideIcons({
@@ -97,7 +120,7 @@ export class UsersComponent implements OnInit {
   private readonly users = signal<User[]>([]);
   readonly dataSource = new TableDataSource<User>(this.users, this.injector);
 
-  displayedColumns: string[] = ['email', 'name', 'active', 'signIn', 'role', 'createdAt', 'updatedAt', 'actions'];
+  displayedColumns: string[] = ['email', 'name', 'active', 'signIn', 'role', 'spaceRoles', 'createdAt', 'updatedAt', 'actions'];
 
   readonly filters: FilterDef[] = [
     {
@@ -117,8 +140,15 @@ export class UsersComponent implements OnInit {
     this.loadData();
   }
 
-  /** Admin → Users is for admins only (the route and the server): every user may be managed. */
-  protected readonly roleLabel = roleLabel;
+  /** The user's space roles by the space's name: the first ones as badges, the rest as a count whose tooltip names them. */
+  protected spaceRolesOf(element: User): { shown: SpaceRoleBadge[]; more?: { count: number; names: string } } {
+    const all = (element.spaceMembers ?? []).map(it => toBadge(it, element)).sort((a, b) => a.text.localeCompare(b.text));
+    const rest = all.slice(SPACE_ROLES_SHOWN);
+    return {
+      shown: all.slice(0, SPACE_ROLES_SHOWN),
+      ...(rest.length ? { more: { count: rest.length, names: rest.map(it => it.text).join(', ') } } : {}),
+    };
+  }
 
   /** The search box (email or display name) and the Active filter, on the server; from the first page. */
   onFilterChange(value: FilterToolbarValue): void {
@@ -181,7 +211,7 @@ export class UsersComponent implements OnInit {
   openEditDialog(element: User): void {
     this.dialog
       .open<UserDialogResult, UserDialogContext>(UserDialogComponent, {
-        context: { role: element.role },
+        context: { email: element.email, role: element.role, spaceMembers: element.spaceMembers },
         contentClass: DIALOG_WIDTH_SM,
       })
       .closed$.pipe(
@@ -276,9 +306,9 @@ export class UsersComponent implements OnInit {
       });
   }
 
-  /** A 409 is the server refusing the change (e.g. the last active admin): its message says why. */
+  /** A 409 is the server refusing the change (e.g. the last active admin), a 400 a space deleted meanwhile: its message says why. */
   private notifyError(message: string, error: unknown): void {
-    if (error instanceof HttpErrorResponse && error.status === 409 && typeof error.error?.message === 'string') {
+    if (error instanceof HttpErrorResponse && (error.status === 409 || error.status === 400) && typeof error.error?.message === 'string') {
       this.notificationService.error(message, { description: error.error.message });
     } else {
       this.notificationService.error(message);

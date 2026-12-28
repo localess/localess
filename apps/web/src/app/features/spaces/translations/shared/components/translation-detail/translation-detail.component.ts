@@ -147,7 +147,7 @@ export class TranslationDetailComponent {
   translate(): void {
     this.isTranslateLoading.set(true);
     this.translateService
-      .translate({
+      .translate(this.spaceId(), {
         content: this.translation()?.locales[this.selectedSourceLocale().id] || '',
         sourceLocale: this.selectedSourceLocale().id,
         targetLocale: this.selectedTargetLocale().id,

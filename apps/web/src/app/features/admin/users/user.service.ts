@@ -18,9 +18,9 @@ export class UserService {
     return liveQueryWith(this.events, { entities: ['users'] }, () => this.http.get<Page<User>>(BASE, { params }));
   }
 
-  /** The user's role; `null` takes the access away. */
+  /** The user's global role (`null`: none), and their space roles when given: the whole list, replacing theirs. */
   update(id: string, model: UserUpdate): Observable<void> {
-    return this.http.patch<void>(`${BASE}/${id}`, { role: model.role } satisfies UserUpdate);
+    return this.http.patch<void>(`${BASE}/${id}`, model satisfies UserUpdate);
   }
 
   remove(id: string): Observable<void> {
@@ -32,7 +32,7 @@ export class UserService {
     return this.http.patch<void>(`${BASE}/${id}/status`, { disabled: model.disabled } satisfies UserStatusUpdate);
   }
 
-  /** Adds a user (a password, and the role given or none). */
+  /** Adds a user (a password, a global role and space roles, each optional). */
   create(model: UserAdd): Observable<void> {
     return this.http.post<void>(BASE, model satisfies UserAdd);
   }

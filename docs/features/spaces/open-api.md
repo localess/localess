@@ -22,7 +22,7 @@ The `developers` route has `roleGuard(DEVELOPERS)` (`features-routing.module.ts`
 ```
 apps/web/src/app/features/spaces/developers/
   developers.component.ts/html/scss        ← shell, router-outlet only
-  developers-routing.module.ts             ← redirects '' to 'webhooks'; children: webhooks, webhooks/:webhookId, open-api
+  developers-routing.module.ts             ← redirects '' to 'open-api' (Webhooks is for space admins); children: webhooks, webhooks/:webhookId, open-api
   open-api/
     open-api.component.ts/html/scss
     open-api.service.ts                    ← OpenApiService: POST …/open-api

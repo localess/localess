@@ -13,7 +13,7 @@ Everyone else on a screen whose data a task changes (or reads) sees it in the **
 ## Route
 
 ```
-/features/spaces/:spaceId/tasks             [TRANSLATORS; sidebar: CONTENT_WRITERS] → TasksComponent
+/features/spaces/:spaceId/tasks             [CONTENT_WRITERS; sidebar: DEVELOPERS] → TasksComponent
 /features/spaces/:spaceId/tasks/:taskId                    → TaskDetailComponent
 ```
 
@@ -47,12 +47,12 @@ The task's status, who started it, its input, its file, how long it waited and r
 
 | Started from | Kind | Runs | Roles |
 |---|---|---|---|
-| Translations → Export → All translations | `translation_export` | `.localess.zip` (`translations.jsonl`) | `CONTENT_WRITERS` |
-| Translations → Import (`.localess.zip`, `.llt.zip`, or a key-value `.json` with its locale) | `translation_import` (`params`: `{ type: 'translation-full' }` or `{ type: 'translation-json-flat', locale }`) | adds missing keys, updates existing ones | `CONTENT_WRITERS` |
-| Translations → Translate Locale | `translation_translate` | machine-translates a locale (`params`: `{ type: 'translation-translate', sourceLocale, targetLocale, overwrite }`) | `TRANSLATORS` |
+| Translations → Export → All translations | `translation_export` | `.localess.zip` (`translations.jsonl`) | `DEVELOPERS` |
+| Translations → Import (`.localess.zip`, `.llt.zip`, or a key-value `.json` with its locale) | `translation_import` (`params`: `{ type: 'translation-full' }` or `{ type: 'translation-json-flat', locale }`) | adds missing keys, updates existing ones | `DEVELOPERS` |
+| Translations → Translate Locale | `translation_translate` | machine-translates a locale (`params`: `{ type: 'translation-translate', sourceLocale, targetLocale, overwrite }`) | `CONTENT_WRITERS` |
 | Schemas → Export | `schema_export` | `.localess.zip` (`schemas.jsonl`, schemas by name) | `DEVELOPERS` |
 | Schemas → Import (`.localess.zip`, `.lls.zip`) | `schema_import` | adds missing schemas, updates existing ones | `DEVELOPERS` |
-| Assets → Regenerate Metadata | `asset_regen_metadata` | reads every file's metadata again | `ADMINS` |
+| Assets → Regenerate Metadata | `asset_regen_metadata` | reads every file's metadata again | `SPACE_ADMINS` |
 
 Contents and assets are not exported or imported as tasks: they move with the full export ([roadmap](../../roadmap/space-export-backup.md)).
 
@@ -73,9 +73,9 @@ One container for every export, `.localess.zip`: `manifest.json` (`format: "loca
 
 ## Roles
 
-Each role sees **the kinds it can start** (`TASK_KIND_ROLES` in `packages/shared/src/models/task.model.ts`, the table above; the server checks it in `apps/server/src/modules/tasks/utils/task-roles.ts`): the list answers only those kinds (a filter on another kind gives an empty page), and another kind's task, logs or file answer 404. A translator sees only Translate Locale tasks; an editor the translation tasks; a developer also the schema tasks; an admin every kind. The Tasks page lists **only imports and exports** (`TASKS_PAGE_KINDS` in `shared/models/task.model.ts`; its Kind filter offers those the role may start, and no kind chosen asks for all of them): Translate Locale and Regenerate Asset Metadata are told while they run, in the `ll-active-tasks` of the screen whose data they change (Translations, Assets), and their task page stays open through its **View task** link. The sidebar entry is for `CONTENT_WRITERS` (a translator starts no import or export); the route stays open to `TRANSLATORS` for that link. The API lists every kind the role may start (`?kind=` narrows it). Every `tasks` and `task_logs` change event carries the task's `kind`; a `task_logs` event reaches only the roles that may start that kind (`modules/events/utils/event-access.ts`).
+Each role sees **the kinds it can start** (`TASK_KIND_ROLES` in `packages/shared/src/models/task.model.ts`, the table above; the server checks it in `apps/server/src/modules/tasks/utils/task-roles.ts`): the list answers only those kinds (a filter on another kind gives an empty page), and another kind's task, logs or file answer 404. The role is the one in the task's space. An editor sees only Translate Locale tasks; a developer also the imports and exports of translations and schemas; a space admin every kind. The Tasks page lists **only imports and exports** (`TASKS_PAGE_KINDS` in `shared/models/task.model.ts`; its Kind filter offers those the role may start, and no kind chosen asks for all of them): Translate Locale and Regenerate Asset Metadata are told while they run, in the `ll-active-tasks` of the screen whose data they change (Translations, Assets), and their task page stays open through its **View task** link. The sidebar entry is for `DEVELOPERS` (an editor starts no import or export); the route stays open to `CONTENT_WRITERS` for that link. The API lists every kind the role may start (`?kind=` narrows it). Every `tasks` and `task_logs` change event carries the task's `kind`; a `task_logs` event reaches only the roles that may start that kind (`modules/events/utils/event-access.ts`).
 
-**The exception: what is active.** `GET …/tasks/active` and the `tasks` change events (its row, its progress) reach **every role**, whatever kinds it may start: a translator must see that an editor's import is about to overwrite the values in front of them. They carry no file (the active list leaves it out; the events never had one), so the task itself, its logs and its file stay with the roles of its kind; `ll-active-tasks` links to the task only for those.
+**The exception: what is active.** `GET …/tasks/active` and the `tasks` change events (its row, its progress) reach **every role**, whatever kinds it may start: an editor must see that a developer's import is about to overwrite the values in front of them. They carry no file (the active list leaves it out; the events never had one), so the task itself, its logs and its file stay with the roles of its kind; `ll-active-tasks` links to the task only for those.
 
 ## Active tasks on a screen
 

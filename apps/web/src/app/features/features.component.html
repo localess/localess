@@ -298,7 +298,7 @@
         </button>
       </div>
     </header>
-    @if (userStore.role() === undefined) {
+    @if (userStore.role() === undefined && spaceStore.hasNoSpaces()) {
       Please contact your administrator to grant you access to resources.
     }
     <router-outlet></router-outlet>
