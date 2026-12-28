@@ -1,7 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { vi } from 'vitest';
 
-import { AWAY_AFTER_MS, TabPresenceService } from './tab-presence.service';
+import { AWAY_AFTER_MS, TabPresenceService, UNUSED_AFTER_MS } from './tab-presence.service';
 
 describe('TabPresenceService', () => {
   let visibility: DocumentVisibilityState;
@@ -9,6 +9,13 @@ describe('TabPresenceService', () => {
   const show = (state: DocumentVisibilityState) => {
     visibility = state;
     document.dispatchEvent(new Event('visibilitychange'));
+  };
+
+  /** A mouse move; `by` 0 is what a browser sends when the page changes under a mouse that lies still. */
+  const move = (by = 1) => {
+    const event = new Event('pointermove', { bubbles: true });
+    Object.assign(event, { movementX: by, movementY: 0 });
+    document.body.dispatchEvent(event);
   };
 
   function setup() {
@@ -79,10 +86,69 @@ describe('TabPresenceService', () => {
     expect(away).toEqual([false, true]);
   });
 
-  it('does not count down in a visible tab because the server is working', () => {
+  it('is away once the tab was shown for thirty minutes without input, and back with the next one', () => {
+    const { away } = setup();
+    vi.advanceTimersByTime(UNUSED_AFTER_MS - 1);
+    expect(away).toEqual([false]);
+    vi.advanceTimersByTime(1);
+    expect(away).toEqual([false, true]);
+    move();
+    expect(away).toEqual([false, true, false]);
+    vi.advanceTimersByTime(UNUSED_AFTER_MS);
+    expect(away).toEqual([false, true, false, true]);
+  });
+
+  it.each(['pointerdown', 'wheel', 'keydown'])('stays while the tab is used: %s', type => {
+    const { away } = setup();
+    for (let i = 0; i < 4; i++) {
+      vi.advanceTimersByTime(UNUSED_AFTER_MS - 1);
+      document.body.dispatchEvent(new Event(type, { bubbles: true }));
+    }
+    expect(away).toEqual([false]);
+    vi.advanceTimersByTime(UNUSED_AFTER_MS);
+    expect(away).toEqual([false, true]);
+  });
+
+  it('is back when its window gets the focus', () => {
+    const { away } = setup();
+    vi.advanceTimersByTime(UNUSED_AFTER_MS);
+    window.dispatchEvent(new Event('focus'));
+    expect(away).toEqual([false, true, false]);
+  });
+
+  it('is not used by a mouse that lies still while the page changes under it', () => {
+    const { away } = setup();
+    vi.advanceTimersByTime(UNUSED_AFTER_MS - 1);
+    move(0);
+    vi.advanceTimersByTime(1);
+    move(0);
+    expect(away).toEqual([false, true]);
+  });
+
+  it('gives a tab that was just used five minutes once it is hidden, not thirty', () => {
+    const { away } = setup();
+    move();
+    show('hidden');
+    vi.advanceTimersByTime(AWAY_AFTER_MS);
+    expect(away).toEqual([false, true]);
+  });
+
+  it("stays unused but connected while the user's task runs or the server is working", () => {
+    const { presence, away } = setup();
+    presence.setBusy(true);
+    vi.advanceTimersByTime(UNUSED_AFTER_MS * 2);
+    presence.setBusy(false);
+    presence.serverActive();
+    vi.advanceTimersByTime(AWAY_AFTER_MS - 1);
+    expect(away).toEqual([false]);
+    vi.advanceTimersByTime(AWAY_AFTER_MS);
+    expect(away).toEqual([false, true]);
+  });
+
+  it('does not shorten the thirty minutes of a shown tab because the server is working', () => {
     const { presence, away } = setup();
     presence.serverActive();
-    vi.advanceTimersByTime(AWAY_AFTER_MS * 2);
+    vi.advanceTimersByTime(UNUSED_AFTER_MS - 1);
     expect(away).toEqual([false]);
   });
 });

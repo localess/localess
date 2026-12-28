@@ -33,10 +33,9 @@ The database is billed all the time in either mode, unless its provider can paus
 
 **What keeps an on-request container running:**
 
-- **A Localess tab someone may be looking at.** It holds a connection for live updates. A tab that is hidden (another tab
-  in front, the window minimised) disconnects after 5 minutes and catches up when it is shown again. A tab left in front
-  on a screen nobody uses keeps the container running, and billed.
-- **A running import or export.** The tab of the user who started it stays connected until it ends, hidden or not.
+- **A Localess tab someone may be using.** It holds a connection for live updates. A tab that is hidden (another tab
+  in front, the window minimised) disconnects after 5 minutes, and one that is shown but not used (no mouse, touch or keyboard) after 30. It catches up as soon as it is shown or used again; until then it may show old data.
+- **A running import or export.** The tab of the user who started it stays connected until it ends, used or not.
 - **Your sites.** A CDN API request that no cache answers starts the container. Put
   [a CDN in front of `/api/cdn/v1`](production.md#a-cdn-in-front-of-apicdnv1).
 - **Uptime monitors** that call it.
@@ -98,7 +97,7 @@ sides have to be told, Cloud Run with `--use-http2` and Localess with `LOCALESS_
 
 ### Open tabs
 
-Each open Localess tab holds up to two connections for live updates, until it has been hidden for 5 minutes. Only Cloud Run counts them: 80 at once by default,
+Each open Localess tab holds up to two connections for live updates, until it has been [hidden or unused](#always-running-or-on-request) for a while. Only Cloud Run counts them: 80 at once by default,
 about 40 tabs, so its guide sets a higher number.
 
 ## Settings every guide uses

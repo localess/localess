@@ -151,7 +151,7 @@ An upload may take 60 minutes at most (`--timeout`).
 ## On request
 
 Cloud Run stops the container at most 15 minutes after its last request, and this time is billed. A Localess
-tab counts as a request until it has been hidden for 5 minutes: see
+tab counts as a request until it has been hidden for 5 minutes, or unused for 30: see
 [what keeps it running](cloud.md#always-running-or-on-request). Cloud SQL runs, and is billed,
 all the time.
 
