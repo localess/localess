@@ -10,6 +10,7 @@ import { AppModule } from './app.module.js';
 import { AppConfig } from './infra/config/config.js';
 import { DATABASE, type Database } from './infra/database/database.module.js';
 import { releaseShutdownSignals } from './infra/database/embedded-postgres.js';
+import { registerIdleClose } from './infra/http/idle-close.js';
 import { registerResponseHeaders } from './infra/http/response-headers.js';
 import { registerCdnCors } from './infra/http/v1/cdn-cors.js';
 import { SpaFallbackFilter } from './infra/static/spa-fallback.filter.js';
@@ -24,6 +25,7 @@ export async function createApp(config: AppConfig): Promise<NestFastifyApplicati
       trustProxy: config.trustProxy,
       // Schema push payloads carry a whole space's schemas in one body.
       bodyLimit: 5 * 1024 * 1024,
+      ...(config.http2 ? { http2: true as const } : {}),
     }),
     {
       logger: config.logLevels,
@@ -44,11 +46,13 @@ export async function createApp(config: AppConfig): Promise<NestFastifyApplicati
     if (body === '') return done(null, undefined);
     return parseJson(request, body as string, done);
   });
+  registerIdleClose(fastify);
   await app.register(fastifyCookie);
   registerSpaceIdResolution(fastify, new SpaceIdResolver(app.get<Database>(DATABASE)));
   // `Access-Control-Allow-Origin: *` on the CDN API, the same for every origin (see registerCdnCors); no CORS elsewhere.
   registerCdnCors(fastify);
-  // HSTS over HTTPS; `no-store` on the Management API and on the session API (/api/app, /api/auth, /api/config).
+  // The release and its build time; HSTS over HTTPS; `no-store` on the Management API and on the session API (/api/app,
+  // /api/auth, /api/config).
   registerResponseHeaders(fastify);
   // Asset and import uploads: one file per request, streamed to storage.
   await app.register(fastifyMultipart, { limits: { files: 1, fileSize: config.uploadMaxBytes, fields: 20, fieldSize: 64 * 1024 } });

@@ -16,7 +16,7 @@ import {
 } from '@angular/core';
 import { Router } from '@angular/router';
 import { FormErrorHandlerService } from '@core/error-handler/form-error-handler.service';
-import { DirtyFormGuardComponent } from '@core/guards/dirty-form.guard';
+import { confirmLeavingPage, DirtyFormGuardComponent } from '@core/guards/dirty-form.guard';
 import { ContentService } from '@core/services/content.service';
 import { NotificationService } from '@core/services/notification.service';
 import { PlatformService } from '@core/services/platform.service';
@@ -277,6 +277,7 @@ export class EditDocumentComponent implements OnInit, DirtyFormGuardComponent {
   isResizing = signal(false);
 
   constructor() {
+    confirmLeavingPage(this);
     // Save checks that every asset still exists: the files are read once the space has a field that holds them.
     effect(() => {
       const holdsAssets = this.schemas().some(

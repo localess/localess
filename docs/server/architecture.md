@@ -160,6 +160,10 @@ modules first and the global ones last: work that must finish (a task, webhook d
 and `DatabaseModule` ends the pool, then stops the embedded cluster, after everything else. The CLI closes its own
 context and keeps the library's handler.
 
+Closing HTTP waits for every connection, and a platform kills the container after a few seconds, so none may stay open:
+live-update streams end with the events (`EventStreamService`), and HTTP/1 connections are closed as soon as their last
+request is answered (`infra/http/idle-close.ts`).
+
 ## Naming
 
 Files, classes, methods, models, utils: [Naming](naming.md).

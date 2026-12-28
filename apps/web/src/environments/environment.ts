@@ -1,8 +1,10 @@
+import { version } from '../../package.json';
+
 // Build-time settings only. Runtime settings (login providers, login message, plugins) come from
 // the server: `GET /api/config` (see core/api/app-config.service.ts).
 export const environment = {
   appName: 'Localess [Dev]',
   production: false,
   debug: true,
-  version: '5.0.0',
+  version,
 };

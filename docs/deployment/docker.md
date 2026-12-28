@@ -25,7 +25,7 @@ both into a `node:24-slim` runtime with `ffmpeg` (video thumbnails) and `perl` (
 | Port | `3000` (`EXPOSE 3000`) |
 | Data | `VOLUME /data`, `LOCALESS_DATA_DIR=/data` — files in `/data/storage` (unless they are in a [bucket](configuration.md#storage)), embedded Postgres in `/data/pgdata`, the generated `/data/secret.key` that encrypts the integration keys, webhook secrets and header values saved in the app. Keep it on a persistent volume, and back `secret.key` up apart from the database (or set `LOCALESS_SECRET_KEY`) |
 | Command | `node server/dist/main.js` (the server at `/app/server`, the Angular build at `/app/web/dist/browser`) |
-| Health check | Built in: `GET /api/health` every 30 s (60 s start period) |
+| Health check | Built in: `GET /api/health` every 30 s (60 s start period), also with [`LOCALESS_HTTP2`](configuration.md#http2) |
 
 CI builds the image and runs the end-to-end smoke suite against it on every push and pull request to `main` and `dev`, as a single container with the embedded
 Postgres (job `e2e-docker` in `.github/workflows/build.yml`; see [apps/e2e/README.md](../../apps/e2e/README.md)). The
@@ -38,7 +38,7 @@ To build it yourself instead, see [Building from source](#building-from-source).
 | Tag (for example) | Published on | Use |
 |-----|--------------|-----|
 | `dev` | every push to `dev` | The newest development version, with the CLI's and SDKs' `@dev` packages |
-| `5.0.0-dev.20261217160258` | the same push; never moves | A test installation that changes only when you change the tag. The newest 20 are kept |
+| `5.0.0-dev.20261217160258` | the same push; never moves | A test installation that changes only when you change the tag. The newest 5 are kept |
 | `edge` | every push to `main` | What the next release will be |
 | `5.1.0-rc.1` | a pre-release tag `v5.1.0-rc.1` on any branch | Trying a coming version; kept |
 
@@ -62,8 +62,8 @@ By `.github/workflows/build.yml`, only after every test job passed for the commi
 `image` (joins them under the tags), `image-cleanup` (deletes old test images, never a release:
 `tools/scripts/prune-images.mjs`) and `release` (the GitHub release).
 
-The image's `assets/version.json` carries its version and commit (the build arguments `BUILD_VERSION` and
-`COMMIT_SHA`). When an older commit's run ends last, or is repeated, `dev` and `edge` stay with the newer commit.
+The image knows its version, commit and build time (the build arguments `BUILD_VERSION`, `COMMIT_SHA` and `BUILD_TIME`,
+written to `/app/server/build-info.json` and compiled into the UI). When an older commit's run ends last, or is repeated, `dev` and `edge` stay with the newer commit.
 
 **Making a release:** bump the version (`pnpm version:patch`, `:minor` or `:major`), record the migrations it ships
 (`pnpm --filter @localess/server db:release`, which writes `apps/server/drizzle/released.json`: from then on they are
@@ -75,11 +75,11 @@ git tag v5.0.1 && git push origin v5.0.1
 ```
 
 The tagged commit runs the whole CI again; then the image gets the version tags and `latest`, and a GitHub release with
-generated notes is created (the app's update check reads the latest release).
+generated notes is created.
 
 **Making a pre-release:** set the exact version on the branch (`pnpm version:set 5.1.0-rc.1`, any suffix after `-`
 counts), commit, then tag and push `v5.1.0-rc.1` the same way. The image gets that one tag, and the GitHub release is
-marked as a pre-release, so the update check does not offer it.
+marked as a pre-release.
 
 Checked first, in seconds, before anything is built (job `release-tag`): the tag must name `package.json`'s version, and
 a release (no `-suffix`) must be a commit of `main`; otherwise the run fails and nothing is published. A release made in
@@ -95,14 +95,14 @@ release into an empty directory (no clone needed):
 
 ```bash
 mkdir localess && cd localess
-curl -fsSLO https://raw.githubusercontent.com/localess/localess/v5.0.0/docker-compose.yml
+curl -fsSLO https://raw.githubusercontent.com/localess/localess/v5.1.0/docker-compose.yml
 ```
 
 It defines two services:
 
 | Service | Image | State | Notes |
 |---------|-------|-------|-------|
-| `localess` | `ghcr.io/localess/localess:5.0.0` | volume `localess-data` → `/data` (files) | Port `3000:3000`; `DATABASE_URL=postgres://localess:localess@postgres:5432/localess` |
+| `localess` | `ghcr.io/localess/localess:5.1.0` | volume `localess-data` → `/data` (files) | Port `3000:3000`; `DATABASE_URL=postgres://localess:localess@postgres:5432/localess` |
 | `postgres` | `postgres:18` | its own volume | The database |
 
 `localess` waits for Postgres to report healthy, and both restart `unless-stopped`. The Postgres port
@@ -148,7 +148,7 @@ docker run -d --name localess \
   -p 3000:3000 \
   -v localess-data:/data \
   -e LOCALESS_PUBLIC_URL=https://cms.example.com \
-  ghcr.io/localess/localess:5.0.0
+  ghcr.io/localess/localess:5.1.0
 docker logs localess                         # the first admin's email and generated password
 ```
 

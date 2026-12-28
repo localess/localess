@@ -1,6 +1,6 @@
 {
   "name": "@localess/web",
-  "version": "5.0.0",
+  "version": "5.1.0",
   "private": true,
   "type": "module",
   "scripts": {
@@ -8,13 +8,12 @@
     "start": "ng serve",
     "dev": "ng serve",
     "build": "ng build",
-    "build:prod": "ng build --configuration production",
-    "build:stats": "ng build --configuration production --stats-json",
+    "build:prod": "node build-prod.mjs",
+    "build:stats": "node build-prod.mjs --stats-json",
     "watch": "ng build --watch --configuration development",
     "test": "ng test",
     "lint": "ng lint",
-    "lint:fix": "ng lint --fix",
-    "generate:github": "ng-openapi-gen --includeTags repos -i ../../tools/openapi/api.github.com.2022-11-28.yaml -o src/app/shared/generated/github"
+    "lint:fix": "ng lint --fix"
   },
   "dependencies": {
     "@angular/animations": "^22.2.2",
@@ -105,7 +104,6 @@
     "eslint-plugin-prettier": "^5.5.5",
     "eslint-plugin-simple-import-sort": "catalog:",
     "happy-dom": "catalog:",
-    "ng-openapi-gen": "^1.0.5",
     "postcss": "^8.5.13",
     "prettier": "catalog:",
     "prettier-eslint": "^16.4.2",

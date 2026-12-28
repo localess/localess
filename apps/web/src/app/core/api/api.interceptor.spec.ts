@@ -3,6 +3,7 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { Location } from '@angular/common';
 import { TestBed } from '@angular/core/testing';
 import { Router } from '@angular/router';
+import { AppUpdateService } from '@core/services/app-update.service';
 import { UserStore } from '@core/stores/user.store';
 import { firstValueFrom } from 'rxjs';
 import { vi } from 'vitest';
@@ -41,6 +42,20 @@ describe('apiInterceptor', () => {
     expect(http.expectOne('/api/app/spaces').request.headers.get('X-Requested-With')).toBe('XMLHttpRequest');
     void firstValueFrom(client.get('https://api.github.com/repos/x'));
     expect(http.expectOne('https://api.github.com/repos/x').request.headers.has('X-Requested-With')).toBe(false);
+  });
+
+  it('has every answer of the API checked for an update of the app, errors too', () => {
+    const check = vi.spyOn(TestBed.inject(AppUpdateService), 'check').mockImplementation(() => undefined);
+    const headers = { 'X-Localess-Build-Time': '2026-12-28T10:00:00.000Z' };
+
+    void firstValueFrom(client.get('/api/app/spaces'));
+    http.expectOne('/api/app/spaces').flush([], { headers });
+    client.get('/api/app/spaces/1').subscribe({ error: () => undefined });
+    http.expectOne('/api/app/spaces/1').flush(null, { status: 404, statusText: 'Not Found', headers });
+    void firstValueFrom(client.get('https://api.github.com/repos/x'));
+    http.expectOne('https://api.github.com/repos/x').flush({}, { headers });
+
+    expect(check.mock.calls.map(([it]) => it.get('X-Localess-Build-Time'))).toEqual(Array(2).fill('2026-12-28T10:00:00.000Z'));
   });
 
   it('counts writes to the API as saves, not reads', () => {

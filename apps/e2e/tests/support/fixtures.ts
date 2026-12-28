@@ -266,9 +266,8 @@ async function describeConsoleError(args: JSHandle[]): Promise<string> {
 }
 
 /**
- * Only the server under test (and loopback, for sites a test serves) answers: anything else (GitHub's release check,
- * fonts, ...) is aborted. Keeps runs
- * independent of the internet (and of GitHub's rate limit), and checks that the app works on an offline install.
+ * Only the server under test (and loopback, for sites a test serves) answers: anything else (fonts, ...) is
+ * aborted. Keeps runs independent of the internet, and checks that the app works on an offline install.
  */
 async function offline(context: BrowserContext, baseURL: string | undefined): Promise<void> {
   const origin = new URL(baseURL ?? 'http://localhost').origin;

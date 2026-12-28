@@ -1,4 +1,7 @@
-import { DirtyFormGuardComponent, isFormDirtyGuard } from './dirty-form.guard';
+import { createEnvironmentInjector, EnvironmentInjector, runInInjectionContext } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
+
+import { confirmLeavingPage, DirtyFormGuardComponent, isFormDirtyGuard } from './dirty-form.guard';
 
 describe('isFormDirtyGuard', () => {
   let originalConfirm: typeof window.confirm;
@@ -33,5 +36,22 @@ describe('isFormDirtyGuard', () => {
     window.confirm = () => false;
 
     expect(isFormDirtyGuard(fakeComponent(true))).toBe(false);
+  });
+});
+
+describe('confirmLeavingPage', () => {
+  /** Whether the browser would ask before the page is reloaded or closed. */
+  const asks = () => !window.dispatchEvent(new Event('beforeunload', { cancelable: true }));
+
+  it('has the browser ask while the form is dirty, and no longer once the component is gone', () => {
+    const component = { isFormDirty: false };
+    const injector = createEnvironmentInjector([], TestBed.inject(EnvironmentInjector));
+    runInInjectionContext(injector, () => confirmLeavingPage(component));
+
+    expect(asks()).toBe(false);
+    component.isFormDirty = true;
+    expect(asks()).toBe(true);
+    injector.destroy();
+    expect(asks()).toBe(false);
   });
 });

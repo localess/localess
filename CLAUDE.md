@@ -76,8 +76,7 @@ apps/e2e/                  # @localess/e2e — Playwright end-to-end tests again
 packages/shared/           # @localess/shared — domain contract used by server and web: models, enums, roles, locales, extractContent; zod validators in @localess/shared/zod
 packages/ui/               # @localess/ui — Spartan/Helm components (source only), imported as @spartan-ng/helm/*
 packages/visual-editor-sync/ # sync-v1.js for customer sites in the Visual Editor, built into the web assets
-tools/scripts/             # repo tooling: version bump, version.json, CI image tags and cleanup, locale flags generator
-tools/openapi/             # third-party OpenAPI specs for code generation
+tools/scripts/             # repo tooling: version bump, build info, CI image tags and cleanup, locale flags generator
 docs/                      # project knowledge base (see table below)
 ```
 
@@ -212,6 +211,7 @@ Detailed documentation lives in `docs/`. Read the relevant file when working on 
 | **Deployment & self-hosting** | | |
 | Deployment overview, requirements, ways to run, first admin, CLI | [docs/deployment/overview.md](docs/deployment/overview.md) | Any deployment/self-hosting question |
 | Docker image & Compose, the published image (`ghcr.io/localess/localess`: version tags, the test images `dev` + `5.0.0-dev.<date>` from dev, `edge` from main, no other branch; amd64 + arm64), making a release (`v*` tag on main) or a pre-release (`v*-rc.N`, any branch, `pnpm version:set`) | [docs/deployment/docker.md](docs/deployment/docker.md) | `Dockerfile`, `docker-compose.yml`, the `image*` / `release` jobs of `.github/workflows/build.yml` |
+| Cloud guides, each always running and on request: Cloud Run + Cloud SQL + Cloud Storage, ECS Express Mode + RDS + S3 (no "on request", only a schedule), Cloudflare Containers + R2 (the Worker's code is in the guide); the limits of every platform (upload size, temp folder, request time), `LOCALESS_HTTP2` with `--use-http2` for files over 32 MiB on Cloud Run (HTTP/2 only, off everywhere else), why Lambda Web Functions and Hyperdrive do not fit, `DATABASE_URL` for sockets and TLS | [docs/deployment/cloud.md](docs/deployment/cloud.md), [google-cloud.md](docs/deployment/google-cloud.md), [aws.md](docs/deployment/aws.md), [cloudflare.md](docs/deployment/cloudflare.md) | Cloud deployment questions, anything that changes shutdown, background work, HTTP limits or the database connection |
 | Every environment variable | [docs/deployment/configuration.md](docs/deployment/configuration.md) | `apps/server/src/infra/config/`, sign-in, storage |
 | Reverse proxy, CDN, backups, multiple instances | [docs/deployment/production.md](docs/deployment/production.md) | Production hardening, scaling |
 | Upgrades, migrations on boot, backup/restore, rollback | [docs/deployment/updates.md](docs/deployment/updates.md) | Releases, `apps/server/drizzle/` |

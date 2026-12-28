@@ -131,14 +131,23 @@ These were the dev-tools (`?token=` with `DEV_TOOLS`) and manage (`X-API-KEY`) r
 
 ### Versions: `X-Localess-Version` and `426`
 
-Two ways for a client and a server of different versions to find out, both on the Management API only. The CDN API has
-neither: websites of any age read it.
+Two ways for a client and a server of different versions to find out. The `426` is for the Management API only: websites
+of any age read the CDN API.
 
-**The server names its version.** Every response, errors included, carries `X-Localess-Version`, the version in
-`apps/server/package.json` (`5.0.0`; set beside `no-store` in `response-headers.ts`). It is not the `BUILD_VERSION` shown
-in the app, which a self-built image can set to any text. `@localess/cli` compares it with the version a command needs
-in the first answer it gets, and stops when Localess is older. A newer Localess, a newer major included, is fine: what
-`/api/management/v1` answers stays compatible, and a big breaking change gets a `/v2`.
+**The server names its version.** Every response of the server (each API, the UI, errors) carries two headers, set by one
+hook, `response-headers.ts`. Only the App API's event streams go without: they are written past the hooks.
+
+| Header | Value | Read by |
+|---|---|---|
+| `X-Localess-Version` | the release, `version` in `apps/server/package.json` (`5.0.0`) | `@localess/cli` |
+| `X-Localess-Build-Time` | when it was built, ISO 8601 in UTC (`2026-12-28T10:15:00.000Z`); missing when it runs from source | the UI, to ask for a reload ([`AppUpdateService`](frontend-architecture.md)) |
+
+- The version is the release, not the `BUILD_VERSION` shown in the app, which a self-built image can set to any text.
+- On the CDN API a cache may still hold an answer of the release before, headers included ([caching](cdn-caching.md)).
+  Don't read the running version there.
+- `@localess/cli` compares the version with the one a command needs in the first answer it gets, and stops when Localess
+  is older. A newer Localess, a newer major included, is fine: what `/api/management/v1` answers stays compatible, and a
+  big breaking change gets a `/v2`.
 
 **An endpoint can refuse an old client (not used yet).** The CLI names itself on every request, `X-Localess-Agent:
 Localess-CLI-Client` and `X-Localess-Agent-Version: 5.0.0`. When a single endpoint has to change in a way an older CLI

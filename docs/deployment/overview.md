@@ -1,6 +1,6 @@
 # Deployment Overview
 
-> Related: [Docker](docker.md) · [Configuration](configuration.md) · [Production](production.md) · [Updates & Backups](updates.md) · [Health Check](check.md) · [Migrating from Firebase](migrate-from-firebase.md)
+> Related: [Docker](docker.md) · [Running in the Cloud](cloud.md) · [Configuration](configuration.md) · [Production](production.md) · [Updates & Backups](updates.md) · [Health Check](check.md) · [Migrating from Firebase](migrate-from-firebase.md)
 
 ## What you deploy
 
@@ -51,6 +51,9 @@ start-up (see [Configuration](configuration.md)), so one build serves every inst
 | [Single container](docker.md#single-container) | Embedded Postgres in the `/data` volume | Small installs, trials, one-box setups |
 | [Bare Node](#bare-node) | Embedded, or any Postgres via `DATABASE_URL` | Hosts without Docker, local development |
 
+On a cloud's container service instead (Google Cloud Run, AWS ECS, Cloudflare Containers), always running or started on
+request: [Running in the Cloud](cloud.md).
+
 Whichever you pick, put a TLS-terminating reverse proxy in front of it for anything public, and
 ideally a CDN in front of `/api/cdn/v1` — see [Production](production.md).
 
@@ -60,7 +63,7 @@ From a checkout:
 
 ```bash
 pnpm install --frozen-lockfile                                             # every workspace, one lockfile
-pnpm version:generate                                                      # writes apps/web/src/assets/version.json (build version info)
+pnpm version:generate                                                      # writes apps/server/build-info.json (version, commit, build time), before both builds
 pnpm build:prod                                                            # Angular → apps/web/dist/browser
 pnpm server:build                                                          # server → apps/server/dist
 

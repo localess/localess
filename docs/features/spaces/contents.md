@@ -91,7 +91,7 @@ File-system-like browser that shows a breadcrumb path and lists folders/document
 
 Full schema-driven editor for a single `ContentDocument`. Loaded via `documentResolver` that pre-fetches the document before navigation.
 
-- Protected by `isFormDirtyGuard` — warns user if they navigate away with unsaved changes
+- Protected by `isFormDirtyGuard` — warns user if they navigate away with unsaved changes; the browser asks before a reload or closing the tab (`confirmLeavingPage`)
 - Uses `EditDocumentSchemaComponent` for rendering schema fields
 - Supports locale switching to edit per-locale field values
 - **Stale values** — a value that points to something deleted is kept in the draft, flagged in the form with a Remove

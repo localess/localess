@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 /**
  * The version and the tags of the image CI publishes for a ref (job `image-version` in .github/workflows/build.yml,
- * docs/deployment/docker.md). Prints `version=…` and `tags=…` (comma-separated) for $GITHUB_OUTPUT.
+ * docs/deployment/docker.md). Prints `version=…`, `tags=…` (comma-separated) and `time=…`, the build time of every
+ * platform's image, for $GITHUB_OUTPUT.
  *
  * Reads GITHUB_REF, GITHUB_SHA and BRANCH_HEAD, the commit its branch is at now.
  */
@@ -40,11 +41,12 @@ export function imageVersion({ ref, packageVersion, isHead, now }) {
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const root = join(dirname(fileURLToPath(import.meta.url)), '../..');
   const { GITHUB_REF, GITHUB_SHA, BRANCH_HEAD } = process.env;
+  const now = new Date();
   const { version, tags } = imageVersion({
     ref: GITHUB_REF,
     packageVersion: JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')).version,
     isHead: BRANCH_HEAD === GITHUB_SHA,
-    now: new Date(),
+    now,
   });
-  console.log(`version=${version}\ntags=${tags.join(',')}`);
+  console.log(`version=${version}\ntags=${tags.join(',')}\ntime=${now.toISOString()}`);
 }

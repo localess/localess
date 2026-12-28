@@ -177,8 +177,8 @@ that expects one (a known issue) declares it: `test.use({ allowedAppErrors: [/40
 Errors after teardown has started deleting the test's data are ignored. Teardown fails when it can't delete what a
 test created (a 404, already deleted by the test, is fine): leaked data would otherwise go unnoticed.
 
-**Offline.** Every browser context aborts requests to anything but the server under test and `127.0.0.1` (sites a test serves itself, like the Visual Editor's preview site) (GitHub's release check,
-web fonts): runs don't depend on the internet, and the app is checked as an install without internet access.
+**Offline.** Every browser context aborts requests to anything but the server under test and `127.0.0.1` (sites a test serves itself, like the Visual Editor's preview site),
+web fonts included: runs don't depend on the internet, and the app is checked as an install without internet access.
 
 ## Writing tests
 

@@ -13,7 +13,8 @@ async function bootstrap(): Promise<void> {
   Logger.overrideLogger(config.logLevels);
   const app = await createApp(config);
   await app.listen(config.port, config.host);
-  Logger.log(`Localess listening on http://${config.host}:${config.port}`, 'Bootstrap');
+  const only = config.http2 ? ' (HTTP/2 only: LOCALESS_HTTP2)' : '';
+  Logger.log(`Localess listening on http://${config.host}:${config.port}${only}`, 'Bootstrap');
   await reportStorage(app.get<StorageDriver>(STORAGE_DRIVER));
 }
 

@@ -68,7 +68,7 @@ Compose (Localess + Postgres), no clone needed:
 
 ```bash
 mkdir localess && cd localess
-curl -fsSLO https://raw.githubusercontent.com/localess/localess/v5.0.0/docker-compose.yml
+curl -fsSLO https://raw.githubusercontent.com/localess/localess/v5.1.0/docker-compose.yml
 # set LOCALESS_PUBLIC_URL in docker-compose.yml
 docker compose up -d
 docker compose logs localess                 # the first admin's email and generated password
@@ -77,7 +77,7 @@ docker compose logs localess                 # the first admin's email and gener
 Or as a single container with an embedded database:
 
 ```bash
-docker run -d --name localess -p 3000:3000 -v localess-data:/data ghcr.io/localess/localess:5.0.0
+docker run -d --name localess -p 3000:3000 -v localess-data:/data ghcr.io/localess/localess:5.1.0
 docker logs localess                         # the first admin's email and generated password
 ```
 
@@ -127,6 +127,7 @@ A pnpm workspace; every command runs from the root (see `package.json` scripts).
 3. Self-hosting:
    - [Deployment overview](docs/deployment/overview.md)
    - [Docker & Docker Compose](docs/deployment/docker.md)
+   - [Running in the cloud](docs/deployment/cloud.md): [Google Cloud](docs/deployment/google-cloud.md), [AWS](docs/deployment/aws.md), [Cloudflare](docs/deployment/cloudflare.md)
    - [Configuration](docs/deployment/configuration.md) (all environment variables)
    - [Running in production](docs/deployment/production.md) (TLS, CDN, scaling)
    - [Updates, backups and rollback](docs/deployment/updates.md)

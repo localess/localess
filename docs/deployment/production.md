@@ -1,12 +1,13 @@
 # Running in Production
 
-> Related: [Deployment Overview](overview.md) · [Docker](docker.md) · [Configuration](configuration.md) · [Updates & Backups](updates.md) · [CDN Caching](../cdn-caching.md)
+> Related: [Deployment Overview](overview.md) · [Running in the Cloud](cloud.md) · [Docker](docker.md) · [Configuration](configuration.md) · [Updates & Backups](updates.md) · [CDN Caching](../cdn-caching.md)
 
 The server is ready to sit behind ordinary web infrastructure. What a public install should add:
 
 ## TLS and a reverse proxy
 
-The server speaks plain HTTP. Put a TLS-terminating reverse proxy (nginx, Caddy, Traefik, a cloud
+The server speaks plain HTTP/1.1 (or [HTTP/2](configuration.md#http2), for Cloud Run). Between the browser and the proxy,
+offer HTTP/2: over HTTP/1 a browser opens about 6 connections per site, and each open Localess tab holds up to two. Put a TLS-terminating reverse proxy (nginx, Caddy, Traefik, a cloud
 load balancer) in front and:
 
 - Set `LOCALESS_PUBLIC_URL` to the public `https://` origin. Password reset links are built from it.
@@ -84,7 +85,7 @@ One instance is the default and is enough for most installs. The design allows m
 ## Without a persistent disk
 
 On a platform whose containers have no lasting disk (Cloud Run, ECS on Fargate), nothing in `LOCALESS_DATA_DIR` needs
-to survive a restart once these three are set:
+to survive a restart once these three are set (step by step: [Running in the Cloud](cloud.md)):
 
 - `DATABASE_URL`: an external Postgres (18 or later, a database in UTF8),
 - `LOCALESS_STORAGE_URL`: a [bucket](configuration.md#storage),
@@ -96,7 +97,8 @@ The generated password of the first admin is written there too, but is also in t
   system's temp folder. It needs room for the largest upload (`LOCALESS_UPLOAD_MAX_MB`); on Cloud Run that folder is
   memory.
 - **Background tasks.** Imports and exports run between requests. A platform that stops the CPU when no request is open
-  (Cloud Run's default) stalls them: keep the CPU always allocated, with at least one instance.
+  (Cloud Run's default) stalls them: keep the CPU always allocated. With no instance running all the time, keep Localess
+  open until they are done: see [Always running, or on request](cloud.md#always-running-or-on-request).
 
 ## Email and sign-in
 

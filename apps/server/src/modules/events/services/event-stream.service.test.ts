@@ -42,6 +42,16 @@ describe('EventStreamService', () => {
     subscription.unsubscribe();
   });
 
+  it('ends the stream when the events end (the server shuts down), whatever the heartbeat does', () => {
+    const events = new Subject<ChangeEvent>();
+    const streams = new EventStreamService({ stream: () => events } as unknown as EventService, pendingLookups().sessionService);
+    let ended = false;
+    streams.findGlobal(user('developer'), 'session').subscribe({ complete: () => (ended = true) });
+    expect(ended).toBe(false);
+    events.complete();
+    expect(ended).toBe(true);
+  });
+
   it('keeps the stream while every check finds the role it was opened with', async () => {
     const events = new Subject<ChangeEvent>();
     const { calls, sessionService } = pendingLookups();

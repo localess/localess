@@ -1,9 +1,3 @@
-export type Version = {
-  version: string;
-  gitCommitSha: string;
-  buildDate: string;
-};
-
 /** The release a version is, or leads to: `5.0.0` for `5.0.0` and `5.0.0-dev.20261217160258`. */
 export function releaseOf(version: string): string {
   return version.split('-')[0];
