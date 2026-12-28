@@ -21,12 +21,7 @@
       </ng-container>
       <ng-container llColumnDef="name">
         <th llHeaderCell *llHeaderCellDef llTableSortHeader="name">Name</th>
-        <td llCell *llCellDef="let element">
-          {{ element.name }}
-          @if (element.system) {
-            <span hlmBadge variant="secondary" class="ml-1" [hlmTooltip]="systemDescription">System</span>
-          }
-        </td>
+        <td llCell *llCellDef="let element">{{ element.name }}</td>
       </ng-container>
       <ng-container llColumnDef="type">
         <th llHeaderCell *llHeaderCellDef>Type</th>
@@ -51,6 +46,19 @@
           }
         </td>
       </ng-container>
+      <ng-container llColumnDef="createdBy" llColumnDefClass="hidden @3xl/table:table-cell">
+        <th llHeaderCell *llHeaderCellDef>Created By</th>
+        <td llCell *llCellDef="let element">
+          @if (creatorOf(element); as creator) {
+            <span class="wrap-anywhere">{{ creator.name }}</span>
+            @if (creator.note) {
+              <div class="text-muted-foreground text-xs">{{ creator.note }}</div>
+            }
+          } @else {
+            <span class="text-muted-foreground">—</span>
+          }
+        </td>
+      </ng-container>
       <ng-container llColumnDef="updatedAt" llColumnDefClass="hidden @3xl/table:table-cell">
         <th llHeaderCell *llHeaderCellDef llTableSortHeader="updatedAt">Updated At</th>
         <td llCell *llCellDef="let element" [hlmTooltip]="element.updatedAt | date: 'medium'">
@@ -72,11 +80,9 @@
               <ng-icon hlm size="sm" name="lucideCopy" />
             </button>
           }
-          @if (!element.system) {
-            <button hlmBtn size="icon" variant="ghost" (click)="openEditDialog(element)" hlmTooltip="Edit" aria-label="Edit">
-              <ng-icon hlm size="sm" name="lucidePencil" />
-            </button>
-          }
+          <button hlmBtn size="icon" variant="ghost" (click)="openEditDialog(element)" hlmTooltip="Edit" aria-label="Edit">
+            <ng-icon hlm size="sm" name="lucidePencil" />
+          </button>
           <button
             hlmBtn
             size="icon"
@@ -86,11 +92,9 @@
             aria-label="Regenerate">
             <ng-icon hlm size="sm" name="lucideRefreshCw" />
           </button>
-          @if (!element.system) {
-            <button hlmBtn size="icon" variant="ghost" (click)="openDeleteDialog(element)" hlmTooltip="Delete" aria-label="Delete">
-              <ng-icon hlm size="sm" name="lucideTrash" />
-            </button>
-          }
+          <button hlmBtn size="icon" variant="ghost" (click)="openDeleteDialog(element)" hlmTooltip="Delete" aria-label="Delete">
+            <ng-icon hlm size="sm" name="lucideTrash" />
+          </button>
         </td>
       </ng-container>
       <tr ll-header-row *llHeaderRowDef="displayedColumns; sticky: true"></tr>

@@ -228,6 +228,7 @@ spaces                            default_locale_id
   tasks             (id)
     task_logs
   tokens            (id)
+  temporary_tokens  (id)                    links the app opens, for an hour
   webhooks          (id)
     webhook_logs
   firebase_imports  (id)                    one run per imported space

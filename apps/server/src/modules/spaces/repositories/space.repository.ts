@@ -8,7 +8,6 @@ import { firebaseImports, spaceLocales, spaces } from '../../../infra/database/s
 import { type Transaction, transaction } from '../../../infra/database/transaction.js';
 import { EventService } from '../../../infra/events/event.service.js';
 import { dropContentDrafts } from '../../../shared/data-rules/content-snapshots.js';
-import { createSystemToken } from '../../../shared/data-rules/space-tokens.js';
 import { scheduleSpaceFilesDeletion } from '../../../shared/data-rules/storage-deletions.js';
 import { dropTranslationDrafts } from '../../../shared/data-rules/translation-drafts.js';
 import type { SpaceEntity, SpaceSelect, SpaceWithLocales } from '../../../shared/entities/space.entity.js';
@@ -83,7 +82,6 @@ export class SpaceRepository {
     return transaction(this.db, tx, async t => {
       await t.insert(spaces).values({ id, name, defaultLocaleId });
       await t.insert(spaceLocales).values({ spaceId: id, localeId: defaultLocaleId, position: 0 });
-      await createSystemToken(t, id);
       await this.eventService.publish({ spaceId: null, entity: 'spaces', id, op: 'created' }, t);
       return id;
     });

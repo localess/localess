@@ -307,6 +307,8 @@ Guards throw `V1Error` and `V1ExceptionFilter` writes the same body (`apps/serve
 { "message": "Missing or invalid API token", "status": "UNAUTHENTICATED" }
 ```
 
+A link the app opened (`?token=tmp_…`, [temporary tokens](auth-tokens.md#temporary-tokens)) that is over an hour old answers 401 with the message "This link has expired. Open it again from Localess."
+
 On the CDN, a management token in `?token=` gets `details: { "hint": "Management tokens go in the Authorization header on /api/management/v1." }`. On the Management API every 401 carries `WWW-Authenticate: Bearer`.
 
 **403 Permission Denied** (CDN only) — `details` names the token types that would have satisfied the check and why:
@@ -333,7 +335,7 @@ On the CDN, a management token in `?token=` gets `details: { "hint": "Management
 | `preview`    | Published and drafts               | No                                       |
 | `management` | No                                 | Every route                              |
 
-Tokens are not imported from Firebase; a new space has only the token the app opens its own links with. See [Auth Tokens](auth-tokens.md).
+Tokens are not imported from Firebase; a new space has none. See [Auth Tokens](auth-tokens.md).
 
 ---
 

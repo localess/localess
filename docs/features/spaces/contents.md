@@ -554,6 +554,6 @@ renders identically, and flagging it would disable WYSIWYG for most documents.
 | Service               | Purpose                                                |
 | --------------------- | ------------------------------------------------------ |
 | `ContentService`      | CRUD, publish, unpublish, move, clone via `/api/app/spaces/:s/contents` (reads are live) |
-| `SpaceTokenService`   | The space's system token for the preview links (`previewToken()`; editors and up: the Draft / Published JSON and Links items) |
+| `SpaceTokenService`   | A token for each preview link, for an hour (`temporaryToken()`; editors and up: the Draft / Published JSON and Links items) |
 | `NotificationService` | Toast feedback                                         |
 | `SpaceStore`          | Current space, its schemas, `contentFolderId` (the folder shown) and `contentFolders()` for the breadcrumbs |

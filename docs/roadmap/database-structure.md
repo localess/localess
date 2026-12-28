@@ -26,7 +26,8 @@ password_reset_tokens (token_hash PK, user_id → users CASCADE, indexed): expir
 
 ```
 tokens (id PK, space_id → spaces CASCADE): type (CHECK), name, token, token_hash (unique), hint, cache_ttl,
-        created_at, updated_at
+        created_by_id → users SET NULL, created_at, updated_at
+temporary_tokens (id PK, space_id → spaces CASCADE, user_id → users CASCADE): token_hash (unique), expires_at, created_at
 ```
 
 | Column / rule | Decision |
@@ -36,7 +37,8 @@ tokens (id PK, space_id → spaces CASCADE): type (CHECK), name, token, token_ha
 | `token` | **Plain text for `public`/`preview`** (the editor reads it for its API links, and these tokens are handed to websites); **`null` for `management`** (`tokens_token_check`), whose value is shown once. |
 | `hint` | Prefix and last 4 characters, for the list. |
 | `cache_ttl` | CDN tokens only (`tokens_cache_ttl_check`). |
-| `system` | The space's own preview token, which the app opens its links with: one per space (`tokens_system_idx`, `tokens_system_check`), written with the space (`createSystemToken`, `shared/data-rules/space-tokens.ts`); the Firebase import does the same. Tokens are not imported. |
+| `created_by_id` | Who created or last regenerated the token (→ users, SET NULL): they were shown its value. The list says when they no longer manage tokens. See [Auth Tokens](../auth-tokens.md#who-created-a-token). |
+| `temporary_tokens` | A **table of its own** for the links the app opens (`space_id`, `user_id`, both CASCADE; `token_hash` unique; `expires_at`), not a fourth `type`: they expire, have no name, hint or listed value, publish no events, and are deleted by `AuthCleanupService` every hour. |
 | `tokens_permissions_idx` (GIN) | **Dropped**: a space has a handful of tokens, filtered through `tokens_space_idx`. |
 
 ## Webhooks

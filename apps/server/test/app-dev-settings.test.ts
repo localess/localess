@@ -165,62 +165,6 @@ describe('app API: tokens, webhooks, tasks', () => {
       await expect(insert({ type: 'public', token: null })).rejects.toMatchObject(violates('tokens_token_check'));
       await insert({});
       await expect(insert({ id: newUuid() })).rejects.toMatchObject(violates('tokens_token_hash_unique'));
-      await expect(insert({ id: newUuid(), tokenHash: 'other', system: true })).rejects.toMatchObject(violates('tokens_system_check'));
-    });
-  });
-
-  describe('the system token', () => {
-    const base = `/api/app/spaces/${S1}/tokens`;
-    const previewToken = `/api/app/spaces/${S1}/preview-token`;
-    const links = (value: string) => t.request({ method: 'GET', url: `/api/cdn/v1/spaces/${S1}/links?version=draft&token=${value}` });
-    const systemTokens = async () =>
-      (await manager.get(`${base}?size=100`)).json().items.filter((it: { system?: boolean }) => it.system) as { id: string }[];
-
-    // The seeded space has none, like one from before there were system tokens.
-    it('is written once by the first link of a space without it, also when several are opened at once', async () => {
-      const others = (await manager.get(`${base}?size=100`)).json();
-      expect(await systemTokens()).toEqual([]);
-
-      const answers = await Promise.all(Array.from({ length: 5 }, () => editor.post(previewToken)));
-
-      expect(answers.map(it => it.statusCode)).toEqual([200, 200, 200, 200, 200]);
-      const values = new Set(answers.map(it => it.json().token));
-      expect(values.size).toBe(1);
-      expect([...values][0]).toMatch(/^prv_/);
-      expect((await links([...values][0])).statusCode).toBe(302);
-      expect(await systemTokens()).toHaveLength(1);
-      // The space's own tokens stay as they were.
-      const after = (await manager.get(`${base}?size=100`)).json();
-      expect(after.items.filter((it: { system?: boolean }) => !it.system)).toEqual(others.items);
-    });
-
-    it('gives its value to those who write contents, who get no token list; a viewer gets neither', async () => {
-      expect((await editor.post(previewToken)).json()).toEqual({ token: expect.stringMatching(/^prv_/) });
-      expect((await editor.get(base)).statusCode).toBe(403);
-      expect((await nobody.post(previewToken)).statusCode).toBe(403);
-    });
-
-    it('is listed without its value, and is neither changed nor deleted', async () => {
-      const [{ id }] = await systemTokens();
-      const token = (await manager.get(`${base}/${id}`)).json();
-      expect(token).toMatchObject({ type: 'preview', cacheTtl: 0, system: true });
-      expect(token).not.toHaveProperty('token');
-      expect((await manager.put(`${base}/${id}`, { name: 'Mine' })).statusCode).toBe(409);
-      expect((await manager.delete(`${base}/${id}`)).statusCode).toBe(409);
-      expect((await manager.get(`${base}/${id}`)).json()).toEqual(token);
-    });
-
-    it('is regenerated without showing the value; the next link has the new one', async () => {
-      const [{ id }] = await systemTokens();
-      const old = (await editor.post(previewToken)).json().token;
-      expect((await links(old)).statusCode).toBe(302);
-      const response = await manager.post(`${base}/${id}/regenerate`);
-      expect(response.json()).toMatchObject({ id, system: true });
-      expect(response.json()).not.toHaveProperty('token');
-      await eventually(async () => expect((await links(old)).statusCode).toBe(401));
-      const current = (await editor.post(previewToken)).json().token;
-      expect(current).not.toBe(old);
-      expect((await links(current)).statusCode).toBe(302);
     });
   });
 

@@ -7,6 +7,11 @@ export async function dialog(page: Page, title: string | RegExp): Promise<Locato
   return locator;
 }
 
+/** The box in a dialog that says which tokens someone may still have once their access goes. */
+export function tokenReminder(dialog: Locator): Locator {
+  return dialog.getByRole('note');
+}
+
 /**
  * A form field refused with `message` (checked on blur): the message is shown and Save is disabled. The field must
  * already hold the value.

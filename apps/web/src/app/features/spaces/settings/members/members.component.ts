@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, DestroyRef, inject, Injector, signal } from '@angular/core';
 import { takeUntilDestroyed, toObservable } from '@angular/core/rxjs-interop';
-import { NotificationService } from '@core/services/notification.service';
+import { NotificationOptions, NotificationService } from '@core/services/notification.service';
 import { SpaceStore } from '@core/stores/space.store';
 import { UserStore } from '@core/stores/user.store';
 import { PagedList } from '@core/utils/paged-list';
@@ -18,6 +18,7 @@ import { FilterToolbarValue, LlFilterToolbarImports } from '@shared/components/f
 import { LlPaginatorImports } from '@shared/components/paginator/paginator.imports';
 import { RoleLabelComponent } from '@shared/components/role-label';
 import { LlTableImports, TableDataSource, TableSortState } from '@shared/components/table/table.imports';
+import { managesTokens } from '@shared/models/token-reminder.model';
 import { hasNoEffect, roleLabel } from '@shared/models/user-role.model';
 import { HlmBadgeImports } from '@spartan-ng/helm/badge';
 import { HlmButtonImports } from '@spartan-ng/helm/button';
@@ -30,6 +31,7 @@ import { catchError, filter, switchMap, take } from 'rxjs/operators';
 
 import { MemberDialogComponent } from './member-dialog/member-dialog.component';
 import { MemberDialogContext, MemberDialogResult } from './member-dialog/member-dialog.model';
+import { MemberTokenReminderService } from './member-token-reminder.service';
 import { SpaceMemberService } from './space-member.service';
 
 /** A user of the list, with the role that counts in this space and where it comes from. */
@@ -89,6 +91,7 @@ export function toMemberRow(user: User): MemberRow {
 })
 export class MembersComponent {
   private readonly spaceMemberService = inject(SpaceMemberService);
+  private readonly memberTokenReminderService = inject(MemberTokenReminderService);
   private readonly dialog = inject(HlmDialogService);
   private readonly notificationService = inject(NotificationService);
   private readonly injector = inject(Injector);
@@ -144,18 +147,29 @@ export class MembersComponent {
   }
 
   /** Changes the role in this space, or gives one on top of the global role. */
-  openEditDialog({ id, email, globalRole, spaceRole }: MemberRow): void {
+  openEditDialog({ id, email, displayName, globalRole, spaceRole }: MemberRow): void {
     this.openDialog(
-      { spaceId: this.spaceStore.selectedSpaceId()!, member: { userId: id, email, globalRole, spaceRole } },
+      {
+        spaceId: this.spaceStore.selectedSpaceId()!,
+        member: { userId: id, email, displayName, own: id === this.userStore.id(), globalRole, spaceRole },
+      },
       'Member has been updated.',
     );
   }
 
+  /** Removing a Space Admin reminds of the tokens they may still have, and leads to them afterwards. */
   openRemoveDialog(member: MemberRow): void {
     const spaceId = this.spaceStore.selectedSpaceId()!;
+    const own = member.id === this.userStore.id();
+    const tokensToCheck = managesTokens(member.role) && !managesTokens(member.globalRole);
     this.dialog
       .open<ConfirmationDialogResult, ConfirmationDialogContext>(ConfirmationDialogComponent, {
-        context: { title: 'Remove Member', content: this.removalText(member), variant: 'destructive' },
+        context: {
+          title: 'Remove Member',
+          content: this.removalText(member),
+          variant: 'destructive',
+          ...(tokensToCheck ? { tokenReminder: this.memberTokenReminderService.find(spaceId, { ...member, own }) } : {}),
+        },
         contentClass: CONFIRMATION_DIALOG_CONTENT_CLASS,
       })
       .closed$.pipe(
@@ -164,7 +178,11 @@ export class MembersComponent {
         switchMap(() => this.spaceMemberService.remove(spaceId, member.id)),
       )
       .subscribe({
-        next: () => this.notificationService.success(`The space role of '${member.email}' has been removed.`),
+        next: () =>
+          this.notificationService.success(
+            `The space role of '${member.email}' has been removed.`,
+            tokensToCheck && !own ? this.toTokens(spaceId) : undefined,
+          ),
         error: () => this.notificationService.error(`The space role of '${member.email}' can not be removed.`),
       });
   }
@@ -174,9 +192,16 @@ export class MembersComponent {
       .open<MemberDialogResult, MemberDialogContext>(MemberDialogComponent, { context, contentClass: DIALOG_WIDTH_SM })
       .closed$.pipe(
         take(1),
-        filter(it => it === true),
+        filter(it => it !== undefined),
       )
-      .subscribe(() => this.notificationService.success(done));
+      .subscribe(({ tokensToCheck }) =>
+        this.notificationService.success(done, tokensToCheck && !context.member?.own ? this.toTokens(context.spaceId) : undefined),
+      );
+  }
+
+  /** The way to the space's tokens; not for one's own role, which no longer opens them. */
+  private toTokens(spaceId: string): NotificationOptions {
+    return { action: { type: 'route', label: 'Access Tokens', link: `/features/spaces/${spaceId}/settings/tokens` } };
   }
 
   /** What removing the space role leaves: the global role, or nothing. */

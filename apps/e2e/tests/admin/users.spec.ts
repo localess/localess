@@ -1,6 +1,6 @@
 import { AdminUsersPage } from '../pages/admin-users.page';
-import { choose, dialog, expectRowMenu } from '../pages/dialogs';
-import { expectToast } from '../pages/notifications';
+import { cancel, choose, dialog, expectRowMenu, tokenReminder } from '../pages/dialogs';
+import { dismissConfirmation, expectToast } from '../pages/notifications';
 import { ResetPasswordPage } from '../pages/reset-password.page';
 import { Shell } from '../pages/shell.page';
 import { ADMIN } from '../support/env';
@@ -440,6 +440,48 @@ test.describe('Admin → Users', () => {
       await page.reload();
       await users.find(user.email);
       await expect(users.row(user.email)).toHaveCount(0);
+    });
+
+    test('a Space Admin: lowering, disabling and deleting remind of the tokens of their spaces; a developer has none', async ({
+      page,
+      api,
+      space,
+      createUser,
+    }) => {
+      const manager = await createUser({
+        displayName: 'Mia Berger',
+        role: null,
+        spaceMembers: [{ spaceId: space.id, role: 'space_admin' }],
+      });
+      const developer = await createUser({ role: 'developer' });
+      const users = new AdminUsersPage(page);
+      const reminder = `Mia Berger could copy the tokens of ${space.name} and may still have some.`;
+      const before = await api.findUserByEmail(manager.email);
+
+      // Lowering: once the role chosen takes the tokens away.
+      await users.goto(manager.email);
+      const form = await users.openEditAccess(manager.email, {});
+      await expect(tokenReminder(form)).toHaveCount(0);
+      const row = await users.spaceRoleRow(form, space.name);
+      await choose(page, row.getByRole('combobox', { name: 'Role' }), 'Editor');
+      await expect(tokenReminder(form)).toContainText(reminder);
+      await cancel(form);
+
+      await users.action(manager.email, 'Disable');
+      await expect(tokenReminder(await dialog(page, 'Disable User'))).toContainText(reminder);
+      await dismissConfirmation(page, 'Disable User');
+
+      await users.action(manager.email, 'Delete');
+      const remove = tokenReminder(await dialog(page, 'Delete User'));
+      await expect(remove).toContainText(reminder);
+      await expect(remove).toContainText('Created By is empty on their tokens after this, so check first.');
+      await dismissConfirmation(page, 'Delete User');
+      expect(await api.findUserByEmail(manager.email)).toEqual(before);
+
+      await users.find(developer.email);
+      await users.action(developer.email, 'Delete');
+      await expect(tokenReminder(await dialog(page, 'Delete User'))).toHaveCount(0);
+      await dismissConfirmation(page, 'Delete User');
     });
 
     test('cancelling the confirmation keeps the user', async ({ page, api, createUser, probe }) => {

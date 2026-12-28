@@ -5,10 +5,8 @@ import { eq } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { newUuid } from '../src/infra/database/id.js';
-import { assets, contents, firebaseImports, schemas, spaces, tokens, translations } from '../src/infra/database/schema.js';
-import { transaction } from '../src/infra/database/transaction.js';
+import { assets, contents, firebaseImports, schemas, spaces, translations } from '../src/infra/database/schema.js';
 import { STORAGE_DRIVER, StorageDriver } from '../src/infra/storage/storage.driver.js';
-import { SpaceRepository } from '../src/modules/spaces/repositories/space.repository.js';
 import { StorageSweeperService } from '../src/shared/services/storage-sweeper.service.js';
 import { S2, UUID_V7 } from './ids.js';
 import { api, createTestApp, insertSpace, setImport, TestApp, userWithAccess } from './test-app.js';
@@ -41,29 +39,14 @@ describe('app API: spaces, locales, instance label', () => {
   afterAll(() => t?.close());
 
   describe('spaces', () => {
-    it('gives a new space its system token alone, whose value reads drafts and is not in the list', async () => {
-      const space = (await admin.post('/api/app/spaces', { name: 'With token' })).json();
-      const list = (await admin.get(`/api/app/spaces/${space.id}/tokens`)).json().items;
-      expect(list).toHaveLength(1);
-      expect(list[0]).toMatchObject({ type: 'preview', name: 'System Preview Token', cacheTtl: 0, system: true });
-      expect(list[0]).not.toHaveProperty('token');
-      const { token } = (await admin.post(`/api/app/spaces/${space.id}/preview-token`)).json();
-      expect(token).toMatch(/^prv_/);
+    it("starts a new space without API tokens; the app's own links read its drafts all the same", async () => {
+      const space = (await admin.post('/api/app/spaces', { name: 'No token' })).json();
+      expect((await admin.get(`/api/app/spaces/${space.id}/tokens`)).json()).toMatchObject({ items: [], total: 0 });
+      const { token } = (await admin.post(`/api/app/spaces/${space.id}/temporary-tokens`)).json();
       const draft = await t.request({ method: 'GET', url: `/api/cdn/v1/spaces/${space.id}/links?version=draft&token=${token}` });
       expect(draft.statusCode).not.toBe(401);
       expect(draft.statusCode).not.toBe(403);
       await t.db.delete(spaces).where(eq(spaces.id, space.id)); // the listing tests below count spaces
-    });
-
-    it('leaves no token behind when the space is rolled back', async () => {
-      const before = (await t.db.select({ id: tokens.id }).from(tokens)).length;
-      await expect(
-        transaction(t.db, undefined, async tx => {
-          await t.app.get(SpaceRepository).create('Rolled back', 'en', tx);
-          throw new Error('boom');
-        }),
-      ).rejects.toThrow('boom');
-      expect((await t.db.select({ id: tokens.id }).from(tokens)).length).toBe(before);
     });
 
     let spaceId: string;

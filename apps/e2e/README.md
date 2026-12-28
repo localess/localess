@@ -146,7 +146,7 @@ Import `test` and `expect` from `./support/fixtures` (not `@playwright/test`):
 
 | Fixture | What it gives |
 |---|---|
-| `space` | A new space (default locale English, plus its system token), deleted after the test. With `test.use({ spaceTemplate: 'translations_large' })` it is made from that template in the same request (below) |
+| `space` | A new space (default locale English, no tokens), deleted after the test. With `test.use({ spaceTemplate: 'translations_large' })` it is made from that template in the same request (below) |
 | `api` | `AppApi` as the admin, for test data: `createTranslation`, `createSchema` (with fields), `createDocument`, `saveDocumentData`, `publishContent`, `uploadAsset`, `createToken`, `createWebhook`, `createUser`, ... It has its own session, so it works in specs that start signed out |
 | `createUser(options)` | A user with a unique email and known password (`role`, in every space: a viewer unless given, `null` for none; `spaceMembers`: a role in single spaces), deleted after the test. The password is the user's own unless `passwordChangeRequired: true` (then the first sign-in asks for a new one) |
 | `signInAs(user)` | A page in its own browser context, signed in as that user (no localStorage: like a fresh browser) |

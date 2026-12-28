@@ -52,7 +52,7 @@ describe('ContentsComponent', () => {
     const cloneDocument = vi.fn().mockReturnValue(of(undefined));
     const publish = vi.fn().mockReturnValue(of(undefined));
     const unpublish = vi.fn().mockReturnValue(of(undefined));
-    const previewToken = vi.fn().mockReturnValue(of('token1'));
+    const temporaryToken = vi.fn().mockReturnValue(of('token1'));
     const navigate = vi.fn();
     const success = vi.fn();
     const error = vi.fn();
@@ -89,7 +89,7 @@ describe('ContentsComponent', () => {
             unpublish,
           },
         },
-        { provide: SpaceTokenService, useValue: { previewToken } },
+        { provide: SpaceTokenService, useValue: { temporaryToken } },
         { provide: NotificationService, useValue: { success, error } },
         { provide: HlmDialogService, useValue: { open } },
         { provide: Router, useValue: { navigate } },
@@ -119,7 +119,7 @@ describe('ContentsComponent', () => {
       cloneDocument,
       publish,
       unpublish,
-      previewToken,
+      temporaryToken,
       navigate,
       success,
       error,
@@ -473,33 +473,33 @@ describe('ContentsComponent', () => {
   });
 
   describe('API links', () => {
-    it('openLinksV1InNewTab() opens the link with the value of the system token', () => {
-      const { component, previewToken } = setup();
+    it('openLinksV1InNewTab() opens the link with a temporary token', () => {
+      const { component, temporaryToken } = setup();
       const openSpy = vi.spyOn(window, 'open').mockImplementation(() => null);
 
       component.openLinksV1InNewTab();
 
-      expect(previewToken).toHaveBeenCalledWith('space-1');
+      expect(temporaryToken).toHaveBeenCalledWith('space-1');
       expect(String(openSpy.mock.calls[0][0])).toContain('token=token1');
       openSpy.mockRestore();
     });
 
     it('openLinksV1InNewTab() asks again on every click (a regenerated token is picked up)', () => {
-      const { component, previewToken } = setup();
+      const { component, temporaryToken } = setup();
       const openSpy = vi.spyOn(window, 'open').mockImplementation(() => null);
       component.openLinksV1InNewTab();
-      previewToken.mockReturnValue(of('token2'));
+      temporaryToken.mockReturnValue(of('token2'));
 
       component.openLinksV1InNewTab();
 
-      expect(previewToken).toHaveBeenCalledTimes(2);
+      expect(temporaryToken).toHaveBeenCalledTimes(2);
       expect(String(openSpy.mock.calls[1][0])).toContain('token=token2');
       openSpy.mockRestore();
     });
 
     it('openLinksV1InNewTab() says when the token could not be read', () => {
-      const { component, previewToken, error } = setup();
-      previewToken.mockReturnValue(throwError(() => new Error('403')));
+      const { component, temporaryToken, error } = setup();
+      temporaryToken.mockReturnValue(throwError(() => new Error('403')));
 
       component.openLinksV1InNewTab();
 

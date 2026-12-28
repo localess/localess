@@ -1,22 +1,19 @@
 import { expect, type Locator, type Page } from '@playwright/test';
 
-import type { AppApi } from '../support/app-api';
+import { type AppApi, CSRF } from '../support/app-api';
 import { dialog } from './dialogs';
 import { confirmDialog, expectToast } from './notifications';
+import { cellUnder } from './table';
 
 export type TokenTypeLabel = 'Public' | 'Preview' | 'Management';
-
-/** The space's own token (Links, Draft JSON, Published JSON): every new space has it, and no other. */
-export const SYSTEM_TOKEN = 'System Preview Token';
 
 export interface TokenDto {
   id: string;
   name: string;
   type: 'public' | 'preview' | 'management';
-  /** The space's own token (`SYSTEM_TOKEN`). */
-  system?: true;
-  /** The value; never listed for a management token (shown once, when it is created) or the system token. */
+  /** The value; never listed for a management token (shown once, when it is created). */
   token?: string;
+  createdBy?: { id: string; email: string; displayName?: string; disabled: boolean; spaceAdmin: boolean };
 }
 
 /** The space's tokens, newest first, from the App API (one page of 100: a test space has a few). */
@@ -31,18 +28,32 @@ export async function tokenValue(api: AppApi, spaceId: string, name: string): Pr
   return token!.token!;
 }
 
+/** Creates a management token through the App API as the user signed in on `page`: their own, which `api` (the admin) can not make. */
+export async function createManagementToken(page: Page, spaceId: string, name: string): Promise<void> {
+  const response = await page.request.post(`/api/app/spaces/${spaceId}/tokens`, {
+    headers: CSRF,
+    data: { name, type: 'management' },
+  });
+  expect(response.status(), `create token '${name}'`).toBe(201);
+}
+
 /** Space → Settings → Access Tokens (`/features/spaces/:spaceId/settings/tokens`). */
 export class TokensPage {
   constructor(private readonly page: Page) {}
 
   async goto(spaceId: string): Promise<void> {
     await this.page.goto(`/features/spaces/${spaceId}/settings/tokens`);
-    // Every new space has its system token: the table has loaded once it is listed.
-    await expect(this.row(SYSTEM_TOKEN)).toBeVisible();
+    // The table has loaded once its total shows.
+    await expect(this.page.getByText(/^\d+ total items$/)).toBeVisible();
   }
 
   row(name: string): Locator {
     return this.page.getByRole('row').filter({ hasText: name });
+  }
+
+  /** Who created the token, and why they should not have its value any more. */
+  createdByCell(name: string): Promise<Locator> {
+    return cellUnder(this.page.getByRole('table'), this.row(name), 'Created By');
   }
 
   /** Opens "Add Token" and fills the name and type, without saving. */

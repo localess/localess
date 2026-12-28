@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { APP_GUARD } from '@nestjs/core';
 
+import { ApiTokenModule } from './api-token.module.js';
 import { AuthGuard } from './auth.guard.js';
 import { AppConfigController } from './controllers/app-config.controller.js';
 import { AuthController } from './controllers/auth.controller.js';
@@ -22,6 +23,7 @@ import { SpaceAccessService } from './services/space-access.service.js';
  * spaces: the role per space).
  */
 @Module({
+  imports: [ApiTokenModule],
   controllers: [AuthController, AppConfigController],
   providers: [
     AuthService,

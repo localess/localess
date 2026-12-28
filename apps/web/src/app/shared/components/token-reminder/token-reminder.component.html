@@ -1,0 +1,24 @@
+<ng-icon hlm size="sm" class="mt-0.5 shrink-0" name="lucideInfo" aria-hidden="true" />
+<div class="grid min-w-0 gap-2">
+  <p class="wrap-anywhere">
+    <strong class="font-medium">{{ reminder().title }}</strong>
+    {{ reminder().text }}
+  </p>
+  @if (reminder().tokens; as tokens) {
+    <ul class="grid gap-1" aria-label="Management tokens">
+      @for (token of tokens; track token.id) {
+        <li class="flex flex-wrap items-center gap-x-2">
+          <ng-icon hlm size="sm" class="shrink-0" name="lucideKeyRound" aria-hidden="true" />
+          <span class="min-w-0 wrap-anywhere">{{ token.name }}</span>
+          <code class="text-muted-foreground">{{ token.hint }}</code>
+        </li>
+      }
+      @if (reminder().more; as more) {
+        <li class="text-muted-foreground">and {{ more }} more</li>
+      }
+    </ul>
+  }
+  @if (reminder().hint; as hint) {
+    <p class="text-muted-foreground">{{ hint }}</p>
+  }
+</div>

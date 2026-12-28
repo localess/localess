@@ -415,16 +415,16 @@ export class TranslationsComponent implements OnInit {
   }
 
   openDraftV1InNewTab(locale: string): void {
-    this.withPreviewToken(token => this.openApiV1InNewTab(locale, token, 'draft'));
+    this.withTemporaryToken(token => this.openApiV1InNewTab(locale, token, 'draft'));
   }
 
   openPublishedV1InNewTab(locale: string): void {
-    this.withPreviewToken(token => this.openApiV1InNewTab(locale, token));
+    this.withTemporaryToken(token => this.openApiV1InNewTab(locale, token));
   }
 
-  /** Opens `open` with the current value of the space's system token; a toast when it can not be read. */
-  private withPreviewToken(open: (token: string) => void): void {
-    this.spaceTokenService.previewToken(this.spaceId()).subscribe({
+  /** Calls `open` with a token for this one link, valid for an hour; a toast when there is none. */
+  private withTemporaryToken(open: (token: string) => void): void {
+    this.spaceTokenService.temporaryToken(this.spaceId()).subscribe({
       next: open,
       error: () => this.notificationService.error('The link could not be opened'),
     });

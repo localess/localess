@@ -73,7 +73,7 @@ test.describe('What a restricted user sees', () => {
     await expect(spaceAdmin.getByRole('tab', { name: 'Webhooks' })).toHaveAttribute('aria-selected', 'true');
   });
 
-  test('Links and Draft / Published JSON are for editors and up, and open with the system token', async ({
+  test('Links and Draft / Published JSON are for editors and up, and open with a temporary token', async ({
     api,
     space,
     createUser,

@@ -33,6 +33,7 @@ import { FilterDef, FilterToolbarValue, LlFilterToolbarImports } from '@shared/c
 import { LlPaginatorImports } from '@shared/components/paginator/paginator.imports';
 import { RoleLabelComponent } from '@shared/components/role-label';
 import { LlTableImports, TableDataSource, TableSortState } from '@shared/components/table/table.imports';
+import { lostTokenAccess, userTokenReminder } from '@shared/models/token-reminder.model';
 import { hasNoEffect, roleLabel } from '@shared/models/user-role.model';
 import { HlmBadgeImports } from '@spartan-ng/helm/badge';
 import { HlmButtonImports } from '@spartan-ng/helm/button';
@@ -211,7 +212,7 @@ export class UsersComponent implements OnInit {
   openEditDialog(element: User): void {
     this.dialog
       .open<UserDialogResult, UserDialogContext>(UserDialogComponent, {
-        context: { email: element.email, role: element.role, spaceMembers: element.spaceMembers },
+        context: { email: element.email, displayName: element.displayName, role: element.role, spaceMembers: element.spaceMembers },
         contentClass: DIALOG_WIDTH_SM,
       })
       .closed$.pipe(
@@ -237,6 +238,8 @@ export class UsersComponent implements OnInit {
           title: 'Delete User',
           content: `Are you sure about deleting User with email '${element.email}'.`,
           variant: 'destructive',
+          // Deleted with the user is what names them on their tokens.
+          ...this.tokenReminder(element, 'Created By is empty on their tokens after this, so check first.'),
         },
         contentClass: CONFIRMATION_DIALOG_CONTENT_CLASS,
       })
@@ -270,6 +273,7 @@ export class UsersComponent implements OnInit {
               title: 'Disable User',
               content: `Disable '${element.email}'? They are signed out at once and cannot sign in until enabled again.`,
               variant: 'destructive',
+              ...this.tokenReminder(element),
             },
             contentClass: CONFIRMATION_DIALOG_CONTENT_CLASS,
           })
@@ -290,6 +294,14 @@ export class UsersComponent implements OnInit {
         this.notifyError(`User '${element.email}' can not be ${disabled ? 'disabled' : 'enabled'}.`, error);
       },
     });
+  }
+
+  /** For a user who loses all access: reminds of the tokens they may still have, if they managed any. */
+  private tokenReminder(user: User, hint?: string): Pick<ConfirmationDialogContext, 'tokenReminder'> {
+    const lost = lostTokenAccess(user, null);
+    if (!lost) return {};
+    const nameOf = (id: string) => user.spaceMembers?.find(it => it.spaceId === id)?.space?.name ?? id;
+    return { tokenReminder: of({ ...userTokenReminder(user.displayName ?? user.email, lost, nameOf), ...(hint ? { hint } : {}) }) };
   }
 
   copyPasswordResetLink(element: User): void {

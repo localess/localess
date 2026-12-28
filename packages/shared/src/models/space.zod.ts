@@ -81,11 +81,12 @@ export const zSpaceDefaultLocaleUpdate = z.strictObject({ defaultLocaleId: zLoca
 export type SpaceDefaultLocaleUpdate = z.infer<typeof zSpaceDefaultLocaleUpdate>;
 
 /**
- * `GET …/tokens`: one page, newest first unless sorted otherwise; `?type=` (one type), `?search=` (the name or the
- * hint, `pub_…aB3x`).
+ * `GET …/tokens`: one page, newest first unless sorted otherwise; `?type=` (one type), `?createdById=` (who created or
+ * last regenerated them), `?search=` (the name or the hint, `pub_…aB3x`).
  */
 export const zSpaceTokenPageable = zPageable(SPACE_TOKEN_SORT_FIELDS, 'createdAt', 'desc').extend({
   type: z.enum(TokenType).optional(),
+  createdById: z.uuid().optional(),
   search: zSearch,
 });
 export type SpaceTokenPageable = z.infer<typeof zSpaceTokenPageable>;

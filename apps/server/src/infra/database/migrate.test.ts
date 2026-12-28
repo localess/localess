@@ -31,6 +31,7 @@ const EXPECTED_TABLES = [
   'storage_deletions',
   'task_logs',
   'tasks',
+  'temporary_tokens',
   'tokens',
   'translation_snapshots',
   'translations',

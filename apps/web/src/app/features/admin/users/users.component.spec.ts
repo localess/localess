@@ -6,7 +6,7 @@ import { Page, SpaceMember, User } from '@localess/shared';
 import { NotificationService } from '@core/services/notification.service';
 import { UserService } from './user.service';
 import { UserStore } from '@core/stores/user.store';
-import { Observable, of, throwError } from 'rxjs';
+import { firstValueFrom, Observable, of, throwError } from 'rxjs';
 import { vi } from 'vitest';
 
 import { UsersComponent } from './users.component';
@@ -289,6 +289,26 @@ describe('UsersComponent', () => {
     component.openDeleteDialog(user({ id: 'u1', email: 'user@example.com' }));
 
     expect(error).toHaveBeenCalledWith("User 'user@example.com' can not be deleted.");
+  });
+
+  it('reminds of the tokens before a Space Admin is deleted or disabled, and of nobody else', async () => {
+    const { component, open } = setup();
+    open.mockReturnValue({ closed$: of(undefined) });
+    const shop = { spaceId: 's1', userId: 'u1', role: 'space_admin', space: { id: 's1', name: 'Shop' } } as SpaceMember;
+    const contextOf = (call: number) => open.mock.calls[call]![1].context;
+
+    component.openDeleteDialog(user({ displayName: 'Mia', spaceMembers: [shop] }));
+    expect(await firstValueFrom(contextOf(0).tokenReminder)).toMatchObject({
+      text: expect.stringContaining('Mia could copy the tokens of Shop'),
+      hint: 'Created By is empty on their tokens after this, so check first.',
+    });
+    component.toggleDisabled(user({ role: 'admin' }));
+    const disabling = await firstValueFrom(contextOf(1).tokenReminder);
+    expect(disabling).toMatchObject({ text: expect.stringContaining('user@example.com could copy the tokens of every space') });
+    expect(disabling).not.toHaveProperty('hint');
+
+    component.openDeleteDialog(user({ role: 'developer' }));
+    expect(contextOf(2)).not.toHaveProperty('tokenReminder');
   });
 
   describe('disable / enable', () => {

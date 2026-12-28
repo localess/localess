@@ -548,9 +548,9 @@ export const tokens = pgTable(
     hint: text('hint').notNull(),
     // Seconds the `cv` redirect is cached (0: not cached); null: the default. CDN tokens only.
     cacheTtl: integer('cache_ttl'),
-    // The one token of the space the app itself uses, for its Links and Draft / Published JSON: a preview token nobody
-    // renames or deletes, and whose value the token list leaves out.
-    system: boolean('system').notNull().default(false),
+    // Who created it or last regenerated it, so who was shown a management token's value; null when that user is deleted, and
+    // for tokens from before the column.
+    createdById: uuid('created_by_id').references(() => users.id, { onDelete: 'set null' }),
     ...timestamps,
   },
   t => [
@@ -558,10 +558,31 @@ export const tokens = pgTable(
     oneOf('tokens_type_check', t.type, values(TokenType)),
     check('tokens_token_check', sql`(${t.type} = 'management') = (${t.token} is null)`),
     check('tokens_cache_ttl_check', sql`${t.type} <> 'management' or ${t.cacheTtl} is null`),
-    uniqueIndex('tokens_system_idx')
-      .on(t.spaceId)
-      .where(sql`${t.system}`),
-    check('tokens_system_check', sql`not ${t.system} or ${t.type} = 'preview'`),
+    // A user's delete sets this to null: without the index, every delete scans the tokens.
+    index('tokens_created_by_idx').on(t.createdById),
+  ],
+);
+
+// What the app's own links into the CDN API carry (Links, Draft JSON, Published JSON): one per link, readable for an hour.
+// Apart from `tokens`: nobody manages them, and an hourly job deletes the expired ones.
+export const temporaryTokens = pgTable(
+  'temporary_tokens',
+  {
+    id: uuid('id').primaryKey(),
+    spaceId: spaceId(),
+    // Whose link it is: it ends with the account.
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    // sha256 of the value (`tmp_…`), which is stored nowhere.
+    tokenHash: text('token_hash').notNull().unique(),
+    expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  t => [
+    index('temporary_tokens_space_idx').on(t.spaceId),
+    index('temporary_tokens_user_idx').on(t.userId),
+    index('temporary_tokens_expires_idx').on(t.expiresAt),
   ],
 );
 

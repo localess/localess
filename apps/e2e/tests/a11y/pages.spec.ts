@@ -5,13 +5,13 @@ import { AdminSpacesPage } from '../pages/admin-spaces.page';
 import { AdminUsersPage } from '../pages/admin-users.page';
 import { AssetsPage } from '../pages/assets.page';
 import { ContentsPage } from '../pages/contents.page';
-import { cancel, dialog, rowMenu } from '../pages/dialogs';
+import { cancel, dialog, rowMenu, tokenReminder } from '../pages/dialogs';
 import { EnvironmentsPage } from '../pages/environments.page';
 import { LocalesPage } from '../pages/locales.page';
 import { MePage } from '../pages/me.page';
 import { MembersPage } from '../pages/members.page';
 import { SchemasPage } from '../pages/schemas.page';
-import { TokensPage } from '../pages/tokens.page';
+import { createManagementToken, TokensPage } from '../pages/tokens.page';
 import { TranslationsPage } from '../pages/translations.page';
 import { WebhooksPage } from '../pages/webhooks.page';
 import type { AppApi } from '../support/app-api';
@@ -77,8 +77,9 @@ interface SpaceData {
   webhookId: string;
 }
 
-/** Something on every page: a second locale, a translation, a schema and a document, an image, an environment, a webhook. */
+/** Something on every page: a second locale, a translation, a schema and a document, an image, an environment, a webhook, a token. */
 async function withData(api: AppApi, spaceId: string): Promise<SpaceData> {
+  await api.createToken(spaceId, { name: 'CDN reader', type: 'public' });
   await api.addLocale(spaceId, 'de');
   await api.createTranslation(spaceId, { key: 'home.title', locales: { en: 'Hello', de: 'Hallo' } });
   const schema = await api.createSchema(spaceId, {
@@ -118,7 +119,7 @@ test.describe('Accessibility', () => {
     { name: 'Settings → General', path: () => 'settings/general', ready: 'Space Name' },
     { name: 'Settings → Locales', path: () => 'settings/locales', ready: 'German' },
     { name: 'Settings → Visual Editor', path: () => 'settings/visual-editor', ready: 'Staging' },
-    { name: 'Settings → Access Tokens', path: () => 'settings/tokens', ready: 'System Preview Token' },
+    { name: 'Settings → Access Tokens', path: () => 'settings/tokens', ready: 'CDN reader' },
     { name: 'Settings → Webhooks', path: () => 'settings/webhooks', ready: 'Deploy' },
     { name: 'Settings → Webhooks → a webhook', path: data => `settings/webhooks/${data.webhookId}`, ready: 'Logs' },
     { name: 'Settings → Members', path: () => 'settings/members', ready: 'Global role' },
@@ -278,7 +279,7 @@ test.describe('Accessibility of dialogs', () => {
     });
   }
 
-  test('Admin → Users: Add User and User (edit)', async ({ page, createUser }) => {
+  test('Admin → Users: Add User and User (edit)', async ({ page, space, createUser }) => {
     const user = await createUser({ role: 'viewer' });
     const users = new AdminUsersPage(page);
     await users.goto(user.email);
@@ -288,9 +289,21 @@ test.describe('Accessibility of dialogs', () => {
     await cancel(add);
     await users.action(user.email, 'Edit');
     const edit = await dialog(page, user.email);
-    // With a row of the space roles.
-    await edit.getByRole('button', { name: 'Add space' }).click();
+    // With a row of the space roles. In a space of the test's own: with "Hello World" alone, the row would take the last one and
+    // "Add space" would fade in and out as other tests add and delete spaces, which the scan reads as low contrast.
+    await users.addSpaceRole(edit, { space: space.name, role: 'Editor' });
     await expectAccessible(page, edit);
+  });
+
+  test('Settings → Members: Remove Member, with the tokens they created', async ({ page, space, createUser, signInAs }) => {
+    const user = await createUser({ role: null, spaceMembers: [{ spaceId: space.id, role: 'space_admin' }] });
+    await createManagementToken(await signInAs(user), space.id, 'CI pipeline');
+    const members = new MembersPage(page);
+    await members.goto(space.id, user.email);
+    await members.button(user.email, 'Remove').click();
+    const remove = await dialog(page, 'Remove Member');
+    await expect(tokenReminder(remove).getByText('CI pipeline')).toBeVisible();
+    await expectAccessible(page, remove);
   });
 
   test('Admin → Spaces: Create Space and Edit Space', async ({ page, space }) => {

@@ -54,4 +54,16 @@ describe('UserDialogComponent', () => {
     component.save();
     expect(close).toHaveBeenLastCalledWith({ role: 'viewer', spaceMembers: [] });
   });
+
+  it('reminds of the tokens of the spaces the user stops managing, while the roles chosen say so', () => {
+    const { component } = setup({ displayName: 'Mia Berger', role: 'viewer', spaceMembers: [{ ...SHOP, role: 'space_admin' }] });
+    const text = () => component['tokenReminder']()?.text;
+    expect(text()).toBeUndefined();
+
+    component.form.controls.spaceMembers.at(0).controls.role.setValue('editor');
+    expect(text()).toContain('Mia Berger could copy the tokens of Shop and may still have some.');
+
+    component.form.controls.role.setValue('space_admin');
+    expect(text()).toBeUndefined();
+  });
 });

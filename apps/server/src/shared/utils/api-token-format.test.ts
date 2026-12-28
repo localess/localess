@@ -2,16 +2,17 @@ import { TokenType } from '@localess/shared';
 import { describe, expect, it } from 'vitest';
 
 import { hashToken } from '../../auth/utils/token-hash.js';
-import { newApiToken, parseApiToken, tokenColumns, tokenHint } from './api-token-format.js';
+import { newApiToken, parseApiToken, TEMPORARY, tokenColumns, tokenHint } from './api-token-format.js';
 
 describe('API token format', () => {
   it.each([
     [TokenType.PUBLIC, 'pub_'],
     [TokenType.PREVIEW, 'prv_'],
     [TokenType.MANAGEMENT, 'mgt_'],
-  ])('makes %s tokens with the %s prefix, 42 characters', (type, prefix) => {
+    [TEMPORARY, 'tmp_'],
+  ] as const)('makes %s tokens with the %s prefix, 42 characters', (type, prefix) => {
     const value = newApiToken(type);
-    expect(value).toMatch(/^(pub|prv|mgt)_[A-Za-z0-9]{38}$/);
+    expect(value).toMatch(/^(pub|prv|mgt|tmp)_[A-Za-z0-9]{38}$/);
     expect(value.startsWith(prefix)).toBe(true);
     expect(parseApiToken(value)).toBe(type);
   });

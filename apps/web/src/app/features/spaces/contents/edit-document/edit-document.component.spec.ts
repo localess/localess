@@ -84,7 +84,7 @@ describe('EditDocumentComponent', () => {
     const resolve = vi.fn().mockReturnValue(of({ assets: {}, links: {}, references: {} }));
     const updateDocumentData = vi.fn().mockReturnValue(of(undefined));
     const translateBatch = vi.fn().mockReturnValue(of({ items: [], failed: [] }));
-    const previewToken = vi.fn().mockReturnValue(of('token1'));
+    const temporaryToken = vi.fn().mockReturnValue(of('token1'));
     const isActionSave = vi.fn().mockReturnValue(false);
     const navigate = vi.fn();
     const success = vi.fn();
@@ -97,7 +97,7 @@ describe('EditDocumentComponent', () => {
       providers: [
         { provide: ContentService, useValue: { publish, unpublish, updateData: updateDocumentData, resolve } },
         { provide: TranslateService, useValue: { translateBatch } },
-        { provide: SpaceTokenService, useValue: { previewToken } },
+        { provide: SpaceTokenService, useValue: { temporaryToken } },
         { provide: HlmDialogService, useValue: { open } },
         { provide: NotificationService, useValue: { success, error, warning } },
         { provide: PlatformService, useValue: { isActionSave } },
@@ -136,7 +136,7 @@ describe('EditDocumentComponent', () => {
       updateDocumentData,
       resolve,
       translateBatch,
-      previewToken,
+      temporaryToken,
       isActionSave,
       navigate,
       success,
@@ -463,33 +463,33 @@ describe('EditDocumentComponent', () => {
   });
 
   describe('API links', () => {
-    it('openPublishedV1InNewTab() opens the link with the value of the system token', () => {
-      const { component, previewToken } = setup(documentOf({ _id: 'd1', _schema: 'root1' }));
+    it('openPublishedV1InNewTab() opens the link with a temporary token', () => {
+      const { component, temporaryToken } = setup(documentOf({ _id: 'd1', _schema: 'root1' }));
       const openSpy = vi.spyOn(window, 'open').mockImplementation(() => null);
 
       component.openPublishedV1InNewTab('en');
 
-      expect(previewToken).toHaveBeenCalledWith('space-1');
+      expect(temporaryToken).toHaveBeenCalledWith('space-1');
       expect(String(openSpy.mock.calls[0][0])).toContain('token=token1');
       openSpy.mockRestore();
     });
 
     it('openPublishedV1InNewTab() asks again on every click (a regenerated token is picked up)', () => {
-      const { component, previewToken } = setup(documentOf({ _id: 'd1', _schema: 'root1' }));
+      const { component, temporaryToken } = setup(documentOf({ _id: 'd1', _schema: 'root1' }));
       const openSpy = vi.spyOn(window, 'open').mockImplementation(() => null);
       component.openPublishedV1InNewTab('en');
-      previewToken.mockReturnValue(of('token2'));
+      temporaryToken.mockReturnValue(of('token2'));
 
       component.openPublishedV1InNewTab('en');
 
-      expect(previewToken).toHaveBeenCalledTimes(2);
+      expect(temporaryToken).toHaveBeenCalledTimes(2);
       expect(String(openSpy.mock.calls[1][0])).toContain('token=token2');
       openSpy.mockRestore();
     });
 
     it('openPublishedV1InNewTab() says when the token could not be read', () => {
-      const { component, previewToken, error } = setup(documentOf({ _id: 'd1', _schema: 'root1' }));
-      previewToken.mockReturnValue(throwError(() => new Error('403')));
+      const { component, temporaryToken, error } = setup(documentOf({ _id: 'd1', _schema: 'root1' }));
+      temporaryToken.mockReturnValue(throwError(() => new Error('403')));
 
       component.openPublishedV1InNewTab('en');
 
@@ -497,12 +497,12 @@ describe('EditDocumentComponent', () => {
     });
 
     it('openDraftV1InNewTab() opens the draft link with it', () => {
-      const { component, previewToken } = setup(documentOf({ _id: 'd1', _schema: 'root1' }));
+      const { component, temporaryToken } = setup(documentOf({ _id: 'd1', _schema: 'root1' }));
       const openSpy = vi.spyOn(window, 'open').mockImplementation(() => null);
 
       component.openDraftV1InNewTab('en');
 
-      expect(previewToken).toHaveBeenCalledWith('space-1');
+      expect(temporaryToken).toHaveBeenCalledWith('space-1');
       expect(String(openSpy.mock.calls[0][0])).toContain('version=draft');
       openSpy.mockRestore();
     });

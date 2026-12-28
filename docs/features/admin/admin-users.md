@@ -86,6 +86,14 @@ admin gave meanwhile is not undone by saving another global role.
   same: it applies again when the global role is lowered.
 - For an **admin** the rows are not shown ("An admin has full access to every space."). Their space roles are kept.
 
+### Tokens they may still have
+
+A user who managed the tokens of a space (Space Admin there, by either kind of role, or Admin) may still know their values, and
+[tokens work on](../../auth-tokens.md#who-created-a-token). So lowering that role in the edit dialog, **Disable** and **Delete** show
+a reminder (`ll-token-reminder`, `lostTokenAccess()` in `shared/models/token-reminder.model.ts`) with the spaces to check: up
+to three by name, or *every space* for a global role. **Delete** also says that *Created By* is empty on their tokens
+afterwards, so check first. Roles that never managed tokens show none.
+
 **The last active admin stays.** At least one user with the Admin role who is not disabled always remains: removing the role from the last one (their own included), disabling them or deleting them is refused with 409 *At least one active admin must remain*, which the list shows under the error toast. Disabled admins don't count. The server checks this with the active admins' rows locked (`UserRepository`), so two admins removing each other at once can't both succeed.
 
 **Admins only.** The route (`roleGuard(ADMINS)`) and every server route (`@RequireRole(ADMINS)`): there are no partial user managers. See [User Roles](../../frontend-permissions.md) for what each role may do.

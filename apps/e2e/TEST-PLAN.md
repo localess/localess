@@ -84,6 +84,7 @@ the UI, then the table (also after a reload), the API, and what the user can now
 | The admin can not disable themself | UI | ✅ `admin/users` |
 | Copy password reset link; the user sets a new password with it | UI (clipboard) + the user's browser | ✅ `admin/users` |
 | Delete a user (sign-in refused); cancelling keeps them | UI + API | ✅ `admin/users` @smoke |
+| Lowering, disabling or deleting a Space Admin reminds of the tokens of their spaces; a developer has none | UI + API | ✅ `admin/users` |
 | Email, display name and password of another user | Not a feature: the admin sets them when inviting; later only a reset link (the user changes their own in Me) | ➖ |
 | Users are for admins only: a developer has no Users link and the route sends them back; every other role gets 403 on every user route, nothing changed | UI + API | ✅ `admin/users`, `api/user-management` |
 | A viewer reads the space without settings, writing actions or admin area; guards redirect elsewhere | UI | ✅ `auth/permissions` |
@@ -144,7 +145,7 @@ the CDN where a setting changes what it serves).
 | Environments: reorder with Move Up / Move Down; `(default)` follows the first; search (name, URL) and sort by name on the server, the default staying the space's first | UI + API | ✅ `space/environments` |
 | Access tokens: public token works on the CDN API | UI + API | ✅ `space/tokens` @smoke |
 | Management token shown once, must be acknowledged | UI | ✅ `space/tokens` |
-| The system token: listed without its value, only regenerated; the old value is cut off | UI + API + CDN | ✅ `space/tokens` |
+| Created By: names who created a token, says live when they are no Space Admin any more, and changes to who regenerated it | UI (two users) + API | ✅ `space/tokens` |
 | Regenerate cuts off the old value; delete removes access | UI + API | ✅ `space/tokens` |
 | Edit a token's name and Cache TTL (300 s, then No Cache); the value is kept | UI + CDN redirect `Cache-Control` | ✅ `space/tokens` |
 | Token Form: a name under 3 characters is refused (Save stays disabled); a valid name saves | UI + API | ✅ `space/token-validation` |
@@ -191,7 +192,7 @@ German, French, 10,000 generated keys, nothing published (`support/large-transla
 
 | Scenario | How | Status |
 |---|---|---|
-| A new space: published refused in every locale (404), the draft (the system token) has the generated values | CDN + API | ✅ `translations/large-space` |
+| A new space: published refused in every locale (404), the draft (a temporary token) has the generated values | CDN + API | ✅ `translations/large-space` |
 | Search a German value in German finds its page's 10 keys; in English, none | UI | ✅ `translations/large-space` |
 | Filter by label (`cta`), by status (Untranslated, Partially Translated, Translated) over the template's gaps | UI | ✅ `translations/large-space` |
 | Tree of 10,000 keys: 20 sections at the top; a search opens section → page → its 10 keys; collapse | UI | ✅ `translations/large-space` |
@@ -279,7 +280,8 @@ receives). Specs in `tests/contents/`.
 | **Delivery**: CDN `/links` (published, draft, per folder and kind) | API | ✅ `contents/delivery` |
 | `content.published` webhook with id and full slug | UI + webhook receiver | ✅ `contents/delivery` |
 | Live updates in the list | UI + API | ✅ `contents/delivery` |
-| Draft / Published JSON open the CDN with the space's system token | UI (popup) | ✅ `contents/delivery` |
+| Draft / Published JSON open the CDN with a temporary token each (`tmp_…`), `no-store`, never listed under Access Tokens (expiry: the server's tests) | UI (popup) + CDN + API | ✅ `contents/delivery` |
+| A link opened by an editor needs no session, is refused by the Management API, and ends when the editor's account is deleted | UI (popup) + CDN | ✅ `contents/delivery` |
 | **Visual Editor**: the environment URL per document and locale | UI + a local site | ✅ `contents/visual-editor` |
 | A synced page follows typing live; a click on it focuses the field | UI + a local site with `sync-v1.js` | ✅ `contents/visual-editor` @smoke |
 | A link, a reference and an image picked in the form resolve on the page before a save; one request per pick, none for typing | UI + a local site showing the lists sent with each edit | ✅ `contents/visual-editor` |
@@ -406,6 +408,7 @@ text file N is N bytes), `Nested/Deep`, `Empty`, a `Gallery` document (`support/
 | Members: an email nobody has, and a user who has a space role already, are refused in the dialog | UI + API | ✅ `space/members` |
 | Members: a global role is listed and stays; a higher space role is given on top and taken away; no buttons for a global Space Admin | UI + API | ✅ `space/members` |
 | Members: a space admin who removes themself leaves the space | UI | ✅ `space/members` |
+| Members: removing or lowering a Space Admin names the management tokens they created, the toast leads to Access Tokens; nothing for an editor | UI + API | ✅ `space/members` |
 | A publish moves `cv` (translations, contents by id and slug); an edit alone doesn't; the old `cv` is redirected, never served; the versioned 200 is cached a week, without ETag | API (`maxRedirects: 0`) | ✅ `api/cdn-caching` @smoke |
 | Drafts: an edit moves the draft `cv` only; drafts are cached like published versions; a TTL-0 token's redirects are `no-cache`, drafts too | API | ✅ `api/cdn-caching` |
 | 404 caching: an unpublished document 10 minutes; translations never published: no `Cache-Control` | API | ✅ `api/cdn-caching` |
@@ -422,7 +425,7 @@ text file N is N bytes), `Nested/Deep`, `Empty`, a `Gallery` document (`support/
 |---|---|---|
 | No uncaught or reported errors on any page under test | `page` fixture | ✅ |
 | Accessibility scan of the sign-in page, a space's pages, admin and profile | `@axe-core/playwright`, WCAG 2 A / AA, fails on serious / critical | ✅ `a11y/pages` |
-| Accessibility scan of dialogs (each has a name, then scanned on its own): Add Translation, Add Document / Folder, Create new Schema, asset folder and file dialogs, image preview, Token Form and the token secret, Add Locale, Add Member, a confirmation, Edit Environment, Edit Webhook, the webhook signing secret, User Invite / Edit (with a space role), Create / Edit Space, the Me dialogs | `a11y/pages`, axe `include('[role="dialog"]')` | ✅ `a11y/pages` |
+| Accessibility scan of dialogs (each has a name, then scanned on its own): Add Translation, Add Document / Folder, Create new Schema, asset folder and file dialogs, image preview, Token Form and the token secret, Add Locale, Add Member, Remove Member with the token reminder, a confirmation, Edit Environment, Edit Webhook, the webhook signing secret, User Invite / Edit (with a space role), Create / Edit Space, the Me dialogs | `a11y/pages`, axe `include('[role="dialog"]')` | ✅ `a11y/pages` |
 | Accessibility scan of the Visual Editor (not the customer site in it), a webhook's page, Danger Zone, Forgot password and the reset-link page | `a11y/pages` | ✅ `a11y/pages` |
 | Cancelling a destructive confirmation changes nothing: Delete All Translations, Regenerate / Delete Token, Delete Locale, Change Default Locale, Delete Environment, Delete Webhook, Disable User, Delete Folder (contents, assets), Unpublish Document | UI (Cancel) → reload, API equal to the pre-check (and the CDN) | ✅ `confirmations/cancel` |
 | Cancelling a form dialog saves nothing: Token Edit, Webhook Edit, Edit Environment, Add Locale, User Edit, Update Email, Edit Translation | UI → reload, API | ✅ `confirmations/cancel` |

@@ -58,7 +58,7 @@ in implicitly:
 | List | Roles | Guards |
 |---|---|---|
 | `ANY_ROLE` | all five | a space and what is in it: reading contents, assets, translations and the schemas they are made of (the Schemas section is for `DEVELOPERS`); the Dashboard |
-| `CONTENT_WRITERS` | Admin, Space Admin, Developer, Editor | contents, assets, translations (values, keys, labels, delete), publishing, Translate Locale, machine translation, Unsplash, the preview links (`POST …/preview-token`), a task's page (each role sees the kinds it may start) |
+| `CONTENT_WRITERS` | Admin, Space Admin, Developer, Editor | contents, assets, translations (values, keys, labels, delete), publishing, Translate Locale, machine translation, Unsplash, the preview links (`POST …/temporary-tokens`), a task's page (each role sees the kinds it may start) |
 | `DEVELOPERS` | Admin, Space Admin, Developer | schemas (the section, write, import/export), translations import/export |
 | `SPACE_ADMINS` | Admin, Space Admin | Space Settings, tokens, members, webhooks, regenerating asset metadata, delete all translations |
 | `ADMINS` | Admin | users, Admin → Spaces (list, create, delete), integrations, the Firebase import |
@@ -130,8 +130,8 @@ opened from its **View task** link or the toast at its end, see [Tasks](features
 ```
 
 A control that calls an endpoint is shown to the roles that endpoint lets in. The **Draft / Published *locale* JSON**
-items (Translations and the document editor, More menu) and Contents → More → **Links** open the CDN API with the space's
-[system token](auth-tokens.md#the-system-token) (`POST …/preview-token`, `CONTENT_WRITERS`), so they are
+items (Translations and the document editor, More menu) and Contents → More → **Links** open the CDN API with a
+[temporary token](auth-tokens.md#temporary-tokens) (`POST …/temporary-tokens`, `CONTENT_WRITERS`), so they are
 `'CONTENT_WRITERS' | hasRole`; a More button whose menu would be empty for the role is not shown (Contents and Translations for
 a viewer).
 

@@ -40,7 +40,7 @@
         Publish
       </button>
     }
-    <!-- A viewer has none of its items (the JSON ones open with the space's system token). -->
+    <!-- A viewer has none of its items (the JSON ones open with a temporary token). -->
     @if ('CONTENT_WRITERS' | hasRole | async) {
       <button hlmBtn size="icon" variant="ghost" aria-label="More" [hlmDropdownMenuTrigger]="extraMenu">
         <ng-icon hlm size="sm" name="lucideEllipsisVertical" />

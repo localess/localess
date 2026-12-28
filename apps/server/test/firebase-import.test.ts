@@ -155,11 +155,9 @@ describe('Firebase import run', () => {
       environments: [{ id: expect.stringMatching(UUID_V7), name: 'Preview', url: 'https://preview.example.com' }],
     });
 
-    // Tokens are not imported (the migration API does not give them): the space gets its own system token.
+    // Tokens are not imported (the migration API does not give them): the space starts without any, as a new one.
     expect(FIREBASE_IMPORT_STAGES).not.toContain('tokens');
-    const spaceTokens = await t.db.select().from(tokens).where(eq(tokens.spaceId, space.id));
-    expect(spaceTokens).toHaveLength(1);
-    expect(spaceTokens[0]).toMatchObject({ type: 'preview', name: 'System Preview Token', system: true });
+    expect(await t.db.$count(tokens, eq(tokens.spaceId, space.id))).toBe(0);
     const [hook] = await t.db.select().from(webhooks).where(eq(webhooks.spaceId, space.id));
     expect(hook.enabled).toBe(false);
     // Stored sealed, bound to the webhook.

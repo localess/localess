@@ -66,10 +66,13 @@ go through Admin → Users before or right after the upgrade:
   Users and Space Settings → Members now also give a role in a single space; the higher of the two applies. To keep someone
   to one space, set their global role to None and give them a role there ([User Roles](../frontend-permissions.md)).
 - **Schemas is for developers.** Editors and viewers no longer see the section; content forms work as before.
-- **Editors get the preview links:** Links, Draft JSON and Published JSON. They open with a token of the space's own, the
-  **System Preview Token**, which a space gets when the first link is opened. Your existing tokens don't change.
-- **A new space has no token for your website.** It starts with the system token only: create a Public or Preview token in
-  Space Settings → Access Tokens. A script that looked for the *Auto Generated Preview Token* of a new space finds none.
+- **Editors get the preview links:** Links, Draft JSON and Published JSON. Each opens with a
+  token of its own that ends after an hour, so a link saved or sent to someone stops working; open it again from the app. To
+  read drafts from a script or a site, use a Preview token. Your existing tokens don't change.
+- **A new space has no tokens.** Create a Public or Preview token for your website in Space Settings → Access Tokens. A script that looked for the *Auto Generated Preview Token* of a new space finds none.
+- **Access Tokens shows who created a token**, from the upgrade on: tokens you already have show `—` until they are
+  regenerated. Taking the Space Admin role from someone now reminds you of the tokens they may still have; no token
+  stops working by itself.
 - **Webhooks moved** to Space Settings → Webhooks; old links redirect. The **Open API** page is gone: the CLI and
   `GET /api/management/v1/spaces/:spaceId/open-api` still give the document. **Tasks** has no menu item: open a task from
   its progress bar or its message.

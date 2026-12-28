@@ -1,4 +1,6 @@
 import { DIALOG_WIDTH_LG } from '@shared/components/dialog/dialog-width';
+import { TokenReminder } from '@shared/models/token-reminder.model';
+import { Observable } from 'rxjs';
 
 export interface ConfirmationDialogContext {
   title: string;
@@ -16,6 +18,8 @@ export interface ConfirmationDialogContext {
    * `true`.
    */
   confirmable?: boolean;
+  /** Shown below the text once it answers: the action takes token access away from someone. */
+  tokenReminder?: Observable<TokenReminder>;
 }
 
 export type ConfirmationDialogVariant = 'primary' | 'destructive';

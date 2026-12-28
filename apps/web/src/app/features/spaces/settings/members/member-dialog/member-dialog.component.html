@@ -32,6 +32,9 @@
       {{ hint }}
     </p>
   }
+  @if (tokensToCheck() && tokenReminder()) {
+    <ll-token-reminder [reminder]="tokenReminder()!" />
+  }
 </form>
 <hlm-dialog-footer>
   <button hlmBtn variant="outline" hlmDialogClose>Cancel</button>

@@ -3,6 +3,9 @@
 </hlm-dialog-header>
 <div class="max-h-[60vh] overflow-x-hidden overflow-y-auto">
   <ll-user-access [form]="form" [userSpaces]="userSpaces" />
+  @if (tokenReminder(); as reminder) {
+    <ll-token-reminder class="mt-4" [reminder]="reminder" />
+  }
 </div>
 <hlm-dialog-footer>
   <button hlmBtn variant="outline" hlmDialogClose>Cancel</button>

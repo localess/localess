@@ -1,7 +1,8 @@
-import { cancel } from '../pages/dialogs';
+import { cancel, dialog, tokenReminder } from '../pages/dialogs';
 import { MembersPage } from '../pages/members.page';
-import { expectToast } from '../pages/notifications';
+import { dismissConfirmation, expectToast } from '../pages/notifications';
 import { Shell } from '../pages/shell.page';
+import { createManagementToken, tokensOf, TokensPage } from '../pages/tokens.page';
 import { expect, test } from '../support/fixtures';
 
 /** A changed role ends the change stream; the browser opens it again after a few seconds. */
@@ -117,5 +118,52 @@ test.describe('Space Settings → Members', () => {
 
     await expect(page).toHaveURL(/\/features\/welcome/, APPLIES_WITHIN);
     await expect(new Shell(page).navLink('Settings')).toHaveCount(0);
+  });
+
+  test('a Space Admin who is lowered or removed: the dialogs name the management tokens they created, the toast leads there', async ({
+    page,
+    api,
+    space,
+    createUser,
+    signInAs,
+  }) => {
+    const user = await createUser({ displayName: 'Mia Berger', role: null, spaceMembers: [{ spaceId: space.id, role: 'space_admin' }] });
+    await createManagementToken(await signInAs(user), space.id, 'CI pipeline');
+    // Someone else's is not named.
+    await api.createToken(space.id, { name: 'Not theirs', type: 'management' });
+    const members = new MembersPage(page);
+    await members.goto(space.id, user.email);
+
+    // Removing: named, with the hint to tell it by. Cancelled: nothing changed.
+    await members.button(user.email, 'Remove').click();
+    const remove = await dialog(page, 'Remove Member');
+    await expect(tokenReminder(remove)).toContainText('Mia Berger created these management tokens and may still have them.');
+    await expect(tokenReminder(remove).getByRole('listitem')).toHaveText([/CI pipeline.*mgt_/]);
+    await dismissConfirmation(page, 'Remove Member');
+    await expect(await members.roleCell(user.email)).toHaveText('Space Admin');
+
+    // Lowering: only once a lower role is chosen.
+    const form = await members.openEdit(user.email);
+    await expect(members.role(form)).toHaveText('Space Admin');
+    await expect(tokenReminder(form)).toHaveCount(0);
+    await members.chooseRole(form, 'Editor');
+    await expect(tokenReminder(form).getByRole('listitem')).toHaveText([/CI pipeline/]);
+    await form.getByRole('button', { name: 'Save' }).click();
+    await expect(form).toBeHidden();
+    await expect(await members.roleCell(user.email)).toHaveText('Editor');
+
+    // The toast leads to the tokens, which work on: it is for the space admin to say which go.
+    await page.getByRole('button', { name: 'Access Tokens' }).click();
+    await expect(page).toHaveURL(new RegExp(`/spaces/${space.id}/settings/tokens$`));
+    await expect(await new TokensPage(page).createdByCell('CI pipeline')).toContainText('No longer a Space Admin');
+    expect((await tokensOf(api, space.id)).map(it => it.name).sort()).toEqual(['CI pipeline', 'Not theirs']);
+
+    // An editor has no tokens to give back: no reminder.
+    await members.goto(space.id, user.email);
+    await members.button(user.email, 'Remove').click();
+    const removeEditor = await dialog(page, 'Remove Member');
+    await expect(removeEditor).toContainText('They can no longer open this space.');
+    await expect(tokenReminder(removeEditor)).toHaveCount(0);
+    await dismissConfirmation(page, 'Remove Member');
   });
 });

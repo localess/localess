@@ -8,14 +8,14 @@ import { translationByKey, translationCount } from '../support/translations';
 
 // A prepared space: the "Translations (large)" test template, 10,000 keys in English, German and French, nothing
 // published (support/large-translations.ts). Each test gets its own copy. Pre-check → action (UI) → post-check (the
-// UI, after a reload, the API, and the CDN with the space's own system token).
+// UI, after a reload, the API, and the CDN with a temporary token).
 test.use({ spaceTemplate: LARGE.template });
 
 const sortedKeys = (translations: TranslationsPage) => async () => (await translations.visibleKeys()).sort();
 
-/** The CDN translations of a locale, published or draft, read with the space's preview token. */
+/** The CDN translations of a locale, published or draft, read with a temporary token. */
 async function cdn(request: APIRequestContext, api: AppApi, spaceId: string, locale: string, version?: 'draft') {
-  const token = await api.previewToken(spaceId);
+  const token = await api.temporaryToken(spaceId);
   const response = await request.get(
     `/api/cdn/v1/spaces/${spaceId}/translations/${locale}?token=${token}${version ? `&version=${version}` : ''}`,
   );

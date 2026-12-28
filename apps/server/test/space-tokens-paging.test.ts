@@ -5,8 +5,9 @@ import { api, createTestApp, TestApp, userWithAccess } from './test-app.js';
 
 type Listed = { items: { id: string; name: string; type: string; hint: string }[]; page: number; size: number; total: number };
 
-/** Tokens in the order they are added (the space's own preview token comes first: created with the space). */
+/** Tokens in the order they are added. */
 const ADDED = [
+  { name: 'Staging', type: 'preview' },
   { name: 'Website', type: 'public' },
   { name: 'ci', type: 'management' },
   { name: 'Preview site', type: 'preview' },
@@ -20,7 +21,7 @@ describe('app API: space tokens, one page at a time', () => {
   let reader: ReturnType<typeof api>;
   let spaceId: string;
   let base: string;
-  /** Oldest first: the system token, then ADDED. */
+  /** Oldest first, as ADDED. */
   const ids: string[] = [];
 
   beforeAll(async () => {
@@ -31,7 +32,6 @@ describe('app API: space tokens, one page at a time', () => {
     reader = api(t, await userWithAccess(t, 'reader@example.com', { role: 'viewer' }));
     spaceId = (await admin.post('/api/app/spaces', { name: 'Tokens' })).json().id;
     base = `/api/app/spaces/${spaceId}/tokens`;
-    ids.push((await manager.get(base)).json().items[0].id);
     for (const token of ADDED) ids.push((await manager.post(base, token)).json().id);
   });
 
@@ -43,7 +43,7 @@ describe('app API: space tokens, one page at a time', () => {
     return response.json();
   };
   const idsOf = (page: Listed) => page.items.map(it => it.id);
-  /** The ids at these positions (0: the system token, then ADDED). */
+  /** The ids at these positions of ADDED. */
   const at = (...indexes: number[]) => indexes.map(index => ids[index]);
 
   it('answers the newest first, with the total', async () => {
@@ -60,11 +60,11 @@ describe('app API: space tokens, one page at a time', () => {
   });
 
   it('sorts by name whatever the case or by type, both ways; equal values by id', async () => {
-    // ci, Preview site, System…, Website (the one added first: the lower id), Website.
+    // ci, Preview site, Staging, Website (the one added first: the lower id), Website.
     expect(idsOf(await list('?sort=name&direction=asc'))).toEqual(at(2, 3, 0, 1, 4));
     // Ties stay by id whatever the direction.
     expect(idsOf(await list('?sort=name&direction=desc'))).toEqual(at(1, 4, 0, 3, 2));
-    // management, preview (the system one first), public.
+    // management, preview (Staging first), public.
     expect(idsOf(await list('?sort=type&direction=asc'))).toEqual(at(2, 0, 3, 1, 4));
     expect(idsOf(await list('?sort=createdAt&direction=asc'))).toEqual(ids);
   });

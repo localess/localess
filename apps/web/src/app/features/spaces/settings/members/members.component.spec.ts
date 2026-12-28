@@ -8,6 +8,7 @@ import { HlmDialogService } from '@spartan-ng/helm/dialog';
 import { of, throwError } from 'rxjs';
 import { vi } from 'vitest';
 
+import { MemberTokenReminderService } from './member-token-reminder.service';
 import { MembersComponent, toMemberRow } from './members.component';
 import { SpaceMemberService } from './space-member.service';
 
@@ -40,6 +41,8 @@ describe('toMemberRow()', () => {
   });
 });
 
+const TO_TOKENS = { action: { type: 'route', label: 'Access Tokens', link: '/features/spaces/space-1/settings/tokens' } };
+
 describe('MembersComponent', () => {
   function setup(users: User[] = [], failLoad = false) {
     const findAll = vi
@@ -49,10 +52,13 @@ describe('MembersComponent', () => {
     const success = vi.fn();
     const error = vi.fn();
     const open = vi.fn();
+    const reminder$ = of({ title: 'T', text: 'x' });
+    const findReminder = vi.fn().mockReturnValue(reminder$);
     TestBed.overrideComponent(MembersComponent, { set: { template: '<table llTableSort></table><ll-paginator [length]="0" />' } });
     TestBed.configureTestingModule({
       providers: [
         { provide: SpaceMemberService, useValue: { findAll, remove } },
+        { provide: MemberTokenReminderService, useValue: { find: findReminder } },
         { provide: NotificationService, useValue: { success, error } },
         { provide: HlmDialogService, useValue: { open } },
         {
@@ -64,7 +70,7 @@ describe('MembersComponent', () => {
     });
     const fixture = TestBed.createComponent(MembersComponent);
     fixture.detectChanges();
-    return { component: fixture.componentInstance, findAll, remove, success, error, open };
+    return { component: fixture.componentInstance, findAll, remove, success, error, open, findReminder, reminder$ };
   }
 
   it('lists the members of the selected space', () => {
@@ -101,27 +107,38 @@ describe('MembersComponent', () => {
     expect(open).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ context: { spaceId: 'space-1' } }));
     expect(success).not.toHaveBeenCalled();
 
-    open.mockReturnValue({ closed$: of(true) });
+    open.mockReturnValue({ closed$: of({ tokensToCheck: false }) });
     component.openAddDialog();
-    expect(success).toHaveBeenCalledWith('Member has been added.');
+    expect(success).toHaveBeenCalledWith('Member has been added.', undefined);
   });
 
   it('openEditDialog() passes both roles', () => {
     const { component, open, success } = setup();
-    open.mockReturnValue({ closed$: of(true) });
+    open.mockReturnValue({ closed$: of({ tokensToCheck: false }) });
 
-    component.openEditDialog(toMemberRow(user('viewer', 'editor')));
+    component.openEditDialog(toMemberRow(user('viewer', 'editor', { displayName: 'Mia' })));
 
     expect(open).toHaveBeenCalledWith(
       expect.anything(),
       expect.objectContaining({
         context: {
           spaceId: 'space-1',
-          member: { userId: 'u1', email: 'member@example.com', globalRole: 'viewer', spaceRole: 'editor' },
+          member: { userId: 'u1', email: 'member@example.com', displayName: 'Mia', own: false, globalRole: 'viewer', spaceRole: 'editor' },
         },
       }),
     );
-    expect(success).toHaveBeenCalledWith('Member has been updated.');
+    expect(success).toHaveBeenCalledWith('Member has been updated.', undefined);
+  });
+
+  it('openEditDialog() leads to the tokens when the member was a Space Admin; not for oneself, who can not open them any more', () => {
+    const { component, open, success } = setup();
+    open.mockReturnValue({ closed$: of({ tokensToCheck: true }) });
+
+    component.openEditDialog(toMemberRow(user(undefined, 'space_admin')));
+    expect(success).toHaveBeenLastCalledWith('Member has been updated.', TO_TOKENS);
+
+    component.openEditDialog(toMemberRow(user(undefined, 'space_admin', { id: 'me' })));
+    expect(success).toHaveBeenLastCalledWith('Member has been updated.', undefined);
   });
 
   describe('openRemoveDialog()', () => {
@@ -151,7 +168,29 @@ describe('MembersComponent', () => {
       open.mockReturnValue({ closed$: of(true) });
       component.openRemoveDialog(toMemberRow(user(undefined, 'editor')));
       expect(remove).toHaveBeenCalledWith('space-1', 'u1');
-      expect(success).toHaveBeenCalledWith("The space role of 'member@example.com' has been removed.");
+      expect(success).toHaveBeenCalledWith("The space role of 'member@example.com' has been removed.", undefined);
+    });
+
+    it('reminds of the tokens of a Space Admin, and leads to them afterwards', () => {
+      const { component, open, success, findReminder, reminder$ } = setup();
+      open.mockReturnValue({ closed$: of(true) });
+
+      component.openRemoveDialog(toMemberRow(user('viewer', 'space_admin', { displayName: 'Mia' })));
+
+      expect(findReminder).toHaveBeenCalledWith('space-1', expect.objectContaining({ id: 'u1', displayName: 'Mia', own: false }));
+      expect(open.mock.calls[0]![1].context.tokenReminder).toBe(reminder$);
+      expect(success).toHaveBeenCalledWith(expect.any(String), TO_TOKENS);
+    });
+
+    it('does not remind for a lower role, nor where the global role still opens the tokens', () => {
+      const { component, open, findReminder } = setup();
+      open.mockReturnValue({ closed$: of(undefined) });
+
+      component.openRemoveDialog(toMemberRow(user(undefined, 'developer')));
+      component.openRemoveDialog(toMemberRow(user('space_admin', 'space_admin')));
+
+      expect(findReminder).not.toHaveBeenCalled();
+      expect(open.mock.calls.map(it => 'tokenReminder' in it[1].context)).toEqual([false, false]);
     });
 
     it('notifies a failure', () => {

@@ -57,11 +57,34 @@ describe('SpaceTokenService', () => {
     subscription.unsubscribe();
   });
 
-  it('previewToken() asks the server every time (no cache), so a regenerated token is picked up', async () => {
+  it('findAll() refetches when a member changes: who created a token may be no Space Admin any more', async () => {
+    vi.useFakeTimers();
+    const subscription = setup().findAll('space-1', new HttpParams()).subscribe();
+    http.expectOne(BASE).flush(pageOf([]));
+
+    events.next({ spaceId: 'space-1', entity: 'space_members', id: 'u1', op: 'updated' });
+    await vi.advanceTimersByTimeAsync(200);
+    http.expectOne(BASE).flush(pageOf([]));
+    subscription.unsubscribe();
+  });
+
+  it('findManagementOf() asks for the management tokens one user created', async () => {
+    const result = firstValueFrom(setup().findManagementOf('space-1', 'u1', 5));
+    const request = http.expectOne(it => it.method === 'GET' && it.url === BASE);
+    expect(request.request.params.get('createdById')).toBe('u1');
+    expect(request.request.params.get('type')).toBe('management');
+    expect(request.request.params.get('size')).toBe('5');
+    request.flush(pageOf([{ id: 't1' }]));
+    expect((await result).items).toHaveLength(1);
+  });
+
+  it('temporaryToken() asks for a new one every time (no cache)', async () => {
     const service = setup();
-    for (const value of ['prv_old', 'prv_new']) {
-      const result = firstValueFrom(service.previewToken('space-1'));
-      http.expectOne({ method: 'POST', url: '/api/app/spaces/space-1/preview-token' }).flush({ token: value });
+    for (const value of ['tmp_one', 'tmp_two']) {
+      const result = firstValueFrom(service.temporaryToken('space-1'));
+      http
+        .expectOne({ method: 'POST', url: '/api/app/spaces/space-1/temporary-tokens' })
+        .flush({ token: value, expiresAt: '2026-01-01T00:00:00.000Z' });
       expect(await result).toBe(value);
     }
   });

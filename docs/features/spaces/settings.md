@@ -183,14 +183,17 @@ dialogs in `features/spaces` now follow this pattern (the delete confirmation in
 ## TokensComponent
 
 Create and manage API tokens ([Auth Tokens](../../auth-tokens.md)), displayed in an `ll-table` with columns `hint`, `name`, `type`,
-`cacheTtl`, `updatedAt`, `actions` (`displayedColumns` in `tokens.component.ts`). A new space already has one token, its
-[system token](../../auth-tokens.md#the-system-token), which has a *System* badge and only **Regenerate**. The table is one page from the server (`PagedList`, `SpaceTokenService.findAll`,
+`cacheTtl`, `createdBy`, `updatedAt`, `actions` (`displayedColumns` in `tokens.component.ts`). A new space has none.
+The table is one page from the server (`PagedList`, `SpaceTokenService.findAll`,
 `GET …/tokens?page=&size=&sort=&direction=&search=`), newest first unless sorted by Name or Updated At; the search box
-matches the name or the hint. It reloads on every `tokens` change event.
+matches the name or the hint. It reloads on every `tokens` and `space_members` change event.
 
 - **Token** shows the `hint` (prefix and last 4 characters, e.g. `mgt_…aB3x`), never the whole value.
 - **Type** is a badge (icon and label from `TOKEN_TYPE_INFO`, `shared/models/token.model.ts`), its description as tooltip.
 - **Cache TTL** shows `—` for management tokens, which are never cached.
+- **Created By** names who created the token or regenerated it last, with *No longer a Space Admin* or *Account disabled* below when
+  they should not have its value any more; `—` when it is not known ([Auth Tokens](../../auth-tokens.md#who-created-a-token)).
+  Hidden in a narrow table, as Updated At is.
 
 **Token dialog** (`token-dialog/`): name, the type as choice cards (`hlm-radio-group`, the same markup as the template choice in
 Admin → Spaces → Create), one card per type with where to use it, and the Cache TTL field for Public and Preview only. The type
@@ -244,10 +247,15 @@ included. It reloads on `space_members` change events; a changed global role sho
   Admin: there is no higher role to give.
 - **Remove** (bin) takes the space role away, after a confirmation that says what is left: nothing, or the global role. A
   space admin may remove themself and then leaves the space.
+- **Tokens they may still have.** Removing a Space Admin, or choosing a lower role for one, shows a reminder in the dialog
+  (`ll-token-reminder`): the space's tokens keep working, and the management tokens this person created are named, five at
+  most, with their hints (`MemberTokenReminderService`). The toast afterwards has an **Access Tokens** button, except for
+  one's own role, which no longer opens that page. Nothing is shown for a lower role, or while the global role still
+  manages tokens.
 
 A global role changes only in [Admin → Users](../admin/admin-users.md).
 
-**Services:** `SpaceMemberService`, `NotificationService`, `HlmDialogService`, `SpaceStore`, `UserStore`
+**Services:** `SpaceMemberService`, `MemberTokenReminderService`, `NotificationService`, `HlmDialogService`, `SpaceStore`, `UserStore`
 
 ---
 

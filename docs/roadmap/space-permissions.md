@@ -1,7 +1,6 @@
-# Space permissions: a role per space (phases 1 to 4 of 5 done)
+# Space permissions: a role per space (done)
 
-> Status: phases 1 (server, shared contract), 2 (web, role per space), 3 (screens) and 4 (sections and links) built
-> 2026-12-28; phase 5 to do (see [Phases](#phases)). "Today" below is what it was before phase 1. Decided since: the member list shows everyone with
+> Status: all five [phases](#phases) built, 2026-12-28; not released yet. "Today" below is what it was before phase 1. Decided since: the member list shows everyone with
 > access, admins and others with a global role included; the two roles are called **global role** and **space role**.
 > Related: [User Roles](../frontend-permissions.md) ·
 > [Admin → Users](../features/admin/admin-users.md) · [Space Settings](../features/spaces/settings.md) ·
@@ -120,24 +119,21 @@ What the sidebar shows in a space:
 - **A developer who builds a site** gets its token, the CLI's management token and a new Visual Editor environment from a
   Space Admin. The role's description in Admin → Users ("Builds the site… Space Settings…") changes with it.
 
-### Preview links and the system token
+### Preview links
 
-*Links*, *Draft JSON* and *Published JSON* open the CDN API with a token. Today the web takes the newest preview or public
+*Links*, *Draft JSON* and *Published JSON* open the CDN API with a token. Until now the web took the newest preview or public
 token of the list, which only those who manage tokens may read, and which anyone managing them can delete.
 
-- **`tokens.system`** (boolean, default false; at most one per space, a partial unique index; type `preview`) marks the one
-  the app uses for these links. The name is no marker: it can be changed.
-- `POST /spaces/:spaceId/preview-token` (`CONTENT_WRITERS`) answers its value, creating the token when the space has none.
-  Editors and developers get this value and not the token list.
-- The list shows it with a *System* badge. It can be regenerated, not renamed or deleted, and its value is not offered for
-  copying: a website uses a token of its own, so regenerating this one (someone left) breaks no site.
-- Its `cacheTtl` is 0, so a link opened right after a save shows the save.
-- **New spaces** start with this token only, instead of the ordinary "Auto Generated Preview Token". **Existing spaces** get
-  one when a link is first opened; their auto-generated token stays an ordinary one, since sites may use it.
+They open with a **[temporary token](../auth-tokens.md#temporary-tokens)** instead: one for each click, for one hour, given to
+editors and up. A new space starts without tokens.
+
+> Phase 4 first gave each space a *System Preview Token* for this (`tokens.system`). Phase 5 replaced it before any release: a
+> value that never expires, known to every editor who opened a link, would have needed regenerating whenever one left, and
+> the token list would have had a row with rules of its own.
 
 ## Database
 
-One new table, `tokens.system`, and `users.role` with `space_admin` and without `translator`.
+Two new tables (`space_members` and `temporary_tokens`), `tokens.created_by_id`, and `users.role` with `space_admin` and without `translator`.
 
 ```ts
 /** A user's role in one space, on top of `users.role` (their global role): the higher one applies. */
@@ -321,7 +317,10 @@ the sites and scripts using them must go on working. A former Space Admin may st
 - That names the management tokens someone holds, since their value is shown once, to whoever creates or regenerates them:
   regenerating sets the column too. Other public and preview tokens can be read by every Space Admin of the space, so
   *Created by* does not say who knows them.
-- Removing a Space Admin, or lowering their role, reminds whoever does it to check the tokens.
+- Removing a Space Admin, or lowering their role, reminds whoever does it to check the tokens. Members names the management
+  tokens the person created and its toast leads to Access Tokens; Admin → Users (lowering, disabling, deleting) names the
+  spaces. Nobody is reminded for an editor or a developer, who never saw a token.
+- No token is ended by itself: only the space knows which site uses it.
 
 ## Tests
 
@@ -332,8 +331,9 @@ the sites and scripts using them must go on working. A former Space Admin may st
   user or the space removes the rows; an unknown space rolls the user's whole change back.
 - **`app-events.test.ts`:** no event of space B on either stream; a stream ends when the space role changes or goes.
 - **Members:** a Space Admin manages their own space only, never a global role; an unknown email is a 404.
-- **System token:** one per space, also when two links are opened at once; not renamed, not deleted; an editor gets its
-  value and no list, a viewer neither; an existing space's auto-generated token is untouched.
+- **Temporary tokens:** drafts and published of their own space only, refused by the Management API, `no-store`, 401 after the
+  hour and once the user is deleted; an editor gets one and no list, a viewer neither.
+- **Creators:** set on create and on regenerate, empty once the user is deleted; the note follows both kinds of role.
 - **Migration:** a translator comes out a viewer.
 - **`tasks-roles.test.ts`:** task kinds follow the role in the space.
 - **e2e:** `role-matrix.spec.ts` gets principals with a role in one space (their space passes by role, another answers
@@ -353,9 +353,9 @@ admins have preview links.
 3. **Screens (done):** user dialogs and list, Members tab, Me. Docs: User Roles, Admin → Users, Space Settings, upgrade notes, and
    `docs/concepts.md`.
 4. **Sections and links (done):** Webhooks into Space Settings, Open API and the Developers group out, the Tasks item out, the
-   system token, the read-only screens. The Visual Editor tells the page that the user only reads (`readOnly` on
+   preview links for editors, the read-only screens. The Visual Editor tells the page that the user only reads (`readOnly` on
    `enterSchema`), so the page shows no toolbar on the selected block.
-5. **Tokens:** `created_by_id`, the column, the reminder.
+5. **Tokens (done):** `created_by_id`, the column, the reminders, temporary tokens for the preview links.
 
 ## Left out of the first version
 

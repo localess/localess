@@ -37,10 +37,8 @@ describe('first admin', () => {
       locales: [{ id: 'en', name: 'English' }],
       defaultLocale: { id: 'en', name: 'English' },
     });
-    // Like every new space, the starter space has its system token.
-    const spaceTokens = await t.db.select().from(tokens);
-    expect(spaceTokens).toHaveLength(1);
-    expect(spaceTokens[0]).toMatchObject({ spaceId: spaceRows[0].id, type: 'preview', name: 'System Preview Token', system: true });
+    // Like every new space, the starter space has no API token yet.
+    expect(await t.db.$count(tokens)).toBe(0);
     await expect(login(t, 'root@example.com', 'root-pass')).resolves.toContain('localess_session=');
     // The password sits in the container's environment: it must be replaced at first sign-in.
     expect(await t.db.select({ required: userCredentials.passwordChangeRequired }).from(userCredentials)).toEqual([{ required: true }]);
@@ -72,7 +70,6 @@ describe('first admin', () => {
     });
     expect(await t.db.$count(users)).toBe(1);
     expect(await t.db.$count(spaces)).toBe(1);
-    expect(await t.db.$count(tokens)).toBe(1);
   });
 
   it('is created once when several instances boot on an empty database at the same moment; none fails to boot', async () => {
@@ -87,7 +84,6 @@ describe('first admin', () => {
 
     expect(await t.db.select({ email: users.email }).from(users)).toEqual([{ email: 'root@example.com' }]);
     expect(await t.db.$count(spaces)).toBe(1);
-    expect(await t.db.$count(tokens)).toBe(1);
     // One banner, and the file holds the password of the admin that exists.
     expect(warn.mock.calls.filter(([message]) => String(message).startsWith('Created the first admin'))).toHaveLength(1);
     const [, password] = /^password: (.+)$/m.exec(await readFile(join(dataDir, INITIAL_ADMIN_FILE), 'utf8'))!;

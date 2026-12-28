@@ -6,6 +6,7 @@ import { BrnDialogRef } from '@spartan-ng/brain/dialog';
 import { of, Subject, throwError } from 'rxjs';
 import { vi } from 'vitest';
 
+import { MemberTokenReminderService } from '../member-token-reminder.service';
 import { SpaceMemberService } from '../space-member.service';
 import { MemberDialogComponent } from './member-dialog.component';
 import { MemberDialogContext } from './member-dialog.model';
@@ -16,17 +17,19 @@ describe('MemberDialogComponent', () => {
     const create = vi.fn().mockReturnValue(of({}));
     const update = vi.fn().mockReturnValue(of({}));
     const error = vi.fn();
+    const findReminder = vi.fn().mockReturnValue(of({ title: 'Tokens of this space keep working.', text: 'x' }));
     TestBed.configureTestingModule({
       providers: [
         { provide: DIALOG_DATA, useValue: { spaceId: 'space-1', ...(member ? { member } : {}) } },
         { provide: BrnDialogRef, useValue: { close } },
         { provide: SpaceMemberService, useValue: { create, update } },
+        { provide: MemberTokenReminderService, useValue: { find: findReminder } },
         { provide: NotificationService, useValue: { error } },
       ],
     });
     const fixture = TestBed.createComponent(MemberDialogComponent);
     fixture.detectChanges();
-    return { fixture, component: fixture.componentInstance, close, create, update, error };
+    return { fixture, component: fixture.componentInstance, close, create, update, error, findReminder };
   }
 
   const refusal = (status: number, message: string) => throwError(() => new HttpErrorResponse({ status, error: { message, status } }));
@@ -39,7 +42,7 @@ describe('MemberDialogComponent', () => {
     component.save();
 
     expect(create).toHaveBeenCalledWith('space-1', { email: 'new@example.com', role: 'editor' });
-    expect(close).toHaveBeenCalledWith(true);
+    expect(close).toHaveBeenCalledWith({ tokensToCheck: false });
   });
 
   it('stays open and says that nobody has the email, until it is changed', () => {
@@ -100,7 +103,7 @@ describe('MemberDialogComponent', () => {
 
     expect(update).toHaveBeenCalledWith('space-1', 'u1', { role: 'developer' });
     expect(create).not.toHaveBeenCalled();
-    expect(close).toHaveBeenCalledWith(true);
+    expect(close).toHaveBeenCalledWith({ tokensToCheck: false });
   });
 
   it('gives a user with a global role a higher one in the space, starting with the next', () => {
@@ -117,6 +120,36 @@ describe('MemberDialogComponent', () => {
     const { fixture } = setup({ userId: 'u1', email: 'member@example.com', globalRole: 'editor', spaceRole: 'viewer' });
 
     expect(fixture.nativeElement.textContent).toContain('No effect: the global role Editor already gives as much.');
+  });
+
+  it('reminds of the tokens as soon as a Space Admin is to become less', () => {
+    const { fixture, component, close, findReminder } = setup({
+      userId: 'u1',
+      email: 'member@example.com',
+      globalRole: 'viewer',
+      spaceRole: 'space_admin',
+    });
+    const reminder = () => (fixture.nativeElement as HTMLElement).querySelector('ll-token-reminder');
+    expect(findReminder).toHaveBeenCalledWith('space-1', expect.objectContaining({ id: 'u1', email: 'member@example.com' }));
+    expect(reminder()).toBeNull();
+
+    component.form.controls.role.setValue('editor');
+    fixture.detectChanges();
+    expect(reminder()?.textContent).toContain('Tokens of this space keep working.');
+
+    component.form.controls.role.setValue('space_admin');
+    fixture.detectChanges();
+    expect(reminder()).toBeNull();
+
+    component.form.controls.role.setValue('editor');
+    component.save();
+    expect(close).toHaveBeenCalledWith({ tokensToCheck: true });
+  });
+
+  it('asks for no tokens of anyone else', () => {
+    expect(setup().findReminder).not.toHaveBeenCalled();
+    TestBed.resetTestingModule();
+    expect(setup({ userId: 'u1', email: 'member@example.com', spaceRole: 'developer' }).findReminder).not.toHaveBeenCalled();
   });
 
   it('notifies a failed change', () => {

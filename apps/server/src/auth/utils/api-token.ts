@@ -6,4 +6,6 @@ export interface ApiToken {
   id: string;
   type: TokenType;
   cacheTtl: number | null;
+  /** A link the app opened (`tmp_…`), valid for an hour: read as a preview token, and no answer to it may be stored. */
+  temporary?: true;
 }
