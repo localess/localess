@@ -27,7 +27,7 @@
     "prettier": "prettier --check .",
     "prettier:fix": "prettier --write .",
     "generate:github": "pnpm --filter @localess/web generate:github",
-    "version:generate": "node tools/scripts/generate-version.js",
+    "version:generate": "node tools/scripts/generate-build-info.mjs",
     "version:major": "node tools/scripts/bump-version.mjs major",
     "version:minor": "node tools/scripts/bump-version.mjs minor",
     "version:patch": "node tools/scripts/bump-version.mjs patch",

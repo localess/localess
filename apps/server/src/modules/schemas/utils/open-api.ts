@@ -1,6 +1,8 @@
 import { Schema, SchemaField, SchemaFieldKind, SchemaType, schemaTypeName } from '@localess/shared';
 import { OpenAPIObject, ReferenceObject, SchemaObject } from 'openapi3-ts/oas30';
 
+import { SERVER_VERSION } from '../../../infra/build-info.js';
+
 /** The ids of the examples, UUIDv7 as every id of a space, a document and an asset. */
 const EXAMPLE_IDS = {
   space: '0193a5a0-1f3c-7a52-8d6e-4c7b9a2e5f10',
@@ -543,7 +545,7 @@ export function generateOpenApi(schemasById: Map<string, Schema>): OpenAPIObject
     openapi: '3.0.3',
     info: {
       title: 'Localess Open API Specification',
-      version: '5.0.0',
+      version: SERVER_VERSION,
       description: 'Fetch data from Localess via REST API',
       contact: {
         name: 'Lessify Team',

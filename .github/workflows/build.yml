@@ -368,7 +368,7 @@ jobs:
           esac
 
   # The version the image says it is, and the branch tags it gets (tools/scripts/image-version.mjs). Once, for every
-  # platform: it holds the date.
+  # platform: it holds the date, and the build time must be the same in all of them.
   image-version:
     name: Image version
     if: >-
@@ -380,6 +380,7 @@ jobs:
       contents: read
     outputs:
       version: ${{ steps.version.outputs.version }}
+      time: ${{ steps.version.outputs.time }}
       tags: ${{ steps.version.outputs.tags }}
     steps:
       - name: Check out
@@ -451,6 +452,7 @@ jobs:
           build-args: |
             COMMIT_SHA=${{ github.sha }}
             BUILD_VERSION=${{ needs.image-version.outputs.version }}
+            BUILD_TIME=${{ needs.image-version.outputs.time }}
           outputs: type=image,name=ghcr.io/${{ github.repository_owner }}/localess,push-by-digest=true,name-canonical=true,push=true
           cache-from: type=gha,scope=image-${{ env.PLATFORM_PAIR }}
           cache-to: type=gha,scope=image-${{ env.PLATFORM_PAIR }},mode=max

@@ -63,7 +63,7 @@ From a checkout:
 
 ```bash
 pnpm install --frozen-lockfile                                             # every workspace, one lockfile
-pnpm version:generate                                                      # writes apps/web/src/assets/version.json (build version info)
+pnpm version:generate                                                      # writes apps/server/build-info.json (version, commit, build time), before both builds
 pnpm build:prod                                                            # Angular → apps/web/dist/browser
 pnpm server:build                                                          # server → apps/server/dist
 

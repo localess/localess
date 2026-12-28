@@ -7,6 +7,7 @@ import type { NestFastifyApplication } from '@nestjs/platform-fastify';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { createApp } from '../src/app.factory.js';
+import { BUILD_TIME, SERVER_VERSION } from '../src/infra/build-info.js';
 import { loadConfig } from '../src/infra/config/config.js';
 import { createTestDatabase, TestDatabase } from './database.js';
 
@@ -103,6 +104,16 @@ describe('HTTP app', () => {
     expect((await get('/api/configuration')).headers['cache-control']).not.toBe('no-store');
     expect((await get('/api/health')).headers['cache-control']).toBeUndefined();
     expect((await get('/api/cdn/v1/does-not-exist')).headers['cache-control']).not.toBe('no-store');
+  });
+
+  it('names the release and its build time on every answer: pages, files, each API, errors', async () => {
+    const urls = ['/', '/favicon.ico', '/api/health', '/api/config', '/api/app/spaces', '/api/app/does-not-exist'];
+    for (const url of [...urls, '/api/cdn/v1/does-not-exist', '/api/management/v1/spaces/x']) {
+      const { headers } = await get(url);
+      expect(headers['x-localess-version'], url).toBe(SERVER_VERSION);
+      // Undefined in a checkout without `pnpm version:generate`.
+      expect(headers['x-localess-build-time'], url).toBe(BUILD_TIME);
+    }
   });
 
   it('falls back to index.html for client-side routes', async () => {

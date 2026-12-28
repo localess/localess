@@ -13,7 +13,7 @@ const INPUT_EVENTS = ['pointermove', 'pointerdown', 'wheel', 'keydown'] as const
 /**
  * Whether anyone may be using this browser tab. It is away once it was hidden for five minutes (another tab in front,
  * the window minimised), or shown for thirty without mouse, touch or keyboard; showing it or any input ends that at
- * once. What talks to the server by itself stops meanwhile (live updates, the version check): a forgotten tab must not
+ * once. What talks to the server by itself stops meanwhile (the live updates): a forgotten tab must not
  * keep a server running that starts and stops on request.
  *
  * A task keeps the tab from going away: the server may be stopped once no tab is connected, and would cut it off.

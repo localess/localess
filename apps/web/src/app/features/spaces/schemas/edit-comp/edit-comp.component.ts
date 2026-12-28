@@ -6,7 +6,7 @@ import { takeUntilDestroyed, toObservable } from '@angular/core/rxjs-interop';
 import { AbstractControl, FormArray, FormBuilder, FormGroup, FormRecord, ReactiveFormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
 import { FormErrorHandlerService } from '@core/error-handler/form-error-handler.service';
-import { DirtyFormGuardComponent } from '@core/guards/dirty-form.guard';
+import { confirmLeavingPage, DirtyFormGuardComponent } from '@core/guards/dirty-form.guard';
 import { NotificationService } from '@core/services/notification.service';
 import { PlatformService } from '@core/services/platform.service';
 import { SchemaService } from '@core/services/schema.service';
@@ -186,6 +186,10 @@ export class EditCompComponent implements OnInit, DirtyFormGuardComponent {
     labels: this.fb.control<string[] | undefined>([]),
     fields: this.fb.array<SchemaField>([]),
   });
+
+  constructor() {
+    confirmLeavingPage(this);
+  }
 
   ngOnInit(): void {
     this.loadData(this.spaceId(), this.schemaId());

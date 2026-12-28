@@ -7,10 +7,8 @@
  * A pre-release (`-rc.1`, `-beta.2`) is tagged from any branch and never becomes `latest` (docs/deployment/docker.md).
  *
  * Bumps the version in:
- *   - package.json and every workspace package.json (apps/*, packages/*)
- *   - apps/web/src/environments/environment.ts
- *   - apps/web/src/environments/environment.prod.ts
- *   - apps/server/src/modules/schemas/utils/open-api.ts
+ *   - package.json and every workspace package.json (apps/*, packages/*): the server, the UI and the Open API description
+ *     read theirs
  *   - the released image (ghcr.io/localess/localess:X.Y.Z) and the release's docker-compose.yml download
  *     (raw.githubusercontent.com/localess/localess/vX.Y.Z/…) in docker-compose.yml, README.md and docs/deployment/docker.md
  */
@@ -71,17 +69,6 @@ for (const group of ['apps', 'packages']) {
     console.log(`  Updated ${group}/${name}/package.json`);
   }
 }
-
-// Angular environment files — match:  version: '3.1.0',
-const versionLinePattern = new RegExp(`(version:\\s*')[^']+(')`, 'g');
-const versionLineReplacement = `$1${newVersion}$2`;
-
-for (const rel of ['apps/web/src/environments/environment.ts', 'apps/web/src/environments/environment.prod.ts']) {
-  replaceInFile(resolve(ROOT, rel), versionLinePattern, versionLineReplacement);
-}
-
-// open-api.ts — match the single `version: '4.1.0'` app-version line
-replaceInFile(resolve(ROOT, 'apps/server/src/modules/schemas/utils/open-api.ts'), versionLinePattern, versionLineReplacement);
 
 // The image the docs and docker-compose.yml point at, and the docker-compose.yml of that release — match:
 //   ghcr.io/localess/localess:5.0.0   raw.githubusercontent.com/localess/localess/v5.0.0/docker-compose.yml

@@ -51,7 +51,8 @@ export async function createApp(config: AppConfig): Promise<NestFastifyApplicati
   registerSpaceIdResolution(fastify, new SpaceIdResolver(app.get<Database>(DATABASE)));
   // `Access-Control-Allow-Origin: *` on the CDN API, the same for every origin (see registerCdnCors); no CORS elsewhere.
   registerCdnCors(fastify);
-  // HSTS over HTTPS; `no-store` on the Management API and on the session API (/api/app, /api/auth, /api/config).
+  // The release and its build time; HSTS over HTTPS; `no-store` on the Management API and on the session API (/api/app,
+  // /api/auth, /api/config).
   registerResponseHeaders(fastify);
   // Asset and import uploads: one file per request, streamed to storage.
   await app.register(fastifyMultipart, { limits: { files: 1, fileSize: config.uploadMaxBytes, fields: 20, fieldSize: 64 * 1024 } });

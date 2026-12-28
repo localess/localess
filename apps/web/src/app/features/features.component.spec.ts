@@ -5,14 +5,12 @@ import { TestBed } from '@angular/core/testing';
 import { ActivatedRoute, Router } from '@angular/router';
 import { Release } from '@shared/generated/github/models/release';
 import { ReposService } from '@shared/generated/github/services/repos.service';
-import { TabPresenceService } from '@core/api/tab-presence.service';
 import { NotificationService } from '@core/services/notification.service';
-import { VersionService } from '@core/services/version.service';
 import { LocalSettingsStore } from '@core/stores/local-settings.store';
 import { SpaceStore } from '@core/stores/space.store';
 import { UserStore } from '@core/stores/user.store';
 import { HlmDialogService } from '@spartan-ng/helm/dialog';
-import { BehaviorSubject, EMPTY, of, throwError } from 'rxjs';
+import { EMPTY, of } from 'rxjs';
 import { vi } from 'vitest';
 
 import { environment } from '../../environments/environment';
@@ -29,9 +27,9 @@ function configureModule(overrides: {
   lastSeenWhatsNewVersion?: string;
   /** Latest GitHub release; omit to simulate GitHub never answering. */
   latestRelease?: Partial<Release> | null;
-  /** ISO build date served by version.json; omit to simulate it not having loaded. */
+  /** When this build was made (ISO); omit for a development build. */
   buildDate?: string;
-  /** What version.json calls the build; the compiled-in version when omitted. */
+  /** What the build calls itself; package.json's version when omitted. */
   buildVersion?: string;
   /** The spaces the store holds (the space switcher's list). */
   spaces?: { id: string; name: string }[];
@@ -46,18 +44,6 @@ function configureModule(overrides: {
           reposGetLatestRelease: vi
             .fn()
             .mockReturnValue(overrides.latestRelease === null ? EMPTY : of((overrides.latestRelease ?? {}) as Release)),
-        },
-      },
-      {
-        provide: VersionService,
-        useValue: {
-          checkRemoteVersion: vi
-            .fn()
-            .mockReturnValue(
-              overrides.buildDate
-                ? of({ version: overrides.buildVersion ?? environment.version, gitCommitSha: 'test', buildDate: overrides.buildDate })
-                : EMPTY,
-            ),
         },
       },
       provideHttpClient(),
@@ -82,7 +68,15 @@ function configureModule(overrides: {
       },
     ],
   });
-  return TestBed.createComponent(FeaturesComponent);
+  const fixture = TestBed.createComponent(FeaturesComponent);
+  if (overrides.buildDate) {
+    fixture.componentInstance.build.set({
+      version: overrides.buildVersion ?? environment.version,
+      commit: 'test',
+      time: overrides.buildDate,
+    });
+  }
+  return fixture;
 }
 
 describe('FeaturesComponent: the space switcher', () => {
@@ -131,27 +125,6 @@ describe('FeaturesComponent', () => {
     fixture.componentInstance.openWhatsNew();
 
     expect(open).toHaveBeenCalledWith(WhatsNewDialogComponent, expect.objectContaining({ contentClass: expect.any(String) }));
-  });
-
-  it('checks for a new version every five minutes, not while the tab is away, and at once when it is back', () => {
-    vi.useFakeTimers();
-    const fixture = configureModule({ notifyError: vi.fn() });
-    const away = new BehaviorSubject(false);
-    Object.defineProperty(TestBed.inject(TabPresenceService), 'away$', { value: away });
-    const check = vi.mocked(TestBed.inject(VersionService).checkRemoteVersion);
-    // A server that is just starting: the next check still comes.
-    check.mockReturnValueOnce(throwError(() => new Error('starting')));
-    fixture.detectChanges();
-    vi.advanceTimersByTime(0);
-    expect(check).toHaveBeenCalledTimes(1);
-    vi.advanceTimersByTime(300_000);
-    expect(check).toHaveBeenCalledTimes(2);
-    away.next(true);
-    vi.advanceTimersByTime(3_600_000);
-    expect(check).toHaveBeenCalledTimes(2);
-    away.next(false);
-    vi.advanceTimersByTime(0);
-    expect(check).toHaveBeenCalledTimes(3);
   });
 
   const whatsNewDefaults = {
@@ -252,132 +225,125 @@ describe('FeaturesComponent', () => {
     expect(fixture.componentInstance.versionTooltip()).toContain(`Version ${NEWER_VERSION} is available.`);
   });
 
-  /** `timer(0, …)` emits on a macrotask, so the build date lands just after the first render. */
-  async function settleVersionCheck(fixture: ReturnType<typeof configureModule>) {
-    fixture.detectChanges();
-    await new Promise(resolve => setTimeout(resolve, 0));
-    fixture.detectChanges();
-  }
-
-  it('counts whole days between the build and the newer release', async () => {
+  it('counts whole days between the build and the newer release', () => {
     const fixture = configureModule({
       ...whatsNewDefaults,
       buildDate: '2026-06-01T00:00:00.000Z',
       latestRelease: { tag_name: NEWER_VERSION, published_at: '2026-07-18T00:00:00.000Z' },
     });
-    await settleVersionCheck(fixture);
+    fixture.detectChanges();
 
     expect(fixture.componentInstance.daysBehind()).toBe(47);
     expect(fixture.componentInstance.versionTooltip()).toContain('released 47 days after your build');
   });
 
-  it('says day rather than days for a single day', async () => {
+  it('says day rather than days for a single day', () => {
     const fixture = configureModule({
       ...whatsNewDefaults,
       buildDate: '2026-06-01T00:00:00.000Z',
       latestRelease: { tag_name: NEWER_VERSION, published_at: '2026-06-02T00:00:00.000Z' },
     });
-    await settleVersionCheck(fixture);
+    fixture.detectChanges();
 
     expect(fixture.componentInstance.daysBehind()).toBe(1);
     expect(fixture.componentInstance.versionTooltip()).toContain('released 1 day after your build');
   });
 
   /** A build made after the release still shows the update, just without a day count. */
-  it('reports no gap when the build is newer than the release', async () => {
+  it('reports no gap when the build is newer than the release', () => {
     const fixture = configureModule({
       ...whatsNewDefaults,
       buildDate: '2026-08-01T00:00:00.000Z',
       latestRelease: { tag_name: NEWER_VERSION, published_at: '2026-07-18T00:00:00.000Z' },
     });
-    await settleVersionCheck(fixture);
+    fixture.detectChanges();
 
     expect(fixture.componentInstance.hasNewVersion()).toBe(true);
     expect(fixture.componentInstance.daysBehind()).toBe(0);
   });
 
-  it('reports no gap before the build date has loaded', async () => {
+  it('reports no gap in a development build, which has no date', () => {
     const fixture = configureModule({
       ...whatsNewDefaults,
       latestRelease: { tag_name: NEWER_VERSION, published_at: '2026-07-18T00:00:00.000Z' },
     });
-    await settleVersionCheck(fixture);
+    fixture.detectChanges();
 
     expect(fixture.componentInstance.daysBehind()).toBe(0);
   });
 
   /** The floor leaves 4.0.0 as the only release that survives without being newer than the build. */
-  it('reports no gap when already on the latest version', async () => {
+  it('reports no gap when already on the latest version', () => {
     const fixture = configureModule({
       ...whatsNewDefaults,
       buildDate: '2026-06-01T00:00:00.000Z',
       latestRelease: { tag_name: environment.version, published_at: '2026-01-01T00:00:00.000Z' },
     });
-    await settleVersionCheck(fixture);
+    fixture.detectChanges();
 
     expect(fixture.componentInstance.daysBehind()).toBe(0);
     expect(fixture.componentInstance.versionTooltip()).toContain('You are on the latest version.');
   });
 
   /** An unparsable published_at must not surface as NaN in the sidebar. */
-  it('reports no gap when a date cannot be parsed', async () => {
+  it('reports no gap when a date cannot be parsed', () => {
     const fixture = configureModule({
       ...whatsNewDefaults,
       buildDate: '2026-06-01T00:00:00.000Z',
       latestRelease: { tag_name: NEWER_VERSION, published_at: 'not-a-date' },
     });
-    await settleVersionCheck(fixture);
+    fixture.detectChanges();
 
     expect(fixture.componentInstance.daysBehind()).toBe(0);
   });
 
   /** How old the install is only matters next to an upgrade prompt, so that is where the date rides. */
-  it('names the build date in the tooltip when an update is available', async () => {
+  it('names the build date in the tooltip when an update is available', () => {
     const fixture = configureModule({
       ...whatsNewDefaults,
       buildDate: '2026-06-01T00:00:00.000Z',
       latestRelease: { tag_name: NEWER_VERSION, published_at: '2026-07-18T00:00:00.000Z' },
     });
-    await settleVersionCheck(fixture);
+    fixture.detectChanges();
 
     expect(fixture.componentInstance.versionTooltip()).toContain('This build is from');
   });
 
-  it('names a test image and its commit, with nothing newer out', async () => {
+  it('names a test image and its commit, with nothing newer out', () => {
     const buildVersion = `${environment.version}-dev.20261217160258`;
     const fixture = configureModule({ ...whatsNewDefaults, buildDate: '2026-12-17T16:02:58.000Z', buildVersion });
-    await settleVersionCheck(fixture);
+    fixture.detectChanges();
 
     expect(fixture.componentInstance.versionLabel()).toBe(`${environment.version} (dev)`);
     expect(fixture.componentInstance.hasNewVersion()).toBe(false);
     expect(fixture.componentInstance.versionTooltip()).toBe(`Pre-release ${buildVersion}, not for production. Commit test.`);
   });
 
-  it('offers a test image the release it led to', async () => {
+  it('offers a test image the release it led to', () => {
     const fixture = configureModule({
       ...whatsNewDefaults,
       buildDate: '2026-12-17T16:02:58.000Z',
       buildVersion: `${environment.version}-dev.20261217160258`,
       latestRelease: { tag_name: `v${environment.version}`, published_at: '2026-12-20T16:02:58.000Z' },
     });
-    await settleVersionCheck(fixture);
+    fixture.detectChanges();
 
     expect(fixture.componentInstance.hasNewVersion()).toBe(true);
     expect(fixture.componentInstance.daysBehind()).toBe(3);
   });
 
-  /** `version.json` is generated only for an image; a development checkout can hold one of an older release. */
-  it('ignores a version.json of another release', async () => {
+  /** `BUILD_VERSION` may be any text in a self-built image. */
+  it('ignores a build that names another release', () => {
     const fixture = configureModule({ ...whatsNewDefaults, buildDate: '2026-06-01T00:00:00.000Z', buildVersion: '4.0.0' });
-    await settleVersionCheck(fixture);
+    fixture.detectChanges();
 
     expect(fixture.componentInstance.versionLabel()).toBe(environment.version);
   });
 
   /** Nothing to act on when current, so the tooltip stays a single sentence. */
-  it('keeps the up-to-date tooltip free of build details', async () => {
+  it('keeps the up-to-date tooltip free of build details', () => {
     const fixture = configureModule({ ...whatsNewDefaults, buildDate: '2026-06-01T00:00:00.000Z' });
-    await settleVersionCheck(fixture);
+    fixture.detectChanges();
 
     expect(fixture.componentInstance.versionTooltip()).toBe('You are on the latest version.');
   });

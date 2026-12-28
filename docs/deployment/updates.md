@@ -43,7 +43,8 @@ pnpm version:generate && pnpm build:prod && pnpm server:build
 
 Users stay signed in through the restart: sessions live in the database. A tab opened or reloaded while the server is
 down shows "The server is unavailable. Retrying…" on its loading screen and opens the page asked for once the server
-answers; tabs already open reconnect on their own.
+answers; tabs already open reconnect on their own and ask the user to reload the page. Two cases don't ask: a tab
+still running 5.0.0, and going back to an older version. Tell your users to reload then.
 
 **Take a backup before every upgrade** (below). Migrations are forward-only: there is no
 "migrate down", so the backup is your way back.

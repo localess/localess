@@ -13,11 +13,14 @@ RUN npm install -g "$(node -p "require('./package.json').packageManager")"
 RUN pnpm fetch
 
 COPY . .
-# The commit the image is built from, for assets/version.json (`pnpm version:generate`); CI passes it, a local build
-# says `local-build`. Declared here, after the dependency layers, so a new commit does not invalidate them.
+# What this build is (`pnpm version:generate`). The commit it is built from; CI passes it, a local build says
+# `local-build`. Declared here, after the dependency layers, so a new commit does not invalidate them.
 ARG COMMIT_SHA
 # The version the app shows when it isn't package.json's: CI names a test image `5.0.0-dev.<date>`.
 ARG BUILD_VERSION
+# When it was built, now unless given: CI builds each platform apart and gives all of them one time, since the app asks
+# for a reload when the server's build is newer than its own.
+ARG BUILD_TIME
 # Builds the app and the server, then `pnpm deploy` writes a self-contained copy of the server to
 # /deploy/server: its build, migrations, @localess/shared and production dependencies only.
 RUN pnpm install --offline --frozen-lockfile \
@@ -34,6 +37,8 @@ RUN apt-get update \
 
 WORKDIR /app
 COPY --from=build /deploy/server server
+# Gitignored, so `pnpm deploy` leaves it out.
+COPY --from=build /app/apps/server/build-info.json server/build-info.json
 # The server looks for the Angular build at ../web/dist/browser relative to itself.
 COPY --from=build /app/apps/web/dist/browser web/dist/browser
 

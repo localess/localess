@@ -576,12 +576,6 @@ describe('management API', () => {
       for (const response of responses) expect(response.headers['x-localess-version']).toBe(serverPackage.version);
     });
 
-    it('names the version nowhere else: the CDN API is cached and read by visitors', async () => {
-      for (const url of [`/api/cdn/v1/spaces/${S1}/links?token=${TOKEN_PUBLIC}`, '/api/health', '/api/config', '/']) {
-        expect((await get(url, null)).headers, url).not.toHaveProperty('x-localess-version');
-      }
-    });
-
     it('is not served on the pre-release /api/manage/v1 path, nor under /api/v1', async () => {
       expect((await get(`/api/manage/v1/spaces/${S1}/schemas`)).statusCode).toBe(404);
       expect((await get(`/api/v1/spaces/${S1}/schemas`)).statusCode).toBe(404);

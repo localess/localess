@@ -1,7 +1,7 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { ErrorHandler, inject, Injectable } from '@angular/core';
+import { AppUpdateService } from '@core/services/app-update.service';
 import { NotificationService } from '@core/services/notification.service';
-import { toast } from '@spartan-ng/brain/sonner';
 
 import { environment } from '../../../environments/environment';
 
@@ -11,18 +11,12 @@ import { environment } from '../../../environments/environment';
 @Injectable()
 export class AppErrorHandler extends ErrorHandler {
   private notificationsService = inject(NotificationService);
+  private readonly appUpdate = inject(AppUpdateService);
 
   override handleError(error: Error | HttpErrorResponse) {
     if (this.isChunkLoadError(error)) {
-      toast.warning('A new version is available', {
-        position: 'bottom-left',
-        description: 'The app has been updated. Please reload the page to continue.',
-        duration: 300000,
-        action: {
-          label: 'Reload',
-          onClick: () => window.location.reload(),
-        },
-      });
+      // The bundles of an older UI are gone from the server.
+      this.appUpdate.ask();
       return;
     }
 

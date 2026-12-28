@@ -62,8 +62,8 @@ By `.github/workflows/build.yml`, only after every test job passed for the commi
 `image` (joins them under the tags), `image-cleanup` (deletes old test images, never a release:
 `tools/scripts/prune-images.mjs`) and `release` (the GitHub release).
 
-The image's `assets/version.json` carries its version and commit (the build arguments `BUILD_VERSION` and
-`COMMIT_SHA`). When an older commit's run ends last, or is repeated, `dev` and `edge` stay with the newer commit.
+The image knows its version, commit and build time (the build arguments `BUILD_VERSION`, `COMMIT_SHA` and `BUILD_TIME`,
+written to `/app/server/build-info.json` and compiled into the UI). When an older commit's run ends last, or is repeated, `dev` and `edge` stay with the newer commit.
 
 **Making a release:** bump the version (`pnpm version:patch`, `:minor` or `:major`), record the migrations it ships
 (`pnpm --filter @localess/server db:release`, which writes `apps/server/drizzle/released.json`: from then on they are
