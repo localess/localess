@@ -13,9 +13,12 @@ Everyone else on a screen whose data a task changes (or reads) sees it in the **
 ## Route
 
 ```
-/features/spaces/:spaceId/tasks             [CONTENT_WRITERS; sidebar: DEVELOPERS] → TasksComponent
+/features/spaces/:spaceId/tasks             [CONTENT_WRITERS] → TasksComponent
 /features/spaces/:spaceId/tasks/:taskId                    → TaskDetailComponent
 ```
+
+The page has no sidebar item for now, for any role: a task is opened from **View task** in the action bar and from the toast at
+its end.
 
 ## Key Files
 

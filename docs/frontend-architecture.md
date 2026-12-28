@@ -52,12 +52,10 @@ All authenticated routes live under `/features` and are protected by `authGuard(
     translations                    → TranslationsModule  [ANY_ROLE]
     contents                        → ContentsModule      [ANY_ROLE]
     assets                          → AssetsModule        [ANY_ROLE]
-    schemas                         → SchemasModule       [ANY_ROLE]
+    schemas                         → SchemasModule       [DEVELOPERS]
     tasks                           → TasksModule         [CONTENT_WRITERS]
-    developers/                     → DevelopersModule    [DEVELOPERS]
-      webhooks, webhooks/:webhookId → WebhooksComponent / WebhookDetailComponent [SPACE_ADMINS]
-      open-api                      → OpenApiComponent (nested under developers, not a standalone route)
-    settings                        → SettingsModule      [SPACE_ADMINS]
+    settings                        → SettingsModule      [SPACE_ADMINS] (a tab per child route; webhooks/:webhookId is a page in its tab)
+    developers/webhooks             → redirects to settings/webhooks
   admin/
     users                           → UsersModule         [ADMINS]
     spaces                          → SpacesModule        [ADMINS]
@@ -140,7 +138,7 @@ if one feature uses it, it lives in that feature.
   service per server controller, named after it: `SpaceController` → `SpaceService`, `SpaceEnvironmentController` →
   `SpaceEnvironmentService`, `SpaceLocaleController` → `SpaceLocaleService` (used by one feature, so it lives in
   `features/spaces/settings/locales/`), `LocaleController` → `LocaleService`, `TaskLogController` → `TaskLogService`,
-  `WebhookLogController` → `WebhookLogService` (one feature too: `features/spaces/developers/webhooks/`). A route moves with its controller (`PUT …/default-locale` is the
+  `WebhookLogController` → `WebhookLogService` (one feature too: `features/spaces/settings/webhooks/`). A route moves with its controller (`PUT …/default-locale` is the
   space's: `SpaceService.setDefaultLocale`).
   **Rule:** the method that calls an endpoint carries the controller's method name, exactly (`AssetController.findAll`
   → `AssetService.findAll`, `findFolders`, `findUsage`, `upload`, `update`, `remove`, …), so a call is found by name on
@@ -148,7 +146,7 @@ if one feature uses it, it lives in that feature.
   (`search`, `move`, `createDocument` / `createFolder` over `create`, `createFile` / `importFile` over `upload`,
   `TaskService.create<Kind>` (`createSchemaExport`, `createTranslationImport`, …) over `create` / `createImport`,
   `FirebaseImportService.poll` over `findOne`, `translate` / `translateBatch` over
-  `translateText`, `isKeyTaken`, `firstValue`), but calls the controller-named method or the same endpoint, never under
+  `translateText`, `isKeyTaken`), but calls the controller-named method or the same endpoint, never under
   another name in its place. URL builders that make no request are named for the URL (`TaskService.downloadUrl`).
 - **`stores/`** — the 3 NgRx Signal stores (see [frontend-state.md](frontend-state.md))
 - **`guards/`** — `roleGuard`, `spaceSelectionGuard`, `guestGuard`, the dirty-form (unsaved changes) guard: `isFormDirtyGuard` on the route, and `confirmLeavingPage(this)` in the component for a reload or a closed tab

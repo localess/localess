@@ -40,7 +40,7 @@
         Publish
       </button>
     }
-    <!-- A viewer has none of its items. The JSON items look up an API token: Space Admins only, as the tokens endpoint. -->
+    <!-- A viewer has none of its items (the JSON ones open with the space's system token). -->
     @if ('CONTENT_WRITERS' | hasRole | async) {
       <button hlmBtn size="icon" variant="ghost" aria-label="More" [hlmDropdownMenuTrigger]="extraMenu">
         <ng-icon hlm size="sm" name="lucideEllipsisVertical" />
@@ -67,36 +67,34 @@
             </button>
           </hlm-dropdown-menu-group>
         }
-        @if ('SPACE_ADMINS' | hasRole | async) {
-          <hlm-dropdown-menu-separator />
-          <hlm-dropdown-menu-group>
-            <hlm-dropdown-menu-label class="flex items-center gap-2">
-              <ng-icon hlm size="sm" name="lucidePencil" />
-              <span>Draft</span>
-            </hlm-dropdown-menu-label>
-            @for (locale of spaceStore.locales(); track locale.id) {
-              <button hlmDropdownMenuItem (click)="openDraftV1InNewTab(locale.id)">
-                <ll-locale-icon [locale]="locale.id" />
-                <span>Draft {{ locale.name }} JSON</span>
-                <ng-icon hlm size="sm" name="lucideExternalLink" class="ml-auto" />
-              </button>
-            }
-          </hlm-dropdown-menu-group>
-          <hlm-dropdown-menu-separator />
-          <hlm-dropdown-menu-group>
-            <hlm-dropdown-menu-label class="flex items-center gap-2">
-              <ng-icon hlm size="sm" name="lucideEarth" />
-              <span>Published</span>
-            </hlm-dropdown-menu-label>
-            @for (locale of availableLocales(); track locale.id) {
-              <button hlmDropdownMenuItem (click)="openPublishedV1InNewTab(locale.id)">
-                <ll-locale-icon [locale]="locale.id" />
-                <span>Published {{ locale.name }} JSON</span>
-                <ng-icon hlm size="sm" name="lucideExternalLink" class="ml-auto" />
-              </button>
-            }
-          </hlm-dropdown-menu-group>
-        }
+        <hlm-dropdown-menu-separator />
+        <hlm-dropdown-menu-group>
+          <hlm-dropdown-menu-label class="flex items-center gap-2">
+            <ng-icon hlm size="sm" name="lucidePencil" />
+            <span>Draft</span>
+          </hlm-dropdown-menu-label>
+          @for (locale of spaceStore.locales(); track locale.id) {
+            <button hlmDropdownMenuItem (click)="openDraftV1InNewTab(locale.id)">
+              <ll-locale-icon [locale]="locale.id" />
+              <span>Draft {{ locale.name }} JSON</span>
+              <ng-icon hlm size="sm" name="lucideExternalLink" class="ml-auto" />
+            </button>
+          }
+        </hlm-dropdown-menu-group>
+        <hlm-dropdown-menu-separator />
+        <hlm-dropdown-menu-group>
+          <hlm-dropdown-menu-label class="flex items-center gap-2">
+            <ng-icon hlm size="sm" name="lucideEarth" />
+            <span>Published</span>
+          </hlm-dropdown-menu-label>
+          @for (locale of availableLocales(); track locale.id) {
+            <button hlmDropdownMenuItem (click)="openPublishedV1InNewTab(locale.id)">
+              <ll-locale-icon [locale]="locale.id" />
+              <span>Published {{ locale.name }} JSON</span>
+              <ng-icon hlm size="sm" name="lucideExternalLink" class="ml-auto" />
+            </button>
+          }
+        </hlm-dropdown-menu-group>
       </hlm-dropdown-menu>
     </ng-template>
   </div>

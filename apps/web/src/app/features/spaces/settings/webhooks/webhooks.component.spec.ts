@@ -116,7 +116,7 @@ describe('WebhooksComponent', () => {
 
     component.navigateToDetail(webhook({ id: 'w1' }));
 
-    expect(navigate).toHaveBeenCalledWith(['features', 'spaces', 'space-1', 'developers', 'webhooks', 'w1']);
+    expect(navigate).toHaveBeenCalledWith(['features', 'spaces', 'space-1', 'settings', 'webhooks', 'w1']);
   });
 
   it('openAddDialog() creates the webhook and notifies success when confirmed', () => {

@@ -118,7 +118,7 @@ users, are gone; the Firebase import keeps such a value as the text it was store
 | --------------------- | -------------------------------------------------------------------------------------------------------- |
 | `TranslationService`  | CRUD + publish + the key-value export URL via `/api/app/spaces/:s/translations` (reads are live)                 |
 | `TaskService`         | Create import, export and translate-locale tasks                                                                               |
-| `SpaceTokenService`   | Retrieve API token for CDN preview links (the More menu's Draft / Published JSON items: space admins only) |
+| `SpaceTokenService`   | Retrieve API token for CDN preview links (`previewToken()`: the space's system token; the More menu's Draft / Published JSON items: editors and up) |
 | `TranslateService`    | AI translation via `POST /api/app/spaces/:spaceId/translate` (`translate()` single, `translateBatch()` batch)            |
 | `NotificationService` | Toast feedback                                                                                           |
 | `LocaleService`       | Load space locales (used by `TranslationDetailComponent`, not the main component)                        |

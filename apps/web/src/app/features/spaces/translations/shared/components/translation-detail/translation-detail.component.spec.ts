@@ -1,8 +1,10 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { TRANSLATE_NOT_CONFIGURED } from '@core/utils/translate-error';
+import { signal } from '@angular/core';
+import { SpaceStore } from '@core/stores/space.store';
 import { TestBed } from '@angular/core/testing';
 import { HlmDialogService } from '@spartan-ng/helm/dialog';
-import { Locale, Translation } from '@localess/shared';
+import { Locale, Translation, UserRole } from '@localess/shared';
 import { TranslationStatus } from '../../models/translation-status.model';
 import { LocaleService } from '@core/services/locale.service';
 import { NotificationService } from '@core/services/notification.service';
@@ -26,7 +28,7 @@ describe('TranslationDetailComponent', () => {
     vi.useRealTimers();
   });
 
-  function setup(t: Translation = translation(), isActionSave = false) {
+  function setup(t: Translation = translation(), isActionSave = false, role: UserRole = 'editor') {
     const update = vi.fn().mockReturnValue(of(undefined));
     const updateKey = vi.fn().mockReturnValue(of(undefined));
     const deleteTranslation = vi.fn().mockReturnValue(of(undefined));
@@ -40,6 +42,7 @@ describe('TranslationDetailComponent', () => {
     TestBed.overrideComponent(TranslationDetailComponent, { set: { template: '<div></div>' } });
     TestBed.configureTestingModule({
       providers: [
+        { provide: SpaceStore, useValue: { role: signal(role) } },
         { provide: TranslationService, useValue: { update, rename: updateKey, remove: deleteTranslation } },
         { provide: LocaleService, useValue: { isLocaleTranslatableFrom, isLocaleTranslatableTo } },
         { provide: NotificationService, useValue: { success, error } },
@@ -350,6 +353,19 @@ describe('TranslationDetailComponent', () => {
 
       expect(event.preventDefault).toHaveBeenCalled();
       expect(spy).toHaveBeenCalledWith({ translation: t, locale: en, value: 'Hello' });
+    });
+
+    it('saves nothing for a viewer, and keeps the browser from saving the page', () => {
+      const { component } = setup(translation(), true, 'viewer');
+      const spy = vi.fn();
+      component.save.subscribe(spy);
+      const event = { preventDefault: vi.fn() } as unknown as KeyboardEvent;
+
+      component.captureKeyboard(event);
+
+      expect(component.canEdit()).toBe(false);
+      expect(event.preventDefault).toHaveBeenCalled();
+      expect(spy).not.toHaveBeenCalled();
     });
 
     it('does nothing for other key combinations', () => {

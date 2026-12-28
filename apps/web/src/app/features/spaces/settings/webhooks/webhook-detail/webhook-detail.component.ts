@@ -279,7 +279,7 @@ export class WebhookDetailComponent implements OnInit {
 
   goBack(): void {
     const spaceId = this.spaceStore.selectedSpaceId()!;
-    this.router.navigate(['features', 'spaces', spaceId, 'developers', 'webhooks']);
+    this.router.navigate(['features', 'spaces', spaceId, 'settings', 'webhooks']);
   }
 
   isLogExpanded(id: string): boolean {

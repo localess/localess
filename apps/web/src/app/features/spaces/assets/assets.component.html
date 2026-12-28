@@ -21,7 +21,7 @@
       <ng-icon hlm size="sm" name="lucideLayoutGrid" />
     </button>
   </hlm-toggle-group>
-  @if ('CONTENT_WRITERS' | hasRole | async) {
+  @if (canWrite()) {
     <button hlmBtn [hlmDropdownMenuTrigger]="uploadExtraMenu">
       <ng-icon hlm size="sm" name="lucideUpload" />
       Upload Assets
@@ -91,7 +91,7 @@
     </ol>
   </nav>
   <ll-filter-toolbar class="mb-3 block" [filters]="filters" (filterChange)="assetList.onFilterChange($event)" />
-  <div llFileDragDrop role="region" aria-label="Assets" (filesChanges)="filesUpload($event)">
+  <div llFileDragDrop [llFileDragDropDisabled]="!canWrite()" role="region" aria-label="Assets" (filesChanges)="filesUpload($event)">
     @if (settingsStore.assetLayout() === 'list') {
       <div llTableContainer>
         <table
@@ -198,58 +198,61 @@
           <ng-container llColumnDef="actions">
             <th llHeaderCell *llHeaderCellDef>Actions</th>
             <td llCell *llCellDef="let element">
-              <button
-                hlmBtn
-                size="icon"
-                variant="ghost"
-                aria-label="Actions"
-                [hlmDropdownMenuTrigger]="actionsMenu"
-                (click)="$event.stopPropagation()">
-                <ng-icon hlm size="sm" name="lucideEllipsisVertical" />
-              </button>
-              <ng-template #actionsMenu>
-                <hlm-dropdown-menu>
-                  @if (element.kind === 'file' && element.missingFile && ('CONTENT_WRITERS' | hasRole | async)) {
-                    <hlm-dropdown-menu-group>
-                      <button hlmDropdownMenuItem (click)="chooseMissingFile(element, missingFileInput)">
-                        <ng-icon hlm size="sm" name="lucideFileUp" />
-                        Upload file
-                      </button>
-                    </hlm-dropdown-menu-group>
-                    <hlm-dropdown-menu-separator />
-                  }
-                  @if (element.kind === 'file' && !element.missingFile) {
-                    <hlm-dropdown-menu-group>
-                      <button hlmDropdownMenuItem (click)="onDownload(element)">
-                        <ng-icon hlm size="sm" name="lucideDownload" />
-                        Download
-                      </button>
-                    </hlm-dropdown-menu-group>
-                    <hlm-dropdown-menu-separator />
-                  }
-                  @if ('CONTENT_WRITERS' | hasRole | async) {
-                    <hlm-dropdown-menu-group>
-                      <button hlmDropdownMenuItem (click)="openEditDialog(element)">
-                        <ng-icon hlm size="sm" name="lucidePencil" />
-                        Edit
-                      </button>
-                      <button hlmDropdownMenuItem (click)="openMoveDialog(element)">
-                        <ng-icon hlm size="sm" name="lucideFolderInput" />
-                        Move
-                      </button>
-                    </hlm-dropdown-menu-group>
-                  }
-                  @if ('CONTENT_WRITERS' | hasRole | async) {
-                    <hlm-dropdown-menu-separator />
-                    <hlm-dropdown-menu-group>
-                      <button hlmDropdownMenuItem variant="destructive" (click)="openDeleteDialog(element)">
-                        <ng-icon hlm size="sm" name="lucideTrash" />
-                        Delete
-                      </button>
-                    </hlm-dropdown-menu-group>
-                  }
-                </hlm-dropdown-menu>
-              </ng-template>
+              <!-- Without a menu when it would hold nothing: a folder, or a file missing its content, for a viewer. -->
+              @if (hasActions(element)) {
+                <button
+                  hlmBtn
+                  size="icon"
+                  variant="ghost"
+                  aria-label="Actions"
+                  [hlmDropdownMenuTrigger]="actionsMenu"
+                  (click)="$event.stopPropagation()">
+                  <ng-icon hlm size="sm" name="lucideEllipsisVertical" />
+                </button>
+                <ng-template #actionsMenu>
+                  <hlm-dropdown-menu>
+                    @if (element.kind === 'file' && element.missingFile && canWrite()) {
+                      <hlm-dropdown-menu-group>
+                        <button hlmDropdownMenuItem (click)="chooseMissingFile(element, missingFileInput)">
+                          <ng-icon hlm size="sm" name="lucideFileUp" />
+                          Upload file
+                        </button>
+                      </hlm-dropdown-menu-group>
+                      <hlm-dropdown-menu-separator />
+                    }
+                    @if (element.kind === 'file' && !element.missingFile) {
+                      <hlm-dropdown-menu-group>
+                        <button hlmDropdownMenuItem (click)="onDownload(element)">
+                          <ng-icon hlm size="sm" name="lucideDownload" />
+                          Download
+                        </button>
+                      </hlm-dropdown-menu-group>
+                    }
+                    @if (canWrite()) {
+                      @if (element.kind === 'file' && !element.missingFile) {
+                        <hlm-dropdown-menu-separator />
+                      }
+                      <hlm-dropdown-menu-group>
+                        <button hlmDropdownMenuItem (click)="openEditDialog(element)">
+                          <ng-icon hlm size="sm" name="lucidePencil" />
+                          Edit
+                        </button>
+                        <button hlmDropdownMenuItem (click)="openMoveDialog(element)">
+                          <ng-icon hlm size="sm" name="lucideFolderInput" />
+                          Move
+                        </button>
+                      </hlm-dropdown-menu-group>
+                      <hlm-dropdown-menu-separator />
+                      <hlm-dropdown-menu-group>
+                        <button hlmDropdownMenuItem variant="destructive" (click)="openDeleteDialog(element)">
+                          <ng-icon hlm size="sm" name="lucideTrash" />
+                          Delete
+                        </button>
+                      </hlm-dropdown-menu-group>
+                    }
+                  </hlm-dropdown-menu>
+                </ng-template>
+              }
             </td>
           </ng-container>
 
@@ -264,7 +267,11 @@
                 } @else {
                   <br />
                   <br />
-                  Drag and Drop a file here or use the "Upload Assets" button
+                  @if (canWrite()) {
+                    Drag and Drop a file here or use the "Upload Assets" button
+                  } @else {
+                    No assets here yet.
+                  }
                   <br />
                   <br />
                   <br />
@@ -285,7 +292,7 @@
             [path]="location()(item)"
             [zoomCursor]="true"
             (assetSelect)="onAssetSelect($event)">
-            @if (item.kind === 'file' && item.missingFile && ('CONTENT_WRITERS' | hasRole | async)) {
+            @if (item.kind === 'file' && item.missingFile && canWrite()) {
               <button
                 hlmBtn
                 size="icon"
@@ -301,17 +308,17 @@
                 <ng-icon hlm size="sm" name="lucideDownload" />
               </button>
             }
-            @if ('CONTENT_WRITERS' | hasRole | async) {
+            @if (canWrite()) {
               <button hlmBtn size="icon" variant="ghost" (click)="openEditDialog(item)" hlmTooltip="Edit" aria-label="Edit">
                 <ng-icon hlm size="sm" name="lucidePencil" />
               </button>
             }
-            @if ('CONTENT_WRITERS' | hasRole | async) {
+            @if (canWrite()) {
               <button hlmBtn size="icon" variant="ghost" (click)="openMoveDialog(item)" hlmTooltip="Move" aria-label="Move">
                 <ng-icon hlm size="sm" name="lucideFolderInput" />
               </button>
             }
-            @if ('CONTENT_WRITERS' | hasRole | async) {
+            @if (canWrite()) {
               <button hlmBtn size="icon" variant="ghost" (click)="openDeleteDialog(item)" hlmTooltip="Delete" aria-label="Delete">
                 <ng-icon hlm size="sm" name="lucideTrash" />
               </button>

@@ -1,4 +1,4 @@
-import { tokensOf, TokensPage, tokenValue } from '../pages/tokens.page';
+import { SYSTEM_TOKEN, tokensOf, TokensPage, tokenValue } from '../pages/tokens.page';
 import { expect, test } from '../support/fixtures';
 
 // Pre-check → action (UI) → post-check (the list, again after a reload, the App API, and the CDN API with the value).
@@ -8,9 +8,9 @@ test.describe('Space settings → Access Tokens', () => {
     await api.publishTranslations(space.id);
     const tokens = new TokensPage(page);
 
-    // Pre-check: only the auto-generated preview token.
+    // Pre-check: only the system token.
     await tokens.goto(space.id);
-    expect((await tokensOf(api, space.id)).map(it => it.name)).toEqual(['Auto Generated Preview Token']);
+    expect((await tokensOf(api, space.id)).map(it => it.name)).toEqual([SYSTEM_TOKEN]);
 
     // Action
     await tokens.create('Website', 'Public');
@@ -23,6 +23,32 @@ test.describe('Space settings → Access Tokens', () => {
     const token = await tokenValue(api, space.id, 'Website');
     const cdn = await request.get(`/api/cdn/v1/spaces/${space.id}/translations/en?token=${token}`);
     expect(await cdn.json()).toEqual({ k1: 'v' });
+  });
+
+  test('the system token can only be regenerated, and its value is not shown', async ({ page, api, space, request }) => {
+    await api.createTranslation(space.id, { key: 'k1', locales: { en: 'v' } });
+    const draft = (token: string) => request.get(`/api/cdn/v1/spaces/${space.id}/translations/en?version=draft&token=${token}`);
+    const before = await api.previewToken(space.id);
+    const tokens = new TokensPage(page);
+
+    // Pre-check: listed as the system's, with nothing to copy, edit or delete.
+    await tokens.goto(space.id);
+    const row = tokens.row(SYSTEM_TOKEN);
+    await expect(row.getByText('System', { exact: true })).toBeVisible();
+    await expect(row.getByRole('button')).toHaveCount(1);
+    expect((await tokensOf(api, space.id))[0]).toMatchObject({ system: true, type: 'preview' });
+    expect((await tokensOf(api, space.id))[0]).not.toHaveProperty('token');
+    expect((await draft(before)).status()).toBe(200);
+
+    // Action
+    await tokens.regenerate(SYSTEM_TOKEN);
+
+    // Post-check: links opened from now on use the new value; the old one is cut off.
+    const after = await api.previewToken(space.id);
+    expect(after).not.toBe(before);
+    expect((await draft(before)).status()).toBe(401);
+    expect((await draft(after)).status()).toBe(200);
+    expect(await tokensOf(api, space.id)).toHaveLength(1);
   });
 
   test('shows a management token once, in a dialog that must be acknowledged', async ({ page, api, space }) => {
@@ -74,9 +100,9 @@ test.describe('Space settings → Access Tokens', () => {
     await tokens.delete('Rotate me');
     await expect(tokens.row('Rotate me')).toHaveCount(0);
     await page.reload();
-    await expect(tokens.row('Auto Generated Preview Token')).toBeVisible();
+    await expect(tokens.row(SYSTEM_TOKEN)).toBeVisible();
     await expect(tokens.row('Rotate me')).toHaveCount(0);
-    expect((await tokensOf(api, space.id)).map(it => it.name)).toEqual(['Auto Generated Preview Token']);
+    expect((await tokensOf(api, space.id)).map(it => it.name)).toEqual([SYSTEM_TOKEN]);
     expect((await cdn(newValue)).status()).toBe(401);
   });
 

@@ -100,6 +100,22 @@ describe('FeaturesComponent: the space switcher', () => {
   });
 });
 
+describe("FeaturesComponent: a space's sidebar", () => {
+  it('lists the pages of the space, each with the roles that open it; no Tasks and no Developers group', () => {
+    const fixture = configureModule({ notifyError: vi.fn() });
+    fixture.detectChanges();
+
+    expect(fixture.componentInstance.userSideMenu().map(it => [it.label, it.role])).toEqual([
+      ['Dashboard', undefined],
+      ['Translations', 'ANY_ROLE'],
+      ['Content', 'ANY_ROLE'],
+      ['Assets', 'ANY_ROLE'],
+      ['Schemas', 'DEVELOPERS'],
+      ['Settings', 'SPACE_ADMINS'],
+    ]);
+  });
+});
+
 describe('FeaturesComponent: the open space leaves the list', () => {
   const listed = [
     { id: 'space-1', name: 'One' },

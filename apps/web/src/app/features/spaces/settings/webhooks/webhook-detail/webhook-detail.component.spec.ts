@@ -215,7 +215,7 @@ describe('WebhookDetailComponent', () => {
 
     expect(deleteWebhook).toHaveBeenCalledWith('space-1', 'w1');
     expect(success).toHaveBeenCalledWith("Webhook 'Slack' has been deleted.");
-    expect(navigate).toHaveBeenCalledWith(['features', 'spaces', 'space-1', 'developers', 'webhooks']);
+    expect(navigate).toHaveBeenCalledWith(['features', 'spaces', 'space-1', 'settings', 'webhooks']);
   });
 
   it('openDeleteDialog() does not delete when cancelled', () => {
@@ -242,7 +242,7 @@ describe('WebhookDetailComponent', () => {
 
     component.goBack();
 
-    expect(navigate).toHaveBeenCalledWith(['features', 'spaces', 'space-1', 'developers', 'webhooks']);
+    expect(navigate).toHaveBeenCalledWith(['features', 'spaces', 'space-1', 'settings', 'webhooks']);
   });
 
   it('eventsToText() joins events with newlines', () => {

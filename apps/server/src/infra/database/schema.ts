@@ -548,6 +548,9 @@ export const tokens = pgTable(
     hint: text('hint').notNull(),
     // Seconds the `cv` redirect is cached (0: not cached); null: the default. CDN tokens only.
     cacheTtl: integer('cache_ttl'),
+    // The one token of the space the app itself uses, for its Links and Draft / Published JSON: a preview token nobody
+    // renames or deletes, and whose value the token list leaves out.
+    system: boolean('system').notNull().default(false),
     ...timestamps,
   },
   t => [
@@ -555,6 +558,10 @@ export const tokens = pgTable(
     oneOf('tokens_type_check', t.type, values(TokenType)),
     check('tokens_token_check', sql`(${t.type} = 'management') = (${t.token} is null)`),
     check('tokens_cache_ttl_check', sql`${t.type} <> 'management' or ${t.cacheTtl} is null`),
+    uniqueIndex('tokens_system_idx')
+      .on(t.spaceId)
+      .where(sql`${t.system}`),
+    check('tokens_system_check', sql`not ${t.system} or ${t.type} = 'preview'`),
   ],
 );
 

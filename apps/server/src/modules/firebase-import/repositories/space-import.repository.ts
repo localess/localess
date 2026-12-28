@@ -6,7 +6,7 @@ import { spaceEnvironments, spaceLocales, spaces } from '../../../infra/database
 import { type Transaction, transaction } from '../../../infra/database/transaction.js';
 import { EventService } from '../../../infra/events/event.service.js';
 import { dropContentDrafts, dropContentLinks } from '../../../shared/data-rules/content-snapshots.js';
-import { createPreviewToken } from '../../../shared/data-rules/space-tokens.js';
+import { createSystemToken } from '../../../shared/data-rules/space-tokens.js';
 import type { SpaceInsertEntity } from '../../../shared/entities/space.entity.js';
 import type { SpaceEnvironmentInsertEntity } from '../../../shared/entities/space-environment.entity.js';
 import { FirebaseImportRepository } from './firebase-import.repository.js';
@@ -36,7 +36,7 @@ export class SpaceImportRepository {
       await t.insert(spaces).values(space);
       await t.insert(spaceLocales).values(localeIds.map((localeId, position) => ({ spaceId: space.id, localeId, position })));
       // Tokens are not imported: the space starts with its own preview token, as a new space does.
-      await createPreviewToken(t, space.id);
+      await createSystemToken(t, space.id);
       await this.firebaseImportRepository.linkSpace(runId, space.id, stages, t);
     });
   }

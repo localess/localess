@@ -20,7 +20,7 @@ describe('app API: space tokens, one page at a time', () => {
   let reader: ReturnType<typeof api>;
   let spaceId: string;
   let base: string;
-  /** Oldest first: the auto-generated preview token, then ADDED. */
+  /** Oldest first: the system token, then ADDED. */
   const ids: string[] = [];
 
   beforeAll(async () => {
@@ -43,7 +43,7 @@ describe('app API: space tokens, one page at a time', () => {
     return response.json();
   };
   const idsOf = (page: Listed) => page.items.map(it => it.id);
-  /** The ids at these positions (0: the auto-generated preview token, then ADDED). */
+  /** The ids at these positions (0: the system token, then ADDED). */
   const at = (...indexes: number[]) => indexes.map(index => ids[index]);
 
   it('answers the newest first, with the total', async () => {
@@ -60,11 +60,11 @@ describe('app API: space tokens, one page at a time', () => {
   });
 
   it('sorts by name whatever the case or by type, both ways; equal values by id', async () => {
-    // Auto Generated…, ci, Preview site, Website (the one added first: the lower id), Website.
-    expect(idsOf(await list('?sort=name&direction=asc'))).toEqual(at(0, 2, 3, 1, 4));
+    // ci, Preview site, System…, Website (the one added first: the lower id), Website.
+    expect(idsOf(await list('?sort=name&direction=asc'))).toEqual(at(2, 3, 0, 1, 4));
     // Ties stay by id whatever the direction.
-    expect(idsOf(await list('?sort=name&direction=desc'))).toEqual(at(1, 4, 3, 2, 0));
-    // management, preview (the auto-generated one first), public.
+    expect(idsOf(await list('?sort=name&direction=desc'))).toEqual(at(1, 4, 0, 3, 2));
+    // management, preview (the system one first), public.
     expect(idsOf(await list('?sort=type&direction=asc'))).toEqual(at(2, 0, 3, 1, 4));
     expect(idsOf(await list('?sort=createdAt&direction=asc'))).toEqual(ids);
   });

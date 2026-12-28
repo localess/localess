@@ -69,6 +69,7 @@ describe('app API: roles per space', () => {
         space => owner.get(`${space}/tasks`),
         space => owner.get(`${space}/tasks/active`),
         space => owner.get(`${space}/tokens`),
+        space => owner.post(`${space}/preview-token`),
         space => owner.get(`${space}/webhooks`),
         space => owner.get(`${space}/members`),
         space => owner.post(`${space}/members`, { email: 'owner@example.com', role: 'space_admin' }),

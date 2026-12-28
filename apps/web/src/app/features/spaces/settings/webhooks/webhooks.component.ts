@@ -44,7 +44,7 @@ import { WebhookSecretDialogComponent, WebhookSecretDialogContext } from './webh
 
 /** The space's webhooks: one page from the server, by name unless sorted otherwise; reloads on a webhook change. */
 @Component({
-  selector: 'll-space-developers-webhooks',
+  selector: 'll-space-settings-webhooks',
   templateUrl: './webhooks.component.html',
   styleUrls: ['./webhooks.component.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -147,7 +147,7 @@ export class WebhooksComponent {
 
   navigateToDetail(webhook: Webhook): void {
     const spaceId = this.spaceStore.selectedSpaceId()!;
-    this.router.navigate(['features', 'spaces', spaceId, 'developers', 'webhooks', webhook.id]);
+    this.router.navigate(['features', 'spaces', spaceId, 'settings', 'webhooks', webhook.id]);
   }
 
   openAddDialog(): void {

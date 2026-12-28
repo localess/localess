@@ -6,11 +6,16 @@ import { confirmDialog, expectToast } from './notifications';
 
 export type TokenTypeLabel = 'Public' | 'Preview' | 'Management';
 
+/** The space's own token (Links, Draft JSON, Published JSON): every new space has it, and no other. */
+export const SYSTEM_TOKEN = 'System Preview Token';
+
 export interface TokenDto {
   id: string;
   name: string;
   type: 'public' | 'preview' | 'management';
-  /** The value; never listed for a management token (shown once, when it is created). */
+  /** The space's own token (`SYSTEM_TOKEN`). */
+  system?: true;
+  /** The value; never listed for a management token (shown once, when it is created) or the system token. */
   token?: string;
 }
 
@@ -32,8 +37,8 @@ export class TokensPage {
 
   async goto(spaceId: string): Promise<void> {
     await this.page.goto(`/features/spaces/${spaceId}/settings/tokens`);
-    // Every space has its auto-generated preview token: the table has loaded once it is listed.
-    await expect(this.row('Auto Generated Preview Token')).toBeVisible();
+    // Every new space has its system token: the table has loaded once it is listed.
+    await expect(this.row(SYSTEM_TOKEN)).toBeVisible();
   }
 
   row(name: string): Locator {

@@ -196,6 +196,17 @@ describe('TokensComponent', () => {
     expect(error).toHaveBeenCalledWith("Token 'CI' can not be deleted.");
   });
 
+  it('openRegenerateDialog() says what regenerating the system token ends: links already open, no client', () => {
+    const { component, open } = setup([], space());
+    open.mockReturnValue({ closed$: of(false) });
+
+    component.openRegenerateDialog(token({ name: 'System Preview Token', system: true, token: undefined }));
+
+    const { context } = open.mock.calls[0][1] as { context: { content: string } };
+    expect(context.content).toContain('Links opened from Localess before stop working');
+    expect(context.content).not.toContain('clients');
+  });
+
   it('openRegenerateDialog() regenerates and notifies success when confirmed', () => {
     const { component, open, regenerate, success } = setup([], space());
     open.mockReturnValue({ closed$: of(true) });

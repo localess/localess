@@ -87,8 +87,9 @@ the UI, then the table (also after a reload), the API, and what the user can now
 | Email, display name and password of another user | Not a feature: the admin sets them when inviting; later only a reset link (the user changes their own in Me) | ➖ |
 | Users are for admins only: a developer has no Users link and the route sends them back; every other role gets 403 on every user route, nothing changed | UI + API | ✅ `admin/users`, `api/user-management` |
 | A viewer reads the space without settings, writing actions or admin area; guards redirect elsewhere | UI | ✅ `auth/permissions` |
-| Settings and Webhooks for space admins only; a developer keeps Open API | UI | ✅ `auth/permissions` |
-| Draft / Published JSON and Links (they need an API token) for space admins only; a More menu left empty is hidden (viewer, editor, developer, space admin) | UI | ✅ `auth/permissions` |
+| Schemas for developers and up; Settings with its Webhooks for space admins; the old webhook addresses redirect | UI | ✅ `auth/permissions` |
+| Links and Draft / Published JSON for editors and up: each opens the CDN API, which answers; a More menu left empty is hidden (viewer) | UI + CDN | ✅ `auth/permissions` |
+| A viewer reads a document (fields, blocks, locales; Ctrl/Cmd + S and leaving send and ask nothing), a translation in any locale, the assets (a dropped file is not taken, Download only) | UI + requests + API | ✅ `auth/read-only` |
 | A role in one space: only that space is listed, with what the role may do; another space's link answers "Space not found" | UI | ✅ `auth/space-roles` |
 | Menus, buttons and guards follow the open space's role: switching spaces, a link into a space with another role than the remembered one | UI | ✅ `auth/space-roles` |
 | Access given, changed and taken away shows on the open page without a reload; the page of a space that can't be opened any more is left | UI + API | ✅ `auth/space-roles` |
@@ -143,6 +144,7 @@ the CDN where a setting changes what it serves).
 | Environments: reorder with Move Up / Move Down; `(default)` follows the first; search (name, URL) and sort by name on the server, the default staying the space's first | UI + API | ✅ `space/environments` |
 | Access tokens: public token works on the CDN API | UI + API | ✅ `space/tokens` @smoke |
 | Management token shown once, must be acknowledged | UI | ✅ `space/tokens` |
+| The system token: listed without its value, only regenerated; the old value is cut off | UI + API + CDN | ✅ `space/tokens` |
 | Regenerate cuts off the old value; delete removes access | UI + API | ✅ `space/tokens` |
 | Edit a token's name and Cache TTL (300 s, then No Cache); the value is kept | UI + CDN redirect `Cache-Control` | ✅ `space/tokens` |
 | Token Form: a name under 3 characters is refused (Save stays disabled); a valid name saves | UI + API | ✅ `space/token-validation` |
@@ -189,7 +191,7 @@ German, French, 10,000 generated keys, nothing published (`support/large-transla
 
 | Scenario | How | Status |
 |---|---|---|
-| A new space: published refused in every locale (404), the draft (Auto Generated Preview Token) has the generated values | CDN + API | ✅ `translations/large-space` |
+| A new space: published refused in every locale (404), the draft (the system token) has the generated values | CDN + API | ✅ `translations/large-space` |
 | Search a German value in German finds its page's 10 keys; in English, none | UI | ✅ `translations/large-space` |
 | Filter by label (`cta`), by status (Untranslated, Partially Translated, Translated) over the template's gaps | UI | ✅ `translations/large-space` |
 | Tree of 10,000 keys: 20 sections at the top; a search opens section → page → its 10 keys; collapse | UI | ✅ `translations/large-space` |
@@ -231,7 +233,7 @@ schema's effect shows). Specs in `tests/schemas/`.
 | Field kind settings (min/max length and value, min/max values) and their content validation | UI + content editor | ✅ `contents/validation` |
 | **Export / import** (tasks): every schema to a `.localess.zip`, downloaded from the toast, imported into another space: the same schemas, a Schemas field's allowed schema kept by name | UI + download + API | ✅ `schemas/import-export` |
 | An import updates the schemas it names in place (same id) and keeps the others | UI + API | ✅ `schemas/import-export` |
-| Import and Export for developers and up: an editor reads the list without the More menu | UI | ✅ `schemas/import-export` |
+| Import and Export for developers and up: an editor does not get the Schemas screen | UI | ✅ `schemas/import-export` |
 | Schema (One) field, Reference / Link / Asset fields in the content editor | UI + content editor | ✅ `contents/blocks`, `contents/fields-relations` |
 
 ### 8. Contents
@@ -277,11 +279,13 @@ receives). Specs in `tests/contents/`.
 | **Delivery**: CDN `/links` (published, draft, per folder and kind) | API | ✅ `contents/delivery` |
 | `content.published` webhook with id and full slug | UI + webhook receiver | ✅ `contents/delivery` |
 | Live updates in the list | UI + API | ✅ `contents/delivery` |
-| Draft / Published JSON open the CDN with a preview / public token | UI (popup) | ✅ `contents/delivery` |
+| Draft / Published JSON open the CDN with the space's system token | UI (popup) | ✅ `contents/delivery` |
 | **Visual Editor**: the environment URL per document and locale | UI + a local site | ✅ `contents/visual-editor` |
 | A synced page follows typing live; a click on it focuses the field | UI + a local site with `sync-v1.js` | ✅ `contents/visual-editor` @smoke |
 | A link, a reference and an image picked in the form resolve on the page before a save; one request per pick, none for typing | UI + a local site showing the lists sent with each edit | ✅ `contents/visual-editor` |
 | Visual Editor: block toolbar on the page (move, duplicate, delete with a second click), hover highlight both ways | UI + a local site rendering the blocks | ✅ `contents/visual-editor` |
+| Visual Editor for a viewer: a block selected on the page opens to read, with no toolbar on it | UI + a local site rendering the blocks | ✅ `contents/visual-editor` |
+| Visual Editor without an environment: who cannot open Settings is told to ask a Space Admin | UI | ✅ `contents/visual-editor` |
 | Asset / Assets file type: set in the schema editor, the picker offers only those files | UI (schema editor → content editor picker), API | ✅ `contents/fields-relations` |
 | Reference / References Path filter | UI | ⬜ to write (unit tests cover the dialog: [reference-path-filter.md](../../docs/roadmap/reference-path-filter.md)) |
 | Stale values: a reference, link or asset to something deleted, a block of an unlisted or deleted schema, a removed option value — flagged with Remove, kept on Save with a warning, a required one blocks Save; a deleted schema's block opens read-only | UI + API + CDN | ✅ `contents/stale-values` |
@@ -364,23 +368,22 @@ text file N is N bytes), `Nested/Deep`, `Empty`, a `Gallery` document (`support/
 | The picker at 1,000 files: an image-only field offers the 100 images (5 pages), an any-file field all 1,000; picking two saves them | UI + API | ✅ `assets/template-large` |
 | Uploading into the big folder: 1,001 files, the new one first by name | UI + API | ✅ `assets/template-large` |
 
-### 10. Dashboard, navigation, developers
+### 10. Dashboard, navigation, webhooks
 
 | Scenario | How | Status |
 |---|---|---|
 | Dashboard counts and per-locale progress | UI | ✅ `space/dashboard` @smoke |
 | Every page of a space opens without errors | UI | ✅ `space/navigation` @smoke |
-| Open API page renders | UI | ✅ `space/navigation` |
-| Webhooks: create in the UI; it receives its event | UI + API + receiver | ✅ `developers/webhooks` |
-| Webhooks: edit name, URL and events; deliveries go to the new URL only | UI + API + receiver | ✅ `developers/webhooks` |
-| Webhooks: disable (no delivery), enable again; delete (no delivery) | UI + API + receiver | ✅ `developers/webhooks` |
-| Webhooks: a failed delivery is logged with status code, error type and URL | UI + receiver answering 500 | ✅ `developers/webhooks` |
-| Webhooks: signed delivery on publish (verified with the `standardwebhooks` library), logged | API + local receiver + UI | ✅ `developers/webhooks` @smoke |
-| Webhooks: added signed, the secret shown once; regenerated (the old one stops); signing turned off (no signature) | UI + API + receiver | ✅ `developers/webhooks` |
-| Webhooks: a custom header (Authorization) sent with every delivery, its value never answered nor in the form; kept on edit, removed | UI + API + receiver | ✅ `developers/webhooks` |
-| Webhooks: the URL's query (`?key=`) delivered, but masked in the list, the webhook page, the log and the form; kept on edit | UI + API + receiver | ✅ `developers/webhooks` |
-| Webhooks: the list a page at a time (22 webhooks), the Status filter and the URL search on the server | UI + API | ✅ `developers/webhooks` |
-| Webhooks: a webhook's logs a page at a time (25 deliveries), the Status filter and the id search on the server | UI + receiver | ✅ `developers/webhooks` |
+| Webhooks: create in the UI; it receives its event | UI + API + receiver | ✅ `space/webhooks` |
+| Webhooks: edit name, URL and events; deliveries go to the new URL only | UI + API + receiver | ✅ `space/webhooks` |
+| Webhooks: disable (no delivery), enable again; delete (no delivery) | UI + API + receiver | ✅ `space/webhooks` |
+| Webhooks: a failed delivery is logged with status code, error type and URL | UI + receiver answering 500 | ✅ `space/webhooks` |
+| Webhooks: signed delivery on publish (verified with the `standardwebhooks` library), logged | API + local receiver + UI | ✅ `space/webhooks` @smoke |
+| Webhooks: added signed, the secret shown once; regenerated (the old one stops); signing turned off (no signature) | UI + API + receiver | ✅ `space/webhooks` |
+| Webhooks: a custom header (Authorization) sent with every delivery, its value never answered nor in the form; kept on edit, removed | UI + API + receiver | ✅ `space/webhooks` |
+| Webhooks: the URL's query (`?key=`) delivered, but masked in the list, the webhook page, the log and the form; kept on edit | UI + API + receiver | ✅ `space/webhooks` |
+| Webhooks: the list a page at a time (22 webhooks), the Status filter and the URL search on the server | UI + API | ✅ `space/webhooks` |
+| Webhooks: a webhook's logs a page at a time (25 deliveries), the Status filter and the id search on the server | UI + receiver | ✅ `space/webhooks` |
 | Webhooks: content events carry id and full slug | API + receiver | ✅ `contents/delivery` |
 | **Tasks page**: a finished export listed (kind, status by name, file), downloaded again from its row (the same file), its page with the logs; deleted (also after a reload, 404 in the API) | UI + download + API | ✅ `tasks/tasks` |
 | Tasks page: each role lists the exports it may start (admin and developer both); an editor and a viewer have no Tasks link, and the route sends a viewer away | UI (five sessions) | ✅ `tasks/tasks` |

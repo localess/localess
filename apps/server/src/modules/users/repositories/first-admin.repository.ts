@@ -6,7 +6,7 @@ import { DATABASE, type Database } from '../../../infra/database/database.module
 import { newUuid } from '../../../infra/database/id.js';
 import { spaceLocales, spaces, userCredentials, users } from '../../../infra/database/schema.js';
 import { isUniqueViolation, type Transaction, transaction, USERS_EMAIL_INDEX } from '../../../infra/database/transaction.js';
-import { createPreviewToken } from '../../../shared/data-rules/space-tokens.js';
+import { createSystemToken } from '../../../shared/data-rules/space-tokens.js';
 
 // Arbitrary constant shared by every Localess instance (as the migration lock), so concurrent boots create one first admin.
 const FIRST_ADMIN_LOCK_ID = 7_210_432;
@@ -77,7 +77,7 @@ export class FirstAdminRepository {
       const spaceId = newUuid();
       await t.insert(spaces).values({ id: spaceId, name: 'Hello World', defaultLocaleId: DEFAULT_LOCALE.id });
       await t.insert(spaceLocales).values({ spaceId, localeId: DEFAULT_LOCALE.id, position: 0 });
-      await createPreviewToken(t, spaceId);
+      await createSystemToken(t, spaceId);
       return { userId: user.id, spaceId };
     });
   }

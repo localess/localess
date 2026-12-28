@@ -64,7 +64,7 @@ describe('app API: space templates', () => {
         description: 'Page 12 of section 7',
       });
 
-      const [token] = (await admin.get(`/api/app/spaces/${space.id}/tokens`)).json().items;
+      const token = (await admin.post(`/api/app/spaces/${space.id}/preview-token`)).json();
       const base = `/api/cdn/v1/spaces/${space.id}/translations`;
       for (const locale of ['en', 'de', 'fr']) {
         expect((await cdn(t, `${base}/${locale}?token=${token.token}`)).statusCode).toBe(404);
@@ -124,7 +124,7 @@ describe('app API: space templates', () => {
       expect(names.sort()).toEqual(['author', 'blogpost', 'blogtag', 'category']);
       const list = (await admin.get(`/api/app/spaces/${id}/tokens`)).json().items;
       expect(list).toHaveLength(1);
-      expect(list[0]).toMatchObject({ type: 'preview' });
+      expect(list[0]).toMatchObject({ type: 'preview', system: true });
     });
 
     it('refuses an unknown template, and a test template while turned off', async () => {

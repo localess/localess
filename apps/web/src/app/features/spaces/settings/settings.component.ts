@@ -9,6 +9,7 @@ import {
   lucideShredder,
   lucideUsers,
   lucideVectorSquare,
+  lucideWebhook,
 } from '@ng-icons/lucide';
 import { HlmIconImports } from '@spartan-ng/helm/icon';
 import { HlmTabsImports } from '@spartan-ng/helm/tabs';
@@ -35,6 +36,7 @@ interface TabItem {
       lucideFingerprintPattern,
       lucideShredder,
       lucideUsers,
+      lucideWebhook,
     }),
   ],
 })
@@ -51,6 +53,7 @@ export class SettingsComponent {
     { icon: 'lucideGlobe', label: 'Locales', link: 'locales' },
     { icon: 'lucideVectorSquare', label: 'Visual Editor', link: 'visual-editor' },
     { icon: 'lucideFingerprintPattern', label: 'Access Tokens', link: 'tokens' },
+    { icon: 'lucideWebhook', label: 'Webhooks', link: 'webhooks' },
     { icon: 'lucideUsers', label: 'Members', link: 'members' },
     {
       icon: 'lucideShredder',
@@ -62,8 +65,9 @@ export class SettingsComponent {
   ];
 
   constructor() {
-    const idx = this.router.url.lastIndexOf('/');
-    this.activeTab.set(this.router.url.substring(idx + 1));
+    // The part after `settings`, not the last one: a webhook's page is below its tab.
+    const tab = /\/settings\/([^/?#]+)/.exec(this.router.url)?.[1];
+    if (tab) this.activeTab.set(tab);
   }
 
   onTabActivated(tabLink: string) {

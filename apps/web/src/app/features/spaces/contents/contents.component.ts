@@ -20,7 +20,6 @@ import {
   ContentUpdate,
   Schema,
   SchemaType,
-  TokenType,
 } from '@localess/shared';
 import { provideIcons } from '@ng-icons/core';
 import {
@@ -53,7 +52,6 @@ import { LlFilterToolbarImports } from '@shared/components/filter-toolbar/filter
 import { LlPaginatorImports } from '@shared/components/paginator/paginator.imports';
 import { LlTableImports, TableDataSource } from '@shared/components/table/table.imports';
 import { sortSchema } from '@shared/models/schema.model';
-import { TOKEN_TYPE_INFO } from '@shared/models/token.model';
 import { HasRolePipe } from '@shared/pipes/has-role.pipe';
 import { HlmBreadcrumbImports } from '@spartan-ng/helm/breadcrumb';
 import { HlmButtonImports } from '@spartan-ng/helm/button';
@@ -438,17 +436,14 @@ export class ContentsComponent {
   }
 
   openLinksV1InNewTab(): void {
-    this.withApiToken([TokenType.PUBLIC, TokenType.PREVIEW], token => this.openApiV1InNewTab(token));
+    this.withPreviewToken(token => this.openApiV1InNewTab(token));
   }
 
-  /** Opens `open` with the current value of the first of `types` the space has; a toast when it has none or the lookup fails. */
-  private withApiToken(types: TokenType[], open: (token: string) => void): void {
-    this.spaceTokenService.firstValue(this.spaceId(), types).subscribe({
-      next: token => {
-        if (token) open(token);
-        else this.notificationService.error(`Please create a ${TOKEN_TYPE_INFO[types[0]].label} Token in your Space Settings`);
-      },
-      error: () => this.notificationService.error('Tokens could not be loaded'),
+  /** Opens `open` with the current value of the space's system token; a toast when it can not be read. */
+  private withPreviewToken(open: (token: string) => void): void {
+    this.spaceTokenService.previewToken(this.spaceId()).subscribe({
+      next: open,
+      error: () => this.notificationService.error('The link could not be opened'),
     });
   }
 

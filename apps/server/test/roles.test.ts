@@ -78,6 +78,7 @@ describe('app API: roles', () => {
     expect(await allowed(client => client.post(`${base}/translate`, {}))).toEqual(writers);
     expect(await allowed(client => client.get(`${base}/plugins/unsplash/search`))).toEqual(writers);
     expect(await allowed(client => client.get(`${base}/tasks`))).toEqual(writers);
+    expect(await allowed(client => client.post(`${base}/preview-token`))).toEqual(writers);
   });
 
   it('DEVELOPERS change schemas, and export translations', async () => {

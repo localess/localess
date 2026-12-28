@@ -17,8 +17,8 @@
       </hlm-dropdown-menu>
     </ng-template>
   }
-  <!-- Its one item, Links, looks up an API token: Space Admins only, as the tokens endpoint. -->
-  @if ('SPACE_ADMINS' | hasRole | async) {
+  <!-- Its one item, Links, opens with the space's system token, which a viewer does not get. -->
+  @if ('CONTENT_WRITERS' | hasRole | async) {
     <button hlmBtn size="icon" variant="ghost" aria-label="More" [hlmDropdownMenuTrigger]="extraMenu">
       <ng-icon hlm size="sm" name="lucideEllipsisVertical" />
     </button>
@@ -166,28 +166,24 @@
                   Copy Full Slug
                 </button>
               </hlm-dropdown-menu-group>
-              <hlm-dropdown-menu-separator />
-              <hlm-dropdown-menu-group>
-                @if ('CONTENT_WRITERS' | hasRole | async) {
+              @if ('CONTENT_WRITERS' | hasRole | async) {
+                <hlm-dropdown-menu-separator />
+                <hlm-dropdown-menu-group>
                   <button hlmDropdownMenuItem (click)="openEditDialog(element)">
                     <ng-icon hlm size="sm" name="lucidePencil" />
                     Edit
                   </button>
-                }
-                @if (('CONTENT_WRITERS' | hasRole | async) && element.kind === 'document') {
-                  <button hlmDropdownMenuItem (click)="openCloneDialog(element)">
-                    <ng-icon hlm size="sm" name="lucideBookCopy" />
-                    Clone
-                  </button>
-                }
-                @if ('CONTENT_WRITERS' | hasRole | async) {
+                  @if (element.kind === 'document') {
+                    <button hlmDropdownMenuItem (click)="openCloneDialog(element)">
+                      <ng-icon hlm size="sm" name="lucideBookCopy" />
+                      Clone
+                    </button>
+                  }
                   <button hlmDropdownMenuItem (click)="openMoveDialog(element)">
                     <ng-icon hlm size="sm" name="lucideFolderInput" />
                     Move
                   </button>
-                }
-              </hlm-dropdown-menu-group>
-              @if ('CONTENT_WRITERS' | hasRole | async) {
+                </hlm-dropdown-menu-group>
                 <hlm-dropdown-menu-separator />
                 <hlm-dropdown-menu-group>
                   <button hlmDropdownMenuItem variant="destructive" (click)="openDeleteDialog(element)">

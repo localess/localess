@@ -1,6 +1,5 @@
 import type { APIRequestContext } from '@playwright/test';
 
-import { tokenValue } from '../pages/tokens.page';
 import { TranslationsPage } from '../pages/translations.page';
 import type { AppApi } from '../support/app-api';
 import { expect, test } from '../support/fixtures';
@@ -9,14 +8,14 @@ import { translationByKey, translationCount } from '../support/translations';
 
 // A prepared space: the "Translations (large)" test template, 10,000 keys in English, German and French, nothing
 // published (support/large-translations.ts). Each test gets its own copy. Pre-check → action (UI) → post-check (the
-// UI, after a reload, the API, and the CDN with the space's own Auto Generated Preview Token).
+// UI, after a reload, the API, and the CDN with the space's own system token).
 test.use({ spaceTemplate: LARGE.template });
 
 const sortedKeys = (translations: TranslationsPage) => async () => (await translations.visibleKeys()).sort();
 
 /** The CDN translations of a locale, published or draft, read with the space's preview token. */
 async function cdn(request: APIRequestContext, api: AppApi, spaceId: string, locale: string, version?: 'draft') {
-  const token = await tokenValue(api, spaceId, 'Auto Generated Preview Token');
+  const token = await api.previewToken(spaceId);
   const response = await request.get(
     `/api/cdn/v1/spaces/${spaceId}/translations/${locale}?token=${token}${version ? `&version=${version}` : ''}`,
   );

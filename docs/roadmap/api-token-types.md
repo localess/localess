@@ -140,6 +140,8 @@ The old dev-tools URLs are removed (404). CORS stays on `/api/v1/**` only; `/api
 
 ### Auto-generated preview token
 
+> Superseded by the [system token](../auth-tokens.md#the-system-token): the app's links use it, not the first token of the list.
+
 Every space starts with one `preview` token, `name = 'Auto Generated Preview Token'`, default `cacheTtl`, so the Visual Editor,
 preview sites and the app's "open in API" links (draft and published) work without setting anything up. It is an ordinary token afterwards:
 it can be renamed, regenerated or deleted.

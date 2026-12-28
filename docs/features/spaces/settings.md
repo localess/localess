@@ -4,10 +4,8 @@
 
 ## Purpose
 
-Configure a specific space — manage locales, API tokens, members, visual editor integration, general metadata, and destructive danger-zone
+Configure a specific space — manage locales, API tokens, webhooks, members, visual editor integration, general metadata, and destructive danger-zone
 operations.
-
-> Webhooks moved out of Settings into the **Developers** section — see [Webhooks](../../webhooks.md).
 
 ## Routes
 
@@ -18,9 +16,12 @@ operations.
   /locales          ← LocalesComponent
   /visual-editor    ← VisualEditorComponent
   /tokens           ← TokensComponent
+  /webhooks         ← WebhooksComponent; /webhooks/:webhookId ← WebhookDetailComponent (see [Webhooks](../../webhooks.md))
   /members          ← MembersComponent
   /danger-zone      ← DangerZoneComponent
 ```
+
+The active tab is the part of the URL after `settings`, so a webhook's page stays on Webhooks.
 
 ## Key Files
 
@@ -182,8 +183,8 @@ dialogs in `features/spaces` now follow this pattern (the delete confirmation in
 ## TokensComponent
 
 Create and manage API tokens ([Auth Tokens](../../auth-tokens.md)), displayed in an `ll-table` with columns `hint`, `name`, `type`,
-`cacheTtl`, `updatedAt`, `actions` (`displayedColumns` in `tokens.component.ts`). A new space already has one token, the
-**Auto Generated Preview Token**. The table is one page from the server (`PagedList`, `SpaceTokenService.findAll`,
+`cacheTtl`, `updatedAt`, `actions` (`displayedColumns` in `tokens.component.ts`). A new space already has one token, its
+[system token](../../auth-tokens.md#the-system-token), which has a *System* badge and only **Regenerate**. The table is one page from the server (`PagedList`, `SpaceTokenService.findAll`,
 `GET …/tokens?page=&size=&sort=&direction=&search=`), newest first unless sorted by Name or Updated At; the search box
 matches the name or the hint. It reloads on every `tokens` change event.
 

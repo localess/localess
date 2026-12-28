@@ -51,8 +51,8 @@ still running 5.0.0, and going back to an older version. Tell your users to relo
 
 ### Upgrade notes
 
-**Next version** (not released yet) changes what each role may do, and adds roles per space. Migration `0002` applies on
-boot. Nobody gets access to a space they could not open before; some people can do **less** until you change their role, so
+**Next version** (not released yet) changes what each role may do, and adds roles per space. Migrations `0002` and
+`0003` apply on boot. Nobody gets access to a space they could not open before; some people can do **less** until you change their role, so
 go through Admin → Users before or right after the upgrade:
 
 - **Translators become viewers.** The role Translator is gone: until you give them another role, they read and change
@@ -65,6 +65,15 @@ go through Admin → Users before or right after the upgrade:
 - **Roles per space.** The role a user has today is their **global role** and applies in every space, as before. Admin →
   Users and Space Settings → Members now also give a role in a single space; the higher of the two applies. To keep someone
   to one space, set their global role to None and give them a role there ([User Roles](../frontend-permissions.md)).
+- **Schemas is for developers.** Editors and viewers no longer see the section; content forms work as before.
+- **Editors get the preview links:** Links, Draft JSON and Published JSON. They open with a token of the space's own, the
+  **System Preview Token**, which a space gets when the first link is opened. Your existing tokens don't change.
+- **A new space has no token for your website.** It starts with the system token only: create a Public or Preview token in
+  Space Settings → Access Tokens. A script that looked for the *Auto Generated Preview Token* of a new space finds none.
+- **Webhooks moved** to Space Settings → Webhooks; old links redirect. The **Open API** page is gone: the CLI and
+  `GET /api/management/v1/spaces/:spaceId/open-api` still give the document. **Tasks** has no menu item: open a task from
+  its progress bar or its message.
+- **Viewers get read-only screens** for documents, translations and assets, where the server refused their changes before.
 - **Going back** to 5.1.0 takes access away, never gives more: it ignores the roles per space, and Space Admins have no
   access in it. Former translators stay viewers. Restore the backup to get the old roles back.
 

@@ -36,7 +36,7 @@ async function publishExpectingNoDelivery(api: AppApi, spaceId: string, receiver
   }
 }
 
-test.describe('Developers → Webhooks', () => {
+test.describe('Space settings → Webhooks', () => {
   let receiver: WebhookReceiver;
   test.beforeEach(async () => {
     receiver = await WebhookReceiver.start();

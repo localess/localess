@@ -64,13 +64,14 @@ test.describe('Contents → delivery', () => {
     await expect(contents.row('From a colleague')).toBeVisible();
   });
 
-  test('the Draft and Published JSON links open the CDN documents with the right token', async ({ page, api, space }) => {
+  test('the Draft and Published JSON links open the CDN documents with the system token', async ({ page, api, space }) => {
     const schema = await pageSchema(api, space);
     const doc = await api.createDocument(space.id, { name: 'Home', slug: 'home', schema: schema.name });
     await api.saveDocumentData(space.id, doc, { title: 'Published text' });
     await api.publishContent(space.id, doc.id);
     await api.saveDocumentData(space.id, doc, { title: 'Draft text' });
-    await api.createToken(space.id, { name: 'Website', type: 'public' });
+    // No token made by hand: the space's own one is enough for both.
+    const token = await api.previewToken(space.id);
     const contents = new ContentsPage(page);
     await contents.gotoDocument(space.id, doc.id);
 
@@ -86,7 +87,7 @@ test.describe('Contents → delivery', () => {
       const url = new URL(json.url());
       expect(url.pathname).toBe(`/api/cdn/v1/spaces/${space.id}/contents/${doc.id}`);
       expect(url.searchParams.get('version') ?? undefined).toBe(version);
-      expect(url.searchParams.get('token')).toMatch(version ? /^prv_/ : /^pub_/);
+      expect(url.searchParams.get('token')).toBe(token);
       expect(await json.textContent('body')).toContain(title);
       await json.close();
     }

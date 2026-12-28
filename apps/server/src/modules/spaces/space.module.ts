@@ -8,6 +8,7 @@ import { SpaceManagementController } from './controllers/space.management.contro
 import { SpaceEnvironmentController } from './controllers/space-environment.controller.js';
 import { SpaceLocaleController } from './controllers/space-locale.controller.js';
 import { SpaceMemberController } from './controllers/space-member.controller.js';
+import { SpacePreviewTokenController } from './controllers/space-preview-token.controller.js';
 import { SpaceTokenController } from './controllers/space-token.controller.js';
 import { LocaleRepository } from './repositories/locale.repository.js';
 import { SpaceRepository } from './repositories/space.repository.js';
@@ -33,6 +34,7 @@ import { SpaceTokenService } from './services/space-token.service.js';
     SpaceLocaleController,
     SpaceManagementController,
     SpaceMemberController,
+    SpacePreviewTokenController,
     SpaceTokenController,
   ],
   providers: [

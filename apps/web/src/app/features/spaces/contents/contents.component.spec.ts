@@ -2,7 +2,7 @@ import { HttpErrorResponse, HttpParams } from '@angular/common/http';
 import { TestBed } from '@angular/core/testing';
 import { HlmDialogService } from '@spartan-ng/helm/dialog';
 import { Router } from '@angular/router';
-import { Content, ContentDocument, ContentFolder, ContentKind, Schema, SchemaType, Token, TokenType } from '@localess/shared';
+import { Content, ContentDocument, ContentFolder, ContentKind, Schema, SchemaType } from '@localess/shared';
 import { ContentService } from '@core/services/content.service';
 import { NotificationService } from '@core/services/notification.service';
 import { SpaceTokenService } from '@core/services/space-token.service';
@@ -52,7 +52,7 @@ describe('ContentsComponent', () => {
     const cloneDocument = vi.fn().mockReturnValue(of(undefined));
     const publish = vi.fn().mockReturnValue(of(undefined));
     const unpublish = vi.fn().mockReturnValue(of(undefined));
-    const firstValue = vi.fn().mockReturnValue(of('token1'));
+    const previewToken = vi.fn().mockReturnValue(of('token1'));
     const navigate = vi.fn();
     const success = vi.fn();
     const error = vi.fn();
@@ -89,7 +89,7 @@ describe('ContentsComponent', () => {
             unpublish,
           },
         },
-        { provide: SpaceTokenService, useValue: { firstValue } },
+        { provide: SpaceTokenService, useValue: { previewToken } },
         { provide: NotificationService, useValue: { success, error } },
         { provide: HlmDialogService, useValue: { open } },
         { provide: Router, useValue: { navigate } },
@@ -119,7 +119,7 @@ describe('ContentsComponent', () => {
       cloneDocument,
       publish,
       unpublish,
-      firstValue,
+      previewToken,
       navigate,
       success,
       error,
@@ -473,46 +473,37 @@ describe('ContentsComponent', () => {
   });
 
   describe('API links', () => {
-    it('openLinksV1InNewTab() opens the link with a public token, or the preview one when the space has no public token', () => {
-      const { component, firstValue } = setup();
+    it('openLinksV1InNewTab() opens the link with the value of the system token', () => {
+      const { component, previewToken } = setup();
       const openSpy = vi.spyOn(window, 'open').mockImplementation(() => null);
 
       component.openLinksV1InNewTab();
 
-      expect(firstValue).toHaveBeenCalledWith('space-1', [TokenType.PUBLIC, TokenType.PREVIEW]);
+      expect(previewToken).toHaveBeenCalledWith('space-1');
       expect(String(openSpy.mock.calls[0][0])).toContain('token=token1');
       openSpy.mockRestore();
     });
 
     it('openLinksV1InNewTab() asks again on every click (a regenerated token is picked up)', () => {
-      const { component, firstValue } = setup();
+      const { component, previewToken } = setup();
       const openSpy = vi.spyOn(window, 'open').mockImplementation(() => null);
       component.openLinksV1InNewTab();
-      firstValue.mockReturnValue(of('token2'));
+      previewToken.mockReturnValue(of('token2'));
 
       component.openLinksV1InNewTab();
 
-      expect(firstValue).toHaveBeenCalledTimes(2);
+      expect(previewToken).toHaveBeenCalledTimes(2);
       expect(String(openSpy.mock.calls[1][0])).toContain('token=token2');
       openSpy.mockRestore();
     });
 
-    it('openLinksV1InNewTab() says which token to create when the space has none', () => {
-      const { component, firstValue, error } = setup();
-      firstValue.mockReturnValue(of(undefined));
+    it('openLinksV1InNewTab() says when the token could not be read', () => {
+      const { component, previewToken, error } = setup();
+      previewToken.mockReturnValue(throwError(() => new Error('403')));
 
       component.openLinksV1InNewTab();
 
-      expect(error).toHaveBeenCalledWith('Please create a Public Token in your Space Settings');
-    });
-
-    it('openLinksV1InNewTab() says when the tokens could not be loaded', () => {
-      const { component, firstValue, error } = setup();
-      firstValue.mockReturnValue(throwError(() => new Error('403')));
-
-      component.openLinksV1InNewTab();
-
-      expect(error).toHaveBeenCalledWith('Tokens could not be loaded');
+      expect(error).toHaveBeenCalledWith('The link could not be opened');
     });
   });
 

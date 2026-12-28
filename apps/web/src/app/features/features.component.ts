@@ -1,17 +1,6 @@
 import { BreakpointObserver } from '@angular/cdk/layout';
 import { CommonModule } from '@angular/common';
-import {
-  ChangeDetectionStrategy,
-  Component,
-  computed,
-  DestroyRef,
-  effect,
-  inject,
-  Signal,
-  signal,
-  untracked,
-  WritableSignal,
-} from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, DestroyRef, effect, inject, Signal, signal, untracked } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ReactiveFormsModule } from '@angular/forms';
 import { ActivatedRoute, NavigationEnd, Router, RouterModule } from '@angular/router';
@@ -30,15 +19,12 @@ import {
   lucideBadgeInfo,
   lucideBookOpen,
   lucideChevronDown,
-  lucideChevronRight,
   lucideChevronsUpDown,
   lucideCircleQuestionMark,
   lucideCode,
-  lucideCode2,
   lucideDot,
   lucideEarth,
   lucideExternalLink,
-  lucideFileCheck,
   lucideGalleryHorizontal,
   lucideGauge,
   lucideHeartHandshake,
@@ -56,9 +42,8 @@ import {
   lucideToyBrick,
   lucideUserCircle,
   lucideUsers,
-  lucideWebhook,
 } from '@ng-icons/lucide';
-import { tablerApi, tablerSpaces } from '@ng-icons/tabler-icons';
+import { tablerSpaces } from '@ng-icons/tabler-icons';
 import { InstanceLabelComponent } from '@shared/components/instance-label';
 import { LogoComponent } from '@shared/components/logo';
 import { BreadcrumbItem } from '@shared/models/breadcrumb.model';
@@ -67,7 +52,6 @@ import { HasRolePipe } from '@shared/pipes/has-role.pipe';
 import { HlmAvatarImports } from '@spartan-ng/helm/avatar';
 import { HlmBreadcrumbImports } from '@spartan-ng/helm/breadcrumb';
 import { HlmButtonImports } from '@spartan-ng/helm/button';
-import { HlmCollapsibleImports } from '@spartan-ng/helm/collapsible';
 import { HlmDialogService } from '@spartan-ng/helm/dialog';
 import { HlmDropdownMenuImports } from '@spartan-ng/helm/dropdown-menu';
 import { HlmFieldImports } from '@spartan-ng/helm/field';
@@ -95,8 +79,6 @@ interface SideMenuItem {
   /** Who sees it (`roles.ts` of @localess/shared); none: everyone signed in. */
   role?: RoleListName;
   color?: 'primary';
-  items?: SideMenuItem[];
-  isOpen?: WritableSignal<boolean>;
 }
 
 /** A window narrower than this collapses the sidebar to its icons. */
@@ -128,7 +110,6 @@ const SIDEBAR_AUTO_COLLAPSED_KEY = 'll-sidebar-auto-collapsed';
     HlmFieldImports,
     HlmSwitchImports,
     ReactiveFormsModule,
-    HlmCollapsibleImports,
   ],
   providers: [
     provideIcons({
@@ -137,11 +118,6 @@ const SIDEBAR_AUTO_COLLAPSED_KEY = 'll-sidebar-auto-collapsed';
       lucideGalleryHorizontal,
       lucideImage,
       lucideToyBrick,
-      lucideFileCheck,
-      lucideCode2,
-      lucideWebhook,
-      lucideChevronRight,
-      tablerApi,
       lucideSettings,
       lucideUsers,
       tablerSpaces,
@@ -215,8 +191,6 @@ export class FeaturesComponent {
 
   userSideMenu: Signal<SideMenuItem[]> = computed(() => {
     const selectedSpaceId = this.spaceStore.selectedSpaceId();
-    const lastSuccessfulNavigation = this.router.lastSuccessfulNavigation();
-    const url = lastSuccessfulNavigation?.finalUrl?.toString() ?? this.router.url;
     console.log('User Side Menu Computed : Selected Space Id :', selectedSpaceId);
     console.log('User Side Menu Computed : User Role :', this.spaceStore.role());
     if (selectedSpaceId) {
@@ -235,29 +209,7 @@ export class FeaturesComponent {
           role: 'ANY_ROLE',
         },
         { link: `spaces/${selectedSpaceId}/assets`, label: 'Assets', icon: 'lucideImage', role: 'ANY_ROLE' },
-        { link: `spaces/${selectedSpaceId}/schemas`, label: 'Schemas', icon: 'lucideToyBrick', role: 'ANY_ROLE' },
-        { link: `spaces/${selectedSpaceId}/tasks`, label: 'Tasks', icon: 'lucideFileCheck', role: 'DEVELOPERS' },
-        {
-          link: '',
-          label: 'Developers',
-          icon: 'lucideCode2',
-          role: 'DEVELOPERS',
-          isOpen: signal(url.includes(`/spaces/${selectedSpaceId}/developers/`)),
-          items: [
-            {
-              link: `spaces/${selectedSpaceId}/developers/webhooks`,
-              label: 'Webhooks',
-              icon: 'lucideWebhook',
-              role: 'SPACE_ADMINS',
-            },
-            {
-              link: `spaces/${selectedSpaceId}/developers/open-api`,
-              label: 'Open API',
-              icon: 'tablerApi',
-              role: 'DEVELOPERS',
-            },
-          ],
-        },
+        { link: `spaces/${selectedSpaceId}/schemas`, label: 'Schemas', icon: 'lucideToyBrick', role: 'DEVELOPERS' },
         {
           link: `spaces/${selectedSpaceId}/settings`,
           label: 'Settings',
@@ -346,13 +298,6 @@ export class FeaturesComponent {
       .subscribe(() => {
         const breadcrumbs = this.buildBreadcrumbs(this.route);
         this.breadcrumbs.set(breadcrumbs);
-        // Auto-open sub-menus when navigating to a sub-route
-        for (const item of this.userSideMenu()) {
-          if (item.isOpen && item.items) {
-            const isActive = item.items.some(sub => this.router.url.includes(sub.link));
-            if (isActive) item.isOpen.set(true);
-          }
-        }
       });
   }
 

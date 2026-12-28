@@ -33,7 +33,8 @@
     // `documentId` is the edited document's id; a page rendering several documents applies it only to that one.
     | { type: 'input'; documentId: string; data: any }
     | { type: 'change'; documentId: string; data: any }
-    | { type: 'enterSchema'; id: string; schema: string; field?: string; root?: boolean }
+    // readOnly: the user can't change the document, so its selected block gets no toolbar.
+    | { type: 'enterSchema'; id: string; schema: string; field?: string; root?: boolean; readOnly?: boolean }
     | { type: 'hoverSchema'; id: string; schema: string; field?: string };
   /**
    * Narrows {@link EventToApp} down to the variant(s) matching event type `T`.
@@ -220,6 +221,8 @@
 
   /** The document from the editor's last `input` or `change`; the toolbar's actions are read from it. */
   let editedDocument: unknown;
+  /** Whether the user can only read the document, as the editor's last `enterSchema` said. */
+  let documentReadOnly = false;
   /** Actions the selected block allows; empty hides the toolbar. */
   let selectedActions: BlockAction[] = [];
 
@@ -343,7 +346,7 @@
   }
 
   function updateToolbar(target: HTMLElement | null) {
-    selectedActions = selectedSchemaId ? blockActionsOf(selectedSchemaId) : [];
+    selectedActions = selectedSchemaId && !documentReadOnly ? blockActionsOf(selectedSchemaId) : [];
     toolbarTarget = selectedActions.length > 0 ? target : null;
     if (!toolbarTarget) {
       if (toolbarHost) toolbarHost.style.display = 'none';
@@ -659,6 +662,7 @@
               }
               case 'enterSchema': {
                 this.emit(data);
+                documentReadOnly = data.readOnly === true;
                 // Root is the whole page: outlining it is noise, so entering it clears the selection.
                 selectSchema(data.root ? undefined : data.id);
                 break;

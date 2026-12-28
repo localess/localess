@@ -333,7 +333,7 @@ On the CDN, a management token in `?token=` gets `details: { "hint": "Management
 | `preview`    | Published and drafts               | No                                       |
 | `management` | No                                 | Every route                              |
 
-Tokens are not imported from Firebase; every space starts with an Auto Generated Preview Token. See [Auth Tokens](auth-tokens.md).
+Tokens are not imported from Firebase; a new space has only the token the app opens its own links with. See [Auth Tokens](auth-tokens.md).
 
 ---
 

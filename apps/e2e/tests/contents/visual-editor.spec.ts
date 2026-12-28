@@ -191,4 +191,54 @@ test.describe('Contents → Visual Editor', () => {
     expect(saved.map(it => it.heading)).toEqual(await headings());
     expect(new Set(saved.map(it => it._id)).size).toBe(3);
   });
+
+  test('a viewer selects blocks on the page and in the form, with no toolbar on them', async ({
+    api,
+    space,
+    baseURL,
+    createUser,
+    signInAs,
+  }) => {
+    const card = uniqueId('Card');
+    await api.createSchema(space.id, {
+      name: card,
+      type: 'node',
+      displayName: 'Card',
+      fields: [{ name: 'heading', kind: 'text', displayName: 'Heading' }],
+    });
+    const schema = await pageSchema(api, space, [{ name: 'body', kind: 'schemas', displayName: 'Body', schemas: [card] }]);
+    const doc = await api.createDocument(space.id, { name: 'Landing', slug: 'landing', schema: schema.name });
+    const body = ['First', 'Second'].map(heading => ({ _id: randomUUID(), _schema: card, heading }));
+    await api.saveDocumentData(space.id, doc, { body });
+    await api.addEnvironment(space.id, { name: 'Local', url: site.url });
+    site.serve(syncedBlocksPage(new URL(baseURL!).origin, { id: doc.id, schema: schema.name }, body));
+    const page = await signInAs(await createUser({ role: 'viewer' }));
+    const contents = new ContentsPage(page);
+    const sections = contents.previewFrame.locator('section[data-ll-id]');
+
+    // Pre-check: the page is connected.
+    await contents.gotoDocument(space.id, doc.id);
+    await contents.openVisualEditor();
+    await expect(contents.previewFrame.locator('main[data-ll-hook="true"]')).toBeAttached();
+
+    // Action: select the second block on the page.
+    await sections.nth(1).click();
+
+    // Post-check: the form shows it, to read; the page marks it as selected and offers no action on it.
+    await expect(contents.openBlock).toHaveText('Card');
+    await expect(contents.field('Heading')).toHaveValue('Second');
+    await expect(contents.field('Heading')).toBeDisabled();
+    await expect(sections.nth(1)).toHaveAttribute('data-ll-selected', 'true');
+    await expect(contents.previewFrame.getByRole('toolbar', { name: 'Block actions' })).toHaveCount(0);
+  });
+
+  test('without an environment, a user who cannot open Settings is told whom to ask', async ({ api, space, createUser, signInAs }) => {
+    const schema = await pageSchema(api, space);
+    const doc = await api.createDocument(space.id, { name: 'Home', slug: 'home', schema: schema.name });
+    const page = await signInAs(await createUser({ role: 'editor' }));
+    const contents = new ContentsPage(page);
+    await contents.gotoDocument(space.id, doc.id);
+    await contents.openVisualEditor();
+    await expect(page.getByText('Ask a Space Admin to configure them in Settings.')).toBeVisible();
+  });
 });

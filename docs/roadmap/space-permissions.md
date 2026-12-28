@@ -1,7 +1,7 @@
-# Space permissions: a role per space (phases 1 to 3 of 5 done)
+# Space permissions: a role per space (phases 1 to 4 of 5 done)
 
-> Status: phases 1 (server, shared contract), 2 (web, role per space) and 3 (screens) built 2026-12-28; phases 4 and 5 to do
-> (see [Phases](#phases)). "Today" below is what it was before phase 1. Decided since: the member list shows everyone with
+> Status: phases 1 (server, shared contract), 2 (web, role per space), 3 (screens) and 4 (sections and links) built
+> 2026-12-28; phase 5 to do (see [Phases](#phases)). "Today" below is what it was before phase 1. Decided since: the member list shows everyone with
 > access, admins and others with a global role included; the two roles are called **global role** and **space role**.
 > Related: [User Roles](../frontend-permissions.md) ·
 > [Admin → Users](../features/admin/admin-users.md) · [Space Settings](../features/spaces/settings.md) ·
@@ -352,8 +352,9 @@ admins have preview links.
 2. **Web, role per space (done):** `SpaceStore.role`, pipe, guard, live changes.
 3. **Screens (done):** user dialogs and list, Members tab, Me. Docs: User Roles, Admin → Users, Space Settings, upgrade notes, and
    `docs/concepts.md`.
-4. **Sections and links:** Webhooks into Space Settings, Open API and the Developers group out, the Tasks item out, the
-   system token, the read-only screens.
+4. **Sections and links (done):** Webhooks into Space Settings, Open API and the Developers group out, the Tasks item out, the
+   system token, the read-only screens. The Visual Editor tells the page that the user only reads (`readOnly` on
+   `enterSchema`), so the page shows no toolbar on the selected block.
 5. **Tokens:** `created_by_id`, the column, the reminder.
 
 ## Left out of the first version

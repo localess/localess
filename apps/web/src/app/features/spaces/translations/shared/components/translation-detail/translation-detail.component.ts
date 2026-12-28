@@ -15,9 +15,10 @@ import { NotificationService } from '@core/services/notification.service';
 import { PlatformService } from '@core/services/platform.service';
 import { TranslateService } from '@core/services/translate.service';
 import { TranslationService } from '@core/services/translation.service';
+import { SpaceStore } from '@core/stores/space.store';
 import { ObjectUtils } from '@core/utils/object-utils.service';
 import { translateErrorMessage } from '@core/utils/translate-error';
-import { DEFAULT_LOCALE, Locale, Translation, TranslationUpdate } from '@localess/shared';
+import { CONTENT_WRITERS, DEFAULT_LOCALE, hasRole, Locale, Translation, TranslationUpdate } from '@localess/shared';
 import { provideIcons } from '@ng-icons/core';
 import { lucideArrowRight, lucideInfo, lucideLanguages, lucideSave } from '@ng-icons/lucide';
 import {
@@ -28,7 +29,6 @@ import {
 } from '@shared/components/confirmation-dialog';
 import { DIALOG_WIDTH_SM } from '@shared/components/dialog/dialog-width';
 import { LocaleIconComponent } from '@shared/components/locale-icon';
-import { HasRolePipe } from '@shared/pipes/has-role.pipe';
 import { HlmButtonImports } from '@spartan-ng/helm/button';
 import { HlmDialogService } from '@spartan-ng/helm/dialog';
 import { HlmFieldImports } from '@spartan-ng/helm/field';
@@ -60,7 +60,6 @@ import { TranslationStringViewComponent } from '../translation-string-view/trans
   },
   imports: [
     CommonModule,
-    HasRolePipe,
     TranslationStringViewComponent,
     TranslationInfoComponent,
     TranslationStringEditComponent,
@@ -96,6 +95,10 @@ export class TranslationDetailComponent {
   private readonly cd = inject(ChangeDetectorRef);
   private readonly translateService = inject(TranslateService);
   private readonly translationService = inject(TranslationService);
+
+  private readonly spaceStore = inject(SpaceStore);
+  /** Whether the user may write a value: a viewer only picks the locale to read. */
+  readonly canEdit = computed(() => hasRole({ role: this.spaceStore.role() }, CONTENT_WRITERS));
 
   // Inputs
   readonly translation = input.required<Translation>();
@@ -327,6 +330,7 @@ export class TranslationDetailComponent {
     // Ctrl + S to Save
     if (this.platformService.isActionSave(event)) {
       event.preventDefault();
+      if (!this.canEdit()) return;
       const translation = this.translation();
       const selectedTargetLocale = this.selectedTargetLocale();
       const selectedTranslationLocaleValue = this.selectedTranslationLocaleValue();

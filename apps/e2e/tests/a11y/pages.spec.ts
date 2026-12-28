@@ -118,9 +118,9 @@ test.describe('Accessibility', () => {
     { name: 'Settings → General', path: () => 'settings/general', ready: 'Space Name' },
     { name: 'Settings → Locales', path: () => 'settings/locales', ready: 'German' },
     { name: 'Settings → Visual Editor', path: () => 'settings/visual-editor', ready: 'Staging' },
-    { name: 'Settings → Access Tokens', path: () => 'settings/tokens', ready: 'Auto Generated Preview Token' },
-    { name: 'Developers → Webhooks', path: () => 'developers/webhooks', ready: 'Deploy' },
-    { name: 'Developers → Webhooks → a webhook', path: data => `developers/webhooks/${data.webhookId}`, ready: 'Logs' },
+    { name: 'Settings → Access Tokens', path: () => 'settings/tokens', ready: 'System Preview Token' },
+    { name: 'Settings → Webhooks', path: () => 'settings/webhooks', ready: 'Deploy' },
+    { name: 'Settings → Webhooks → a webhook', path: data => `settings/webhooks/${data.webhookId}`, ready: 'Logs' },
     { name: 'Settings → Members', path: () => 'settings/members', ready: 'Global role' },
     { name: 'Settings → Danger Zone', path: () => 'settings/danger-zone', ready: 'Delete All Translations' },
   ];
@@ -259,12 +259,12 @@ test.describe('Accessibility of dialogs', () => {
     },
     {
       name: 'Edit Webhook',
-      open: (page, id) => gotoThen(page, `/features/spaces/${id}/developers/webhooks`, () => new WebhooksPage(page).openEdit('Deploy', {})),
+      open: (page, id) => gotoThen(page, `/features/spaces/${id}/settings/webhooks`, () => new WebhooksPage(page).openEdit('Deploy', {})),
     },
     {
       name: 'Copy the signing secret',
       open: (page, id) =>
-        gotoThen(page, `/features/spaces/${id}/developers/webhooks`, async () => {
+        gotoThen(page, `/features/spaces/${id}/settings/webhooks`, async () => {
           const webhooks = new WebhooksPage(page);
           await webhooks.create({ name: 'Signed', url: 'https://hooks.example.com/signed', events: ['content.published'], signed: true });
           return webhooks.secretDialog();

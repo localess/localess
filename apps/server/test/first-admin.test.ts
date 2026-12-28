@@ -37,10 +37,10 @@ describe('first admin', () => {
       locales: [{ id: 'en', name: 'English' }],
       defaultLocale: { id: 'en', name: 'English' },
     });
-    // Like every new space, the starter space has its preview token.
+    // Like every new space, the starter space has its system token.
     const spaceTokens = await t.db.select().from(tokens);
     expect(spaceTokens).toHaveLength(1);
-    expect(spaceTokens[0]).toMatchObject({ spaceId: spaceRows[0].id, type: 'preview', name: 'Auto Generated Preview Token' });
+    expect(spaceTokens[0]).toMatchObject({ spaceId: spaceRows[0].id, type: 'preview', name: 'System Preview Token', system: true });
     await expect(login(t, 'root@example.com', 'root-pass')).resolves.toContain('localess_session=');
     // The password sits in the container's environment: it must be replaced at first sign-in.
     expect(await t.db.select({ required: userCredentials.passwordChangeRequired }).from(userCredentials)).toEqual([{ required: true }]);

@@ -165,5 +165,5 @@ dependency on `shared/components/table`.
 example. Other consumers (`LlFilterToolbarImports` / `FilterDef` in the `.ts`, `<ll-filter-toolbar>`
 in the `.html`): `spaces/assets`, `spaces/contents` (and its `assets-select-dialog` and `references-select-dialog`),
 `spaces/settings/locales`, `spaces/settings/tokens`, `spaces/settings/visual-editor`, `spaces/tasks`,
-`spaces/tasks/task-detail`, `spaces/developers/webhooks`, `spaces/developers/webhooks/webhook-detail`,
+`spaces/tasks/task-detail`, `spaces/settings/webhooks`, `spaces/settings/webhooks/webhook-detail`,
 `admin/spaces` and `admin/users` (all under `apps/web/src/app/features/`).

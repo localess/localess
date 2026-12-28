@@ -100,15 +100,14 @@ tests/
 ├── auth.setup.ts           # signs in once for the other specs
 ├── seed.spec.ts            # where the Playwright Test Agents start (a fresh space)
 ├── api/                    # platform, CDN API, Management API (translations, schemas, OpenAPI), role matrix, users for admins only, CLI, test templates
-├── auth/                   # login, logout, deep links, password reset (link and email), restricted users, roles in single spaces
+├── auth/                   # login, logout, deep links, password reset (link and email), restricted users, what a viewer reads, roles in single spaces
 ├── admin/                  # Admin → Users, Admin → Spaces (templates, paging), Admin → Settings → Integrations
 ├── me/                     # profile
-├── space/                  # settings (general, locales, environments, tokens, danger zone), dashboard, navigation
+├── space/                  # settings (general, locales, environments, tokens, webhooks and their deliveries, members, danger zone), dashboard, navigation
 ├── translations/           # add, edit, delete, labels, search and language, machine translation, import and export, list and tree views, a large space
 ├── assets/                 # upload, create folder, rename, move, delete, search, grid layout and preview, a narrow window, 1,000 files
 ├── schemas/                # create, fields (and the content editor), settings, references, enum values, edit ID and delete, list, import and export
 ├── contents/               # folders and documents, lifecycle, every field kind, blocks, validation, locales, delivery, Visual Editor, a narrow window, the prepared spaces
-├── developers/             # webhooks: create, edit, disable / enable, delete, delivery logs
 ├── tasks/                  # the Tasks page (history, download, delete, roles) and the action bar's active tasks
 ├── confirmations/          # Cancel changes nothing: destructive confirmations and form dialogs
 ├── limits/                 # on the second server (low limits): a too-large upload, the sign-in rate limit
@@ -147,7 +146,7 @@ Import `test` and `expect` from `./support/fixtures` (not `@playwright/test`):
 
 | Fixture | What it gives |
 |---|---|
-| `space` | A new space (default locale English, plus its auto-generated preview token), deleted after the test. With `test.use({ spaceTemplate: 'translations_large' })` it is made from that template in the same request (below) |
+| `space` | A new space (default locale English, plus its system token), deleted after the test. With `test.use({ spaceTemplate: 'translations_large' })` it is made from that template in the same request (below) |
 | `api` | `AppApi` as the admin, for test data: `createTranslation`, `createSchema` (with fields), `createDocument`, `saveDocumentData`, `publishContent`, `uploadAsset`, `createToken`, `createWebhook`, `createUser`, ... It has its own session, so it works in specs that start signed out |
 | `createUser(options)` | A user with a unique email and known password (`role`, in every space: a viewer unless given, `null` for none; `spaceMembers`: a role in single spaces), deleted after the test. The password is the user's own unless `passwordChangeRequired: true` (then the first sign-in asks for a new one) |
 | `signInAs(user)` | A page in its own browser context, signed in as that user (no localStorage: like a fresh browser) |

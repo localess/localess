@@ -21,7 +21,6 @@ Then read the specific module doc for where you are working:
 - [Schemas](../../docs/features/spaces/schemas.md)
 - [Tasks](../../docs/features/spaces/tasks.md)
 - [Settings](../../docs/features/spaces/settings.md)
-- [Open API](../../docs/features/spaces/open-api.md)
 
 **Me:**
 - [Me / Profile](../../docs/features/me.md)

@@ -15,7 +15,8 @@ export function toToken(entity: TokenEntity): Token {
     createdAt: entity.createdAt.toISOString(),
     updatedAt: entity.updatedAt.toISOString(),
   };
-  if (entity.token !== null) token.token = entity.token;
+  if (entity.system) token.system = true;
+  else if (entity.token !== null) token.token = entity.token;
   if (entity.cacheTtl !== null) token.cacheTtl = entity.cacheTtl;
   return token;
 }

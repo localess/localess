@@ -36,7 +36,8 @@ export type EventToApp =
   // documentId is the edited document's id, so a page rendering several documents updates only this one.
   | { type: 'save' | 'publish' | 'unpublish'; documentId: string }
   | LiveEditEvent
-  | { type: 'enterSchema'; id: string; schema: string; field?: string; root?: boolean }
+  // readOnly: the user can't change the document, so the page shows no toolbar on the selected block.
+  | { type: 'enterSchema'; id: string; schema: string; field?: string; root?: boolean; readOnly?: boolean }
   | { type: 'hoverSchema'; id: string; schema: string; field?: string };
 
 /**

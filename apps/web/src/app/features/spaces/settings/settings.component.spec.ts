@@ -21,6 +21,12 @@ describe('SettingsComponent', () => {
     expect(component.activeTab()).toBe('locales');
   });
 
+  it('stays on the Webhooks tab on the page of a webhook', () => {
+    const { component } = setup('/features/spaces/space-1/settings/webhooks/w1?page=2');
+
+    expect(component.activeTab()).toBe('webhooks');
+  });
+
   it('onTabActivated() updates the active tab and navigates to it', () => {
     const { component, navigate } = setup('/features/spaces/space-1/settings/general');
 

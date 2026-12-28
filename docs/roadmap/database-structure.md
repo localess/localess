@@ -36,7 +36,7 @@ tokens (id PK, space_id → spaces CASCADE): type (CHECK), name, token, token_ha
 | `token` | **Plain text for `public`/`preview`** (the editor reads it for its API links, and these tokens are handed to websites); **`null` for `management`** (`tokens_token_check`), whose value is shown once. |
 | `hint` | Prefix and last 4 characters, for the list. |
 | `cache_ttl` | CDN tokens only (`tokens_cache_ttl_check`). |
-| Auto Generated Preview Token | Every space starts with one, written with the space (`createPreviewToken`, `shared/data-rules/space-tokens.ts`); the Firebase import does the same. Tokens are not imported. |
+| `system` | The space's own preview token, which the app opens its links with: one per space (`tokens_system_idx`, `tokens_system_check`), written with the space (`createSystemToken`, `shared/data-rules/space-tokens.ts`); the Firebase import does the same. Tokens are not imported. |
 | `tokens_permissions_idx` (GIN) | **Dropped**: a space has a handful of tokens, filtered through `tokens_space_idx`. |
 
 ## Webhooks

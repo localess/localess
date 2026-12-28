@@ -101,7 +101,7 @@ apps/web/src/app/
 │   └── pipes/, directives/, validators/ (cross-feature validators only)
 ├── features/      # Lazy-loaded feature routes; each owns the services, validators and models only it uses
 │   ├── admin/     # Space & user administration
-│   ├── spaces/    # Main workspace: contents, translations, schemas, assets, tasks, developers (webhooks, Open API), settings, dashboard
+│   ├── spaces/    # Main workspace: contents, translations, schemas, assets, tasks, settings (webhooks included), dashboard
 │   └── me/, welcome/, whats-new/  # Own profile, the page without a space, the What's New dialog
 ├── auth/          # Auth: login (email + password), reset, first-sign-in password change
 └── app.config.ts  # Root provider configuration (HTTP, interceptors, runtime config)
@@ -173,11 +173,11 @@ Detailed documentation lives in `docs/`. Read the relevant file when working on 
 | V1 API — CDN API (`/api/cdn/v1`, legacy alias `/api/v1`) and Management API (`/api/management/v1`), endpoints, token types | [docs/v1-api.md](docs/v1-api.md) | Any `*.cdn.controller.ts` / `*.management.controller.ts` or `apps/server/src/infra/http/v1/` |
 | Publish flow & cache invalidation | [docs/publish-flow.md](docs/publish-flow.md) | Content/translation publish, tasks |
 | Webhooks — events, payload, HMAC signing, logging | [docs/webhooks.md](docs/webhooks.md) | `apps/server/src/modules/webhooks/`, webhook UI |
-| API token types (public, preview, management), values, guards | [docs/auth-tokens.md](docs/auth-tokens.md) | Middleware, token management, public API |
+| API token types (public, preview, management), the system token (Links, Draft / Published JSON), values, guards | [docs/auth-tokens.md](docs/auth-tokens.md) | Middleware, token management, public API |
 | Frontend architecture, routing, packages/ui | [docs/frontend-architecture.md](docs/frontend-architecture.md) | Any Angular feature work |
 | NgRx Signal stores, state patterns | [docs/frontend-state.md](docs/frontend-state.md) | Adding/editing stores or components |
 | User roles (Admin, Space Admin, Developer, Editor, Viewer; global and per space), the role lists, `@RequireRole`, route guards, `hasRole` | [docs/frontend-permissions.md](docs/frontend-permissions.md) | Auth, guards, user management, any new route or button that changes data |
-| Space permissions (phases 1 to 3 of 5 done: server, web role, screens) — a space role (`space_members`) on top of the global role (`users.role`), the higher one applies; Space Admin added, Translator removed, the table of what each role may do; Webhooks into Space Settings, Open API page and the Tasks sidebar item out, the system preview token; 404 without a role, `SpaceAccessService`, routes without a space, change streams, the Members tab, phases | [docs/roadmap/space-permissions.md](docs/roadmap/space-permissions.md) | User roles, `AuthGuard`, `@RequireRole`, `event-access.ts`, any App API route without `:spaceId` |
+| Space permissions (phases 1 to 4 of 5 done: server, web role, screens, sections and links) — a space role (`space_members`) on top of the global role (`users.role`), the higher one applies; Space Admin added, Translator removed, the table of what each role may do; Webhooks into Space Settings, Open API page and the Tasks sidebar item out, the system preview token; 404 without a role, `SpaceAccessService`, routes without a space, change streams, the Members tab, phases | [docs/roadmap/space-permissions.md](docs/roadmap/space-permissions.md) | User roles, `AuthGuard`, `@RequireRole`, `event-access.ts`, any App API route without `:spaceId` |
 | Spartan UI migration (checkbox, select, notifications) | [docs/spartan-ui-migration.md](docs/spartan-ui-migration.md) | Migrating Material → Spartan, dialogs, forms |
 | **Shared components** (`ll-table`, `ll-paginator`, `ll-tree`, `ll-filter-toolbar`, `ll-upload-queue`) — index, required doc structure | [docs/components/README.md](docs/components/README.md) | Anything in `apps/web/src/app/shared/components/`; read before adding or changing one |
 | **Firebase → NestJS/Postgres migration** — plan, phases, progress log | [docs/roadmap/firebase-to-nestjs-postgres.md](docs/roadmap/firebase-to-nestjs-postgres.md), [apps/server/README.md](apps/server/README.md) | Anything in `apps/server/`, or replacing a Firebase dependency |
@@ -232,6 +232,5 @@ Detailed documentation lives in `docs/`. Read the relevant file when working on 
 | Schemas | [docs/features/spaces/schemas.md](docs/features/spaces/schemas.md) | `features/spaces/schemas/` |
 | Tasks | [docs/features/spaces/tasks.md](docs/features/spaces/tasks.md) | `features/spaces/tasks/` |
 | Space Settings | [docs/features/spaces/settings.md](docs/features/spaces/settings.md) | `features/spaces/settings/` |
-| Open API | [docs/features/spaces/open-api.md](docs/features/spaces/open-api.md) | `features/spaces/developers/open-api/` |
 | **Feature modules — Me** | | |
 | Me / User profile | [docs/features/me.md](docs/features/me.md) | `features/me/` |

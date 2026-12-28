@@ -41,13 +41,15 @@ describe('app API: spaces, locales, instance label', () => {
   afterAll(() => t?.close());
 
   describe('spaces', () => {
-    it('gives a new space one preview token, "Auto Generated Preview Token", that reads drafts', async () => {
+    it('gives a new space its system token alone, whose value reads drafts and is not in the list', async () => {
       const space = (await admin.post('/api/app/spaces', { name: 'With token' })).json();
       const list = (await admin.get(`/api/app/spaces/${space.id}/tokens`)).json().items;
       expect(list).toHaveLength(1);
-      expect(list[0]).toMatchObject({ type: 'preview', name: 'Auto Generated Preview Token' });
-      expect(list[0].token).toMatch(/^prv_/);
-      const draft = await t.request({ method: 'GET', url: `/api/cdn/v1/spaces/${space.id}/links?version=draft&token=${list[0].token}` });
+      expect(list[0]).toMatchObject({ type: 'preview', name: 'System Preview Token', cacheTtl: 0, system: true });
+      expect(list[0]).not.toHaveProperty('token');
+      const { token } = (await admin.post(`/api/app/spaces/${space.id}/preview-token`)).json();
+      expect(token).toMatch(/^prv_/);
+      const draft = await t.request({ method: 'GET', url: `/api/cdn/v1/spaces/${space.id}/links?version=draft&token=${token}` });
       expect(draft.statusCode).not.toBe(401);
       expect(draft.statusCode).not.toBe(403);
       await t.db.delete(spaces).where(eq(spaces.id, space.id)); // the listing tests below count spaces

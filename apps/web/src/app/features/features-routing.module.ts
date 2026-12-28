@@ -92,7 +92,7 @@ const routes: Routes = [
             path: 'schemas',
             title: 'Schemas',
             loadChildren: () => import('./spaces/schemas/schemas.module').then(m => m.SchemasModule),
-            canActivate: [roleGuard(ANY_ROLE)],
+            canActivate: [roleGuard(DEVELOPERS)],
             data: {
               breadcrumb: {
                 label: 'Schemas',
@@ -101,7 +101,7 @@ const routes: Routes = [
             },
           },
           {
-            // Its list is for developers (the sidebar link); an editor opens a Translate Locale task from its pill.
+            // No sidebar item for now: a task is opened from its pill in the action bar, or from the toast at its end.
             path: 'tasks',
             title: 'Tasks',
             loadChildren: () => import('./spaces/tasks/tasks.module').then(m => m.TasksModule),
@@ -112,17 +112,9 @@ const routes: Routes = [
               } satisfies BreadcrumbItem,
             },
           },
-          {
-            path: 'developers',
-            title: 'Developers',
-            loadChildren: () => import('./spaces/developers/developers.module').then(m => m.DevelopersModule),
-            canActivate: [roleGuard(DEVELOPERS)],
-            data: {
-              breadcrumb: {
-                label: 'Developers',
-              } satisfies BreadcrumbItem,
-            },
-          },
+          // Where Webhooks were until 5.1.0: links to them go on working.
+          { path: 'developers/webhooks', redirectTo: 'settings/webhooks', pathMatch: 'full' },
+          { path: 'developers/webhooks/:webhookId', redirectTo: 'settings/webhooks/:webhookId' },
           {
             path: 'settings',
             title: 'Settings',

@@ -63,20 +63,24 @@ export function syncedPage(appOrigin: string, document: { id: string; schema: st
  * own fetch would have resolved them: only from the lists that come with every `input` / `change`.
  */
 export function syncedListsPage(appOrigin: string, document: { id: string; schema: string }): string {
+  // Subscribes in the script's own `load`, before the editor can answer its ping: from a script of its own the page could
+  // miss the first `input`, and this page shows nothing until one arrives.
   return `<!doctype html>
-<html><head><title>Preview</title><script src="${appOrigin}/scripts/sync-v1.js"></script></head>
+<html><head><title>Preview</title></head>
 <body>
   <main data-ll-id="${document.id}" data-ll-schema="${document.schema}">
     <p id="link"></p><p id="author"></p><p id="image"></p>
   </main>
   <script>
     const show = (id, value) => (document.getElementById(id).textContent = value ?? 'none');
-    window.localess?.on(['input', 'change'], ({ data, links, references, assets }) => {
-      show('link', links?.[data.cta?.uri]?.fullSlug);
-      show('author', references?.[data.author?.uri]?.data?.title);
-      show('image', assets?.[data.image?.uri]?.alt);
-    });
+    const subscribe = () =>
+      window.localess?.on(['input', 'change'], ({ data, links, references, assets }) => {
+        show('link', links?.[data.cta?.uri]?.fullSlug);
+        show('author', references?.[data.author?.uri]?.data?.title);
+        show('image', assets?.[data.image?.uri]?.alt);
+      });
   </script>
+  <script src="${appOrigin}/scripts/sync-v1.js" onload="subscribe()"></script>
 </body></html>`;
 }
 

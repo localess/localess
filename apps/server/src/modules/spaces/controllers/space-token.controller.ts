@@ -15,7 +15,7 @@ import { SpaceTokenService } from '../services/space-token.service.js';
 
 /**
  * A space's API tokens. Routes use the UUID `tokenId`; the value is `token`, which only this controller returns (to
- * space admins), and for management tokens only once.
+ * space admins), for management tokens only once and for the system token never (`SpacePreviewTokenController`).
  */
 @Controller('api/app/spaces/:spaceId/tokens')
 @RequireRole(SPACE_ADMINS)

@@ -14,7 +14,7 @@ export const ANY_ROLE = ['admin', 'space_admin', 'developer', 'editor', 'viewer'
 /** Contents, assets and translations (values, keys, labels, machine translation), publishing. */
 export const CONTENT_WRITERS = ['admin', 'space_admin', 'developer', 'editor'] as const satisfies readonly UserRole[];
 
-/** Schemas, import and export of schemas and translations, Open API. */
+/** Schemas (the section), import and export of schemas and translations. */
 export const DEVELOPERS = ['admin', 'space_admin', 'developer'] as const satisfies readonly UserRole[];
 
 /** Space Settings (name, locales, environments, API tokens, members), webhooks, regenerating asset metadata. */

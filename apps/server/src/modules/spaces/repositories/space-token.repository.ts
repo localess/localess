@@ -7,6 +7,7 @@ import { newUuid } from '../../../infra/database/id.js';
 import { tokens } from '../../../infra/database/schema.js';
 import { type Transaction, transaction } from '../../../infra/database/transaction.js';
 import { EventService } from '../../../infra/events/event.service.js';
+import { createSystemToken } from '../../../shared/data-rules/space-tokens.js';
 import type { TokenEntity } from '../../../shared/entities/token.entity.js';
 import { containsPattern, offsetOf } from '../../../shared/utils/paging.js';
 
@@ -50,6 +51,19 @@ export class SpaceTokenRepository {
 
   findOne(spaceId: string, tokenId: string): Promise<TokenEntity | undefined> {
     return this.db.query.tokens.findFirst({ where: this.byId(spaceId, tokenId) });
+  }
+
+  /** The space's system token; `undefined` in a space from before it got one, until its first link. */
+  findSystem(spaceId: string): Promise<TokenEntity | undefined> {
+    return this.db.query.tokens.findFirst({ where: and(eq(tokens.spaceId, spaceId), tokens.system) });
+  }
+
+  /** Writes the space's system token, unless it has one. */
+  createSystem(spaceId: string, tx?: Transaction): Promise<void> {
+    return transaction(this.db, tx, async t => {
+      const id = await createSystemToken(t, spaceId);
+      if (id) await this.eventService.publish({ spaceId, entity: 'tokens', id, op: 'created' }, t);
+    });
   }
 
   /** Answers the new token's id. */

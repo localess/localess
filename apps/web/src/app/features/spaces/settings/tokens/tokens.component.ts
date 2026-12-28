@@ -88,6 +88,7 @@ export class TokensComponent {
   private readonly tokens = signal<Token[]>([]);
   readonly dataSource = new TableDataSource<Token>(this.tokens, this.injector);
   displayedColumns: string[] = ['hint', 'name', 'type', 'cacheTtl', 'updatedAt', 'actions'];
+  protected readonly systemDescription = 'Localess opens Links, Draft JSON and Published JSON with it. Use another token for a website.';
   /** A token type's label, icon and description (typed key: table rows are untyped). */
   protected readonly typeInfoOf = (type: TokenType) => TOKEN_TYPE_INFO[type];
 
@@ -185,7 +186,9 @@ export class TokensComponent {
       .open<ConfirmationDialogResult, ConfirmationDialogContext>(ConfirmationDialogComponent, {
         context: {
           title: 'Regenerate Token',
-          content: `Are you sure you want to regenerate the token '${element.name}'? All clients using the current token will immediately lose access and must be updated with the new token.`,
+          content: element.system
+            ? `Regenerate the token '${element.name}'? Links opened from Localess before stop working; new ones use the new token.`
+            : `Are you sure you want to regenerate the token '${element.name}'? All clients using the current token will immediately lose access and must be updated with the new token.`,
           variant: 'destructive',
         },
         contentClass: CONFIRMATION_DIALOG_CONTENT_CLASS,

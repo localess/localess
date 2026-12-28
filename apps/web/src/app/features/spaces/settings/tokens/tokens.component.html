@@ -21,7 +21,12 @@
       </ng-container>
       <ng-container llColumnDef="name">
         <th llHeaderCell *llHeaderCellDef llTableSortHeader="name">Name</th>
-        <td llCell *llCellDef="let element">{{ element.name }}</td>
+        <td llCell *llCellDef="let element">
+          {{ element.name }}
+          @if (element.system) {
+            <span hlmBadge variant="secondary" class="ml-1" [hlmTooltip]="systemDescription">System</span>
+          }
+        </td>
       </ng-container>
       <ng-container llColumnDef="type">
         <th llHeaderCell *llHeaderCellDef>Type</th>
@@ -67,9 +72,11 @@
               <ng-icon hlm size="sm" name="lucideCopy" />
             </button>
           }
-          <button hlmBtn size="icon" variant="ghost" (click)="openEditDialog(element)" hlmTooltip="Edit" aria-label="Edit">
-            <ng-icon hlm size="sm" name="lucidePencil" />
-          </button>
+          @if (!element.system) {
+            <button hlmBtn size="icon" variant="ghost" (click)="openEditDialog(element)" hlmTooltip="Edit" aria-label="Edit">
+              <ng-icon hlm size="sm" name="lucidePencil" />
+            </button>
+          }
           <button
             hlmBtn
             size="icon"
@@ -79,9 +86,11 @@
             aria-label="Regenerate">
             <ng-icon hlm size="sm" name="lucideRefreshCw" />
           </button>
-          <button hlmBtn size="icon" variant="ghost" (click)="openDeleteDialog(element)" hlmTooltip="Delete" aria-label="Delete">
-            <ng-icon hlm size="sm" name="lucideTrash" />
-          </button>
+          @if (!element.system) {
+            <button hlmBtn size="icon" variant="ghost" (click)="openDeleteDialog(element)" hlmTooltip="Delete" aria-label="Delete">
+              <ng-icon hlm size="sm" name="lucideTrash" />
+            </button>
+          }
         </td>
       </ng-container>
       <tr ll-header-row *llHeaderRowDef="displayedColumns; sticky: true"></tr>

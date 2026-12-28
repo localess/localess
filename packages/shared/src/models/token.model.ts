@@ -17,10 +17,17 @@ export interface Token {
   name: string;
   /** The prefix and the last 4 characters of the value, e.g. `mgt_…aB3x`. */
   hint: string;
-  /** The value: always for public and preview tokens; for management tokens only in the create and regenerate responses. */
+  /** Set on the space's one preview token the app itself uses for its links: only regenerated, and never sent with its value. */
+  system?: true;
+  /** The value: always for public and preview tokens (but the system one); for management tokens only in the create and regenerate responses. */
   token?: string;
   /** Seconds the `cv` redirect is cached (0: not cached); absent: the default. Public and preview only. */
   cacheTtl?: number;
   createdAt: Timestamp;
   updatedAt: Timestamp;
+}
+
+/** What the app opens its links into the CDN API with: the value of the space's system token. */
+export interface PreviewToken {
+  token: string;
 }

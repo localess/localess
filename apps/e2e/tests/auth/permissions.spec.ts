@@ -14,14 +14,16 @@ test.describe('What a restricted user sees', () => {
 
     await page.goto(`/features/spaces/${space.id}/dashboard`);
     await expect(shell.navLink('Translations')).toBeVisible();
-    // Every role reads schemas; settings are a space admin's.
-    await expect(shell.navLink('Schemas')).toBeVisible();
+    // Schemas are for developers, settings for a space admin.
+    await expect(shell.navLink('Schemas')).toHaveCount(0);
     await expect(shell.navLink('Settings')).toHaveCount(0);
     await expect(shell.navLink('Users')).toHaveCount(0);
 
     // The route guards send them away from pages they may not open.
-    await page.goto(`/features/spaces/${space.id}/settings/general`);
-    await expect(page).toHaveURL(/\/features\/welcome/);
+    for (const path of ['schemas', 'settings/general']) {
+      await page.goto(`/features/spaces/${space.id}/${path}`);
+      await expect(page).toHaveURL(/\/features\/welcome/);
+    }
     await page.goto('/features/admin/users');
     await expect(page).toHaveURL(/\/features\/welcome/);
 
@@ -29,83 +31,96 @@ test.describe('What a restricted user sees', () => {
     await expect(page.getByRole('button', { name: 'Add Translation' })).toHaveCount(0);
   });
 
-  test('Settings and Webhooks are for space admins; a developer keeps Open API', async ({ space, createUser, signInAs }) => {
+  test('Schemas are for developers, Settings with its Webhooks for space admins; old webhook addresses still open', async ({
+    api,
+    space,
+    createUser,
+    signInAs,
+  }) => {
+    const webhook = await api.createWebhook(space.id, { name: 'Deploy', url: 'https://hooks.example.com/', events: ['content.published'] });
+    const editor = await signInAs(await createUser({ role: 'editor' }));
     const developer = await signInAs(await createUser({ role: 'developer' }));
     const spaceAdmin = await signInAs(await createUser({ role: 'space_admin' }));
 
-    // `/developers` leads to the page both may open, and opens the group in the sidebar.
-    for (const page of [developer, spaceAdmin]) {
-      await page.goto(`/features/spaces/${space.id}/developers`);
-      await expect(page).toHaveURL(/\/developers\/open-api/);
-      await expect(new Shell(page).navLink('Open API')).toBeVisible();
+    for (const page of [editor, developer, spaceAdmin]) {
+      await page.goto(`/features/spaces/${space.id}/dashboard`);
+      await expect(new Shell(page).navLink('Translations')).toBeVisible();
     }
-    await expect(new Shell(developer).navLink('Webhooks')).toHaveCount(0);
+    await expect(new Shell(editor).navLink('Schemas')).toHaveCount(0);
+    await new Shell(developer).navLink('Schemas').click();
+    await expect(developer.getByRole('button', { name: 'Add Schema' })).toBeVisible();
     await expect(new Shell(developer).navLink('Settings')).toHaveCount(0);
-    for (const path of ['developers/webhooks', 'settings/general']) {
+    // An old address leads to the new one, and its guard.
+    for (const path of ['developers/webhooks', 'settings/webhooks', 'settings/general']) {
       await developer.goto(`/features/spaces/${space.id}/${path}`);
       await expect(developer).toHaveURL(/\/features\/welcome/);
     }
 
     const shell = new Shell(spaceAdmin);
     await expect(shell.navLink('Users')).toHaveCount(0);
-    await shell.navLink('Webhooks').click();
-    await expect(spaceAdmin).toHaveURL(/\/developers\/webhooks/);
     await shell.navLink('Settings').click();
     await expect(spaceAdmin).toHaveURL(/\/settings\/general/);
+    await spaceAdmin.getByRole('tab', { name: 'Webhooks' }).click();
+    await expect(spaceAdmin).toHaveURL(/\/settings\/webhooks$/);
+    await expect(spaceAdmin.getByRole('button', { name: 'Add Webhook' })).toBeVisible();
+
+    await spaceAdmin.goto(`/features/spaces/${space.id}/developers/webhooks`);
+    await expect(spaceAdmin).toHaveURL(/\/settings\/webhooks$/);
+    await expect(spaceAdmin.getByText('Deploy')).toBeVisible();
+    await spaceAdmin.goto(`/features/spaces/${space.id}/developers/webhooks/${webhook.id}`);
+    await expect(spaceAdmin).toHaveURL(new RegExp(`/settings/webhooks/${webhook.id}$`));
+    await expect(spaceAdmin.getByRole('heading', { name: 'Logs' })).toBeVisible();
+    await expect(spaceAdmin.getByRole('tab', { name: 'Webhooks' })).toHaveAttribute('aria-selected', 'true');
   });
 
-  // They look up an API token first, which the App API gives Space Admins only: anyone else got "Tokens could not be loaded".
-  test('the Draft / Published JSON and Links items are for space admins; a menu left empty is not shown', async ({
+  test('Links and Draft / Published JSON are for editors and up, and open with the system token', async ({
     api,
     space,
     createUser,
     signInAs,
   }) => {
+    await api.createTranslation(space.id, { key: 'greeting', locales: { en: 'Hello' } });
     const schema = await pageSchema(api, space);
     const doc = await api.createDocument(space.id, { name: 'Home', slug: 'home', schema: schema.name });
+    await api.saveDocumentData(space.id, doc, { title: 'Stored title' });
+    // Links lists what is published.
+    await api.publishContent(space.id, doc.id);
     const more = (on: Page) => on.getByRole('button', { name: 'More', exact: true });
     const json = /^(Draft|Published) .* JSON$/;
+    /** What the tab a menu item opens shows. */
+    const opened = async (on: Page, item: string) => {
+      const popup = on.waitForEvent('popup');
+      await on.getByRole('menuitem', { name: item }).click();
+      const tab = await popup;
+      await tab.waitForLoadState();
+      const text = await tab.locator('body').innerText();
+      await tab.close();
+      return text;
+    };
 
-    for (const role of ['viewer', 'editor', 'developer'] as const) {
-      const user = await signInAs(await createUser({ role }));
-      const translations = new TranslationsPage(user);
-      await translations.gotoWithoutPublish(space.id);
-      if (role === 'viewer') {
-        // Nothing in it for a viewer: no Translate Locale, no import or export.
-        await expect(more(user)).toHaveCount(0);
-      } else {
-        const items = await translations.moreMenuItems();
-        expect(items, role).toContain('Translate Locale');
-        expect(
-          items.filter(it => json.test(it)),
-          role,
-        ).toEqual([]);
-      }
+    // A viewer: no menu on the lists (nothing would be in it), and the document's without the JSON items.
+    const viewer = await signInAs(await createUser({ role: 'viewer' }));
+    await new TranslationsPage(viewer).gotoWithoutPublish(space.id);
+    await expect(more(viewer)).toHaveCount(0);
+    await viewer.goto(`/features/spaces/${space.id}/contents`);
+    await expect(new ContentsPage(viewer).row('Home')).toBeVisible();
+    await expect(more(viewer)).toHaveCount(0);
+    await new ContentsPage(viewer).gotoDocument(space.id, doc.id);
+    await more(viewer).click();
+    await expect(viewer.getByRole('menuitem', { name: 'Copy Slug' })).toBeVisible();
+    await expect(viewer.getByRole('menuitem', { name: json })).toHaveCount(0);
 
-      // Contents: Links was the menu's only item.
-      const contents = new ContentsPage(user);
-      await user.goto(`/features/spaces/${space.id}/contents`);
-      await expect(contents.row('Home')).toBeVisible();
-      await expect(more(user), role).toHaveCount(0);
-
-      // The document keeps its menu (Copy Slug), without the JSON items.
-      await contents.gotoDocument(space.id, doc.id);
-      await more(user).click();
-      await expect(user.getByRole('menuitem', { name: 'Copy Slug' })).toBeVisible();
-      await expect(user.getByRole('menuitem', { name: json }), role).toHaveCount(0);
-      await user.keyboard.press('Escape');
-    }
-
-    // A space admin has them all.
-    const spaceAdmin = await signInAs(await createUser({ role: 'space_admin' }));
-    const translations = new TranslationsPage(spaceAdmin);
-    await translations.goto(space.id);
-    const items = await translations.moreMenuItems();
-    expect(items.some(it => /^Draft .* JSON$/.test(it))).toBe(true);
-    expect(items.some(it => /^Published .* JSON$/.test(it))).toBe(true);
-    await new ContentsPage(spaceAdmin).goto(space.id);
-    await more(spaceAdmin).click();
-    await expect(spaceAdmin.getByRole('menuitem', { name: 'Links' })).toBeVisible();
+    // An editor: each opens the CDN API, which answers.
+    const editor = await signInAs(await createUser({ role: 'editor' }));
+    await new TranslationsPage(editor).goto(space.id);
+    await more(editor).click();
+    expect(await opened(editor, 'Draft English JSON')).toContain('"greeting"');
+    await new ContentsPage(editor).goto(space.id);
+    await more(editor).click();
+    expect(await opened(editor, 'Links')).toContain(doc.id);
+    await new ContentsPage(editor).gotoDocument(space.id, doc.id);
+    await more(editor).click();
+    expect(await opened(editor, 'Draft English (Default) JSON')).toContain('Stored title');
   });
 
   test('a user without a role is asked to contact an administrator', async ({ createUser, signInAs }) => {

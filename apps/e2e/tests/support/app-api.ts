@@ -157,6 +157,11 @@ export class AppApi {
     return this.send('post', `/api/app/spaces/${spaceId}/tokens`, body);
   }
 
+  /** The current value of the space's system token (what Links and the JSON items open the CDN API with). */
+  async previewToken(spaceId: string): Promise<string> {
+    return (await this.send<{ token: string }>('post', `/api/app/spaces/${spaceId}/preview-token`, {})).token;
+  }
+
   // --- Webhooks -------------------------------------------------------------------------------------------
 
   createWebhook(

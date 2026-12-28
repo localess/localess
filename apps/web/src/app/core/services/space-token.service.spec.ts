@@ -57,36 +57,13 @@ describe('SpaceTokenService', () => {
     subscription.unsubscribe();
   });
 
-  it('firstValue() returns the value of the newest token of the first type', async () => {
+  it('previewToken() asks the server every time (no cache), so a regenerated token is picked up', async () => {
     const service = setup();
-    const result = firstValueFrom(service.firstValue('space-1', [TokenType.PUBLIC, TokenType.PREVIEW]));
-    http.expectOne(`${BASE}?type=public&size=1`).flush(pageOf([{ id: 't1', token: 'pub_x' }]));
-    expect(await result).toBe('pub_x');
-  });
-
-  it('firstValue() falls back to the next type when the space has none of the first', async () => {
-    const service = setup();
-    const result = firstValueFrom(service.firstValue('space-1', [TokenType.PUBLIC, TokenType.PREVIEW]));
-    http.expectOne(`${BASE}?type=public&size=1`).flush(pageOf([]));
-    http.expectOne(`${BASE}?type=preview&size=1`).flush(pageOf([{ id: 't2', token: 'prv_x' }]));
-    expect(await result).toBe('prv_x');
-  });
-
-  it('firstValue() returns undefined when the space has none of the types', async () => {
-    const service = setup();
-    const result = firstValueFrom(service.firstValue('space-1', [TokenType.PREVIEW]));
-    http.expectOne(`${BASE}?type=preview&size=1`).flush(pageOf([]));
-    expect(await result).toBeUndefined();
-  });
-
-  it('firstValue() asks the server every time (no cache), so a regenerated token is picked up', async () => {
-    const service = setup();
-    const first = firstValueFrom(service.firstValue('space-1', [TokenType.PUBLIC]));
-    http.expectOne(`${BASE}?type=public&size=1`).flush(pageOf([{ id: 't1', token: 'pub_old' }]));
-    expect(await first).toBe('pub_old');
-    const second = firstValueFrom(service.firstValue('space-1', [TokenType.PUBLIC]));
-    http.expectOne(`${BASE}?type=public&size=1`).flush(pageOf([{ id: 't1', token: 'pub_new' }]));
-    expect(await second).toBe('pub_new');
+    for (const value of ['prv_old', 'prv_new']) {
+      const result = firstValueFrom(service.previewToken('space-1'));
+      http.expectOne({ method: 'POST', url: '/api/app/spaces/space-1/preview-token' }).flush({ token: value });
+      expect(await result).toBe(value);
+    }
   });
 
   it('create() posts name, type and cacheTtl (null when unset), returning the token', async () => {

@@ -34,9 +34,9 @@ Each role does everything the next one in the table does, and more:
 |---|---|---|
 | `admin` | runs the installation | Invites and manages users, creates and deletes spaces (Admin → Spaces, the Firebase import), connects integrations, and does everything a space admin does. Never a role in one space |
 | `space_admin` | runs a space | Everything a developer does, plus Space Settings (general, locales, environments, API tokens), members, webhooks, regenerating asset metadata, and deleting all translations |
-| `developer` | builds the site that reads Localess | Everything an editor does, plus schemas (edit, import, export), import and export of translations, and Open API |
-| `editor` | writes and publishes content | Contents, assets and translations (create, edit, delete, publish), translation keys (add, rename, labels), Translate Locale, machine translation, Unsplash |
-| `viewer` | reviews, follows along | Reads contents, assets, translations and schemas; changes nothing |
+| `developer` | builds the site that reads Localess | Everything an editor does, plus schemas (the section: view, edit, import, export), and import and export of translations |
+| `editor` | writes and publishes content | Contents, assets and translations (create, edit, delete, publish), translation keys (add, rename, labels), Translate Locale, machine translation, Unsplash, and the preview links (Links, Draft and Published JSON) |
+| `viewer` | reviews, follows along | Reads the Dashboard, contents, assets and translations; changes nothing |
 
 **No role in a space: the space answers 404**, as one that does not exist, so nobody learns of spaces they can't open. A
 role that is too low answers 403. Both roles are read from the database on **every request**, so a change applies at once
@@ -57,9 +57,9 @@ in implicitly:
 
 | List | Roles | Guards |
 |---|---|---|
-| `ANY_ROLE` | all five | a space and what is in it: reading contents, assets, schemas, translations; the Dashboard |
-| `CONTENT_WRITERS` | Admin, Space Admin, Developer, Editor | contents, assets, translations (values, keys, labels, delete), publishing, Translate Locale, machine translation, Unsplash, a task's page (each role sees the kinds it may start) |
-| `DEVELOPERS` | Admin, Space Admin, Developer | schemas (write, import/export), translations import/export, Open API |
+| `ANY_ROLE` | all five | a space and what is in it: reading contents, assets, translations and the schemas they are made of (the Schemas section is for `DEVELOPERS`); the Dashboard |
+| `CONTENT_WRITERS` | Admin, Space Admin, Developer, Editor | contents, assets, translations (values, keys, labels, delete), publishing, Translate Locale, machine translation, Unsplash, the preview links (`POST …/preview-token`), a task's page (each role sees the kinds it may start) |
+| `DEVELOPERS` | Admin, Space Admin, Developer | schemas (the section, write, import/export), translations import/export |
 | `SPACE_ADMINS` | Admin, Space Admin | Space Settings, tokens, members, webhooks, regenerating asset metadata, delete all translations |
 | `ADMINS` | Admin | users, Admin → Spaces (list, create, delete), integrations, the Firebase import |
 
@@ -110,9 +110,10 @@ The role is the one in the URL's space (`SpaceStore.role`: `spaceSelectionGuard`
 outside a space the one of the remembered space, or the global role when there is none; `admin` is never a space role, so
 the admin pages are safe with either. The guard waits until `UserStore.loaded()` (the `GET /api/auth/me` check has answered), so a deep link opened in a new
 tab is decided on the real role; a role outside the list is redirected to `/features`. Every section has its guard:
-Dashboard, Translations, Contents, Assets, Schemas (`ANY_ROLE`), Tasks (`CONTENT_WRITERS`; its sidebar link is `DEVELOPERS`: the
-page lists imports and exports only, an editor reaches a Translate Locale task through its **View task** link, see
-[Tasks](features/spaces/tasks.md)), Developers (`DEVELOPERS`, its Webhooks `SPACE_ADMINS`), Settings (`SPACE_ADMINS`), Admin → Users, Admin → Spaces and Admin → Settings (`ADMINS`).
+Dashboard, Translations, Contents, Assets (`ANY_ROLE`), Schemas (`DEVELOPERS`), Tasks (`CONTENT_WRITERS`; no sidebar item: a task is
+opened from its **View task** link or the toast at its end, see [Tasks](features/spaces/tasks.md)), Settings with its Webhooks
+(`SPACE_ADMINS`), Admin → Users, Admin → Spaces and Admin → Settings (`ADMINS`). The addresses Webhooks had before
+(`/developers/webhooks`) redirect to `/settings/webhooks`.
 
 ---
 
@@ -129,9 +130,18 @@ page lists imports and exports only, an editor reaches a Translate Locale task t
 ```
 
 A control that calls an endpoint is shown to the roles that endpoint lets in. The **Draft / Published *locale* JSON**
-items (Translations and the document editor, More menu) and Contents → More → **Links** look up an API token
-(`GET …/tokens`, `SPACE_ADMINS`), so they are `'SPACE_ADMINS' | hasRole`; a More button whose menu would be empty for the
-role is not shown (Contents for all but space admins, Translations for a viewer).
+items (Translations and the document editor, More menu) and Contents → More → **Links** open the CDN API with the space's
+[system token](auth-tokens.md#the-system-token) (`POST …/preview-token`, `CONTENT_WRITERS`), so they are
+`'CONTENT_WRITERS' | hasRole`; a More button whose menu would be empty for the role is not shown (Contents and Translations for
+a viewer).
+
+**What a viewer opens is read-only**, not a form whose Save is missing:
+
+- *A document*: every field is disabled, no block can be added, copied, moved or removed, and Ctrl/Cmd + S does nothing, so
+  nothing can end up unsaved (`EditDocumentComponent.readOnly` → `EditDocumentSchemaComponent.readOnly`). Blocks open, the locale
+  can be changed, and the Visual Editor works without the toolbar on the selected block.
+- *Translations*: one locale to read; no target locale, value field or Translate.
+- *Assets*: a dropped or pasted file is not taken; a row without an action has no menu.
 
 ### Component code
 

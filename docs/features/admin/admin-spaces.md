@@ -168,7 +168,7 @@ request (`POST /api/app/spaces` `{ name, template? }`; an id outside the union i
 
 | Template | Writes |
 |----------|--------|
-| **Empty** (no `template`) | nothing — the space alone: its default locale and preview token |
+| **Empty** (no `template`) | nothing — the space alone: its default locale and system token |
 | **Blog** | schemas `author`, `category`, `blogtag` (enum), `blogpost` |
 | **E-Commerce** | schemas `size` (enum), `variant` (node), `category`, `product` |
 | **Marketing Site** | schemas `cta`, `hero`, `feature`, `featuregrid`, `testimonial` (all node), `page` |
@@ -183,8 +183,8 @@ editor assembles a page from interchangeable blocks rather than filling a fixed 
 shows the other half of the pair — `schema`, one nested node rather than many.
 
 **Empty is not a template**: it is the dialog's first card, selected by default, and sends no `template`; the
-server then creates the space alone. No template publishes anything or creates tokens (every space gets its Auto Generated
-Preview Token).
+server then creates the space alone. No template publishes anything or creates tokens (every space gets its
+[system token](../../auth-tokens.md#the-system-token)).
 
 Schemas are typed as `SpaceTemplateSchema[]` (the export format) so the compiler validates every field
 shape; `templates.test.ts` checks what types cannot: that cross-references resolve —
