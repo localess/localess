@@ -73,8 +73,8 @@ One instance is the default and is enough for most installs. The design allows m
   filesystem).
 - **Secret key:** set `LOCALESS_SECRET_KEY`, the same on every instance. Unset, each one generates its own in its data
   directory and can't read what another has encrypted.
-- **Background work:** set `LOCALESS_TASK_WORKER=false` on replicas that should only serve requests, and keep it on for at
-  least one instance: it reads asset metadata again after an upgrade.
+- **Background work** (clean-ups, reading asset metadata again after an upgrade) needs no setting: it runs on every
+  instance, and Postgres locks keep two from doing the same work.
 - **Sessions** are stored in Postgres, so no sticky sessions are needed — except that each SSE
   connection naturally stays on the instance that opened it.
 - **The first admin** is created by one instance only, even when several start together on an empty database (the

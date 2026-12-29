@@ -158,6 +158,22 @@ update(spaceId: string, id: string, values: TranslationUpdate, tx?: Transaction)
 A new shared service (a queue, a message broker) goes in `shared/services/` and is added to `SharedModule`. `infra/`
 stays technical (database connection, storage drivers, events, HTTP plumbing) and knows no domain.
 
+## Background jobs
+
+- **Rule:** a job that starts by itself (`onApplicationBootstrap`, `@Interval`) runs on **every** instance, without a setting to
+  turn it off. So it is written to be safe when two instances run it at the same moment, in one of three ways:
+
+  | The job | How | Example |
+  |---|---|---|
+  | Must run once at a time | A Postgres advisory lock named for the job, `pg_try_advisory_xact_lock(hashtext('<job>'), 0)`, one short piece of work per transaction; without the lock it stops until its next run | `AssetMetadataRefreshService` |
+  | Works through a queue of rows | `FOR UPDATE SKIP LOCKED` on the row: instances share the queue, never an entry | `StorageSweeperService` |
+  | Is harmless when run twice | Nothing: a plain "delete what is older than" | `AuthCleanupService`, `WebhookLogCleanupService` |
+
+  A run a user starts that must be the only one is a row with a partial unique index and a heartbeat (`firebase_imports`).
+- **Why:** Postgres frees a lock by itself when an instance crashes; a "running" flag in a table stays set.
+- **Don't:** a check in memory only (it holds for one instance), or a variable that says which instance does the work.
+- **Test:** with a second server on the same database (`createSecondInstance` in `test/test-app.ts`).
+
 ## Shutdown
 
 Nest owns the stop signals (`enableShutdownHooks` in `app.factory.ts`); nothing else registers a `process.on('SIGTERM')`.

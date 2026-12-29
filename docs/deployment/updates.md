@@ -69,8 +69,8 @@ gone**. Migration `0003` applies on boot.
   from them. This upgrade does it once for assets imported from Firebase and for images and videos without metadata, in the background; with a
   bucket, each of those files is downloaded once.
 - **Translate Locale** saves its translations step by step while the tab stays open, and can be cancelled.
-- **`LOCALESS_TASK_CONCURRENCY`** does nothing any more: remove it. `LOCALESS_TASK_WORKER` stays, for reading asset
-  metadata again.
+- **`LOCALESS_TASK_WORKER` and `LOCALESS_TASK_CONCURRENCY`** do nothing any more: remove them. The little background work that
+  is left runs on every instance.
 - **Going back** to 5.2.0: restore the backup you took before the upgrade. Without it, 5.2.0 does not start on the upgraded database, unless
   `LOCALESS_TASK_WORKER=false` is set; it then runs without its imports, exports, Tasks page, Regenerate Metadata and
   Translate Locale.

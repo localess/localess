@@ -264,11 +264,10 @@ The integration keys of Admin → Settings → Integrations, and each webhook's 
   A server with previous keys moves every value to the current key at boot (`localess secret:reseal` by hand). The
   steps: [Rotating the secret key](updates.md#rotating-the-secret-key).
 
-## Background work and webhooks
+## Webhooks and test templates
 
 | Variable | Default | Purpose |
 |----------|---------|---------|
-| `LOCALESS_TASK_WORKER` | `true` | Read asset metadata again after an upgrade on this instance. Set `false` on API-only replicas |
 | `LOCALESS_WEBHOOK_LOG_DAYS` | `30` | Days a webhook delivery log is kept; older ones are deleted every hour |
 | `LOCALESS_WEBHOOK_ALLOW_INTERNAL` | `false` | Let webhooks call loopback/private addresses. Local development only — it disables SSRF protection |
 | `LOCALESS_TEST_TEMPLATES` | `false` | Offer the test-only space templates (large generated data) — for development and e2e only; `pnpm dev` turns it on (`apps/server/dev.env`) |

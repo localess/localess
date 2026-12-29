@@ -89,7 +89,6 @@ is read with its own query); infrastructure modules (database, storage, events) 
 | `LOCALESS_SECRET_KEY_PREVIOUS` | – | Keys from before a rotation, comma-separated (32+ characters each): they still decrypt, never encrypt |
 | `LOCALESS_WEBHOOK_ALLOW_INTERNAL` | `false` | Let webhooks reach private/loopback addresses (local development only) |
 | `LOCALESS_WEBHOOK_LOG_DAYS` | `30` | Days a webhook delivery log is kept |
-| `LOCALESS_TASK_WORKER` | `true` | Read asset metadata again after an upgrade on this instance |
 | `LOCALESS_TEST_TEMPLATES` | `false` | Test-only space templates (development and e2e; `pnpm dev` turns them on in `dev.env`) |
 | `LOCALESS_STATIC_DIR` | `../web/dist/browser` (i.e. `apps/web/dist/browser`) | Angular build to serve; empty → API only |
 | `LOCALESS_LOG_LEVEL` | `log` | `fatal`…`verbose`; `debug` includes the embedded Postgres log |
@@ -167,8 +166,8 @@ are part of the same transaction, and webhooks are sent only after it commits.
 
 There is no task queue: what a user starts runs in its request, or in small steps the browser asks for (Translate Locale).
 In the background run the Firebase import (`modules/firebase-import/workers/`), reading asset metadata again after an
-upgrade (`AssetMetadataRefreshService`, only with `LOCALESS_TASK_WORKER` on), webhook deliveries, mail and the hourly
-clean-ups.
+upgrade (`AssetMetadataRefreshService`), webhook deliveries, mail and the hourly clean-ups. All of it runs on every instance; what
+keeps two from doing the same work: [Background jobs](../../docs/server/architecture.md#background-jobs).
 
 ## Migrating from a Firebase install
 

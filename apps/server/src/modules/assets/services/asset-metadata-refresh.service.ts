@@ -3,7 +3,6 @@ import { isDeepStrictEqual } from 'node:util';
 import { Inject, Injectable, Logger, OnApplicationBootstrap, OnApplicationShutdown } from '@nestjs/common';
 import { Interval } from '@nestjs/schedule';
 
-import { APP_CONFIG, type AppConfig } from '../../../infra/config/config.js';
 import { STORAGE_DRIVER, type StorageDriver } from '../../../infra/storage/storage.driver.js';
 import type { AssetEntity } from '../../../shared/entities/asset.entity.js';
 import { ASSET_METADATA_VERSION, AssetMetadataService } from '../../../shared/services/asset-metadata.service.js';
@@ -39,7 +38,6 @@ export class AssetMetadataRefreshService implements OnApplicationBootstrap, OnAp
   private stopped = false;
 
   constructor(
-    @Inject(APP_CONFIG) private readonly config: AppConfig,
     @Inject(STORAGE_DRIVER) private readonly storage: StorageDriver,
     private readonly assetMetadataRepository: AssetMetadataRepository,
     private readonly assetMetadataService: AssetMetadataService,
@@ -54,9 +52,9 @@ export class AssetMetadataRefreshService implements OnApplicationBootstrap, OnAp
     this.kick();
   }
 
-  /** Starts a run without waiting for it, unless one is running or this instance runs no background work. */
+  /** Starts a run without waiting for it, unless one is running. */
   kick(): void {
-    if (!this.config.taskWorker || this.running || this.stopped) return;
+    if (this.running || this.stopped) return;
     this.running = this.refresh()
       .catch(error => this.logger.error(`Asset metadata refresh failed: ${errorMessage(error)}`))
       .finally(() => (this.running = undefined));

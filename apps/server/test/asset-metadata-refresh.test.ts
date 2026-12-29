@@ -12,7 +12,7 @@ import { AssetMetadataRepository } from '../src/modules/assets/repositories/asse
 import { AssetMetadataRefreshService } from '../src/modules/assets/services/asset-metadata-refresh.service.js';
 import { ASSET_METADATA_VERSION, AssetMetadataService } from '../src/shared/services/asset-metadata.service.js';
 import { SPACE_A, SPACE_B } from './ids.js';
-import { createTestApp, insertSpace, type TestApp } from './test-app.js';
+import { createSecondInstance, createTestApp, insertSpace, type TestApp } from './test-app.js';
 
 const en = { id: 'en', name: 'English' };
 /** What an older extraction could have left. */
@@ -168,15 +168,46 @@ describe('asset metadata read again after its extraction changed', () => {
     expect(await row(id)).toMatchObject({ name: 'renamed', alt: 'A square', metadata: { type: 'image' } });
   });
 
-  it('starts by itself with the server, not on an instance without background work', async () => {
-    const off = await createTestApp({ LOCALESS_TASK_WORKER: 'false' });
+  it('two servers at once: the second one stops while the first works, and each file is read once', async () => {
+    const other = await createSecondInstance(t);
     try {
-      const next = vi.spyOn(off.app.get(AssetMetadataRepository), 'next');
-      off.app.get(AssetMetadataRefreshService).kick();
-      expect(next).not.toHaveBeenCalled();
+      const otherRefresh = other.get(AssetMetadataRefreshService);
+      await otherRefresh.whenIdle();
+      const ids: string[] = [];
+      for (let i = 0; i < 5; i++) ids.push(await file(`p${i}.png`, 'image/png', await sample('transparent.png')));
+
+      const service = t.app.get(AssetMetadataService);
+      const extract = service.extract.bind(service);
+      let reading = () => {};
+      let goOn = () => {};
+      const started = new Promise<void>(resolve => (reading = resolve));
+      const gate = new Promise<void>(resolve => (goOn = resolve));
+      const here = vi.spyOn(service, 'extract').mockImplementation(async (...args) => {
+        reading();
+        await gate;
+        return extract(...args);
+      });
+      const there = vi.spyOn(other.get(AssetMetadataService), 'extract');
+
+      refresh.kick();
+      await started;
+      otherRefresh.kick();
+      await otherRefresh.whenIdle();
+      expect(there).not.toHaveBeenCalled();
+
+      // Both run on from here, whichever gets each file.
+      goOn();
+      otherRefresh.kick();
+      await Promise.all([refresh.whenIdle(), otherRefresh.whenIdle()]);
+      const read = [...here.mock.calls, ...there.mock.calls].map(([key]) => key.split('/')[3]);
+      expect(read.sort()).toEqual([...ids].sort());
+      for (const id of ids) expect((await row(id)).metadataVersion).toBe(ASSET_METADATA_VERSION);
     } finally {
-      await off.close();
+      await other.close();
     }
+  });
+
+  it('starts by itself with the server', async () => {
     const next = vi.spyOn(t.app.get(AssetMetadataRepository), 'next');
     refresh.onApplicationBootstrap();
     await refresh.whenIdle();

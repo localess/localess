@@ -77,8 +77,8 @@ creates a space, in the same transaction.
 
 ### Test templates are on in development and e2e, off in production
 
-- One explicit setting, **off by default**: `LOCALESS_TEST_TEMPLATES=true|false` in `apps/server/src/infra/config/config.ts`
-  (the `LOCALESS_TASK_WORKER` pattern), documented in `apps/server/.env.example` and
+- One explicit setting, **off by default**: `LOCALESS_TEST_TEMPLATES=true|false` in `apps/server/src/infra/config/config.ts`,
+  documented in `apps/server/.env.example` and
   `docs/deployment/configuration.md` ("for development and e2e only").
 - **`pnpm dev` turns it on** without the developer editing anything, and the e2e server start
   (`apps/e2e/playwright.config.ts` `server()`) sets it.

@@ -20,6 +20,9 @@ import type { SpaceInsertEntity } from '../src/shared/entities/space.entity.js';
 import type { UserEntity } from '../src/shared/entities/user.entity.js';
 import { createTestDatabase, TestDatabase } from './database.js';
 
+/** Set, so no test generates secret.key in the repository's .data. */
+const TEST_SECRET_KEY = 'test-secret-key-test-secret-key-0123';
+
 export interface TestApp {
   app: NestFastifyApplication;
   db: Database;
@@ -41,8 +44,7 @@ export async function createTestApp(env: Record<string, string> = {}, options: {
     LOCALESS_STATIC_DIR: '',
     LOCALESS_STORAGE_DIR: storageDir,
     LOCALESS_LOG_LEVEL: 'error',
-    // Never generate secret.key in the repository's .data.
-    LOCALESS_SECRET_KEY: 'test-secret-key-test-secret-key-0123',
+    LOCALESS_SECRET_KEY: TEST_SECRET_KEY,
     ...env,
   });
   const firstAdmin = options.firstAdmin ?? Boolean(env['LOCALESS_ADMIN_EMAIL'] || env['LOCALESS_ADMIN_PASSWORD']);
@@ -68,6 +70,20 @@ export async function createTestApp(env: Record<string, string> = {}, options: {
       await rm(storageDir, { recursive: true, force: true });
     },
   };
+}
+
+/** A second server on the database and files of `t`, as when several instances run; closed before `t`. */
+export async function createSecondInstance(t: TestApp): Promise<NestFastifyApplication> {
+  const config = loadConfig({
+    DATABASE_URL: t.database.url,
+    LOCALESS_STATIC_DIR: '',
+    LOCALESS_STORAGE_DIR: t.storageDir,
+    LOCALESS_LOG_LEVEL: 'error',
+    LOCALESS_SECRET_KEY: TEST_SECRET_KEY,
+  });
+  const app = await createApp({ ...config, firstAdmin: undefined });
+  await app.init();
+  return app;
 }
 
 /**
