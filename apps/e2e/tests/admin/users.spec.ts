@@ -121,6 +121,8 @@ test.describe('Admin → Users', () => {
       await page.getByRole('option', { name: 'Editor', exact: true }).click();
       await expect(role).toHaveText('Editor');
       await expect(form.getByText('Writes and publishes: contents, assets and translations.')).toBeVisible();
+      // Still closing, the list shows Editor highlighted too: the keys would come before the next one is open.
+      await expect(page.getByRole('listbox')).toHaveCount(0);
 
       // By keyboard, None included. The pointer goes first: the list opens under it, and what it is on becomes the active option.
       await page.mouse.move(0, 0);
