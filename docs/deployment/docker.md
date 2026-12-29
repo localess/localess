@@ -29,6 +29,7 @@ both into a `node:24-slim` runtime with `ffmpeg` (video thumbnails) and `perl` (
 
 CI builds the image and runs the end-to-end smoke suite against it on every push and pull request to `main` and `dev`, as a single container with the embedded
 Postgres (job `e2e-docker` in `.github/workflows/build.yml`; see [apps/e2e/README.md](../../apps/e2e/README.md)). The
+job `e2e-upgrade` starts the image on the data of older releases ([Upgrade test](../../apps/e2e/README.md#upgrade-test-upgrade)). The
 Compose setup's external Postgres is covered by the `e2e-postgres` job (the whole suite, the server not in a container).
 
 To build it yourself instead, see [Building from source](#building-from-source).

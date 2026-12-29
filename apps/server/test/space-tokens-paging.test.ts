@@ -72,8 +72,9 @@ describe('app API: space tokens, one page at a time', () => {
   it('filters by type, and searches the name or the hint', async () => {
     expect(idsOf(await list('?type=public'))).toEqual(at(4, 1));
     expect(await list('?type=management')).toMatchObject({ total: 1 });
-    expect(idsOf(await list('?search=WEB'))).toEqual(at(4, 1));
-    expect(idsOf(await list('?search=web&type=public&size=1'))).toEqual(at(4));
+    // Part of the name, and longer than the 4 random characters of a hint: a shorter one is in another token's hint now and then.
+    expect(idsOf(await list('?search=WEBSIT'))).toEqual(at(4, 1));
+    expect(idsOf(await list('?search=websit&type=public&size=1'))).toEqual(at(4));
     const hint = (await list('?type=preview&search=site')).items[0].hint;
     expect(idsOf(await list(`?search=${encodeURIComponent(hint)}`))).toEqual(at(3));
     expect(await list('?search=nothing-like-it')).toMatchObject({ items: [], total: 0 });

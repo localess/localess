@@ -24,6 +24,11 @@ export default tseslint.config(
       '@typescript-eslint/no-unsafe-call': 'off',
       '@typescript-eslint/no-unsafe-member-access': 'off',
       '@typescript-eslint/no-unsafe-return': 'off',
+      // node:test runs what it is given; its promises are nobody's to wait for (upgrade/*.test.ts).
+      '@typescript-eslint/no-floating-promises': [
+        'error',
+        { allowForKnownSafeCalls: [{ from: 'package', package: 'node:test', name: ['default', 'describe', 'test'] }] },
+      ],
       // `async ({}, use) => …`: Playwright's form for a fixture that needs no other fixture.
       'no-empty-pattern': ['error', { allowObjectPatternsAsParameters: true }],
     },

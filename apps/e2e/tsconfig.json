@@ -1,12 +1,13 @@
 {
   "compilerOptions": {
-    "target": "ES2023",
+    "target": "ES2024",
     "module": "ESNext",
     "moduleResolution": "Bundler",
     "strict": true,
     "noEmit": true,
     "skipLibCheck": true,
+    "allowImportingTsExtensions": true,
     "types": ["node"]
   },
-  "include": ["playwright.config.ts", "playwright.demos.config.ts", "tests/**/*.ts", "demos/**/*.ts"]
+  "include": ["playwright.config.ts", "playwright.demos.config.ts", "tests/**/*.ts", "demos/**/*.ts", "upgrade/**/*.ts"]
 }
