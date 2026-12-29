@@ -1,5 +1,6 @@
 import { LoginPage } from '../pages/login.page';
 import { expectToast } from '../pages/notifications';
+import { SchemasPage } from '../pages/schemas.page';
 import { Shell } from '../pages/shell.page';
 import { expect, test, uniqueName } from '../support/fixtures';
 
@@ -109,6 +110,33 @@ test.describe('Roles in single spaces', () => {
     await api.updateUser(user.id, { role: 'admin' });
     await expect(shell.navLink('Users')).toBeVisible(APPLIES_WITHIN);
     await expect(page.getByText(NO_ACCESS)).toHaveCount(0);
+  });
+
+  test('a page the lowered role may not open is left: Schemas for the dashboard, Admin for the start page', async ({
+    api,
+    space,
+    createUser,
+    signInAs,
+  }) => {
+    const developer = await createUser({ role: null, spaceMembers: [{ spaceId: space.id, role: 'developer' }] });
+    const admin = await createUser({ role: 'admin' });
+    const [schemasPage, usersPage] = [await signInAs(developer), await signInAs(admin)];
+
+    // In the middle of something: the dialog goes with the page.
+    await new SchemasPage(schemasPage).goto(space.id);
+    const create = await new SchemasPage(schemasPage).openCreate({ displayName: 'Never saved' });
+    await api.updateUser(developer.id, { role: null, spaceMembers: [{ spaceId: space.id, role: 'editor' }] });
+    await expect(schemasPage).toHaveURL(new RegExp(`/spaces/${space.id}/dashboard$`), APPLIES_WITHIN);
+    await expectToast(schemasPage, 'Your role has changed');
+    await expect(create).toBeHidden();
+    await expect(new Shell(schemasPage).navLink('Schemas')).toHaveCount(0);
+
+    await usersPage.goto('/features/admin/users');
+    await expect(usersPage.getByRole('button', { name: 'Add User' })).toBeVisible();
+    await api.updateUser(admin.id, { role: 'viewer' });
+    await expect(usersPage).toHaveURL(/\/features\/welcome$/, APPLIES_WITHIN);
+    await expectToast(usersPage, 'Your role has changed');
+    await expect(new Shell(usersPage).navLink('Users')).toHaveCount(0);
   });
 
   test('who signs in next in the same tab gets their own spaces and role', async ({ api, space, cleanup, createUser, signInAs }) => {

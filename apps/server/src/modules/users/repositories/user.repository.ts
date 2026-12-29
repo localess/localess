@@ -8,7 +8,7 @@ import { sessions, spaceMembers, spaces, userCredentials, users } from '../../..
 import { isUniqueViolation, type Transaction, transaction, USERS_EMAIL_INDEX } from '../../../infra/database/transaction.js';
 import { EventService } from '../../../infra/events/event.service.js';
 import { voidPasswordResetLinks } from '../../../shared/data-rules/password-reset-links.js';
-import { publishSpaceMember } from '../../../shared/data-rules/space-members.js';
+import { publishDeletedUserMembers, publishSpaceMember } from '../../../shared/data-rules/space-members.js';
 import type { UserEntity } from '../../../shared/entities/user.entity.js';
 import { USER_ACCESS, type UserWithAccess } from '../../../shared/queries/user.query.js';
 import { containsPattern, offsetOf } from '../../../shared/utils/paging.js';
@@ -158,12 +158,24 @@ export class UserRepository {
     });
   }
 
-  /** Credentials, sessions and reset tokens cascade. The event only when a row went (deleted meanwhile: nothing to announce). */
+  /**
+   * Credentials, sessions, reset tokens and space roles cascade. The events only when a row went (deleted meanwhile: nothing to
+   * announce). The user is locked first, so no space role is added between reading them and the delete.
+   */
   delete(id: string, tx?: Transaction): Promise<void> {
     return transaction(this.db, tx, async t => {
       await this.keepAnActiveAdmin(t, id);
+      await t.select({ id: users.id }).from(users).where(eq(users.id, id)).for('update');
+      const members = await t.select({ spaceId: spaceMembers.spaceId }).from(spaceMembers).where(eq(spaceMembers.userId, id));
       const deleted = await t.delete(users).where(eq(users.id, id)).returning({ id: users.id });
-      if (deleted.length) await this.changed(id, 'deleted', t);
+      if (!deleted.length) return;
+      await this.changed(id, 'deleted', t);
+      await publishDeletedUserMembers(
+        this.eventService,
+        id,
+        members.map(it => it.spaceId),
+        t,
+      );
     });
   }
 

@@ -125,7 +125,7 @@ What the sidebar shows in a space:
 token of the list, which only those who manage tokens may read, and which anyone managing them can delete.
 
 They open with a **[temporary token](../auth-tokens.md#temporary-tokens)** instead: one for each click, for one hour, given to
-editors and up. A new space starts without tokens.
+editors and up. It ends earlier when the person who opened it loses that role in the space, or their account. A new space starts without tokens.
 
 > Phase 4 first gave each space a *System Preview Token* for this (`tokens.system`). Phase 5 replaced it before any release: a
 > value that never expires, known to every editor who opened a link, would have needed regenerating whenever one left, and
@@ -271,8 +271,9 @@ checks:
   Users writes through its own `UserRepository`.
 - Both publish the same two events in their transaction, through one function in `shared/data-rules/space-members.ts`: a
   global `users` event for the user (their own streams, Admin → Users) and a `space_members` event in the space, for
-  `SPACE_ADMINS` (the Members tab; a Space Admin doesn't hear other users' `users` events). A change of a global role
-  reaches only the first: the Members tab shows it when it is opened again.
+  `SPACE_ADMINS` (the Members tab; a Space Admin doesn't hear other users' `users` events). Deleting a user sends the second
+  to each space they had a role in. A change of a global role, or deleting a user who had only that, reaches only the
+  first: the Members tab shows it when it is opened again (such a user is listed in every space).
 - "At least one active admin" is unchanged: space roles never count for it.
 
 ## Web
@@ -288,6 +289,8 @@ pages are safe with it: `admin` is never a space role.
   too.
 - When the open space leaves the list, the app goes to another space, or to Welcome when there is none. Today the store
   selects another space but nothing navigates: check it for deleted spaces as well.
+- When the role is lowered and the open page is not for the new one, the app goes to the space's dashboard, or from an admin
+  page to the start page, and says why.
 - "Please contact your administrator…" shows when the user has no global role **and** no space.
 
 ### Screens
@@ -332,7 +335,7 @@ the sites and scripts using them must go on working. A former Space Admin may st
 - **`app-events.test.ts`:** no event of space B on either stream; a stream ends when the space role changes or goes.
 - **Members:** a Space Admin manages their own space only, never a global role; an unknown email is a 404.
 - **Temporary tokens:** drafts and published of their own space only, refused by the Management API, `no-store`, 401 after the
-  hour and once the user is deleted; an editor gets one and no list, a viewer neither.
+  hour and once the user is removed from the space, lowered to Viewer, disabled or deleted; an editor gets one and no list, a viewer neither.
 - **Creators:** set on create and on regenerate, empty once the user is deleted; the note follows both kinds of role.
 - **Migration:** a translator comes out a viewer.
 - **`tasks-roles.test.ts`:** task kinds follow the role in the space.

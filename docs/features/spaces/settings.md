@@ -234,7 +234,8 @@ Form fields (`form` in `token-dialog.component.ts`):
 Who may open the space, and their role in it ([User Roles](../../frontend-permissions.md)): one page from the server
 (`PagedList`, `SpaceMemberService.findAll`, `GET …/members?page=&size=&sort=&direction=&search=`), sorted by Email or Name;
 the search box matches either. It holds the users with a **space role** here and those with a **global role**, admins
-included. It reloads on `space_members` change events; a changed global role shows when the page is loaded again.
+included. It reloads on `space_members` change events, which a deleted user's spaces get too; a global role that changes, or
+goes with its user, shows when the page is loaded again.
 
 - **Role in This Space** is the higher of the two roles.
 - **Comes From** says which one it is, *Space role* or *Global role*, and names the other when there is one: *Global role:

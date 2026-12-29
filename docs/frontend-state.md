@@ -117,7 +117,7 @@ Key methods:
 - `:spaceId` is in `spaces` → `changeSpace()` if it differs from the stored selection, allow.
 - otherwise (deleted, mistyped, another install) → warning toast, redirect to the stored space's dashboard, or the first space if that one is gone too (never back to an id that would fail again), or `/features/welcome` when there are none.
 
-A `roleGuard` below it therefore decides on the role in the URL's space. When the **open** space leaves the list (deleted, or the user's access taken away), `FeaturesComponent` says so and goes to the space the store fell back to, or to Welcome.
+A `roleGuard` below it therefore decides on the role in the URL's space. When the **open** space leaves the list (deleted, or the user's access taken away), `FeaturesComponent` says so and goes to the space the store fell back to, or to Welcome. A role that is lowered in the open space: [User Roles](frontend-permissions.md#frontend-navigation-only).
 
 This is what makes shared links work: the persisted `selectedSpaceId` is only a default for when the URL names no space. Don't call `changeSpace()` before navigating — navigate and let the guard select, so an unsaved-changes `canDeactivate` can still cancel the switch. Selecting the space is all it takes: the store then moves its own contents/schemas live queries to it (see `_syncSpaceData`).
 

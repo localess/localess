@@ -20,7 +20,7 @@ export class SpaceMemberService {
 
   /**
    * One page (`params`: a `PagedList`'s query) of the users with a global role or one in this space, each with only this
-   * space's in `spaceMembers`; again whenever a role in this space changes (a global role that changes is not heard here).
+   * space's in `spaceMembers`; again whenever a role in this space changes, or goes with a deleted user (a global role that changes or goes is not heard here).
    */
   findAll(spaceId: string, params: HttpParams): Observable<Page<User>> {
     return liveQueryWith(this.events, { spaceId, entities: ['space_members'] }, () =>

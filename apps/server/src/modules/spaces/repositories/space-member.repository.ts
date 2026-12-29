@@ -1,5 +1,5 @@
 import type { SpaceMemberPageable, SpaceRole } from '@localess/shared';
-import { Inject, Injectable } from '@nestjs/common';
+import { Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { and, asc, desc, eq, exists, ilike, isNotNull, or, type SQL, sql } from 'drizzle-orm';
 
 import { DATABASE, type Database } from '../../../infra/database/database.module.js';
@@ -9,6 +9,8 @@ import { EventService } from '../../../infra/events/event.service.js';
 import { publishSpaceMember } from '../../../shared/data-rules/space-members.js';
 import type { UserSelect } from '../../../shared/entities/user.entity.js';
 import { containsPattern, offsetOf } from '../../../shared/utils/paging.js';
+
+export const NO_SUCH_USER = 'No user has this email';
 
 /**
  * Users' roles in one space (`space_members`), read as the users who have access. Every change publishes the two events of
@@ -56,9 +58,14 @@ export class SpaceMemberRepository {
     return user?.id;
   }
 
-  /** `false`: the user has a role in the space already, which stays as it is. */
+  /**
+   * `false`: the user has a role in the space already, which stays as it is. Locked against being deleted meanwhile; one who
+   * just was is a `NotFoundException`.
+   */
   create(spaceId: string, userId: string, role: SpaceRole, tx?: Transaction): Promise<boolean> {
     return transaction(this.db, tx, async t => {
+      const found = await t.select({ id: users.id }).from(users).where(eq(users.id, userId)).for('key share');
+      if (!found.length) throw new NotFoundException(NO_SUCH_USER);
       const created = await t.insert(spaceMembers).values({ spaceId, userId, role }).onConflictDoNothing().returning();
       if (created.length) await publishSpaceMember(this.eventService, { spaceId, userId }, 'created', t);
       return created.length > 0;

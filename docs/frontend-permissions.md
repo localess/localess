@@ -115,6 +115,12 @@ opened from its **View task** link or the toast at its end, see [Tasks](features
 (`SPACE_ADMINS`), Admin → Users, Admin → Spaces and Admin → Settings (`ADMINS`). The addresses Webhooks had before
 (`/developers/webhooks`) redirect to `/settings/webhooks`.
 
+A guard runs when a page is opened. When the role is lowered **on the open page** (by someone else, or by a Space Admin for
+themself), `FeaturesComponent` asks the page's guards again (`isPageAllowed`: `roleGuard` carries its list, so there is no second
+one to keep in step). A page the new role may not open is left for the space's dashboard, or outside a space for the start
+page, with the toast *Your role has changed*; open dialogs close with it. Unsaved changes are asked about first, as on any
+navigation. Until then a live list that is refused (403) keeps what it shows and reports no error (`liveQuery`).
+
 ---
 
 ## How UI Conditionally Renders

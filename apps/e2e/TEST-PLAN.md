@@ -94,6 +94,7 @@ the UI, then the table (also after a reload), the API, and what the user can now
 | A role in one space: only that space is listed, with what the role may do; another space's link answers "Space not found" | UI | ✅ `auth/space-roles` |
 | Menus, buttons and guards follow the open space's role: switching spaces, a link into a space with another role than the remembered one | UI | ✅ `auth/space-roles` |
 | Access given, changed and taken away shows on the open page without a reload; the page of a space that can't be opened any more is left | UI + API | ✅ `auth/space-roles` |
+| A role lowered on the open page: Schemas is left for the dashboard (an open dialog closes), an admin page for the start page, told why | UI + API | ✅ `auth/space-roles` |
 | Who signs in next in the same tab gets their own spaces and role, live updates included | UI + API | ✅ `auth/space-roles` |
 | User without a role is asked to contact an administrator | UI | ✅ `auth/permissions` |
 | A viewer reads, and the API refuses their writes | API | ✅ `api/permissions` |
@@ -407,7 +408,9 @@ text file N is N bytes), `Nested/Deep`, `Empty`, a `Gallery` document (`support/
 | Members, as a space admin of this space only: add by email, change the role, remove; the user's access follows at once | UI + API + the user's session | ✅ `space/members` @smoke |
 | Members: an email nobody has, and a user who has a space role already, are refused in the dialog | UI + API | ✅ `space/members` |
 | Members: a global role is listed and stays; a higher space role is given on top and taken away; no buttons for a global Space Admin | UI + API | ✅ `space/members` |
+| Members: a user an admin deletes goes from the open list without a reload | UI + API | ✅ `space/members` |
 | Members: a space admin who removes themself leaves the space | UI | ✅ `space/members` |
+| Members: a space admin who lowers their own role leaves the settings for the dashboard, with no error from the list that reloads | UI + API | ✅ `space/members` |
 | Members: removing or lowering a Space Admin names the management tokens they created, the toast leads to Access Tokens; nothing for an editor | UI + API | ✅ `space/members` |
 | A publish moves `cv` (translations, contents by id and slug); an edit alone doesn't; the old `cv` is redirected, never served; the versioned 200 is cached a week, without ETag | API (`maxRedirects: 0`) | ✅ `api/cdn-caching` @smoke |
 | Drafts: an edit moves the draft `cv` only; drafts are cached like published versions; a TTL-0 token's redirects are `no-cache`, drafts too | API | ✅ `api/cdn-caching` |

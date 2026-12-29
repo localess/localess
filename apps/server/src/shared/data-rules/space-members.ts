@@ -17,3 +17,11 @@ export async function publishSpaceMember(
   await events.publish({ spaceId: null, entity: 'users', id: userId, op: 'updated' }, tx);
   await events.publish({ spaceId, entity: 'space_members', id: userId, op }, tx);
 }
+
+/**
+ * A deleted user's roles in single spaces go with the account, by cascade: the Members tab of each of those spaces is told.
+ * The user's own `users` event is the delete's.
+ */
+export async function publishDeletedUserMembers(events: EventService, userId: string, spaceIds: string[], tx: Transaction): Promise<void> {
+  for (const spaceId of spaceIds) await events.publish({ spaceId, entity: 'space_members', id: userId, op: 'deleted' }, tx);
+}

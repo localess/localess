@@ -1,3 +1,4 @@
+import type { SpaceRole } from '@localess/shared';
 import { eq } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
@@ -118,5 +119,64 @@ describe('temporary tokens', () => {
 
     expect((await get(`${cdn}/links?token=${token}`)).statusCode).toBe(401);
     expect(await rowOf(token)).toBeUndefined();
+  });
+
+  describe('ends once the user it was made for could no longer make one', () => {
+    let next = 0;
+    /** A user who opened a link: the token, and the status and body of the link now, reloaded and opened from the start. */
+    const opened = async (access: Omit<Parameters<typeof createUser>[1], 'email' | 'password'>) => {
+      const email = `opener${next++}@example.com`;
+      const { id } = await createUser(t, { email, password: 'secret1', ...access });
+      const token = await newToken(api(t, await login(t, email, 'secret1')));
+      const link = `${cdn}/links?token=${token}&version=draft`;
+      const followed = (await get(link)).headers.location as string;
+      const read = async () => [await get(followed), await get(link)].map(it => [it.statusCode, it.statusCode === 401 ? it.body : '']);
+      expect(await read()).toEqual(WORKS);
+      return { id, read };
+    };
+    const WORKS = [
+      [200, ''],
+      [302, ''],
+    ];
+    const ENDED = [
+      [401, EXPIRED],
+      [401, EXPIRED],
+    ];
+    const members = `/api/app/spaces/${S1}/members`;
+    const inSpace = (role: SpaceRole) => ({ role: null, spaceMembers: [{ spaceId: S1, role }] });
+
+    it('removed from the space', async () => {
+      const { id, read } = await opened(inSpace('editor'));
+      expect((await admin.delete(`${members}/${id}`)).statusCode).toBe(204);
+      expect(await read()).toEqual(ENDED);
+    });
+
+    it('removed from the space, with a role in another one only', async () => {
+      const { id, read } = await opened({ role: null, spaceMembers: [S1, EMPTY_SPACE].map(spaceId => ({ spaceId, role: 'editor' })) });
+      expect((await admin.delete(`${members}/${id}`)).statusCode).toBe(204);
+      expect(await read()).toEqual(ENDED);
+    });
+
+    it('lowered to viewer', async () => {
+      const { id, read } = await opened(inSpace('editor'));
+      expect((await admin.put(`${members}/${id}`, { role: 'viewer' })).statusCode).toBe(200);
+      expect(await read()).toEqual(ENDED);
+    });
+
+    it('disabled', async () => {
+      const { id, read } = await opened({ role: 'editor' });
+      expect((await admin.patch(`/api/app/users/${id}/status`, { disabled: true })).statusCode).toBeLessThan(300);
+      expect(await read()).toEqual(ENDED);
+    });
+
+    it('not when the role they are left with still opens links', async () => {
+      const lowered = await opened(inSpace('developer'));
+      expect((await admin.put(`${members}/${lowered.id}`, { role: 'editor' })).statusCode).toBe(200);
+      expect(await lowered.read()).toEqual(WORKS);
+
+      const global = await opened({ ...inSpace('space_admin'), role: 'editor' });
+      expect((await admin.delete(`${members}/${global.id}`)).statusCode).toBe(204);
+      expect(await global.read()).toEqual(WORKS);
+    });
   });
 });

@@ -1,9 +1,9 @@
 import { cancel, dialog, tokenReminder } from '../pages/dialogs';
 import { MembersPage } from '../pages/members.page';
-import { dismissConfirmation, expectToast } from '../pages/notifications';
+import { dismissConfirmation, expectToast, recordToasts } from '../pages/notifications';
 import { Shell } from '../pages/shell.page';
 import { createManagementToken, tokensOf, TokensPage } from '../pages/tokens.page';
-import { expect, test } from '../support/fixtures';
+import { expect, test, uniqueId } from '../support/fixtures';
 
 /** A changed role ends the change stream; the browser opens it again after a few seconds. */
 const APPLIES_WITHIN = { timeout: 20_000 };
@@ -108,6 +108,24 @@ test.describe('Space Settings → Members', () => {
     expect(await api.findUserByEmail(developer.email)).toMatchObject({ role: 'developer', spaceMembers: [] });
   });
 
+  test('a user an admin deletes goes from the open list, without a reload', async ({ api, space, createUser, signInAs, cleanup }) => {
+    const owner = await createUser({ role: null, spaceMembers: [{ spaceId: space.id, role: 'space_admin' }] });
+    const email = `${uniqueId('gone-')}@e2e.localess.test`;
+    cleanup.user(email);
+    const user = await api.createUser({ email, password: 'secret1', role: null, spaceMembers: [{ spaceId: space.id, role: 'editor' }] });
+    const members = new MembersPage(await signInAs(owner));
+    // Pre-check: both are listed.
+    await members.goto(space.id);
+    await expect(await members.roleCell(email)).toHaveText('Editor');
+    await expect(await members.roleCell(owner.email)).toHaveText('Space Admin');
+
+    await api.deleteUser(user.id);
+
+    await expect(members.row(email)).toHaveCount(0);
+    await expect(members.row(owner.email)).toBeVisible();
+    expect(await api.findUserByEmail(email)).toBeUndefined();
+  });
+
   test('a space admin who removes themself leaves the space', async ({ space, createUser, signInAs }) => {
     const owner = await createUser({ role: null, spaceMembers: [{ spaceId: space.id, role: 'space_admin' }] });
     const page = await signInAs(owner);
@@ -118,6 +136,34 @@ test.describe('Space Settings → Members', () => {
 
     await expect(page).toHaveURL(/\/features\/welcome/, APPLIES_WITHIN);
     await expect(new Shell(page).navLink('Settings')).toHaveCount(0);
+  });
+
+  test('a space admin who lowers their own role leaves the settings for the dashboard, told why and without an error', async ({
+    space,
+    createUser,
+    signInAs,
+    probe,
+  }) => {
+    const owner = await createUser({ role: null, spaceMembers: [{ spaceId: space.id, role: 'space_admin' }] });
+    const page = await signInAs(owner);
+    const shell = new Shell(page);
+    const members = new MembersPage(page);
+    await members.goto(space.id, owner.email);
+    await expect(shell.navLink('Settings')).toBeVisible();
+    const toasts = await recordToasts(page);
+
+    await members.edit(owner.email, 'Editor');
+
+    await expect(page).toHaveURL(new RegExp(`/spaces/${space.id}/dashboard$`), APPLIES_WITHIN);
+    await expectToast(page, /Your role has changed.*You can no longer open this page\./);
+    await expect(shell.navLink('Settings')).toHaveCount(0);
+    // What an editor may do still works.
+    await shell.navLink('Translations').click();
+    await expect(page.getByRole('button', { name: 'Add Translation' })).toBeVisible();
+    // Nothing else was said: no "Members can not be loaded." from the list that reloads with the lower role.
+    expect(await toasts()).toEqual([expect.stringContaining('Member has been updated.'), expect.stringContaining('Your role has changed')]);
+    await probe.accessOf(owner.email, owner.password);
+    expect((await probe.request.get(`/api/app/spaces/${space.id}/members`)).status()).toBe(403);
   });
 
   test('a Space Admin who is lowered or removed: the dialogs name the management tokens they created, the toast leads there', async ({

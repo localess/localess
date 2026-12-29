@@ -279,6 +279,54 @@ describe('app API: roles per space', () => {
     publish.mockRestore();
   });
 
+  it('a deleted user is told to the spaces they had a role in, and to no other', async () => {
+    const both = await newUser({ role: 'viewer', spaceMembers: [S1, S2].map(spaceId => ({ spaceId, role: 'editor' })) });
+    const one = await newUser({ role: null, spaceMembers: [{ spaceId: S2, role: 'viewer' }] });
+    const everywhere = await newUser({ role: 'editor' });
+    const publish = vi.spyOn(t.app.get(EventService), 'publish');
+    for (const { id, spaceIds } of [
+      { id: both.id, spaceIds: [S1, S2] },
+      { id: one.id, spaceIds: [S2] },
+      { id: everywhere.id, spaceIds: [] },
+    ]) {
+      publish.mockClear();
+      expect((await admin.delete(`/api/app/users/${id}`)).statusCode).toBe(204);
+      const events = publish.mock.calls.map(([event]) => event);
+      expect(events).toHaveLength(1 + spaceIds.length);
+      expect(events).toEqual(
+        expect.arrayContaining([
+          { spaceId: null, entity: 'users', id, op: 'deleted' },
+          ...spaceIds.map(spaceId => ({ spaceId, entity: 'space_members', id, op: 'deleted' })),
+        ]),
+      );
+    }
+    // Refused: nothing is told.
+    publish.mockClear();
+    expect((await admin.delete(`/api/app/users/${both.id}`)).statusCode).toBe(404);
+    expect(publish).not.toHaveBeenCalled();
+    publish.mockRestore();
+  });
+
+  it('a user deleted while a space adds them: every role added is told as gone, none stays', async () => {
+    const publish = vi.spyOn(t.app.get(EventService), 'publish');
+    for (let i = 0; i < 10; i++) {
+      const { id, email } = await newUser();
+      publish.mockClear();
+      const [added, deleted] = await Promise.all([
+        owner.post(`${A}/members`, { email, role: 'viewer' }),
+        admin.delete(`/api/app/users/${id}`),
+      ]);
+      expect(deleted.statusCode).toBe(204);
+      // Added, or not found: before the delete, or after it (also between adding and answering).
+      expect([201, 404]).toContain(added.statusCode);
+      const told = publish.mock.calls.map(([event]) => event).filter(it => it.entity === 'space_members' && it.id === id);
+      const createdFirst = told.some(it => it.op === 'created');
+      expect(told.map(it => it.op).sort()).toEqual(createdFirst ? ['created', 'deleted'] : []);
+      expect(await rows(id)).toEqual([]);
+    }
+    publish.mockRestore();
+  });
+
   it('go with the user, and with the space', async () => {
     const { id } = await newUser({ role: null, spaceMembers: [{ spaceId: S1, role: 'viewer' }] });
     expect((await admin.delete(`/api/app/users/${id}`)).statusCode).toBe(204);

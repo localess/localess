@@ -50,8 +50,9 @@ higher of `users.role` and the user's `space_members` row. The guard asks it on 
 answer on the request: a handler takes `@CurrentRole()` and passes it on. `user.role` in a feature module would miss the
 space role; `architecture.test.ts` allows it only where no single space is meant (the names of one's spaces, the streams).
 
-`AuthModule` exports `SpaceAccessService`, `AuthService` (re-checking a password), `SessionService` (signing a user out) and
-`PasswordResetService` (reset links) for the users module. Auth reads and writes `users` and `user_credentials`
+`AuthModule` exports `SpaceAccessService` (from `SpaceAccessModule`, which `ApiTokenModule` uses too, for the temporary
+tokens), `AuthService` (re-checking a password), `SessionService` (signing a user out) and `PasswordResetService` (reset
+links) for the users module. Auth reads and writes `users` and `user_credentials`
 with its own `AuthUserRepository` (sign-in, reset); Admin → Users and the own profile are the
 users module's, with their own `UserRepository`.
 

@@ -5,7 +5,7 @@ import type { UserSelect } from '../../../shared/entities/user.entity.js';
 import { toUser } from '../../../shared/transformers/user.transformer.js';
 import { toPage } from '../../../shared/utils/paging.js';
 import { SpaceRepository } from '../repositories/space.repository.js';
-import { SpaceMemberRepository } from '../repositories/space-member.repository.js';
+import { NO_SUCH_USER, SpaceMemberRepository } from '../repositories/space-member.repository.js';
 
 /**
  * The members of a space, as its Space Admins manage them. A member is a user with a role in this space; the list also
@@ -33,7 +33,7 @@ export class SpaceMemberService {
   async create(spaceId: string, { email, role }: SpaceMemberCreate): Promise<User> {
     await this.requireSpace(spaceId);
     const userId = await this.spaceMemberRepository.findUserIdByEmail(email);
-    if (!userId) throw new NotFoundException('No user has this email');
+    if (!userId) throw new NotFoundException(NO_SUCH_USER);
     if (!(await this.spaceMemberRepository.create(spaceId, userId, role)))
       throw new ConflictException('This user already has a role in this space');
     return toUser(await this.requireMember(spaceId, userId));

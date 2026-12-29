@@ -1,6 +1,6 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { inject } from '@angular/core';
-import { debounceTime, filter, merge, Observable, of, retry, switchMap, throwError, timer } from 'rxjs';
+import { catchError, debounceTime, defer, EMPTY, filter, merge, Observable, of, retry, switchMap, tap, throwError, timer } from 'rxjs';
 
 import { ChangeEvent, ChangeEventsService } from './change-events.service';
 
@@ -37,9 +37,25 @@ const retryTransient = <T>(fetch: () => Observable<T>): Observable<T> =>
     }),
   );
 
-/** Fetch now, then again (debounced) on every matching event; a newer event cancels a pending fetch or retry. */
+/**
+ * Fetch now, then again (debounced) on every matching event; a newer event cancels a pending fetch or retry. A 403 to data
+ * that was readable before means the user's role was lowered: no error, the page keeps what it shows until it is left
+ * (`FeaturesComponent`), and goes on listening.
+ */
 const live = <T>(changes: Observable<ChangeEvent>, scope: LiveScope, fetch: () => Observable<T>): Observable<T> =>
-  merge(of(null), changes.pipe(filter(matches(scope)), debounceTime(100))).pipe(switchMap(() => retryTransient(fetch)));
+  defer(() => {
+    let answered = false;
+    return merge(of(null), changes.pipe(filter(matches(scope)), debounceTime(100))).pipe(
+      switchMap(() =>
+        retryTransient(fetch).pipe(
+          tap(() => (answered = true)),
+          catchError((error: unknown) =>
+            answered && error instanceof HttpErrorResponse && error.status === 403 ? EMPTY : throwError(() => error),
+          ),
+        ),
+      ),
+    );
+  });
 
 /**
  * A long-lived query like Firestore's `collectionData`/`docData`: fetches now, then again (debounced)

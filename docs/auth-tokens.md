@@ -31,8 +31,8 @@ Firebase. The links the app itself opens use [temporary tokens](#temporary-token
   not the token list.
 - After the hour the link answers 401 *This link has expired. Open it again from Localess.* Whoever has the link can read it
   until then; it needs no session.
-- Deleting the user who opened it ends it at once (the row cascades). A role that is lowered or an account that is disabled
-  does not: the link works for the rest of its hour.
+- It also ends as soon as the user who opened it could no longer open one: removed from the space, lowered to Viewer, disabled
+  or deleted. Every request checks their role in the space as it is now (`SpaceAccessService`), and answers the same 401.
 - Every response to one is `Cache-Control: no-store`, redirects and errors included, so no browser or CDN keeps a draft under
   a URL that has expired. It is looked up on every request (no token cache).
 - It is not in Space Settings → Access Tokens, has no name and publishes no change events.

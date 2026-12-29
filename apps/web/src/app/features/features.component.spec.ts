@@ -1,14 +1,17 @@
+import { Dialog } from '@angular/cdk/dialog';
 import { provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { signal, WritableSignal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { ActivatedRoute, Router } from '@angular/router';
+import { ActivatedRoute, NavigationEnd, Router } from '@angular/router';
+import { roleGuard } from '@core/guards/role.guard';
 import { NotificationService } from '@core/services/notification.service';
 import { LocalSettingsStore } from '@core/stores/local-settings.store';
 import { SpaceStore } from '@core/stores/space.store';
 import { UserStore } from '@core/stores/user.store';
+import { ADMINS, ANY_ROLE, SPACE_ADMINS, UserRole } from '@localess/shared';
 import { HlmDialogService } from '@spartan-ng/helm/dialog';
-import { of } from 'rxjs';
+import { of, Subject } from 'rxjs';
 import { vi } from 'vitest';
 
 import { environment } from '../../environments/environment';
@@ -29,6 +32,9 @@ function configureModule(overrides: {
   /** The URL shown. */
   url?: string;
   warning?: ReturnType<typeof vi.fn>;
+  /** Who may open the page shown (its route's `roleGuard`); everyone when omitted. */
+  pageRoles?: readonly UserRole[];
+  events?: Subject<unknown>;
 }) {
   TestBed.overrideComponent(FeaturesComponent, { set: { template: '<div></div>' } });
   TestBed.configureTestingModule({
@@ -36,8 +42,26 @@ function configureModule(overrides: {
       { provide: NotificationService, useValue: { error: overrides.notifyError, warning: overrides.warning ?? vi.fn() } },
       provideHttpClient(),
       provideHttpClientTesting(),
-      { provide: Router, useValue: { url: overrides.url ?? '/features/welcome', events: of(), navigate: vi.fn() } },
-      { provide: ActivatedRoute, useValue: { root: { snapshot: { data: {} }, children: [] } } },
+      {
+        provide: Router,
+        useValue: {
+          url: overrides.url ?? '/features/welcome',
+          events: overrides.events ?? of(),
+          navigate: vi.fn(),
+          routerState: {
+            snapshot: {
+              root: {
+                routeConfig: null,
+                firstChild: { routeConfig: { canActivate: overrides.pageRoles ? [roleGuard(overrides.pageRoles)] : [] }, firstChild: null },
+              },
+            },
+          },
+        },
+      },
+      {
+        provide: ActivatedRoute,
+        useValue: { root: { snapshot: { data: {} }, children: [] }, snapshot: { url: [], data: {} }, children: [] },
+      },
       {
         provide: SpaceStore,
         useValue: {
@@ -167,6 +191,98 @@ describe('FeaturesComponent: the open space leaves the list', () => {
     TestBed.tick();
     expect(signingOut.navigate).not.toHaveBeenCalled();
     expect(signingOut.warning).not.toHaveBeenCalled();
+  });
+});
+
+describe('FeaturesComponent: the role changes on the open page', () => {
+  function open(url: string, pageRoles: readonly UserRole[]) {
+    const warning = vi.fn();
+    const events = new Subject<unknown>();
+    const spaces = [
+      { id: 'space-1', name: 'One' },
+      { id: 'space-2', name: 'Two' },
+    ];
+    configureModule({ notifyError: vi.fn(), warning, spaces, url, pageRoles, events }).detectChanges();
+    const store = TestBed.inject(SpaceStore) as unknown as {
+      spaces: WritableSignal<{ id: string; name: string }[]>;
+      selectedSpaceId: WritableSignal<string | undefined>;
+      loaded: WritableSignal<boolean>;
+      role: WritableSignal<UserRole | undefined>;
+    };
+    const navigate = TestBed.inject(Router).navigate as ReturnType<typeof vi.fn>;
+    expect(navigate).not.toHaveBeenCalled();
+    return { store, navigate, warning, events };
+  }
+
+  it("leaves a page of the space the new role may not open, for the space's dashboard, and says why", () => {
+    const { store, navigate, warning } = open('/features/spaces/space-1/settings/members', SPACE_ADMINS);
+    store.role.set('editor');
+    TestBed.tick();
+    expect(navigate).toHaveBeenCalledExactlyOnceWith(['/features', 'spaces', 'space-1', 'dashboard']);
+    expect(warning).toHaveBeenCalledExactlyOnceWith('Your role has changed', { description: 'You can no longer open this page.' });
+  });
+
+  it('closes the dialogs open on the page once it is left, not when the user stays with unsaved changes', async () => {
+    for (const left of [true, false]) {
+      const { store, navigate } = open('/features/spaces/space-1/settings/general', SPACE_ADMINS);
+      const closeAll = vi.spyOn(TestBed.inject(Dialog), 'closeAll');
+      navigate.mockResolvedValue(left);
+      store.role.set('editor');
+      TestBed.tick();
+      await Promise.resolve();
+      expect(closeAll).toHaveBeenCalledTimes(left ? 1 : 0);
+      TestBed.resetTestingModule();
+    }
+  });
+
+  it('leaves an admin page for the start page', () => {
+    const { store, navigate, warning } = open('/features/admin/users', ADMINS);
+    store.role.set('space_admin');
+    TestBed.tick();
+    expect(navigate).toHaveBeenCalledExactlyOnceWith(['/features']);
+    expect(warning).toHaveBeenCalledTimes(1);
+  });
+
+  it('stays on a page the new role may open', () => {
+    const { store, navigate, warning } = open('/features/spaces/space-1/contents', ANY_ROLE);
+    store.role.set('viewer');
+    TestBed.tick();
+    expect(navigate).not.toHaveBeenCalled();
+    expect(warning).not.toHaveBeenCalled();
+  });
+
+  it('is not what switching to a space with a lower role is: that navigation goes on', () => {
+    const { store, navigate, warning } = open('/features/spaces/space-1/settings/general', SPACE_ADMINS);
+    // `spaceSelectionGuard` selects the space while the URL is still the page left.
+    store.selectedSpaceId.set('space-2');
+    store.role.set('viewer');
+    TestBed.tick();
+    expect(navigate).not.toHaveBeenCalled();
+    expect(warning).not.toHaveBeenCalled();
+  });
+
+  it('says only that the space is gone when the access to it went too, and nothing while signing out', () => {
+    const gone = open('/features/spaces/space-1/settings/general', SPACE_ADMINS);
+    gone.store.role.set(undefined);
+    gone.store.spaces.set([]);
+    TestBed.tick();
+    expect(gone.warning).toHaveBeenCalledExactlyOnceWith('This space can no longer be opened', expect.anything());
+    expect(gone.navigate).toHaveBeenCalledTimes(1);
+    TestBed.resetTestingModule();
+
+    const signingOut = open('/features/admin/users', ADMINS);
+    signingOut.store.loaded.set(false);
+    signingOut.store.role.set(undefined);
+    TestBed.tick();
+    expect(signingOut.navigate).not.toHaveBeenCalled();
+    expect(signingOut.warning).not.toHaveBeenCalled();
+  });
+
+  it('checks a page that opened while the role changed', () => {
+    const { store, navigate, events } = open('/features/spaces/space-1/settings/general', SPACE_ADMINS);
+    store.role.set('editor');
+    events.next(new NavigationEnd(1, '/features/spaces/space-1/settings/general', '/features/spaces/space-1/settings/general'));
+    expect(navigate).toHaveBeenCalledExactlyOnceWith(['/features', 'spaces', 'space-1', 'dashboard']);
   });
 });
 
