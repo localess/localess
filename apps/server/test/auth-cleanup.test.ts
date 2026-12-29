@@ -52,7 +52,14 @@ describe('auth cleanup', () => {
       locales: [{ id: 'en', name: 'English' }],
       defaultLocale: { id: 'en', name: 'English' },
     });
-    const row = (tokenHash: string, expiresAt: number) => ({ id: newUuid(), spaceId, userId, tokenHash, expiresAt: new Date(expiresAt) });
+    const row = (name: string, expiresAt: number) => ({
+      id: newUuid(),
+      spaceId,
+      userId,
+      token: name,
+      tokenHash: name,
+      expiresAt: new Date(expiresAt),
+    });
     await t.db.insert(temporaryTokens).values([row('expired', now - 1000), row('live', now + HOUR)]);
     await t.app.get(AuthCleanupService).cleanup();
     expect((await t.db.select().from(temporaryTokens)).map(it => it.tokenHash)).toEqual(['live']);

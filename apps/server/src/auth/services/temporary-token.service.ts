@@ -10,9 +10,11 @@ import { hashToken } from '../utils/token-hash.js';
 import { SpaceAccessService } from './space-access.service.js';
 
 export const TEMPORARY_TOKEN_TTL_MS = 60 * 60 * 1000;
+/** A token with no more than this left is not given out again: a link just opened works for at least this long. */
+export const TEMPORARY_TOKEN_RENEW_MS = 15 * 60 * 1000;
 
 /**
- * The tokens of the links the app opens into the CDN API (Links, Draft JSON, Published JSON): one per link, for one hour, so
+ * The tokens of the links the app opens into the CDN API (Links, Draft JSON, Published JSON): valid for one hour, so
  * a saved link does not keep reading drafts (docs/auth-tokens.md).
  */
 @Injectable()
@@ -22,11 +24,18 @@ export class TemporaryTokenService {
     private readonly spaceAccessService: SpaceAccessService,
   ) {}
 
-  /** The caller checks that the space exists and that `userId` may read its drafts. */
-  async create(spaceId: string, userId: string): Promise<TemporaryToken> {
-    const token = newApiToken(TEMPORARY);
-    const expiresAt = new Date(Date.now() + TEMPORARY_TOKEN_TTL_MS);
-    await this.temporaryTokenRepository.create({ id: newUuid(), spaceId, userId, tokenHash: hashToken(token), expiresAt });
+  /**
+   * The user's token in the space: the one they have, until it is about to expire (`TEMPORARY_TOKEN_RENEW_MS`), then a new
+   * one, beside which the old one lasts to its end. The caller checks that the space exists and that `userId` may read its
+   * drafts.
+   */
+  async findOrCreate(spaceId: string, userId: string): Promise<TemporaryToken> {
+    const now = Date.now();
+    const value = newApiToken(TEMPORARY);
+    const { token, expiresAt } = await this.temporaryTokenRepository.findOrCreate(
+      { id: newUuid(), spaceId, userId, token: value, tokenHash: hashToken(value), expiresAt: new Date(now + TEMPORARY_TOKEN_TTL_MS) },
+      new Date(now + TEMPORARY_TOKEN_RENEW_MS),
+    );
     return { token, expiresAt: expiresAt.toISOString() };
   }
 

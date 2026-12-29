@@ -46,10 +46,10 @@ export class SpaceTokenService {
     return toToken(await this.requireToken(spaceId, tokenId));
   }
 
-  /** A token for one link of the app into the CDN API; the list never has it. */
-  async createTemporary(spaceId: string, userId: string): Promise<TemporaryToken> {
+  /** The user's token for the app's links into the CDN API, a new one when they have none that lasts; the list never has it. */
+  async findOrCreateTemporary(spaceId: string, userId: string): Promise<TemporaryToken> {
     await this.requireSpace(spaceId);
-    return this.temporaryTokenService.create(spaceId, userId);
+    return this.temporaryTokenService.findOrCreate(spaceId, userId);
   }
 
   /** Answers the token with its value: the only time a management token's value is returned. */

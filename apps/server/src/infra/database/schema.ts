@@ -563,7 +563,8 @@ export const tokens = pgTable(
   ],
 );
 
-// What the app's own links into the CDN API carry (Links, Draft JSON, Published JSON): one per link, readable for an hour.
+// What the app's own links into the CDN API carry (Links, Draft JSON, Published JSON): readable for an hour, and given
+// to the same user again until 15 minutes before that, so a user has two at most in a space.
 // Apart from `tokens`: nobody manages them, and an hourly job deletes the expired ones.
 export const temporaryTokens = pgTable(
   'temporary_tokens',
@@ -574,13 +575,16 @@ export const temporaryTokens = pgTable(
     userId: uuid('user_id')
       .notNull()
       .references(() => users.id, { onDelete: 'cascade' }),
-    // sha256 of the value (`tmp_…`), which is stored nowhere.
+    // The value (`tmp_…`), to give the user again.
+    token: text('token').notNull(),
+    // sha256 of the value (`hashToken()`): every lookup goes through it.
     tokenHash: text('token_hash').notNull().unique(),
     expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   },
   t => [
-    index('temporary_tokens_space_idx').on(t.spaceId),
+    // A user's token in a space, and a space's delete.
+    index('temporary_tokens_space_user_idx').on(t.spaceId, t.userId),
     index('temporary_tokens_user_idx').on(t.userId),
     index('temporary_tokens_expires_idx').on(t.expiresAt),
   ],

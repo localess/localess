@@ -67,7 +67,7 @@ go through Admin → Users before or right after the upgrade:
   to one space, set their global role to None and give them a role there ([User Roles](../frontend-permissions.md)).
 - **Schemas is for developers.** Editors and viewers no longer see the section; content forms work as before.
 - **Editors get the preview links:** Links, Draft JSON and Published JSON. Each opens with a
-  token of its own that ends after an hour, or once the person who opened it no longer has that access, so a link saved or
+  token of the user that ends within the hour (after 15 minutes at the earliest), or once the person who opened it no longer has that access, so a link saved or
   sent to someone stops working; open it again from the app. To read drafts from a script or a site, use a Preview token. Your existing tokens don't change.
 - **A new space has no tokens.** Create a Public or Preview token for your website in Space Settings → Access Tokens. A script that looked for the *Auto Generated Preview Token* of a new space finds none.
 - **Access Tokens shows who created a token**, from the upgrade on: tokens you already have show `—` until they are

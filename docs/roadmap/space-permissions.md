@@ -124,8 +124,8 @@ What the sidebar shows in a space:
 *Links*, *Draft JSON* and *Published JSON* open the CDN API with a token. Until now the web took the newest preview or public
 token of the list, which only those who manage tokens may read, and which anyone managing them can delete.
 
-They open with a **[temporary token](../auth-tokens.md#temporary-tokens)** instead: one for each click, for one hour, given to
-editors and up. It ends earlier when the person who opened it loses that role in the space, or their account. A new space starts without tokens.
+They open with a **[temporary token](../auth-tokens.md#temporary-tokens)** instead: the user's own, for one hour, the same
+until 15 minutes before that, given to editors and up. It ends earlier when the person who opened it loses that role in the space, or their account. A new space starts without tokens.
 
 > Phase 4 first gave each space a *System Preview Token* for this (`tokens.system`). Phase 5 replaced it before any release: a
 > value that never expires, known to every editor who opened a link, would have needed regenerating whenever one left, and

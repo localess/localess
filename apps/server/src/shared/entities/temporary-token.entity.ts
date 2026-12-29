@@ -2,7 +2,7 @@ import type { temporaryTokens } from '../../infra/database/schema.js';
 import type { SpaceSelect } from './space.entity.js';
 import type { UserSelect } from './user.entity.js';
 
-/** What a link the app opened into the CDN API carries, by its hash, for an hour. A `temporary_tokens` row. */
+/** What the links a user opens from the app into the CDN API carry, for an hour. A `temporary_tokens` row. */
 export type TemporaryTokenEntity = typeof temporaryTokens.$inferSelect;
 /** A `temporary_tokens` row to insert (defaults left out). */
 export type TemporaryTokenInsertEntity = typeof temporaryTokens.$inferInsert;

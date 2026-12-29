@@ -439,7 +439,7 @@ export class ContentsComponent {
     this.withTemporaryToken(token => this.openApiV1InNewTab(token));
   }
 
-  /** Calls `open` with a token for this one link, valid for an hour; a toast when there is none. */
+  /** Calls `open` with the user's temporary token; a toast when there is none. */
   private withTemporaryToken(open: (token: string) => void): void {
     this.spaceTokenService.temporaryToken(this.spaceId()).subscribe({
       next: open,

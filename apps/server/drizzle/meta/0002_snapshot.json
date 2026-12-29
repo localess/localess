@@ -1,5 +1,5 @@
 {
-  "id": "7e67cf52-4a72-4dbe-bf6c-4f1e057eb8b3",
+  "id": "81e41e25-b9b3-487d-993f-ebde8a3c06cb",
   "prevId": "c460871d-2315-43a6-927f-2b7277fef7ab",
   "version": "7",
   "dialect": "postgresql",
@@ -1932,6 +1932,12 @@
           "primaryKey": false,
           "notNull": true
         },
+        "token": {
+          "name": "token",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
         "token_hash": {
           "name": "token_hash",
           "type": "text",
@@ -1953,11 +1959,17 @@
         }
       },
       "indexes": {
-        "temporary_tokens_space_idx": {
-          "name": "temporary_tokens_space_idx",
+        "temporary_tokens_space_user_idx": {
+          "name": "temporary_tokens_space_user_idx",
           "columns": [
             {
               "expression": "space_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "user_id",
               "isExpression": false,
               "asc": true,
               "nulls": "last"

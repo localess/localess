@@ -173,7 +173,7 @@ Detailed documentation lives in `docs/`. Read the relevant file when working on 
 | V1 API — CDN API (`/api/cdn/v1`, legacy alias `/api/v1`) and Management API (`/api/management/v1`), endpoints, token types | [docs/v1-api.md](docs/v1-api.md) | Any `*.cdn.controller.ts` / `*.management.controller.ts` or `apps/server/src/infra/http/v1/` |
 | Publish flow & cache invalidation | [docs/publish-flow.md](docs/publish-flow.md) | Content/translation publish, tasks |
 | Webhooks — events, payload, HMAC signing, logging | [docs/webhooks.md](docs/webhooks.md) | `apps/server/src/modules/webhooks/`, webhook UI |
-| API token types (public, preview, management), temporary tokens (Links, Draft / Published JSON: one per click, for an hour), who created a token and the reminder when they lose access, values, guards | [docs/auth-tokens.md](docs/auth-tokens.md) | Middleware, token management, public API |
+| API token types (public, preview, management), temporary tokens (Links, Draft / Published JSON: for an hour, the same one until 15 minutes before), who created a token and the reminder when they lose access, values, guards | [docs/auth-tokens.md](docs/auth-tokens.md) | Middleware, token management, public API |
 | Frontend architecture, routing, packages/ui | [docs/frontend-architecture.md](docs/frontend-architecture.md) | Any Angular feature work |
 | NgRx Signal stores, state patterns | [docs/frontend-state.md](docs/frontend-state.md) | Adding/editing stores or components |
 | User roles (Admin, Space Admin, Developer, Editor, Viewer; global and per space), the role lists, `@RequireRole`, route guards, `hasRole` | [docs/frontend-permissions.md](docs/frontend-permissions.md) | Auth, guards, user management, any new route or button that changes data |

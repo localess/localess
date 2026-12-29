@@ -65,12 +65,7 @@ test.describe('Contents → delivery', () => {
     await expect(contents.row('From a colleague')).toBeVisible();
   });
 
-  test('the Draft and Published JSON links each open the CDN with a temporary token of their own', async ({
-    page,
-    api,
-    space,
-    request,
-  }) => {
+  test('the Draft and Published JSON links open the CDN with the same temporary token', async ({ page, api, space, request }) => {
     const schema = await pageSchema(api, space);
     const doc = await api.createDocument(space.id, { name: 'Home', slug: 'home', schema: schema.name });
     await api.saveDocumentData(space.id, doc, { title: 'Published text' });
@@ -101,9 +96,9 @@ test.describe('Contents → delivery', () => {
       await json.close();
     }
 
-    // One for each click, and none that a space admin has to look after. That they expire: the server's tests.
+    // The same for both, and none that a space admin has to look after. When a new one is due: the server's tests.
     for (const token of used) expect(token).toMatch(/^tmp_/);
-    expect(new Set(used).size).toBe(2);
+    expect(new Set(used).size).toBe(1);
     expect(await tokensOf(api, space.id)).toEqual([]);
   });
 

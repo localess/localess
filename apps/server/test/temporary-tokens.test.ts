@@ -11,7 +11,7 @@ import { api, createTestApp, createUser, insertSpace, login, TestApp, userWithAc
 const HOUR = 60 * 60 * 1000;
 const EXPIRED = '{"message":"This link has expired. Open it again from Localess.","status":"UNAUTHENTICATED"}';
 
-/** What the app's own links into the CDN API carry (Links, Draft JSON, Published JSON): a token per link, for an hour. */
+/** What the app's own links into the CDN API carry (Links, Draft JSON, Published JSON): the user's token, for an hour. */
 describe('temporary tokens', () => {
   let t: TestApp;
   let admin: ReturnType<typeof api>;
@@ -19,6 +19,7 @@ describe('temporary tokens', () => {
   let viewer: ReturnType<typeof api>;
 
   beforeAll(async () => {
+    process.env['LOCALESS_LOGIN_RATE_LIMIT'] = '1000';
     t = await createTestApp();
     await seedSpace(t);
     await seedContent(t);
@@ -42,9 +43,9 @@ describe('temporary tokens', () => {
         .where(eq(temporaryTokens.tokenHash, hashToken(value)))
     )[0];
 
-  it('gives those who write contents a new value per link, for an hour; a viewer gets none', async () => {
+  it('gives those who write contents a token for an hour; a viewer gets none', async () => {
     const before = Date.now();
-    const [first, second] = [await editor.post(base), await editor.post(base)];
+    const first = await editor.post(base);
 
     expect(first.statusCode).toBe(201);
     expect(first.json()).toEqual({ token: expect.stringMatching(/^tmp_[A-Za-z0-9]{38}$/), expiresAt: expect.any(String) });
@@ -52,15 +53,74 @@ describe('temporary tokens', () => {
     const lasts = Date.parse(first.json().expiresAt) - before;
     expect(lasts).toBeGreaterThanOrEqual(HOUR);
     expect(lasts).toBeLessThan(HOUR + 10_000);
-    expect(second.json().token).not.toBe(first.json().token);
     expect((await viewer.post(base)).statusCode).toBe(403);
     expect((await admin.post(`/api/app/spaces/${EMPTY_SPACE.replace(/.$/, 'f')}/temporary-tokens`)).statusCode).toBe(404);
   });
 
-  it('keeps only the hash, and is no token of the list', async () => {
+  describe('is given again until 15 minutes before it expires', () => {
+    let next = 0;
+    /** An editor of their own, with no token yet. */
+    const newEditor = async () => {
+      const email = `again${next++}@example.com`;
+      const { id } = await createUser(t, { email, password: 'secret1', role: 'editor' });
+      return { id, client: api(t, await login(t, email, 'secret1')) };
+    };
+    const rowsOf = (userId: string) => t.db.select().from(temporaryTokens).where(eq(temporaryTokens.userId, userId));
+    const MINUTE = 60 * 1000;
+    const expiresIn = (value: string, ms: number) =>
+      t.db
+        .update(temporaryTokens)
+        .set({ expiresAt: new Date(Date.now() + ms) })
+        .where(eq(temporaryTokens.tokenHash, hashToken(value)));
+    const status = async (value: string) => (await get(`${cdn}/links?token=${value}`)).statusCode;
+
+    it('the same value with the same end, then a new one beside it, which is given from then on', async () => {
+      const { id, client } = await newEditor();
+      const first = (await client.post(base)).json();
+      expect((await client.post(base)).json()).toEqual(first);
+
+      await expiresIn(first.token, 16 * MINUTE);
+      expect(await newToken(client)).toBe(first.token);
+
+      await expiresIn(first.token, 14 * MINUTE);
+      const second = (await client.post(base)).json();
+      expect(second.token).not.toBe(first.token);
+      expect(Date.parse(second.expiresAt)).toBeGreaterThan(Date.now() + 59 * MINUTE);
+      expect(await newToken(client)).toBe(second.token);
+      // Links opened with the first go on to its end.
+      expect([await status(first.token), await status(second.token)]).toEqual([302, 302]);
+      expect(await rowsOf(id)).toHaveLength(2);
+    });
+
+    it('never an expired one', async () => {
+      const { client } = await newEditor();
+      const first = await newToken(client);
+      await expiresIn(first, -1);
+      const second = await newToken(client);
+      expect(second).not.toBe(first);
+      expect([await status(first), await status(second)]).toEqual([401, 302]);
+    });
+
+    it('one for links opened at once', async () => {
+      const { id, client } = await newEditor();
+      const values = await Promise.all(Array.from({ length: 5 }, () => newToken(client)));
+      expect(new Set(values).size).toBe(1);
+      expect(await rowsOf(id)).toHaveLength(1);
+    });
+
+    it("each user's own, and one for each space", async () => {
+      const [one, other] = [await newEditor(), await newEditor()];
+      const inOther = (await one.client.post(`/api/app/spaces/${EMPTY_SPACE}/temporary-tokens`)).json().token;
+      const values = [await newToken(one.client), await newToken(other.client), inOther];
+      expect(new Set(values).size).toBe(3);
+      expect(await status(inOther)).toBe(401);
+    });
+  });
+
+  it('is no token of the list', async () => {
     const listed = await t.db.$count(tokens);
     const value = await newToken();
-    expect(JSON.stringify(await rowOf(value))).not.toContain(value);
+    expect(await rowOf(value)).toMatchObject({ token: value });
     expect(await t.db.$count(tokens)).toBe(listed);
     expect((await admin.get(`/api/app/spaces/${S1}/tokens?size=100`)).body).not.toContain('tmp_');
   });

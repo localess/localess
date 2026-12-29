@@ -281,7 +281,7 @@ receives). Specs in `tests/contents/`.
 | **Delivery**: CDN `/links` (published, draft, per folder and kind) | API | ✅ `contents/delivery` |
 | `content.published` webhook with id and full slug | UI + webhook receiver | ✅ `contents/delivery` |
 | Live updates in the list | UI + API | ✅ `contents/delivery` |
-| Draft / Published JSON open the CDN with a temporary token each (`tmp_…`), `no-store`, never listed under Access Tokens (expiry: the server's tests) | UI (popup) + CDN + API | ✅ `contents/delivery` |
+| Draft / Published JSON open the CDN with the user's temporary token (`tmp_…`), the same for both, `no-store`, never listed under Access Tokens (expiry and renewal: the server's tests) | UI (popup) + CDN + API | ✅ `contents/delivery` |
 | A link opened by an editor needs no session, is refused by the Management API, and ends when the editor's account is deleted | UI (popup) + CDN | ✅ `contents/delivery` |
 | **Visual Editor**: the environment URL per document and locale | UI + a local site | ✅ `contents/visual-editor` |
 | A synced page follows typing live; a click on it focuses the field | UI + a local site with `sync-v1.js` | ✅ `contents/visual-editor` @smoke |

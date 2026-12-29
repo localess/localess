@@ -78,7 +78,7 @@ describe('SpaceTokenService', () => {
     expect((await result).items).toHaveLength(1);
   });
 
-  it('temporaryToken() asks for a new one every time (no cache)', async () => {
+  it('temporaryToken() asks the server every time (no cache): it says when a new one is due', async () => {
     const service = setup();
     for (const value of ['tmp_one', 'tmp_two']) {
       const result = firstValueFrom(service.temporaryToken('space-1'));

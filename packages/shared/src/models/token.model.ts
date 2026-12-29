@@ -38,7 +38,7 @@ export interface TokenCreator {
 }
 
 /**
- * What the app opens a link into the CDN API with (Links, Draft JSON, Published JSON): a value of its own per link (`tmp_…`),
+ * What the app opens a link into the CDN API with (Links, Draft JSON, Published JSON): the user's own value (`tmp_…`),
  * that reads the space, drafts included, until `expiresAt`. Not an API token: it is in no list, and the SDK and the CLI refuse it.
  */
 export interface TemporaryToken {

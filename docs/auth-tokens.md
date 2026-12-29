@@ -24,12 +24,15 @@ Firebase. The links the app itself opens use [temporary tokens](#temporary-token
 
 ### Temporary tokens
 
-*Links*, *Draft JSON* and *Published JSON* in the app open the CDN API in a new tab. Each click gets a token of its own,
-`tmp_…`, which reads that space, drafts included, as a `preview` token does, **for one hour**:
+*Links*, *Draft JSON* and *Published JSON* in the app open the CDN API in a new tab. They carry the
+user's **temporary token** for that space, `tmp_…`, which reads it, drafts included, as a `preview` token does, **for one hour**:
 
-- `POST /api/app/spaces/:spaceId/temporary-tokens` (`CONTENT_WRITERS`) answers `{ token, expiresAt }`. An editor gets this and
-  not the token list.
-- After the hour the link answers 401 *This link has expired. Open it again from Localess.* Whoever has the link can read it
+- `POST /api/app/spaces/:spaceId/temporary-tokens` (`CONTENT_WRITERS`) answers `{ token, expiresAt }`; every click asks. An editor
+  gets this and not the token list.
+- **The same token until 15 minutes before it expires**, then a new one, for an hour again. So a link works for 15 to 60 minutes
+  after it was opened. The one before lasts to its own end: a user has two at most in a space, however often they click, and
+  links opened at the same moment get the same one (`TemporaryTokenRepository.findOrCreate` locks the user).
+- After the token's hour the link answers 401 *This link has expired. Open it again from Localess.* Whoever has the link can read it
   until then; it needs no session.
 - It also ends as soon as the user who opened it could no longer open one: removed from the space, lowered to Viewer, disabled
   or deleted. Every request checks their role in the space as it is now (`SpaceAccessService`), and answers the same 401.
@@ -39,10 +42,11 @@ Firebase. The links the app itself opens use [temporary tokens](#temporary-token
 - **Not for sites or tools.** The prefix sets it apart: the Management API refuses it, and so do the CLI and the SDKs, which
   accept only the prefixes in the table above.
 
-Stored as a hash only, and deleted by the hourly `AuthCleanupService` once expired:
+Stored with its value, to give it again, as public and preview tokens are; looked up by hash. The hourly `AuthCleanupService`
+deletes the expired ones:
 
 ```
-temporary_tokens (id uuid, space_id, user_id, token_hash unique, expires_at, created_at)
+temporary_tokens (id uuid, space_id, user_id, token, token_hash unique, expires_at, created_at)
 ```
 
 ### Who created a token

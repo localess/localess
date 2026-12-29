@@ -31,7 +31,7 @@ export class SpaceTokenService {
     return this.http.get<Page<Token>>(this.base(spaceId), { params: { createdById: userId, type: TokenType.MANAGEMENT, size } });
   }
 
-  /** A token for one link the app opens on the CDN API (drafts and published): a new one each time, for an hour. */
+  /** The user's token for a link the app opens on the CDN API (drafts and published); works for at least 15 minutes more. Asked each time: the server says when a new one is due. */
   temporaryToken(spaceId: string): Observable<string> {
     return this.http.post<TemporaryToken>(`/api/app/spaces/${spaceId}/temporary-tokens`, {}).pipe(map(it => it.token));
   }

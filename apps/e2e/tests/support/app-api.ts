@@ -157,7 +157,7 @@ export class AppApi {
     return this.send('post', `/api/app/spaces/${spaceId}/tokens`, body);
   }
 
-  /** A new temporary token (one hour), as Links and the JSON items get to open the CDN API. */
+  /** The caller's temporary token (an hour at most), as Links and the JSON items get to open the CDN API. */
   async temporaryToken(spaceId: string): Promise<string> {
     return (await this.send<{ token: string }>('post', `/api/app/spaces/${spaceId}/temporary-tokens`, {})).token;
   }
