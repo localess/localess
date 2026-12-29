@@ -69,6 +69,7 @@ gone**. Migration `0003` applies on boot.
   from them. This upgrade does it once for assets imported from Firebase and for images and videos without metadata, in the background; with a
   bucket, each of those files is downloaded once.
 - **Translate Locale** saves its translations step by step while the tab stays open, and can be cancelled.
+- **Webhooks → Send Again:** a webhook's log has a button that sends its event again, to check a receiver that was fixed.
 - **`LOCALESS_TASK_WORKER` and `LOCALESS_TASK_CONCURRENCY`** do nothing any more: remove them. The little background work that
   is left needs no setting: each job runs on one instance at a time.
 - **One API request may hold 100,000 values** (every text, number, list and object in its JSON; 5 MB as before); more is refused with 413.

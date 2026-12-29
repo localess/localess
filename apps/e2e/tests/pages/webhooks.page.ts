@@ -126,6 +126,12 @@ export class WebhooksPage {
       .getByRole('definition');
   }
 
+  /** "Send Again" in the (only) open log's details; the receiver's answer is in the toast. */
+  async sendAgain(toast: string): Promise<void> {
+    await this.page.getByRole('button', { name: 'Send Again' }).click();
+    await expectToast(this.page, toast);
+  }
+
   /**
    * Saves the open Add or Edit form, once the server has answered: a toast with the same text from an earlier save may
    * still be on screen, so it is no sign that this one is done.

@@ -87,6 +87,7 @@ export interface WebhookLogBase {
   url: string;
   requestSize: number;
   data: WebhookPayloadData;
+  /** The `webhook-id` it was sent with: the same in every log of an event sent again. */
   deliveryId: string;
   duration: number;
   createdAt: Timestamp;

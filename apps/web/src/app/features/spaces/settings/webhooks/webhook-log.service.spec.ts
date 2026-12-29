@@ -54,4 +54,11 @@ describe('WebhookLogService', () => {
     expect(results).toEqual([empty, one]);
     subscription.unsubscribe();
   });
+
+  it('resend() asks for the event to be sent again and answers the new log', async () => {
+    const service = setup();
+    const result = firstValueFrom(service.resend('space-1', 'w1', 'l1'));
+    http.expectOne({ method: 'POST', url: `${base}/w1/logs/l1/resend` }).flush({ id: 'l2' });
+    expect(await result).toEqual({ id: 'l2' });
+  });
 });
