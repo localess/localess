@@ -38,6 +38,7 @@ pnpm server:test       # Server vitest suite (real embedded Postgres, one databa
 pnpm shared:test       # packages/shared: type-check + vitest (models, zod validators, roles, locales)
 pnpm e2e               # Playwright end-to-end tests (apps/e2e): builds SPA + server, runs them on a fresh embedded Postgres
 pnpm e2e:run           # same, against the existing builds; `pnpm e2e:install` once to download Chromium
+pnpm e2e:upgrade       # upgrade test (Docker): the last release and 5.0.0, filled with data, then this code on it; differences on purpose go in apps/e2e/upgrade/changes.ts
 pnpm e2e:smoke         # only the @smoke critical path (~30 s), against the existing builds
 pnpm demos             # product videos for the website (apps/e2e/demos) into apps/e2e/demo-videos (WebM; MP4 + poster with ffmpeg)
 

@@ -39,7 +39,7 @@ the API, not only by the toast.
 | CLI `check`, `admin:create` (password from the environment; the new admin signs in), usage | `node apps/server/dist/cli.js` next to the running server (it attaches to the same embedded Postgres) | ✅ `api/cli` |
 | Docker image boots and serves the app | CI job `e2e-docker`: builds the image, runs it (embedded Postgres), then the smoke suite against it (`E2E_BASE_URL`) | ✅ CI |
 | Released migrations stay as they shipped: `pnpm --filter @localess/server db:release` records them (SHA-256 of the SQL) in `drizzle/released.json` when a release is tagged; an edited, removed or reordered one fails the server tests, and `db:regenerate` refuses to run | Server test | ➖ `apps/server/src/infra/database/released-migrations.test.ts` |
-| Upgrade: a database from the previous release migrates and works | Restore a dump of the last release, boot, run smoke (after the first release on Postgres: v4.x is the Firebase version) | ⬜ |
+| Upgrade: an installation of the last release, and one of 5.0.0, filled with data and started with the new image: every answer stays the same (contents, translations, files, roles, sessions, tokens, webhook secrets) but for the changes named in `upgrade/changes.ts`, and the smoke suite passes on it | CI job `e2e-upgrade`, `pnpm e2e:upgrade` ([README](README.md#upgrade-test-upgrade)) | ✅ CI |
 | External Postgres (`DATABASE_URL`) instead of embedded | CI job `e2e-postgres`: a Postgres 18 service, the whole suite (`E2E_DATABASE_URL`) | ✅ CI |
 
 ### 2. Authentication

@@ -47,6 +47,31 @@ Two other setups, both run in CI (`.github/workflows/build.yml`):
   the mail catcher, the translation stub and the CLI next to the server, so it runs only
   with the server this suite starts.
 
+## Upgrade test (`upgrade/`)
+
+`pnpm e2e:upgrade` (needs Docker, with host networking; CI job `e2e-upgrade`) upgrades a real installation to the code you have:
+
+1. It builds the image (`localess:upgrade`), and starts a published one: the last release (from the git tags), then 5.0.0, the oldest
+   one can upgrade from in one step.
+2. `fill.ts` fills it through the App API: the space templates with every field kind and with 10,000 translations, files in folders,
+   published versions and drafts that differ, a user of every role, a token of every type, a signed webhook, and what that release still had
+   (tasks).
+3. `record.ts` reads everything a user, a website and the CLI get: lists, documents, the CDN in every locale (published and draft),
+   files byte by byte, the Management API, who can sign in and what they may open, with their password and the session they had.
+4. The container is replaced by the new image on the same data, and the same is read again.
+5. **Any difference fails**, unless `changes.ts` has a reason for it. A changed field, a missing one, and in the public APIs
+   an added one too. Then a document is published: the CDN delivers it, and the webhook is signed with the secret it had.
+6. The smoke tests run on the upgraded installation.
+
+**It fails on a change you made on purpose?** Add it to `EXPECTED` in `upgrade/changes.ts` with the release that brings it, and to the
+[upgrade notes](../../docs/deployment/updates.md#upgrade-notes). **A new kind of data** (a table, a setting) belongs into `fill.ts`
+(`isBefore(version, …)` for releases without it) and `record.ts`.
+
+One release alone, on an image built before: `node apps/e2e/upgrade/run.ts --from 5.1.0 --image localess:upgrade --no-smoke` (10 seconds).
+`E2E_UPGRADE_PORT` (3120) and `E2E_UPGRADE_PG_PORT` (5546) let two run at once, with `--no-smoke`. The container and its volume
+(`localess-upgrade-<port>`) are removed at the end. The files run in Node itself, without a build: no parameter properties or
+enums. `upgrade.test.ts` (`pnpm test:scripts`) tests the comparison.
+
 ## How a run works
 
 1. `playwright.config.ts` starts `scripts/start-server.mjs` (Playwright `webServer`) and waits for `/api/health`.
@@ -73,6 +98,7 @@ Two other setups, both run in CI (`.github/workflows/build.yml`):
 ```
 playwright.config.ts        # server, ports, projects (setup → ui, api; limits), reporters, traces
 playwright.demos.config.ts  # the product videos (demos/), on their own server
+upgrade/                    # the upgrade test: an older release, filled, then the new image on its data
 scripts/start-server.mjs    # wipes the data directory and starts the built server (mail catcher, fake Unsplash)
 TEST-PLAN.md                # the catalogue: what can be tested, how, and what is automated
 tests/
