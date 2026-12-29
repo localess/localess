@@ -288,6 +288,12 @@ export class TranslationsPage {
     return form;
   }
 
+  /** Chooses "Nested" in the export dialog (its label: the radio itself lies under its indicator). */
+  async exportNested(form: Locator): Promise<void> {
+    await form.locator('label').filter({ hasText: 'Nested' }).click();
+    await expect(form.getByRole('radio', { name: 'Nested' })).toBeChecked();
+  }
+
   /** More → Import: the dialog, nothing chosen yet. */
   async openImport(): Promise<Locator> {
     await this.page.getByRole('button', { name: 'More' }).click();
@@ -295,11 +301,29 @@ export class TranslationsPage {
     return dialog(this.page, 'Translations Import');
   }
 
-  /** Starts the import task of a dialog with its file (and locale) chosen. */
-  async startImport(form: Locator): Promise<void> {
-    await form.getByRole('button', { name: 'Import' }).click();
+  /** The counts of the import's review ("Changed 40", "New 12", "Unchanged 1,148"). */
+  async expectImportReview(form: Locator, counts: { changed: string; added: string; unchanged: string }): Promise<void> {
+    await expect(form.getByRole('tab')).toHaveText([
+      new RegExp(`Changed\\s*${counts.changed}$`),
+      new RegExp(`New\\s*${counts.added}$`),
+      new RegExp(`Unchanged\\s*${counts.unchanged}$`),
+    ]);
+  }
+
+  /** The keys a tab of the review lists (in view), after opening it. */
+  async importRows(form: Locator, tab: 'Changed' | 'New' | 'Unchanged'): Promise<Locator> {
+    // "Unchanged" contains "changed": the name starts with it.
+    await form.getByRole('tab', { name: new RegExp(`^${tab}`) }).click();
+    const list = form.getByRole('list', { name: tab, exact: true });
+    await expect(list).toBeVisible();
+    return list.getByRole('listitem');
+  }
+
+  /** Imports what the dialog shows (its button names how many values) and waits for the toast. */
+  async import(form: Locator, button: string, result: string): Promise<void> {
+    await form.getByRole('button', { name: button, exact: true }).click();
     await expect(form).toBeHidden();
-    await expectToast(this.page, 'Translation Import started');
+    await expectToast(this.page, `Translation Import finished: ${result}`);
   }
 
   /** The Translate Locale this tab runs, in the app header (on every page). */

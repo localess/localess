@@ -1,6 +1,6 @@
 # Spaces — Contents Module
 
-> Parent: [Spaces Overview](overview.md) · Related: [Schemas](schemas.md) · [Publish Flow](../../publish-flow.md) · [Tasks](tasks.md) ·
+> Parent: [Spaces Overview](overview.md) · Related: [Schemas](schemas.md) · [Publish Flow](../../publish-flow.md) ·
 > [Concepts — Content](../../concepts.md)
 
 > **Import and Export** of contents are removed: contents move with the full export ([Space export and backups](../../roadmap/space-export-backup.md), [why](../../roadmap/import-export.md#why-contents-and-assets-are-not-here)).

@@ -26,8 +26,8 @@
     {
       "idx": 3,
       "version": "7",
-      "when": 1798557080986,
-      "tag": "0003_task_kinds_asset_metadata_version",
+      "when": 1798561097324,
+      "tag": "0003_drop_tasks_asset_metadata_version",
       "breakpoints": true
     }
   ]

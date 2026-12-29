@@ -1,12 +1,12 @@
 # Spaces — Translations Module
 
-> Parent: [Spaces Overview](overview.md) · Related: [Publish Flow](../../publish-flow.md) · [Tasks](tasks.md) ·
+> Parent: [Spaces Overview](overview.md) · Related: [Publish Flow](../../publish-flow.md) ·
 > [Concepts — Translation](../../concepts.md)
 
 ## Purpose
 
 Manage all localisation keys for a space. Supports creating, editing, and publishing translations across multiple locales. Includes
-AI-powered translation, import and export of one locale as key-value JSON, and tree or list view.
+AI-powered translation, import and export of one locale as flat or nested JSON, and tree or list view.
 
 ## Route
 
@@ -22,8 +22,8 @@ apps/web/src/app/features/spaces/translations/
   add-dialog/                            ← create new translation key
   edit-dialog/                           ← edit key metadata
   edit-id-dialog/                        ← rename a key's ID
-  export-dialog/                         ← one locale as key-value JSON (a direct download)
-  import-dialog/                         ← a key-value .json and its locale (a task)
+  export-dialog/                         ← one locale as flat or nested JSON (a direct download)
+  import-dialog/                         ← a flat or nested .json into one locale: shows the changes, then saves
   shared/components/
     translation-string-view/ translation-string-edit/  ← value view and editor (translations are plain text)
     translation-detail/                  ← per-key detail panel, locale editing, keyboard navigation
@@ -45,11 +45,11 @@ apps/web/src/app/shared/components/
 The main component is one of the most complex in the app. It renders a hierarchical tree (or flat list) of translation keys across all
 locales of the selected space.
 
-**Injected services:** `TranslationService`, `TranslateLocaleService`, `TaskService`, `TaskNotifierService`, `SpaceTokenService`, `TranslateService`, `NotificationService`, `HlmDialogService`, `LocalSettingsStore`, `SpaceStore`
+**Injected services:** `TranslationService`, `TranslateLocaleService`, `SpaceTokenService`, `TranslateService`, `NotificationService`, `HlmDialogService`, `LocalSettingsStore`, `SpaceStore`
 
 **Key behaviour:**
 
-- The action bar starts with `ll-active-tasks` for Translation Import: while one is queued or running, everyone on the screen sees it, its progress and what it may overwrite (see [Tasks → Active tasks on a screen](tasks.md#active-tasks-on-a-screen)). Nothing is blocked. A Translate Locale is shown in the app header, to the user who runs it only ([Translate Locale](#translate-locale)).
+- A running Translate Locale is shown in the app header, to the user who runs it only ([Translate Locale](#translate-locale)).
 
 - Keys come from the server, never all at once (see [Pagination](../../server/pagination.md#translations-a-paged-list-and-a-tree-read-by-level)): the **list** view loads as you scroll (`TranslationPages`: the first 50 keys, then 50 more each time the end marker of the virtual list comes into view, `llInView`; no paginator, a count line under the list) and starts at the top on a new filter; the **tree** view reads one level at a time (`TranslationTree`, `GET …/translations/nodes`), its "Load more" row loading by itself when scrolled into view, opening every group of a filter with at most 200 matches. After a `translations` change event both read again what they show, in place
 - `ngOnInit()` — loads the labels for the filter (`findLabels`); the selected translation is read by id (`findOne`, live), so an edit elsewhere shows at once
@@ -58,8 +58,8 @@ locales of the selected space.
 - Add and rename dialogs ask the server whether a key is taken (`isKeyTaken`: `?key=` in any letter case), so they work in a space of any size
 - Inline editing — clicking a row opens `TranslationDetailComponent` (see below) for the key
 - `publish()` — publishes all translations (`POST /api/app/spaces/:s/translations/publish`), which writes one published `translation_snapshots` row per locale (see [Publish Flow](../../publish-flow.md))
-- `openImportDialog()` — developers and up: a key-value `.json` and its locale (preselected from the file name, `de.json` → German; one already chosen stays) → a `translation_import` task, shown in the action bar (`ll-active-tasks`) while it runs, a toast when it ends ([Tasks](tasks.md)). Missing keys are added, existing ones updated; nothing is deleted; all or nothing
-- `openExportDialog()` — developers and up: asks the locale, then downloads `{ key: value }` of the draft values at once (`TranslationService.exportLocaleUrl()`, `GET …/translations/export/:locale`), no task
+- `openImportDialog()` — developers and up: a `.json` into one locale, shown before it is saved ([Import](#import-and-export-one-locale))
+- `openExportDialog()` — developers and up: asks the locale and the format, then downloads the draft values at once (`TranslationService.exportLocaleUrl()`, [Export](#import-and-export-one-locale))
 - `openTranslateLocaleDialog()` — opens the shared `TranslateLocaleDialogComponent` in `save` mode (it says the values are saved in the space right away, step by step, and the tab has to stay open, the button reads **Translate and Save**, and ticking Overwrite warns that it cannot be undone; source preselected as the space default locale, target as the locale the list shows), then `TranslateLocaleService.start()`; the menu item is disabled while one runs ([Translate Locale](#translate-locale))
 - Layout toggle: **list** (flat) ↔ **tree** (hierarchical), persisted in `LocalSettingsStore.translationLayout`
 
@@ -95,15 +95,48 @@ users, are gone; the Firebase import keeps such a value as the text it was store
 - **Key rule** (`TRANSLATION_KEY_PATTERN`, `isTranslationKey` in `@localess/shared`): a letter first, then letters,
   digits, `-`, `_` or `.`, ending in a letter or digit, 2 to 150 characters. The add and rename dialogs use it, and
   the server checks it wherever a key is created or renamed: the App API (400), the Management API's
-  `translations/:locale/create` (400 naming the keys) and the import task (error naming the keys, nothing written). Existing keys are updated
+  `translations/:locale/create` (400 naming the keys) and the import (listed in its dialog, 400 naming the keys, nothing written). Existing keys are updated
   whatever their form, so keys imported from Firebase keep working.
 - **Value limit** (`TRANSLATION_VALUE_MAX_LENGTH`): 10,000 characters per locale, on every write (App API, CLI push,
   the import file) and in the editor.
 
+## Import and Export: one locale
+
+More → **Import** and **Export** (developers and up). One locale at a time, as JSON in one of two shapes
+(`TranslationFileFormat`, `packages/shared/src/models/translation-file.ts`), the draft values both ways:
+
+| Format | Shape |
+|---|---|
+| `flat` (the default) | `{ "nav.home": "Home" }` |
+| `nested` | `{ "nav": { "home": "Home" } }`, a level per dot of the key |
+
+**Export** is a plain download, `GET /api/app/spaces/:s/translations/export/:locale?format=flat|nested`. Keys without a
+value in the locale are left out. A key that is also the start of another (`nav` next to `nav.home`) can be a text or a
+group in a nested file, not both: the dialog names the keys a nested file leaves out before it is downloaded; Flat has every key.
+
+**Import** reads the file in the browser (`readTranslationFile`), flat, nested or mixed, and saves nothing until
+**Import** is clicked:
+
+1. The file and its locale, preselected from the file name (`de.json`, `my-space-de.json` → German; one already chosen
+   stays).
+2. `POST …/translations/import/check` (`{ locale, values }`) answers what would change (`TranslationImportCheckResult`).
+   The dialog lists it in the tabs **Changed** (the old value struck through), **New** and **Unchanged**.
+3. **Replace existing values** (on by default): off, only values the locale doesn't have yet are imported.
+4. `POST …/translations/import` (`{ locale, values, replace }`) saves in one transaction, all or nothing, and answers
+   `TranslationImportResult` (`added`, `replaced`). It decides per row on the values at that moment, so an edit made
+   since the review is not lost with Replace off. One `translation.changed` webhook, if anything was written.
+
+- Missing keys are added; nothing is ever deleted. An empty text in the file is left out, with a note: it never clears a value.
+- What is wrong in the file (a key that breaks the rule, a value that is no text or longer than 10,000 characters, a key both flat and nested) is
+  listed, all of it, and nothing can be imported until a corrected file is chosen.
+- **At most 5 MB** (`REQUEST_MAX_BYTES`, the size of any request). A larger one goes through the CLI (`localess translation push`) or in
+  several files.
+- An import can't be undone in the app, and there is no history of imports. Export the locale first to keep its values.
+
 ## Translate Locale
 
 More → **Translate Locale** (editors and up) machine-translates every key from one locale into another: only the keys
-without a value in the target, or all with **Overwrite existing translations**. There is no task and nothing runs on the
+without a value in the target, or all with **Overwrite existing translations**. Nothing runs on the
 server between requests: **the browser asks for one small step after the other** until none is left.
 
 **A step** is `POST /api/app/spaces/:s/translations/translate` (`CONTENT_WRITERS`; `{ sourceLocale, targetLocale,
@@ -137,8 +170,8 @@ for the whole run, about ten seconds after its last step (`WebhookDispatcher.dis
 | `AddDialogComponent`             | Create a new translation key (Key, value, labels, description, optional client-side auto-translate to other locales)                                                  |
 | `EditDialogComponent`            | Edit key metadata (labels, description)                                                                                                                               |
 | `EditIdDialogComponent`          | Rename a translation key (`PUT …/:id/key`, addressed by the UUID `id`)                                                                                                 |
-| `ExportDialogComponent`          | Pick a locale → download it as key-value JSON |
-| `ImportDialogComponent`          | Pick a key-value `.json` and its locale → an import task |
+| `ExportDialogComponent`          | Pick a locale and Flat or Nested → download it as JSON |
+| `ImportDialogComponent`          | Pick a flat or nested `.json` and its locale → review what changes → import |
 | `TranslateLocaleDialogComponent` | Bulk AI-translate to a target locale — shared/global component (`apps/web/src/app/shared/components/translate-locale-dialog/`), also used by Contents' `EditDocumentComponent` |
 | `ConfirmationDialogComponent`    | Delete confirmation                                                                                                                                                   |
 
@@ -146,8 +179,7 @@ for the whole run, about ten seconds after its last step (`WebhookDispatcher.dis
 
 | Service               | Purpose                                                                                                  |
 | --------------------- | -------------------------------------------------------------------------------------------------------- |
-| `TranslationService`  | CRUD + publish + the key-value export URL via `/api/app/spaces/:s/translations` (reads are live)                 |
-| `TaskService`         | Create import tasks                                                                                                    |
+| `TranslationService`  | CRUD + publish + import (`checkImport`, `import`) and the export URL via `/api/app/spaces/:s/translations` (reads are live)                 |
 | `TranslateLocaleService` | Runs Translate Locale from this tab, step by step                                                                   |
 | `SpaceTokenService`   | Retrieve API token for CDN preview links (`temporaryToken()`: a new one for each link, for an hour; the More menu's Draft / Published JSON items: editors and up) |
 | `TranslateService`    | AI translation via `POST /api/app/spaces/:spaceId/translate` (`translate()` single, `translateBatch()` batch)            |
@@ -166,7 +198,7 @@ a change event in the same transaction (see [Publish Flow](../../publish-flow.md
 The server writes translation values only for the space's locales (`Not in space locales: …`, 400): creating a key with a
 `locales` map, `PUT …/translations/:translationId/locales/:localeId` with a value, and Translate Locale (source and target). Removing a value
 (an empty string) is allowed for any locale, so values left behind by a removed locale can be cleared. v1 push already refused
-other locales. The import task refuses a locale the space does not have.
+other locales. The import refuses a locale the space does not have too.
 
 ## Auto-Translate on Create
 

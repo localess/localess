@@ -258,8 +258,7 @@ Every delivery adds a row; `WebhookLogCleanupService` deletes rows older than `L
 | `apps/server/src/modules/contents/services/content.service.ts` — `unpublish()`            | `CONTENT_UNPUBLISHED`   |
 | `apps/server/src/modules/contents/services/content.service.ts` — `update()`, `updateData()`, `remove()` | `CONTENT_CHANGED` |
 | `apps/server/src/modules/translations/services/translation.service.ts` — `publish()` | `TRANSLATION_PUBLISHED` |
-| `apps/server/src/modules/translations/services/translation.service.ts` — writes   | `TRANSLATION_CHANGED`   |
-| `apps/server/src/modules/tasks/services/translation-transfer.service.ts` (import) | `TRANSLATION_CHANGED` |
+| `apps/server/src/modules/translations/services/translation.service.ts` — writes, `import()` | `TRANSLATION_CHANGED`   |
 
 `translation.service.ts` — `translate()` (a step of Translate Locale) calls `dispatchLater(spaceId, event)`, which sends one event once none came for ten seconds (each instance on its own; a stopping server sends it at once). All others call `WebhookDispatcher.dispatch(spaceId, event, data)`, both from `apps/server/src/shared/services/webhook-dispatcher.service.ts`.
 

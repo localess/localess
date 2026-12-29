@@ -4,8 +4,6 @@ import { TestBed } from '@angular/core/testing';
 import { HlmDialogService } from '@spartan-ng/helm/dialog';
 import { Locale, Space, Translation } from '@localess/shared';
 import { NotificationService } from '@core/services/notification.service';
-import { TaskService } from '@core/services/task.service';
-import { TaskNotifierService } from '@core/services/task-notifier.service';
 import { SpaceTokenService } from '@core/services/space-token.service';
 import { TranslateLocaleService } from '@core/services/translate-locale.service';
 import { TranslateService } from '@core/services/translate.service';
@@ -15,6 +13,7 @@ import { signal } from '@angular/core';
 import { EMPTY, of, throwError } from 'rxjs';
 import { vi } from 'vitest';
 
+import { ImportDialogComponent } from './import-dialog/import-dialog.component';
 import { TranslationsComponent } from './translations.component';
 
 const en: Locale = { id: 'en', name: 'English' };
@@ -51,15 +50,15 @@ describe('TranslationsComponent', () => {
     const create = vi.fn().mockReturnValue(of(undefined));
     const publish = vi.fn().mockReturnValue(of(undefined));
     const updateLocale = vi.fn().mockReturnValue(of(undefined));
-    const exportLocaleUrl = vi.fn((spaceId: string, locale: string) => `/api/app/spaces/${spaceId}/translations/export/${locale}`);
-    const createTranslationImport = vi.fn().mockReturnValue(of({ id: 'task1' }));
+    const exportLocaleUrl = vi.fn(
+      (spaceId: string, locale: string, format: string) => `/spaces/${spaceId}/export/${locale}?format=${format}`,
+    );
     const start = vi.fn();
     const translate = vi.fn().mockReturnValue(of('translated'));
     const temporaryToken = vi.fn().mockReturnValue(of('token1'));
     const success = vi.fn();
     const error = vi.fn();
     const open = vi.fn();
-    const watch = vi.fn();
 
     TestBed.overrideComponent(TranslationsComponent, { set: { template: '<div></div>' } });
     TestBed.configureTestingModule({
@@ -68,16 +67,7 @@ describe('TranslationsComponent', () => {
           provide: TranslationService,
           useValue: { findLabels, findOne, isKeyTaken, create, publish, updateLocale, exportLocaleUrl },
         },
-        {
-          provide: TaskService,
-          useValue: {
-            createTranslationImport,
-            findActive: () => of([]),
-            spaceProgress: () => EMPTY,
-          },
-        },
         { provide: HlmDialogService, useValue: { open } },
-        { provide: TaskNotifierService, useValue: { watch } },
         { provide: TranslateLocaleService, useValue: { start, running: signal(false) } },
         { provide: NotificationService, useValue: { success, error } },
         { provide: TranslateService, useValue: { translate } },
@@ -97,7 +87,6 @@ describe('TranslationsComponent', () => {
     fixture.detectChanges();
     return {
       component: fixture.componentInstance,
-      watch,
       findLabels,
       findOne,
       isKeyTaken,
@@ -105,7 +94,6 @@ describe('TranslationsComponent', () => {
       publish,
       updateLocale,
       exportLocaleUrl,
-      createTranslationImport,
       start,
       translate,
       temporaryToken,
@@ -287,40 +275,21 @@ describe('TranslationsComponent', () => {
     });
   });
 
-  describe('openImportDialog', () => {
-    it('imports a key-value JSON into its locale, and watches the task', () => {
-      const { component, open, createTranslationImport, watch } = setup();
-      const file = new File(['data'], 'de.json');
-      open.mockReturnValue({ closed$: of({ locale: 'de', file }) });
-
-      component.openImportDialog([en, de]);
-
-      expect(createTranslationImport).toHaveBeenCalledWith('space-1', file, 'de');
-      expect(watch).toHaveBeenCalledWith('space-1', { id: 'task1' });
-    });
-
-    it("tells the server's reason when the import can not be created", () => {
-      const { component, open, createTranslationImport, error } = setup();
-      createTranslationImport.mockReturnValue(
-        throwError(() => new HttpErrorResponse({ status: 400, error: { message: 'Expected a .json file' } })),
-      );
-      open.mockReturnValue({ closed$: of({ file: new File([], 'a.zip'), locale: 'de' }) });
-
-      component.openImportDialog([en, de]);
-
-      expect(error).toHaveBeenCalledWith('Translations can not be imported: Expected a .json file');
-    });
+  it('openImportDialog() opens the dialog for the space, which does the rest', () => {
+    const { component, open } = setup();
+    component.openImportDialog([en, de]);
+    expect(open).toHaveBeenCalledWith(
+      ImportDialogComponent,
+      expect.objectContaining({ context: { spaceId: 'space-1', locales: [en, de] } }),
+    );
   });
 
-  describe('openExportDialog', () => {
-    it('downloads the locale at once', () => {
-      const { component, open } = setup();
-      open.mockReturnValue({ closed$: of({ locale: 'de' }) });
-
-      component.openExportDialog([en, de]);
-
-      expect(saveAs).toHaveBeenCalledWith('/api/app/spaces/space-1/translations/export/de', 'de.json');
-    });
+  it('openExportDialog() downloads the locale at once, in the format chosen', () => {
+    const { component, open } = setup();
+    open.mockReturnValue({ closed$: of({ locale: 'de', format: 'nested' }) });
+    component.openExportDialog([en, de]);
+    expect(open.mock.calls[0][1].context).toEqual({ spaceId: 'space-1', locales: [en, de] });
+    expect(saveAs).toHaveBeenCalledWith('/spaces/space-1/export/de?format=nested', 'de.json');
   });
 
   describe('openTranslateLocaleDialog', () => {

@@ -66,16 +66,15 @@ One instance is the default and is enough for most installs. The design allows m
 
 - **Database:** all instances must share one Postgres (`DATABASE_URL`) — never the embedded one.
   Migrations are advisory-locked, change events and token-cache invalidation travel through Postgres
-  `LISTEN`/`NOTIFY`, and tasks are claimed with `FOR UPDATE SKIP LOCKED`, so no extra
+  `LISTEN`/`NOTIFY`, so no extra
   infrastructure (Redis, a queue) is needed.
 - **Storage:** a bucket on [AWS S3, Google Cloud Storage or Cloudflare R2](configuration.md#storage), the same for every
   instance. Without one, every instance must mount the same folder instead (NFS or another shared
   filesystem).
 - **Secret key:** set `LOCALESS_SECRET_KEY`, the same on every instance. Unset, each one generates its own in its data
   directory and can't read what another has encrypted.
-- **Tasks:** set `LOCALESS_TASK_WORKER=false` on replicas that should only serve requests. Keep at
-  least one instance with the worker on. An import holds its file in memory, so give worker
-  instances the memory headroom.
+- **Background work:** set `LOCALESS_TASK_WORKER=false` on replicas that should only serve requests, and keep it on for at
+  least one instance: it reads asset metadata again after an upgrade.
 - **Sessions** are stored in Postgres, so no sticky sessions are needed — except that each SSE
   connection naturally stays on the instance that opened it.
 - **The first admin** is created by one instance only, even when several start together on an empty database (the
@@ -96,7 +95,7 @@ The generated password of the first admin is written there too, but is also in t
 - **Temporary space.** With a bucket, a video's thumbnail and reading a file's metadata work on a copy in the
   system's temp folder. It needs room for the largest upload (`LOCALESS_UPLOAD_MAX_MB`); on Cloud Run that folder is
   memory.
-- **Background tasks.** Imports and reading asset metadata again run between requests. A platform that stops the CPU when no request is open
+- **Background work.** An import from Firebase, webhooks, mails and reading asset metadata again run between requests. A platform that stops the CPU when no request is open
   (Cloud Run's default) stalls them: keep the CPU always allocated. With no instance running all the time, keep Localess
   open until they are done: see [Always running, or on request](cloud.md#always-running-or-on-request).
 

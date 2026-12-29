@@ -64,7 +64,7 @@ describe('TabPresenceService', () => {
     expect(away).toEqual([false, true]);
   });
 
-  it("stays while the user's task runs, and goes away after it ended", () => {
+  it('stays while it works, and goes away after that', () => {
     const { presence, away } = setup();
     presence.setBusy(true);
     show('hidden');
@@ -72,17 +72,6 @@ describe('TabPresenceService', () => {
     expect(away).toEqual([false]);
     presence.setBusy(false);
     vi.advanceTimersByTime(AWAY_AFTER_MS);
-    expect(away).toEqual([false, true]);
-  });
-
-  it('waits five more minutes each time the server shows it is working', () => {
-    const { presence, away } = setup();
-    show('hidden');
-    vi.advanceTimersByTime(AWAY_AFTER_MS - 1);
-    presence.serverActive();
-    vi.advanceTimersByTime(AWAY_AFTER_MS - 1);
-    expect(away).toEqual([false]);
-    vi.advanceTimersByTime(1);
     expect(away).toEqual([false, true]);
   });
 
@@ -133,22 +122,13 @@ describe('TabPresenceService', () => {
     expect(away).toEqual([false, true]);
   });
 
-  it("stays unused but connected while the user's task runs or the server is working", () => {
+  it('stays unused but connected while it works', () => {
     const { presence, away } = setup();
     presence.setBusy(true);
     vi.advanceTimersByTime(UNUSED_AFTER_MS * 2);
-    presence.setBusy(false);
-    presence.serverActive();
-    vi.advanceTimersByTime(AWAY_AFTER_MS - 1);
     expect(away).toEqual([false]);
+    presence.setBusy(false);
     vi.advanceTimersByTime(AWAY_AFTER_MS);
     expect(away).toEqual([false, true]);
-  });
-
-  it('does not shorten the thirty minutes of a shown tab because the server is working', () => {
-    const { presence, away } = setup();
-    presence.serverActive();
-    vi.advanceTimersByTime(UNUSED_AFTER_MS - 1);
-    expect(away).toEqual([false]);
   });
 });

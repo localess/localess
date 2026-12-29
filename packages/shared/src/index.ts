@@ -13,11 +13,11 @@ export * from './models/locale.model.js';
 export * from './models/page.model.js';
 export * from './models/schema.model.js';
 export * from './models/space.model.js';
-export * from './models/task.model.js';
 export * from './models/timestamp.js';
 export * from './models/token.model.js';
 export * from './models/translate.model.js';
 export * from './models/translation.model.js';
+export * from './models/translation-file.js';
 export * from './models/unsplash.model.js';
 export * from './models/user.model.js';
 export * from './models/webhook.model.js';
@@ -60,9 +60,11 @@ export type {
   SpaceTokenUpdate,
   SpaceUpdate,
 } from './models/space.zod.js';
-export type { TaskActiveQuery, TaskImportCreate, TaskPageable } from './models/task.zod.js';
 export type {
   TranslationCreate,
+  TranslationExportQuery,
+  TranslationImport,
+  TranslationImportCheck,
   TranslationKeysDelete,
   TranslationLocaleUpdate,
   TranslationNodePageable,

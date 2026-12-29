@@ -6,6 +6,11 @@ import {
   Page,
   Translation,
   TranslationCreate,
+  TranslationFileFormat,
+  TranslationImport,
+  TranslationImportCheck,
+  TranslationImportCheckResult,
+  TranslationImportResult,
   TranslationLocaleUpdate,
   TranslationNode,
   TranslationRename,
@@ -106,11 +111,26 @@ export class TranslationService {
     return this.http.delete<void>(this.base(spaceId));
   }
 
+  /** What importing one locale's texts would change; writes nothing. */
+  checkImport(spaceId: string, body: TranslationImportCheck): Observable<TranslationImportCheckResult> {
+    return this.http.post<TranslationImportCheckResult>(`${this.base(spaceId)}/import/check`, body);
+  }
+
+  /** One locale's texts, all or none; nothing is deleted. */
+  import(spaceId: string, body: TranslationImport): Observable<TranslationImportResult> {
+    return this.http.post<TranslationImportResult>(`${this.base(spaceId)}/import`, body);
+  }
+
+  /** One locale's draft values by key. */
+  exportLocale(spaceId: string, locale: string): Observable<Record<string, string>> {
+    return this.http.get<Record<string, string>>(this.exportLocaleUrl(spaceId, locale, 'flat'));
+  }
+
   /**
-   * The URL of `TranslationController.exportLocale` (one locale's draft values as key-value JSON), not a request:
-   * same-origin and cookie-authenticated, so it is handed straight to `saveAs`.
+   * The URL of `TranslationController.exportLocale` (one locale's draft values as JSON), not a request: same-origin and
+   * cookie-authenticated, so it is handed straight to `saveAs`.
    */
-  exportLocaleUrl(spaceId: string, locale: string): string {
-    return `${this.base(spaceId)}/export/${encodeURIComponent(locale)}`;
+  exportLocaleUrl(spaceId: string, locale: string, format: TranslationFileFormat): string {
+    return `${this.base(spaceId)}/export/${encodeURIComponent(locale)}?format=${format}`;
   }
 }

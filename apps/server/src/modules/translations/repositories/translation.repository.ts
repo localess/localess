@@ -1,4 +1,4 @@
-import type { TranslationNodePageable, TranslationPageable, TranslationTranslate } from '@localess/shared';
+import type { TranslationImportResult, TranslationNodePageable, TranslationPageable, TranslationTranslate } from '@localess/shared';
 import { ConflictException, Inject, Injectable } from '@nestjs/common';
 import { and, arrayOverlaps, asc, desc, eq, gt, ilike, inArray, not, or, type SQL, sql } from 'drizzle-orm';
 
@@ -158,6 +158,50 @@ export class TranslationRepository {
         .where(this.byId(spaceId, id))
         .returning({ id: translations.id });
       return { result: undefined, changed: changed.length ? [{ id, op: 'updated' }] : [] };
+    });
+  }
+
+  /** One locale's value of every key of the space; `''` for a key without one. */
+  async findLocaleValues(spaceId: string, locale: string): Promise<Map<string, string>> {
+    const rows = await this.db
+      .select({ key: translations.key, value: sql<string>`coalesce(${translations.locales} ->> ${locale}, '')` })
+      .from(translations)
+      .where(eq(translations.spaceId, spaceId));
+    return new Map(rows.map(it => [it.key, it.value]));
+  }
+
+  /**
+   * One locale's texts from a file, one change event for all of them: a missing key is created, a key without a text gets
+   * it, and one with another text only with `replace`. Decided per row as it is written, so a text someone saved
+   * meanwhile is kept without `replace`, and one in another locale always.
+   */
+  importLocale(
+    spaceId: string,
+    locale: string,
+    values: Record<string, string>,
+    replace: boolean,
+    tx?: Transaction,
+  ): Promise<TranslationImportResult> {
+    const text = sql`excluded.locales ->> ${locale}`;
+    return this.write(spaceId, tx, async t => {
+      const result: TranslationImportResult = { added: 0, replaced: 0 };
+      for (const chunk of chunks(byKey(Object.entries(values), ([key]) => key))) {
+        const rows = await t
+          .insert(translations)
+          .values(chunk.map(([key, value]) => ({ id: newUuid(), spaceId, key, locales: { [locale]: value } })))
+          .onConflictDoUpdate({
+            target: [translations.spaceId, translations.key],
+            set: { locales: sql`${translations.locales} || excluded.locales` },
+            setWhere: replace ? sql`${translations.locales} ->> ${locale} IS DISTINCT FROM ${text}` : this.isEmpty(locale),
+          })
+          // `old` is the row before the update; all null for one just created.
+          .returning({ before: sql<string | null>`old.locales ->> ${locale}` });
+        for (const { before } of rows) {
+          if (before) result.replaced++;
+          else result.added++;
+        }
+      }
+      return { result, changed: result.added || result.replaced ? [{ op: 'updated' }] : [] };
     });
   }
 

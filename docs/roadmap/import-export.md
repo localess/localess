@@ -1,15 +1,16 @@
 # Import / Export
 
 **Status (2026-12-29):** the zip exports and imports are removed, all of them. What stays is one locale of the
-translations as key-value JSON, both ways. A whole space moves with the full export, still to build
+translations as flat or nested JSON, both ways, done in the dialog; the Tasks page and everything behind it are gone too. A whole space moves with the full export, still to build
 ([Space export and backups](space-export-backup.md)).
 
 ## What there is
 
-- **Translations, one locale as key-value JSON:**
-  - Export downloads at once (`GET …/translations/export/:locale`, the draft values), no task.
-  - Import sets that locale's values from a `.json` (the task `translation_import`): missing keys are added, existing ones
-    updated, nothing is deleted, all or nothing ([Tasks](../features/spaces/tasks.md)).
+- **Translations, one locale as JSON**, flat or nested ([Import and Export](../features/spaces/translations.md#import-and-export-one-locale)):
+  - Export downloads at once (`GET …/translations/export/:locale?format=flat|nested`, the draft values).
+  - Import reads the file in the browser, shows what changes, what is new and what stays, and saves on **Import**
+    (`POST …/translations/import/check`, then `POST …/translations/import`): missing keys are added, existing ones
+    replaced or kept, nothing is deleted, all or nothing. At most 5 MB; more goes through the CLI or in several files.
 - **Schemas and translations, with the CLI:** `localess schema pull` / `schema push` and `localess translation pull` /
   `translation push`, over the [Management API](../v1-api.md). Files in a repository, reviewed and repeatable: the way to
   carry them from one space or install to another.
@@ -21,14 +22,30 @@ translations as key-value JSON, both ways. A whole space moves with the full exp
 | Contents and Assets, export and import | 5.0.0 (2026-10-23) |
 | Translations, every locale as a `.localess.zip`, export and import | after 5.2.0 (2026-12-29) |
 | Schemas as a `.localess.zip`, export and import | after 5.2.0 (2026-12-29) |
+| The Tasks page, the tasks shown on a screen, the task worker and its tables | after 5.2.0 (2026-12-29) |
 
-With them went the `.localess.zip` format, reading the older `.llt.zip` and `.lls.zip`, and the task kinds
-`translation_export`, `schema_export` and `schema_import`. Migration `0003` deletes the tasks of those kinds and their
-stored files. A single-locale JSON import made before stays in the history.
+With them went the `.localess.zip` format and reading the older `.llt.zip` and `.lls.zip`. Migration `0003` drops `tasks` and
+`task_logs` and queues the stored files of every export and import for deletion.
 
 **Why:** the user's decision (2026-12-29). The CLI already carries schemas and translation values between spaces, and a zip
 per module could never move a whole space. The full export needs a format of its own; the code of this one is in the git history (tag `v5.2.0`)
 if it helps.
+
+## Why no tasks
+
+A queue is worth its cost for work that takes minutes and must go on without anyone watching. One by one, no kind needed that
+any more (the user's decisions, 2026-12-29):
+
+| Was a task | Is now |
+|---|---|
+| Zip exports and imports | Removed (above) |
+| Regenerate Metadata | Read again by the server itself when the extraction changes ([Assets](../features/spaces/assets.md)) |
+| Translate Locale | Small saved steps the browser asks for ([Translate Locale](../features/spaces/translations.md#translate-locale)) |
+| Import of one locale | One request: 50,000 keys are compared and written in about two seconds |
+
+An import is also better in its dialog: the changes are shown before they are saved, and the mistakes of a file at once, instead of in the
+log of a failed task. What is lost is the history: who imported what, and the file. The full space export will need a runner
+again ([Space export and backups](space-export-backup.md)).
 
 ## Why Contents and Assets are not here
 

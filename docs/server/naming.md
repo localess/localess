@@ -36,11 +36,11 @@ Other files: `<name>.transformer.ts` with `to<Model>(entity)` functions (`toSpac
   | A domain action | its verb | `publish`, `rename`, `move`, `setDefaultLocale`, `cancel`, `regenerate` |
   | A count | `count` | `GET /contents/count` |
 
-  The web's service for the controller (`AssetController` → `AssetService`, a sub-entity's own: `TaskLogController` →
-  `TaskLogService`) calls each endpoint through a method of the same name too
+  The web's service for the controller (`AssetController` → `AssetService`, a sub-entity's own: `WebhookLogController` →
+  `WebhookLogService`) calls each endpoint through a method of the same name too
   ([frontend-architecture.md](../frontend-architecture.md#core-module)).
 - **Why:** the scaffold every NestJS developer knows; one name across the layers, so a route is followed by name.
-- **Example:** `modules/tasks/controllers/task.controller.ts` and `services/task.service.ts`.
+- **Example:** `modules/webhooks/controllers/webhook.controller.ts` and `services/webhook.service.ts`.
 - **Don't:** `list`, `get`, `delete`, `page`, `getById`, or a bare noun (`logs`, `folders`). A sub-entity's methods
   are the plain ones on its own controller (`SpaceEnvironmentController.remove`), not `removeEnvironment` on the
   parent's.
@@ -115,20 +115,18 @@ Other files: `<name>.transformer.ts` with `to<Model>(entity)` functions (`toSpac
   `export type X = z.infer<typeof zX>`: `zSpaceCreate` / `SpaceCreate`, `zSpacePageable` / `SpacePageable`. The
   server validates with `zX` (`@localess/shared/zod`); the web types its body with `X` (`@localess/shared`, type only,
   so it never loads zod). The constants both sides need (`SPACE_SORT_FIELDS`, `PASSWORD_MIN_LENGTH`) live in the
-  entity's `.model.ts`, and a name that is already a domain model is never reused (`TaskTranslationImport` is the import task,
-  so the import request is `TaskImportCreate`).
+  entity's `.model.ts`, and a name that is already a domain model is never reused.
 - **Rule, unknown fields:** a body schema is `z.strictObject` (an unknown field is a 400 that names it, not a field
   dropped in silence); a query schema is `z.object` (a link may carry parameters of its own: a cache-buster, a
   tracking tag). A field kept for clients of an older build is listed in the schema, as `content.zod.ts` does with
-  `assets` / `links` / `references`, never let through by loose parsing. Every App API body; the file an import
-  reads (`zTranslationFlatFile`) and the v1 Management API (`zTranslationValuesCreate`, …) keep their own.
+  `assets` / `links` / `references`, never let through by loose parsing. Every App API body; the v1 Management API (`zTranslationValuesCreate`, …) keep their own.
 - **Rule, by what the route does** (the entity is the controller's, a sub-entity included):
 
   | Route | Model | Example |
   |---|---|---|
-  | Create (`POST`, method `create`) | `<Entity>Create` | `SpaceCreate`, `SpaceLocaleCreate`, `TaskCreate` |
+  | Create (`POST`, method `create`) | `<Entity>Create` | `SpaceCreate`, `SpaceLocaleCreate`, `WebhookCreate` |
   | Update (`PATCH`, or `PUT` replacing it, method `update`) | `<Entity>Update` | `SpaceUpdate`, `SpaceEnvironmentUpdate`, `MeUpdate` |
-  | An action (any other write) | `<Entity><Action>` | `SpaceLocaleMove`, `SpaceDefaultLocaleUpdate`, `SchemaRename`, `UserStatusUpdate`, `TaskImportCreate`, `AuthLogin` |
+  | An action (any other write) | `<Entity><Action>` | `SpaceLocaleMove`, `SpaceDefaultLocaleUpdate`, `SchemaRename`, `UserStatusUpdate`, `TranslationImport`, `AuthLogin` |
   | A list | `<Entity>Pageable` | `SpacePageable` |
 
 - **Why:** one definition for the server's validation and the web's body: a field added on one side is a compile
@@ -163,4 +161,4 @@ Other files: `<name>.transformer.ts` with `to<Model>(entity)` functions (`toSpac
   `defaultLocale` and `spaceLocales`; the sidebar `SpaceSummary[]` (`GET /spaces/names`: `{ id, name, role }`, the caller's role there); the Visual Editor `IdNameUrl[]`
   (`GET /spaces/:spaceId/environments/names`).
 - **Don't:** a computed field for the web's convenience (`importStatus`, `legacyId`, a flattened `locales`).
-- **Reworked so far:** spaces, webhooks (`Webhook` answers `hasSecret`, never the secret), users (`User` with `hasPassword`, never the credential), translations, plugins (`UnsplashSearchResult` / `UnsplashRandomResult`: Unsplash's bodies, the rate limit as numbers), tasks (`Task`: `params` typed per kind, `file`, `startedAt` / `finishedAt`, `createdBy` the user who started it; never the worker's lock or heartbeat; progress travels in events, errors in the logs). The other models keep their shapes until their module is reworked.
+- **Reworked so far:** spaces, webhooks (`Webhook` answers `hasSecret`, never the secret), users (`User` with `hasPassword`, never the credential), translations, plugins (`UnsplashSearchResult` / `UnsplashRandomResult`: Unsplash's bodies, the rate limit as numbers). The other models keep their shapes until their module is reworked.

@@ -5,7 +5,7 @@ import { environment as env } from '../../../environments/environment';
 
 /**
  * The browser tab's title: the page's (set by PageTitleStrategy on each navigation), led by an activity while one runs
- * ("42% Translation Export · Localess - Tasks", set by TabActivityService), so either can change without the other.
+ * ("42% Translate Locale · Localess - Contents", set by TabActivityService), so either can change without the other.
  */
 @Injectable({ providedIn: 'root' })
 export class DocumentTitleService {

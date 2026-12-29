@@ -1,7 +1,7 @@
 # Space export and backups (TODO)
 
 > Status: to decide later (2026-10-23), from the Tasks / Import-Export redesign. Related:
-> [Import / Export](import-export.md) · [Tasks](../features/spaces/tasks.md) ·
+> [Import / Export](import-export.md) ·
 > [Import from Firebase](firebase-space-import.md) · [Updates & Backups](../deployment/updates.md#backups)
 
 Two features that look alike and are kept apart on purpose: a **space export** moves a whole space somewhere else, a
@@ -21,10 +21,12 @@ imports are gone too (2026-12-29, [Import / Export](import-export.md)).
 - **One file format:** a `.localess.zip` container with a `manifest.json` (format,
   version, kinds, source space, locales, counts) and the entities as JSON Lines, streamed both ways. Proposed
   from the per-module exports, which used it until 5.2.0 (their code is in the git history); nothing reads it today.
-- **Same job engine as the Tasks:** the same queue and slot (`LOCALESS_TASK_CONCURRENCY`, default 1) and the same
-  rule of one task at a time per space, so a backup or an export never runs in the middle of an import.
-- **Backups are their own feature, not a Task in the UI** (proposed, to confirm): their own page, table and actions,
-  on the shared engine.
+- **It needs a job runner of its own.** The Tasks engine it was to share (queue, progress, one task at a time per space) is
+  removed since nothing used it any more (2026-12-29, [Import / Export](import-export.md#why-no-tasks)). Two starting points: the Firebase import's
+  runner (`apps/server/src/modules/firebase-import/workers/`: stages, cancel, recovery after a restart), or the old engine in the git
+  history (tag `v5.2.0`, `apps/server/src/modules/tasks/`). Still wanted: a backup or an export never runs in the middle of
+  an import of the same space.
+- **Backups are their own feature** (proposed, to confirm): their own page, table and actions, on the same runner.
 
 ## Export vs backup
 
@@ -47,10 +49,10 @@ imports are gone too (2026-12-29, [Import / Export](import-export.md)).
    space is not part of it: the CLI does that for schemas and translations.
 2. **What it holds.** Proposed: locales and the default locale, schemas, translations, contents, assets with their
    files. Left out: API tokens and webhook secrets (credentials never travel in a file), webhooks and environments
-   (their URLs belong to the old install), users and access, task history.
+   (their URLs belong to the old install), users and access.
 3. **Who may export and import.** Import creates a space, so admins; export: admins or developers.
 4. **Size.** With assets an export can be gigabytes: zip64, streamed, never held in memory.
-5. **Retention.** Export files pile up in storage; proposed: expire after 7 days, the task stays in the history as
+5. **Retention.** Export files pile up in storage; proposed: expire after 7 days, the export stays listed as
    *Expired*.
 
 ### Backups

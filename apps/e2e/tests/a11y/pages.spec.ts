@@ -7,6 +7,7 @@ import { AssetsPage } from '../pages/assets.page';
 import { ContentsPage } from '../pages/contents.page';
 import { cancel, dialog, rowMenu, tokenReminder } from '../pages/dialogs';
 import { EnvironmentsPage } from '../pages/environments.page';
+import { chooseFile, jsonFile } from '../pages/files';
 import { LocalesPage } from '../pages/locales.page';
 import { MePage } from '../pages/me.page';
 import { MembersPage } from '../pages/members.page';
@@ -190,6 +191,31 @@ test.describe('Accessibility of dialogs', () => {
           await expect(form.getByRole('button', { name: 'Save' })).toBeEnabled();
           return form;
         }),
+    },
+    {
+      name: 'Translations Import (review)',
+      open: (page, id) =>
+        gotoThen(page, `/features/spaces/${id}/translations`, async () => {
+          const form = await new TranslationsPage(page).openImport();
+          await chooseFile(page, form, jsonFile('en.json', { 'brand.new': 'New' }));
+          await expect(form.getByRole('button', { name: 'Import 1 value' })).toBeEnabled();
+          return form;
+        }),
+    },
+    {
+      name: 'Translations Import (problems)',
+      open: (page, id) =>
+        gotoThen(page, `/features/spaces/${id}/translations`, async () => {
+          const form = await new TranslationsPage(page).openImport();
+          await chooseFile(page, form, jsonFile('en.json', { total: 5 }));
+          await expect(form.getByRole('alert')).toBeVisible();
+          return form;
+        }),
+    },
+    {
+      name: 'Translations Export',
+      open: (page, id) =>
+        gotoThen(page, `/features/spaces/${id}/translations`, () => new TranslationsPage(page).openExportLocale('English')),
     },
     {
       name: 'Add Document',

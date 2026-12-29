@@ -107,8 +107,7 @@ test.describe('Translations → machine translation', () => {
     all = await translationsByKey(api, space.id);
     expect(all.get('has.romanian')?.locales.ro).toBe(stubTranslation('Yes', 'en', 'ro'));
 
-    // Post-check: no task, nothing left in the header, and the list shows them in Romanian.
-    expect(await api.get<{ total: number }>(`/api/app/spaces/${space.id}/tasks`)).toMatchObject({ total: 0 });
+    // Post-check: nothing left in the header, and the list shows them in Romanian.
     await expect(translations.translateLocalePill).toHaveCount(0);
     await translations.filterLocale('Romanian');
     await expect(translations.valueOf('no.romanian.two')).toHaveText(stubTranslation('Two', 'en', 'ro'));

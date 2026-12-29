@@ -1,9 +1,17 @@
 import {
+  isTranslationKey,
+  type NestedTranslations,
+  nestTranslations,
   type Page,
   TRANSLATE_REQUEST_LENGTH,
   TRANSLATE_STEP_SIZE,
   type Translation,
   type TranslationCreate,
+  type TranslationFileFormat,
+  type TranslationImport,
+  type TranslationImportCheck,
+  type TranslationImportCheckResult,
+  type TranslationImportResult,
   type TranslationLocaleUpdate,
   type TranslationNode,
   type TranslationNodePageable,
@@ -49,9 +57,13 @@ export class TranslationService {
 
   /**
    * One locale's draft values as `{ key: value }` (keys in byte order, those without a value left out), for a download
-   * named after the space.
+   * named after the space. `nested`: by the dots of the keys; a key that is also a group is left out (`nestTranslations`).
    */
-  async exportLocale(spaceId: string, locale: string): Promise<{ filename: string; values: Record<string, string> }> {
+  async exportLocale(
+    spaceId: string,
+    locale: string,
+    format: TranslationFileFormat,
+  ): Promise<{ filename: string; values: Record<string, string> | NestedTranslations }> {
     const space = await this.requireSpace(spaceId);
     if (!space.spaceLocales.some(it => it.localeId === locale))
       throw new BadRequestException(`Locale ${locale} is not in the space locales.`);
@@ -59,7 +71,37 @@ export class TranslationService {
     for (const row of await this.translationRepository.findAllInByteOrder(spaceId)) {
       if (row.locales[locale]) values[row.key] = row.locales[locale];
     }
-    return { filename: `${toFileName(space.name)}-${locale}.json`, values };
+    return { filename: `${toFileName(space.name)}-${locale}.json`, values: format === 'nested' ? nestTranslations(values).nested : values };
+  }
+
+  /**
+   * What importing these texts would change: keys with another text, keys without one (or not in the space at all), and
+   * new keys that break the key rule. Writes nothing; the space can change before the import, which decides again.
+   */
+  async checkImport(spaceId: string, input: TranslationImportCheck): Promise<TranslationImportCheckResult> {
+    requireSpaceLocales(await this.requireSpace(spaceId), [input.locale]);
+    const current = await this.translationRepository.findLocaleValues(spaceId, input.locale);
+    const result: TranslationImportCheckResult = { changed: [], added: [], invalid: [] };
+    for (const [key, text] of Object.entries(input.values)) {
+      const value = current.get(key);
+      if (value === undefined && !isTranslationKey(key)) result.invalid.push(key);
+      else if (!value) result.added.push(key);
+      else if (value !== text) result.changed.push({ key, value });
+    }
+    return result;
+  }
+
+  /**
+   * One locale's texts, all or none: keys the space doesn't have are created, and a key with another text gets the new one
+   * only with `replace`. Nothing is deleted. Refused with the new keys that break the key rule.
+   */
+  async import(spaceId: string, input: TranslationImport): Promise<TranslationImportResult> {
+    requireSpaceLocales(await this.requireSpace(spaceId), [input.locale]);
+    const current = await this.translationRepository.findLocaleValues(spaceId, input.locale);
+    const invalid = Object.keys(input.values).filter(key => !current.has(key) && !isTranslationKey(key));
+    if (invalid.length) throw new BadRequestException(`Invalid translation keys: ${invalid.join(', ')}`);
+    const result = await this.translationRepository.importLocale(spaceId, input.locale, input.values, input.replace);
+    return result.added || result.replaced ? this.changed(spaceId, result) : result;
   }
 
   /** One page of the list, filtered; by key unless sorted otherwise. */

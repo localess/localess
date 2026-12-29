@@ -128,7 +128,7 @@ Lambda function do, but neither fits:
 
 | | Why not |
 |---|---|
-| Lambda functions | Requests of 6 MB at most, and the process is frozen between requests, which stops background tasks and live updates |
+| Lambda functions | Requests of 6 MB at most, and the process is frozen between requests, which stops background work and live updates |
 | [Lambda Web Functions](https://docs.aws.amazon.com/lambda/latest/dg/web-functions.html) (since October 2026) | They run a normal Node.js server and stream both ways, so they come close. But see below |
 
 What stands in the way with Web Functions
@@ -138,7 +138,7 @@ What stands in the way with Web Functions
   needs ffmpeg and Perl, which would have to go into that .zip.
 - **Fixed size:** 2 vCPU, 2 GB of memory and 512 MB of temp folder. A larger video gets no size, duration or thumbnail.
 - **15 minutes per request** at most (30 seconds unless set), for uploads and downloads too.
-- **They may be removed at any time**, with one second to finish. A running task would be cut off.
+- **They may be removed at any time**, with one second to finish. A running import from Firebase would be cut off.
 - **Several at once.** The number can't be limited to one, and each opens its own database connections.
 - **Your own domain** needs CloudFront in front.
 

@@ -8,7 +8,7 @@ container and passes requests on. What to know before choosing it:
 - **Cloudflare has no Postgres of its own.** You need one elsewhere that is reachable over the Internet, so queries take
   longer than inside one cloud. [Hyperdrive](#hyperdrive) is not a database, and can't be used.
 - **A container may be stopped at any time**, for example when Cloudflare restarts a server. The next request starts it
-  again, but a running task fails.
+  again, but a running import from Firebase fails.
 - **Uploads are limited** to 100 MB on the Free and Pro plan ([Large files](cloud.md#large-files)).
 - CPU is billed only while it is used, memory while the container runs.
 

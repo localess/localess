@@ -1,5 +1,4 @@
 import { inject, Injectable } from '@angular/core';
-import { TaskProgress } from '@localess/shared';
 import { Observable, share } from 'rxjs';
 
 import { TabPresenceService } from './tab-presence.service';
@@ -9,11 +8,7 @@ export interface ChangeEvent {
   spaceId: string | null;
   entity: string;
   id?: string;
-  /** `progress`: a running task's live state, not a change of its row (nothing to read again). */
-  op: 'created' | 'updated' | 'deleted' | 'progress';
-  /** A task's kind (`tasks` and `task_logs` events). */
-  kind?: string;
-  progress?: TaskProgress;
+  op: 'created' | 'updated' | 'deleted';
 }
 
 /** Emitted after the stream reconnects: events sent while disconnected are lost, so everything refetches. */
@@ -49,9 +44,7 @@ export class ChangeEventsService {
           };
           source.addEventListener('change', message => {
             try {
-              const event = JSON.parse((message as MessageEvent<string>).data) as ChangeEvent;
-              if (event.op === 'progress') this.presence.serverActive();
-              subscriber.next(event);
+              subscriber.next(JSON.parse((message as MessageEvent<string>).data) as ChangeEvent);
             } catch {
               // ignore malformed events
             }

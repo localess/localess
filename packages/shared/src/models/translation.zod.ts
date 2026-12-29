@@ -9,6 +9,7 @@ import {
   TRANSLATION_STATUSES,
   TRANSLATION_VALUE_MAX_LENGTH,
 } from './translation.model.js';
+import { TRANSLATION_FILE_FORMATS } from './translation-file.js';
 
 /** A key a translation is created with or renamed to (`isTranslationKey`). */
 export const zTranslationKey = z.string().refine(isTranslationKey, {
@@ -19,9 +20,6 @@ export const zTranslationValue = z.string().max(TRANSLATION_VALUE_MAX_LENGTH);
 
 // The keys of files and pushes may name existing translations, so the key rule is checked only for the ones created.
 // Pushes stay tolerant (not strict): a CLI of another version may send a field this one doesn't know.
-
-/** A key-value JSON file, exported or imported: one locale's values by key. */
-export const zTranslationFlatFile = z.record(z.string(), zTranslationValue);
 
 // The Management API's translation actions: explicit keys, one operation each. A value is never empty: an empty one would
 // be stored, then left out of the stored-values read, so the CLI would try to fill it again on every run.
@@ -72,6 +70,18 @@ export const zTranslationTranslate = z.strictObject({
   after: z.uuid().optional(),
 });
 export type TranslationTranslate = z.infer<typeof zTranslationTranslate>;
+
+/** `GET …/translations/export/:locale`: `?format=flat` (the default) or `nested` (`nestTranslations`). */
+export const zTranslationExportQuery = z.object({ format: z.enum(TRANSLATION_FILE_FORMATS).default('flat') });
+export type TranslationExportQuery = z.infer<typeof zTranslationExportQuery>;
+
+/** `POST …/translations/import/check`: one locale's texts by key (`readTranslationFile`), compared with the space. */
+export const zTranslationImportCheck = z.strictObject({ locale: z.string().min(1).max(64), values: zTranslationActionValues });
+export type TranslationImportCheck = z.infer<typeof zTranslationImportCheck>;
+
+/** `POST …/translations/import`: the same, saved. `replace`: also where the locale has another text; else only where it has none. */
+export const zTranslationImport = zTranslationImportCheck.extend({ replace: z.boolean() });
+export type TranslationImport = z.infer<typeof zTranslationImport>;
 
 /** `PUT …/translations/:id/key`. */
 export const zTranslationRename = z.strictObject({ key: zTranslationKey });

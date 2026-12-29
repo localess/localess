@@ -1,13 +1,9 @@
-import { randomBytes } from 'node:crypto';
-import { readdir } from 'node:fs/promises';
-import { join } from 'node:path';
-
 import { SchemaFieldKind, TokenType } from '@localess/shared';
 import { eq } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { newUuid } from '../src/infra/database/id.js';
-import { schemas, taskLogs, tasks, tokens, webhookLogs, webhooks } from '../src/infra/database/schema.js';
+import { schemas, tokens, webhookLogs, webhooks } from '../src/infra/database/schema.js';
 import { EventService } from '../src/infra/events/event.service.js';
 import { SECRET_BOX, type SecretBox } from '../src/infra/secrets/secret-box.js';
 import { WebhookLogCleanupService } from '../src/modules/webhooks/services/webhook-log-cleanup.service.js';
@@ -15,22 +11,7 @@ import { newApiToken } from '../src/shared/utils/api-token-format.js';
 import { openWebhookHeaders, openWebhookSecret } from '../src/shared/utils/webhook-secrets.js';
 import { S1, S2, UUID_V7 } from './ids.js';
 import { tokenRow } from './seed.js';
-import { api, createTestApp, insertSpace, login, TestApp, userWithAccess, XHR } from './test-app.js';
-
-function multipart(fields: Record<string, string>, file: { filename: string; bytes: Buffer }) {
-  const boundary = `----localess${randomBytes(8).toString('hex')}`;
-  const parts: Buffer[] = Object.entries(fields).map(([name, value]) =>
-    Buffer.from(`--${boundary}\r\nContent-Disposition: form-data; name="${name}"\r\n\r\n${value}\r\n`),
-  );
-  parts.push(
-    Buffer.from(
-      `--${boundary}\r\nContent-Disposition: form-data; name="file"; filename="${file.filename}"\r\nContent-Type: application/zip\r\n\r\n`,
-    ),
-    file.bytes,
-    Buffer.from(`\r\n--${boundary}--\r\n`),
-  );
-  return { payload: Buffer.concat(parts), contentType: `multipart/form-data; boundary=${boundary}` };
-}
+import { api, createTestApp, insertSpace, TestApp, userWithAccess } from './test-app.js';
 
 /** Polls until `check` passes (events travel through LISTEN/NOTIFY, so effects are asynchronous). */
 async function eventually(check: () => Promise<void>, timeoutMs = 3000): Promise<void> {
@@ -45,28 +26,18 @@ async function eventually(check: () => Promise<void>, timeoutMs = 3000): Promise
   }
 }
 
-describe('app API: tokens, webhooks, tasks', () => {
+describe('app API: tokens, webhooks', () => {
   let t: TestApp;
-  let admin: ReturnType<typeof api>;
   let manager: ReturnType<typeof api>;
-  let exporter: ReturnType<typeof api>;
-  let editor: ReturnType<typeof api>;
-  let exporterCookie: string;
   let nobody: ReturnType<typeof api>;
 
   beforeAll(async () => {
-    // These pin the API; task processing has its own tests (test/tasks.test.ts).
-    t = await createTestApp({ LOCALESS_TASK_WORKER: 'false' });
+    t = await createTestApp();
     await insertSpace(t.db, { id: S1, name: 'S', locales: [{ id: 'en', name: 'English' }], defaultLocale: { id: 'en', name: 'English' } });
     await t.db
       .insert(schemas)
       .values({ id: newUuid(), spaceId: S1, name: 'page', type: 'root', fields: [{ name: 'title', kind: SchemaFieldKind.TEXT }] });
-    admin = api(t, await userWithAccess(t, 'admin@example.com', { role: 'admin' }));
     manager = api(t, await userWithAccess(t, 'manager@example.com', { role: 'space_admin' }));
-    // A developer: import and export.
-    exporterCookie = await userWithAccess(t, 'exporter@example.com', { role: 'developer' });
-    editor = api(t, await userWithAccess(t, 'editor@example.com', { role: 'editor' }));
-    exporter = api(t, exporterCookie);
     nobody = api(t, await userWithAccess(t, 'nobody@example.com', { role: 'viewer' }));
   });
 
@@ -424,98 +395,6 @@ describe('app API: tokens, webhooks, tasks', () => {
         [{ spaceId: S1, entity: 'webhooks', id: hook.id, op: 'deleted' }, expect.anything()],
       ]);
       publish.mockRestore();
-    });
-  });
-
-  describe('tasks', () => {
-    const base = `/api/app/spaces/${S1}/tasks`;
-
-    it('has no way to start a task but an import, and only for the roles that may', async () => {
-      for (const user of [admin, editor, nobody]) expect((await user.post(base, { kind: 'translation_translate' })).statusCode).toBe(404);
-      for (const user of [editor, nobody]) expect((await user.post(`${base}/import`, {})).statusCode).toBe(403);
-    });
-
-    it('stores an import upload as the task file, downloadable with the session', async () => {
-      const json = Buffer.from('{"greeting":"Hallo"}');
-      const body = multipart(
-        { kind: 'translation_import', type: 'translation-json-flat', locale: 'de' },
-        { filename: 'de.json', bytes: json },
-      );
-      const response = await t.request({
-        method: 'POST',
-        url: `${base}/import`,
-        headers: { ...XHR, cookie: exporterCookie, 'content-type': body.contentType },
-        payload: body.payload,
-      });
-      expect(response.statusCode, response.body).toBe(201);
-      const task = response.json();
-      expect(task).toMatchObject({ kind: 'translation_import', file: { name: 'de.json', size: json.length } });
-      expect(task).not.toHaveProperty('lockedBy');
-      // Who started it, also when it is read again.
-      expect(task.createdBy).toMatchObject({ email: 'exporter@example.com' });
-      expect((await exporter.get(`${base}/${task.id}`)).json().createdBy).toMatchObject({ email: 'exporter@example.com' });
-
-      const download = await exporter.get(`${base}/${task.id}/download`);
-      expect(download.statusCode).toBe(200);
-      expect(download.headers['content-disposition']).toContain('attachment');
-      expect(download.headers['content-type']).toContain('application/json');
-      expect(download.rawPayload.equals(json)).toBe(true);
-
-      expect(
-        (
-          await t.request({
-            method: 'POST',
-            url: `${base}/import`,
-            headers: { ...XHR, cookie: await login(t, 'editor@example.com', 'secret1'), 'content-type': body.contentType },
-            payload: body.payload,
-          })
-        ).statusCode,
-      ).toBe(403);
-    });
-
-    it('lists newest first, with logs in order', async () => {
-      const older = newUuid();
-      await t.db.insert(tasks).values({
-        ...{ id: older, spaceId: S1, status: 'finished', createdAt: new Date('2026-01-01') },
-        ...{ kind: 'translation_import', params: { type: 'translation-json-flat', locale: 'en' } },
-      });
-      const list = (await exporter.get(base)).json().items;
-      expect(list.map((it: { id: string }) => it.id)).toEqual([expect.not.stringContaining(older), older]);
-      // An editor starts no task, so it reads none.
-      expect((await editor.get(base)).statusCode).toBe(403);
-      await t.db.insert(taskLogs).values([
-        { id: newUuid(), taskId: list[0].id, level: 'info', message: 'first' },
-        { id: newUuid(), taskId: list[0].id, level: 'info', message: 'second' },
-      ]);
-      expect((await exporter.get(`${base}/${list[0].id}/logs`)).json().map((it: { message: string }) => it.message)).toEqual([
-        'first',
-        'second',
-      ]);
-      expect(list[0].id).toMatch(UUID_V7);
-      for (const log of (await exporter.get(`${base}/${list[0].id}/logs`)).json()) expect(log.id).toMatch(UUID_V7);
-      expect((await exporter.get(`${base}/not-a-uuid/logs`)).statusCode).toBe(404);
-      expect((await exporter.get(`${base}/${older}/download`)).statusCode).toBe(404);
-      expect((await editor.get(`${base}/${list[0].id}`)).statusCode).toBe(403);
-    });
-
-    it('answers 404 for a malformed or unknown space, and for the logs of an unknown task', async () => {
-      const unknown = `/api/app/spaces/${newUuid()}/tasks`;
-      expect((await exporter.get('/api/app/spaces/not-a-uuid/tasks')).statusCode).toBe(404);
-      expect((await exporter.get(unknown)).statusCode).toBe(404);
-      expect((await exporter.get(`${unknown}/${newUuid()}/logs`)).statusCode).toBe(404);
-      expect((await exporter.get(`${base}/${newUuid()}/logs`)).statusCode).toBe(404);
-    });
-
-    it('deletes with the role the kind names, removing logs and files', async () => {
-      const list = (await admin.get(base)).json().items;
-      const imported = list.find((it: { kind: string }) => it.kind === 'translation_import');
-      expect((await editor.delete(`${base}/${imported.id}`)).statusCode).toBe(403);
-      // Queued: refused until it ends (the worker is off here, so it ends by hand).
-      expect((await exporter.delete(`${base}/${imported.id}`)).statusCode).toBe(409);
-      await t.db.update(tasks).set({ status: 'error' }).where(eq(tasks.id, imported.id));
-      expect((await exporter.delete(`${base}/${imported.id}`)).statusCode).toBe(204);
-      expect(await t.db.select().from(taskLogs)).toEqual([]);
-      expect(await readdir(join(t.storageDir, `spaces/${S1}/tasks`))).toEqual([]);
     });
   });
 });

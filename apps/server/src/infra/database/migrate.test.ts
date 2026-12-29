@@ -29,8 +29,6 @@ const EXPECTED_TABLES = [
   'space_members',
   'spaces',
   'storage_deletions',
-  'task_logs',
-  'tasks',
   'temporary_tokens',
   'tokens',
   'translation_snapshots',
@@ -118,27 +116,20 @@ describe('migrateDatabase', () => {
     await expect(pool.query(`update users set role = 'translator'`)).rejects.toThrow(/users_role_check/);
   });
 
-  it('removes the zip, metadata and Translate Locale tasks of 5.2, queues the zip files for deletion and keeps every other task', async () => {
+  it('drops the tasks of 5.2 with their logs and queues the files of its exports and imports for deletion', async () => {
     await migrateTo(3);
     await pool.query(`insert into spaces (id, name, default_locale_id) values ($1, 'S', 'en')`, [A]);
     const task = (n: number) => `00000000-0000-7000-8000-0000000000e${n}`;
-    const old: [kind: string, status: string, params: object | null][] = [
-      ['schema_export', 'finished', null],
-      ['schema_import', 'error', null],
-      ['translation_export', 'in_progress', null],
-      ['translation_import', 'queued', { type: 'translation-full' }],
-      ['translation_import', 'finished', { type: 'translation-json-flat', locale: 'en' }],
-      ['translation_translate', 'finished', { type: 'translation-translate', sourceLocale: 'en', targetLocale: 'de', overwrite: false }],
-      ['asset_regen_metadata', 'finished', null],
+    const old: [kind: string, status: string][] = [
+      ['schema_export', 'finished'],
+      ['schema_import', 'error'],
+      ['translation_export', 'in_progress'],
+      ['translation_import', 'queued'],
+      ['asset_regen_metadata', 'finished'],
+      ['translation_translate', 'finished'],
     ];
-    for (const [i, [kind, status, params]] of old.entries()) {
-      await pool.query(`insert into tasks (id, space_id, kind, status, params) values ($1, $2, $3, $4, $5)`, [
-        task(i),
-        A,
-        kind,
-        status,
-        params,
-      ]);
+    for (const [i, [kind, status]] of old.entries()) {
+      await pool.query(`insert into tasks (id, space_id, kind, status) values ($1, $2, $3, $4)`, [task(i), A, kind, status]);
       await pool.query(`insert into task_logs (id, task_id, level, message) values ($1, $2, 'info', 'started')`, [
         `00000000-0000-7000-8000-0000000000f${i}`,
         task(i),
@@ -147,14 +138,9 @@ describe('migrateDatabase', () => {
 
     await migrateDatabase(pool);
 
-    const ids = async (query: string) => (await pool.query<{ id: string }>(query)).rows.map(it => it.id);
-    expect(await ids('select id from tasks order by id')).toEqual([task(4)]);
-    expect(await ids('select task_id as id from task_logs order by task_id')).toEqual([task(4)]);
+    expect(await tables()).toEqual(EXPECTED_TABLES);
     const { rows } = await pool.query('select prefix, space_id, not_before <= now() as due from storage_deletions order by prefix');
     expect(rows).toEqual([0, 1, 2, 3].map(n => ({ prefix: `spaces/${A}/tasks/${task(n)}/`, space_id: A, due: true })));
-    for (const kind of ['schema_export', 'asset_regen_metadata', 'translation_translate']) {
-      await expect(pool.query(`update tasks set kind = $1`, [kind])).rejects.toThrow(/tasks_kind_check/);
-    }
   });
 
   it('marks the metadata of 5.2 as read by version 1, but for assets from Firebase and those without any', async () => {
@@ -280,17 +266,10 @@ describe('migrateDatabase', () => {
       `insert into content_snapshots (space_id, content_id, version, locale, data, built_at) values ($1, '00000000-0000-7000-8000-0000000000c1', 'published', 'en', '{}', now())`,
       [A],
     );
-    await pool.query(
-      `insert into tasks (id, space_id, kind, status) values ('00000000-0000-7000-8000-0000000000e1', $1, 'translation_import', 'queued')`,
-      [A],
-    );
-    await pool.query(
-      `insert into task_logs (id, task_id, level, message) values ('00000000-0000-7000-8000-0000000000e2', '00000000-0000-7000-8000-0000000000e1', 'info', 'started')`,
-    );
 
     await pool.query(`delete from spaces where id = $1`, [A]);
 
-    for (const table of ['space_locales', 'contents', 'content_snapshots', 'tasks', 'task_logs']) {
+    for (const table of ['space_locales', 'contents', 'content_snapshots']) {
       const { rows } = await pool.query(`select count(*)::int as n from ${table}`);
       expect(rows[0].n, table).toBe(0);
     }

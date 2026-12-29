@@ -2,10 +2,16 @@ import {
   ANY_ROLE,
   CONTENT_WRITERS,
   DEVELOPERS,
+  type NestedTranslations,
   type Page,
   SPACE_ADMINS,
   type Translation,
   type TranslationCreate,
+  type TranslationExportQuery,
+  type TranslationImport,
+  type TranslationImportCheck,
+  type TranslationImportCheckResult,
+  type TranslationImportResult,
   type TranslationLocaleUpdate,
   type TranslationNode,
   type TranslationNodePageable,
@@ -17,6 +23,9 @@ import {
 } from '@localess/shared';
 import {
   zTranslationCreate,
+  zTranslationExportQuery,
+  zTranslationImport,
+  zTranslationImportCheck,
   zTranslationLocaleUpdate,
   zTranslationNodePageable,
   zTranslationPageable,
@@ -67,17 +76,40 @@ export class TranslationController {
     return this.translationService.findLabels(spaceId);
   }
 
-  /** One locale's draft values as a `{ key: value }` JSON download (no task: it is read-only and small). */
+  /** One locale's draft values as a JSON download: `{ key: value }`, or nested by the dots of the keys (`?format=nested`). */
   @Get('export/:locale')
   @RequireRole(DEVELOPERS)
   async exportLocale(
     @Param('spaceId', UuidParamPipe) spaceId: string,
     @Param('locale') locale: string,
+    @Query({ schema: zTranslationExportQuery }) query: TranslationExportQuery,
     @Res({ passthrough: true }) reply: FastifyReply,
-  ): Promise<Record<string, string>> {
-    const { filename, values } = await this.translationService.exportLocale(spaceId, locale);
+  ): Promise<Record<string, string> | NestedTranslations> {
+    const { filename, values } = await this.translationService.exportLocale(spaceId, locale, query.format);
     void reply.header('content-disposition', buildContentDisposition(filename, true)).header('cache-control', 'private, no-store');
     return values;
+  }
+
+  /** What importing one locale's texts would change; writes nothing. */
+  @Post('import/check')
+  @HttpCode(200)
+  @RequireRole(DEVELOPERS)
+  checkImport(
+    @Param('spaceId', UuidParamPipe) spaceId: string,
+    @Body({ schema: zTranslationImportCheck }) body: TranslationImportCheck,
+  ): Promise<TranslationImportCheckResult> {
+    return this.translationService.checkImport(spaceId, body);
+  }
+
+  /** One locale's texts, all or none; nothing is deleted. */
+  @Post('import')
+  @HttpCode(200)
+  @RequireRole(DEVELOPERS)
+  import(
+    @Param('spaceId', UuidParamPipe) spaceId: string,
+    @Body({ schema: zTranslationImport }) body: TranslationImport,
+  ): Promise<TranslationImportResult> {
+    return this.translationService.import(spaceId, body);
   }
 
   @Get(':translationId')

@@ -83,7 +83,7 @@ gcloud run deploy localess --image=ghcr.io/localess/localess:$VERSION --region=$
   --allow-unauthenticated
 ```
 
-- `--no-cpu-throttling` is needed in **both** modes: imports and other tasks, webhooks and mails run between requests, and
+- `--no-cpu-throttling` is needed in **both** modes: imports from Firebase, webhooks and mails run between requests, and
   Cloud Run otherwise stops the CPU there.
 - `--timeout=3600` lets the live-update connection stay open for an hour, the most Cloud Run allows. The browser then
   connects again by itself.

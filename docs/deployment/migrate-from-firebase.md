@@ -45,7 +45,7 @@ Spaces move one at a time from a running Firebase-era Localess environment, from
      that same asset, so the contents using it keep working. (A cut file: upload it as a new asset.)
 7. Revoke the migration token in the Firebase environment when you are done.
 
-Not imported: users, global settings, published snapshots (publish again), webhook logs, tasks.
+Not imported: users, global settings, published snapshots (publish again), webhook logs, task history.
 
 Firebase spelled kinds, types and asset file types in upper case (`ROOT`, `RICH_TEXT`, `DOCUMENT`, `LINK`, `FILE`, `IMAGE`); the import writes them in
 lower case (`root`, `richtext`, `document`, `link`, `file`, `image`).

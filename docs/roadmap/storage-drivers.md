@@ -5,7 +5,7 @@
 > [Backups](../deployment/updates.md#backups) · [Assets](../features/spaces/assets.md) ·
 > [CDN caching](../cdn-caching.md) · [Firebase migration plan](firebase-to-nestjs-postgres.md) (open decision 1)
 
-Every binary (asset originals, their thumbnails and previews, task archives) goes through one interface,
+Every binary (asset originals, their thumbnails and previews) goes through one interface,
 `StorageDriver` (`apps/server/src/infra/storage/storage.driver.ts`). A folder on the server's disk was its only
 implementation: an install on a platform without a persistent disk could not keep its files, and several instances
 needed a shared filesystem (NFS). This page is why the other drivers are as they are; how to set them up is in

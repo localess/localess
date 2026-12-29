@@ -2,7 +2,9 @@ import { describe, expect, it } from 'vitest';
 
 import { isTranslationKey, TRANSLATION_VALUE_MAX_LENGTH } from './translation.model.js';
 import {
-  zTranslationFlatFile,
+  zTranslationExportQuery,
+  zTranslationImport,
+  zTranslationImportCheck,
   zTranslationKeysDelete,
   zTranslationValue,
   zTranslationValuesCreate,
@@ -55,9 +57,32 @@ describe('zTranslationValue', () => {
     expect(zTranslationValue.safeParse('x'.repeat(TRANSLATION_VALUE_MAX_LENGTH + 1)).success).toBe(false);
   });
 
-  it('is the limit of every value in import files and the Management API actions', () => {
+  it('is the limit of every value in imports and the Management API actions', () => {
     const long = 'x'.repeat(TRANSLATION_VALUE_MAX_LENGTH + 1);
-    expect(zTranslationFlatFile.safeParse({ k: long }).success).toBe(false);
+    expect(zTranslationImportCheck.safeParse({ locale: 'en', values: { k: long } }).success).toBe(false);
     expect(zTranslationValuesCreate.safeParse({ values: { k: long } }).success).toBe(false);
+  });
+});
+
+describe('zTranslationImportCheck / zTranslationImport', () => {
+  it('takes a locale and its texts, keys whatever their form; the import also whether to replace', () => {
+    const check = { locale: 'en', values: { 'nav.home': 'Home', 'legacy key': 'Old' } };
+    expect(zTranslationImportCheck.safeParse(check).success).toBe(true);
+    expect(zTranslationImport.safeParse({ ...check, replace: false }).success).toBe(true);
+    expect(zTranslationImport.safeParse(check).success).toBe(false);
+  });
+
+  it('refuses an empty text, a text that is no string, and no locale', () => {
+    for (const body of [{ locale: 'en', values: { k: '' } }, { locale: 'en', values: { k: 1 } }, { values: { k: 'v' } }]) {
+      expect(zTranslationImportCheck.safeParse(body).success).toBe(false);
+    }
+  });
+});
+
+describe('zTranslationExportQuery', () => {
+  it('is flat unless asked for nested', () => {
+    expect(zTranslationExportQuery.parse({})).toEqual({ format: 'flat' });
+    expect(zTranslationExportQuery.parse({ format: 'nested' })).toEqual({ format: 'nested' });
+    expect(zTranslationExportQuery.safeParse({ format: 'csv' }).success).toBe(false);
   });
 });

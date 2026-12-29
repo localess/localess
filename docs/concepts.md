@@ -4,7 +4,7 @@
 
 ## Space
 
-A **Space** is the top-level workspace and the root of all data in Localess. Every resource (content, translation, schema, asset, task, token) belongs to exactly one Space.
+A **Space** is the top-level workspace and the root of all data in Localess. Every resource (content, translation, schema, asset, token) belongs to exactly one Space.
 
 ```
 Postgres: spaces (id)
@@ -187,17 +187,6 @@ The CDN endpoint (`/api/cdn/v1/spaces/:spaceId/assets/:assetId`) supports:
 
 ---
 
-## Task
-
-A **Task** is a background job (a translation import). The `tasks` table is the queue: the server's `TaskWorker` claims the oldest `queued` task and runs it (see [Tasks](features/spaces/tasks.md)).
-
-```
-Postgres: tasks (id), task_logs (task_id)
-Storage:  spaces/{spaceId}/tasks/{taskId}/{name}     ← the uploaded file of an import
-```
-
----
-
 ## Token
 
 An API token (`tokens` table; the `token` column is the secret, null for a management token, kept only as its `token_hash`; `id` a UUIDv7) grants programmatic access to the CDN API or the Management API. See [Auth Tokens](auth-tokens.md) for the full permission model.
@@ -225,8 +214,6 @@ spaces                            default_locale_id
   translation_snapshots (space_id, version, locale)
   schemas           (id)
   assets            (space_id, id)
-  tasks             (id)
-    task_logs
   tokens            (id)
   temporary_tokens  (id)                    links the app opens, for an hour
   webhooks          (id)
@@ -240,7 +227,6 @@ Storage (a folder, or the bucket of `LOCALESS_STORAGE_URL`) holds only binaries,
 ```
 spaces/{spaceId}/assets/{assetId}/{original_name}
 spaces/{spaceId}/assets/{assetId}/renditions/…
-spaces/{spaceId}/tasks/{taskId}/{name}
 ```
 
 > Every space-owned table references `spaces` with `on delete cascade`, so deleting a Space removes all its rows in one statement; the server then deletes the `spaces/{spaceId}/` storage prefix.

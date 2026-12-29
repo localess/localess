@@ -51,12 +51,16 @@ still running 5.0.0, and going back to an older version. Tell your users to relo
 
 ### Upgrade notes
 
-**5.3.0** removes the zip exports and imports and the Regenerate Metadata button, and Translate Locale runs from the browser. Migration `0003` applies on boot.
+**5.3.0** imports and exports translations in the dialog itself, removes the zip exports and imports and the Regenerate
+Metadata button, and runs Translate Locale from the browser. With nothing left to run as a task, the **Tasks page is
+gone**. Migration `0003` applies on boot.
 
-- **Before the upgrade, download the exports you still need:** the migration deletes every past export and zip import, with
-  its log and its stored file. Imports of a single locale from JSON stay in the history.
-- **Translations → Export and Import** now work on one locale at a time, as key-value JSON. Descriptions and labels are not
-  in that file.
+- **Before the upgrade, download the exports you still need:** the migration deletes the whole history of tasks, every
+  past export and import with its log and its stored file. What was imported or translated stays, of course. A task still waiting or
+  running at the upgrade has to be started again.
+- **Translations → Export and Import** now work on one locale at a time, as flat (`"nav.home": "Home"`) or nested JSON. Import shows
+  what would change before it saves, and takes files of up to 5 MB: larger ones go through the CLI (`localess translation push`) or in
+  several files. Descriptions and labels are not in that file.
 - **Schemas → Export and Import** are gone. Copy schemas to another space with the CLI: `localess schema pull`, then
   `localess schema push`.
 - **`.localess.zip`, `.llt.zip` and `.lls.zip` files can no longer be imported.** Import the ones you still need before the
@@ -64,10 +68,12 @@ still running 5.0.0, and going back to an older version. Tell your users to relo
 - **Assets → Regenerate Metadata** is gone: the server reads images and videos again by itself when an upgrade reads more
   from them. This upgrade does it once for assets imported from Firebase and for images and videos without metadata, in the background; with a
   bucket, each of those files is downloaded once.
-- **Translate Locale** saves its translations step by step while the tab stays open, and can be cancelled. It is no task any more: the
-  migration deletes the past ones from the history (the translations stay), and one still waiting or running at the upgrade has to be started again.
-- **Going back** to 5.2.0 works, but its zip exports and imports, Regenerate Metadata and Translate Locale then fail, and the deleted tasks and files don't come back.
-  Restore the backup if you need them.
+- **Translate Locale** saves its translations step by step while the tab stays open, and can be cancelled.
+- **`LOCALESS_TASK_CONCURRENCY`** does nothing any more: remove it. `LOCALESS_TASK_WORKER` stays, for reading asset
+  metadata again.
+- **Going back** to 5.2.0: restore the backup you took before the upgrade. Without it, 5.2.0 does not start on the upgraded database, unless
+  `LOCALESS_TASK_WORKER=false` is set; it then runs without its imports, exports, Tasks page, Regenerate Metadata and
+  Translate Locale.
 
 **5.2.0** changes what each role may do, and adds roles per space. Migration `0002`
 applies on boot. Nobody gets access to a space they could not open before; some people can do **less** until you change their role, so
@@ -199,7 +205,7 @@ Never copy `pgdata` while the server is running — a file copy of a live Postgr
 consistent backup.
 
 The platform thumbnails and previews (`spaces/*/assets/*/renditions/`) are rebuilt on demand; excluding them makes
-backups smaller. Task files (`spaces/*/tasks/`) are the uploads of past imports.
+backups smaller.
 
 ### Restoring
 

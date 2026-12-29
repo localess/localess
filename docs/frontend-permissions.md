@@ -86,11 +86,7 @@ with it never `@SignedIn()` (`architecture.test.ts`). A handler gets the role it
 code never reads `user.role`.
 
 On a method `@RequireRole` replaces the controller's. No session → `401`; no role in the space → `404`; a role outside the
-list → `403`. Checks that
-depend on the body live in the service: creating or deleting a task needs the roles its `kind` names
-(`modules/tasks/utils/task-roles.ts`: translation import, the only one,
-`DEVELOPERS`). The same map decides what a user reads: the task list
-answers only the kinds the user may start, and another kind's task, logs or file answer 404. The change streams (`/api/app/events`, `/api/app/spaces/:spaceId/events`) send each entity's events to the roles that may read it, except a task's own events (its row, its progress), which reach every role like `GET …/tasks/active`: every screen tells everyone what a task is about to change
+list → `403`. The change streams (`/api/app/events`, `/api/app/spaces/:spaceId/events`) send each entity's events to the roles that may read it
 (`modules/events/utils/event-access.ts`), with the roles the stream was opened with (the global stream sends a `spaces` event by the role in that space); a stream ends when that access changes
 (signed out, disabled, deleted, another global role or space role), so the browser reconnects with the new role or stops on 401
 (`EventStreamService`). CSRF: every non-GET request authenticated by the session cookie must carry
@@ -110,8 +106,7 @@ The role is the one in the URL's space (`SpaceStore.role`: `spaceSelectionGuard`
 outside a space the one of the remembered space, or the global role when there is none; `admin` is never a space role, so
 the admin pages are safe with either. The guard waits until `UserStore.loaded()` (the `GET /api/auth/me` check has answered), so a deep link opened in a new
 tab is decided on the real role; a role outside the list is redirected to `/features`. Every section has its guard:
-Dashboard, Translations, Contents, Assets (`ANY_ROLE`), Schemas (`DEVELOPERS`), Tasks (`DEVELOPERS`; no sidebar item: a task is
-opened from its **View task** link or the toast at its end, see [Tasks](features/spaces/tasks.md)), Settings with its Webhooks
+Dashboard, Translations, Contents, Assets (`ANY_ROLE`), Schemas (`DEVELOPERS`), Settings with its Webhooks
 (`SPACE_ADMINS`), Admin → Users, Admin → Spaces and Admin → Settings (`ADMINS`). The addresses Webhooks had before
 (`/developers/webhooks`) redirect to `/settings/webhooks`.
 
@@ -194,7 +189,6 @@ admins and everyone else with a global role too.
 - `apps/server/src/auth/services/space-access.service.ts` — the only code that turns a user into a role in a space
 - `apps/server/src/modules/spaces/` (`space-member.*`) — a space's members; `shared/data-rules/space-members.ts`: the events of a changed space role
 - `apps/server/src/modules/events/utils/event-access.ts` — who receives which change event
-- `apps/server/src/modules/tasks/utils/task-roles.ts` — the roles of each task kind
 - `apps/server/src/modules/users/` — user management API (admins only)
 - `apps/web/src/app/core/stores/space.store.ts` — the user's spaces with their role in each; `role`, which every check reads
 - `apps/web/src/app/core/stores/user.store.ts` — loads `GET /api/auth/me`, exposes `role`, `isRoleAdmin`, `loaded`

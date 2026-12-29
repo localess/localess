@@ -151,7 +151,7 @@ its id; the first by `position` is the default.
 
 `GET /api/app/spaces/:spaceId/overview` computes the dashboard on every request (any role): counts (locales, translation
 keys, asset files, content documents, schemas), storage (the sum of `assets.size`; files without a size counted apart)
-and translation progress per locale against the number of keys, on the current values. Tasks and the sizes of the
+and translation progress per locale against the number of keys, on the current values. The sizes of the
 published JSON are no longer shown. See [dashboard.md](../features/spaces/dashboard.md).
 
 ## Translations
@@ -163,7 +163,7 @@ translations (id PK, space_id → spaces CASCADE, key unique per space): locales
 | Column / rule | Decision |
 |---|---|
 | `type` | **Dropped**, with `TranslationType`: translations are plain text. `PLURAL` and `ARRAY` (JSON inside the string, no editor, unchecked) had no users. Export files no longer carry `type`; older files with it still import. The Firebase import drops it and keeps the value as stored. |
-| `key` | **One rule** (`isTranslationKey`, `@localess/shared`), checked where a key is created or renamed: App API, the Management API's `translations/:locale/create`, the import task. Existing keys are updated whatever their form; the Firebase import keeps keys as they are. |
+| `key` | **One rule** (`isTranslationKey`, `@localess/shared`), checked where a key is created or renamed: App API, the Management API's `translations/:locale/create`, the import. Existing keys are updated whatever their form; the Firebase import keeps keys as they are. |
 | `locales` values | **At most 10,000 characters** (`TRANSLATION_VALUE_MAX_LENGTH`) on every write path and in the editor. |
 | `labels`, `description` | Keep (empty stored as null). |
 
@@ -208,7 +208,7 @@ The tree is linked by `parent_id` (null: root); see [Content and asset trees](co
 | Paths | **Computed, never stored** (`parent_slug` and `full_slug` are dropped; `shared/queries/content-tree.query.ts`): lists from one map of every folder of the space, a lookup by path segment by segment, a subtree or the ancestors by a recursive query. A rename or move changes one row; it drops the drafts of everything under the item. |
 | Folder moves | Under the contents lock, the target must not be the folder or under it (400 "A folder cannot be moved into itself"). |
 | Firebase import | Rows go in at the root under a placeholder slug, page by page; after the last page the tree is linked by the Firebase paths. A slug used twice under a parent is suffixed, a missing parent folder leaves the item at the root, each with a warning. |
-| Export and import tasks | **Removed** for contents, assets, schemas and whole translations (one locale as JSON stays): a space moves with the full space export ([Import / Export](import-export.md), [Space export and backups](space-export-backup.md)). |
+| Export and import tasks | **Removed**, all of them, with the `tasks` and `task_logs` tables (migration `0003`): one locale of the translations is imported and exported in the request, a space moves with the full space export ([Import / Export](import-export.md), [Space export and backups](space-export-backup.md)). |
 | `data` | **Typed `ContentData`, checked on every write** (`zContentData` in `@localess/shared/zod`): the root and every block carry `_id` and `_schema`, and each value is one of the shapes the editor stores (string, number, boolean, string[], `link` / `reference` / `asset` and their arrays, TipTap JSON, a block, blocks). `PUT …/data` answers 400 naming the path otherwise. The Firebase import brings old data to that shape: a block's legacy `schema` key moves to `_schema`, a root without `_id`/`_schema` gets them, a link without a target gets `_self`, `null`s and empty arrays go, anything else is dropped with a warning. Checking values against the schema's fields is a [To do](#to-do). |
 
 ## Content snapshots
@@ -313,7 +313,7 @@ Renaming a used schema everywhere is a [To do](#to-do).
 
 **Not recorded, for now.** The `updated_by` columns of `contents` and `translations` are dropped (the translation
 detail no longer shows "Updated By"), and `schemas` does not get one. A write path without a user (the CLI push,
-the import task, the Firebase import) could not have filled it, so it was half-true. `firebase_imports.started_by`
+an import, the Firebase import) could not have filled it, so it was half-true. `firebase_imports.started_by`
 stays: it records who started the import.
 
 ## Timestamps
@@ -346,15 +346,14 @@ server-only lists), plus a CHECK built from the same list:
 | `space_members.role` | `SPACE_ROLES` (`USER_ROLES` without `admin`) |
 | `user_credentials.hash_algo` | `HASH_ALGORITHMS` |
 | `contents.kind`, `assets.kind`, `schemas.type` | `ContentKind`, `AssetKind`, `SchemaType` |
-| `tasks.kind`, `tasks.status`, `task_logs.level` | `TaskKind`, `TaskStatus`, `TaskLogLevel` |
 | `tokens.type` | `TokenType` (`public`, `preview`, `management`) |
 | `webhooks.events` | `WebhookEvent` (every element) |
 | `webhook_logs.event`, `webhook_logs.status`, `webhook_logs.error_type`, `firebase_imports.status` | `WebhookEvent`, `WebhookStatus`, `WebhookErrorType`, `FIREBASE_IMPORT_STATUSES` |
 | `translation_snapshots.version`, `content_snapshots.version`, `content_link_snapshots.version` | `SNAPSHOT_VERSIONS` (server) |
 
-**Casing:** lower case, words joined by `_` (`in_progress`, `translation_import`, `partially_translated`), the same value in
+**Casing:** lower case, words joined by `_` (`space_admin`, `partially_translated`), the same value in
 the database, TypeScript and both APIs, never mapped between layers; enum members keep upper-case names
-(`TaskStatus.IN_PROGRESS = 'in_progress'`). Field kinds are one word (`richtext`, `datetime`). Webhook event names
+(`WebhookStatus.SUCCESS = 'success'`). Field kinds are one word (`richtext`, `datetime`). Webhook event names
 (`content.published`) keep their dots: part of the webhook contract. Values Firebase-era Localess wrote in upper case
 (kinds, schema types, asset file types) are lowered by the Firebase import and the old archive import; the
 `kind` of an old archive's `metadata.json` (`SCHEMA`, `TRANSLATION`) is read as written. The public API's
@@ -386,10 +385,8 @@ error codes (`INVALID_ARGUMENT`, `NOT_FOUND`, …) are not one of these columns 
 - **Table names:** singular instead of plural (`space`, `content`, …); `user` is a reserved word in Postgres.
 - **Assets — deleting what content uses:** refuse to delete a file (or a folder with such a file) while contents
   reference it, instead of the warning; decide how the published snapshots count.
-- **Task files through the storage queue:** task files (`spaces/{s}/tasks/{id}`) are still deleted after the commit;
-  move them to `storage_deletions` (owner check against `tasks`) once the application is stable.
-- **Scheduler for the other timers:** the task worker's polling and the Firebase import's recovery check still use
-  `setInterval`; move them to `@nestjs/schedule` like the storage sweeper.
+- **Scheduler for the last timer:** the Firebase import's recovery check still uses
+  `setInterval`; move it to `@nestjs/schedule` like the storage sweeper.
 - **Assets — `assets_kind_idx`:** check whether `(space_id, kind, name)` still serves a query next to the parent
   index (the kind count and filter); drop it if not.
 - **Assets — duplicate names in a folder:** allowed today (like a drive); decide whether to keep it.

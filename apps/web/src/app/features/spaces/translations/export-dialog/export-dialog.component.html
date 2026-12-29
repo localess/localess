@@ -2,9 +2,7 @@
   <h2 hlmDialogTitle>Translations Export</h2>
 </hlm-dialog-header>
 <form [formGroup]="form" class="flex flex-col gap-4">
-  <p class="text-muted-foreground text-sm">
-    One locale downloads as <code>{{ '{' }} "key": "value" {{ '}' }}</code> JSON, for a translator or a tool.
-  </p>
+  <p class="text-muted-foreground text-sm">One locale downloads as a JSON file, for a translator or a tool.</p>
   <div hlmField>
     <label hlmFieldLabel for="locale-trigger">Locale</label>
     <hlm-select id="locale" formControlName="locale" [itemToString]="localeItemToString">
@@ -27,6 +25,36 @@
       </hlm-select-content>
     </hlm-select>
   </div>
+  <fieldset hlmFieldSet>
+    <legend hlmFieldLegend variant="label">Format</legend>
+    <hlm-radio-group formControlName="format">
+      <div hlmField orientation="horizontal">
+        <hlm-radio value="flat" inputId="format-flat"><hlm-radio-indicator indicator /></hlm-radio>
+        <label hlmFieldLabel for="format-flat" class="font-normal">
+          Flat <code class="text-muted-foreground">{{ '{' }} "nav.home": "Home" {{ '}' }}</code>
+        </label>
+      </div>
+      <div hlmField orientation="horizontal">
+        <hlm-radio value="nested" inputId="format-nested"><hlm-radio-indicator indicator /></hlm-radio>
+        <label hlmFieldLabel for="format-nested" class="font-normal">
+          Nested
+          <code class="text-muted-foreground">{{ '{' }} "nav": {{ '{' }} "home": "Home" {{ '}' }} {{ '}' }}</code>
+        </label>
+      </div>
+    </hlm-radio-group>
+  </fieldset>
+  @if (droppedKeys(); as dropped) {
+    <p role="status" class="rounded-lg border p-3 text-sm" data-testid="export-dropped">
+      Left out of the nested file: {{ dropped.total === 1 ? 'a key that is' : 'keys that are' }} both a text and a group.
+      @for (key of dropped.shown; track key; let last = $last) {
+        <code class="wrap-anywhere">{{ key }}</code
+        >{{ last ? '' : ', ' }}
+      }
+      @if (dropped.more) {
+        and {{ dropped.more }} more
+      }
+    </p>
+  }
 </form>
 <hlm-dialog-footer>
   <button hlmBtn variant="outline" hlmDialogClose>Cancel</button>

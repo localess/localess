@@ -1,61 +1,126 @@
-import { choose } from '../pages/dialogs';
-import { chooseFile, clickToastAction, downloadOf, endedTask, expectTaskToast, keyValueFile, type TaskDto, tasksOf } from '../pages/tasks';
-import { TasksPage } from '../pages/tasks.page';
+import { cancel, choose, closeDialog } from '../pages/dialogs';
+import { chooseFile, downloadOf, jsonFile } from '../pages/files';
 import { TranslationsPage } from '../pages/translations.page';
 import { expect, test } from '../support/fixtures';
-import { translationsByKey, withThreeLocales } from '../support/translations';
+import { translationCount, translationsByKey, withThreeLocales } from '../support/translations';
 
-// An export downloads at once; an import runs as a task: starting it says so, its end is a toast with View. Every test
-// follows pre-check (API) → action (UI) → post-check (the list, after a reload, the API). Space: English (default),
-// German, Romanian.
+// An export downloads at once; an import shows what it would change, then saves it in one request. Every test follows
+// pre-check (API) → action (UI) → post-check (the list, after a reload, the API). Space: English (default), German,
+// Romanian.
 test.describe('Translations → import and export', () => {
   test.beforeEach(async ({ api, space }) => {
     await withThreeLocales(api, space);
   });
 
-  test('one locale downloads at once as key-value JSON, its draft values only', async ({ page, api, space }) => {
-    await api.createTranslation(space.id, { key: 'greeting', locales: { en: 'Hello', de: 'Hallo' } });
-    await api.createTranslation(space.id, { key: 'farewell', locales: { en: 'Bye' } });
+  test('one locale downloads at once as flat JSON, its draft values only', async ({ page, api, space }) => {
+    await api.createTranslation(space.id, { key: 'nav.greeting', locales: { en: 'Hello', de: 'Hallo' } });
+    await api.createTranslation(space.id, { key: 'nav.farewell', locales: { en: 'Bye' } });
     const translations = new TranslationsPage(page);
     await translations.goto(space.id);
 
     const form = await translations.openExportLocale('German');
+    await expect(form.getByRole('radio', { name: 'Flat' })).toBeChecked();
     const file = await downloadOf(page, () => form.getByRole('button', { name: 'Export' }).click());
 
-    // A key without a German value is left out; no task is started for it.
-    expect(file.name).toMatch(/\.json$/);
-    expect(JSON.parse(file.buffer.toString('utf8'))).toEqual({ greeting: 'Hallo' });
-    expect((await api.get<{ items: TaskDto[] }>(`/api/app/spaces/${space.id}/tasks`)).items).toEqual([]);
+    // A key without a German value is left out.
+    expect(file.name).toMatch(/-de\.json$/);
+    expect(JSON.parse(file.buffer.toString('utf8'))).toEqual({ 'nav.greeting': 'Hallo' });
   });
 
-  test('a key-value JSON fills one locale: missing keys added, others untouched', async ({ page, api, space }) => {
+  test('a nested export names the key it leaves out, and imports into another locale as it is', async ({ page, api, space }) => {
+    await api.createTranslation(space.id, { key: 'button', locales: { en: 'Button', de: 'Knopf' } });
+    await api.createTranslation(space.id, { key: 'button.save', locales: { en: 'Save', de: 'Speichern' } });
+    await api.createTranslation(space.id, { key: 'button.cancel.now', locales: { en: 'Cancel', de: 'Abbrechen' } });
+    const translations = new TranslationsPage(page);
+    await translations.goto(space.id);
+
+    // Action 1: export nested.
+    const exporting = await translations.openExportLocale('German');
+    await expect(exporting.getByTestId('export-dropped')).toHaveCount(0);
+    await translations.exportNested(exporting);
+    await expect(exporting.getByTestId('export-dropped')).toHaveText(/a key that is both a text and a group\.\s*button\s*$/);
+    const file = await downloadOf(page, () => exporting.getByRole('button', { name: 'Export' }).click());
+    expect(JSON.parse(file.buffer.toString('utf8'))).toEqual({ button: { save: 'Speichern', cancel: { now: 'Abbrechen' } } });
+
+    // Action 2: the downloaded file into Romanian. Its name says German: chosen for the user, who takes another one.
+    const importing = await translations.openImport();
+    await chooseFile(page, importing, file);
+    await expect(importing.getByLabel('Locale')).toContainText('German');
+    await expect(importing.getByText('Nothing to import: all 2 keys already have these German values.')).toBeVisible();
+    await choose(page, importing.getByLabel('Locale'), 'Romanian');
+    await translations.expectImportReview(importing, { changed: '0', added: '2', unchanged: '0' });
+    await translations.import(importing, 'Import 2 values', '2 values added.');
+
+    // Post-check: the nested keys are the flat ones of the space.
+    const after = await translationsByKey(api, space.id);
+    expect(after.size).toBe(3);
+    expect(after.get('button')?.locales).toEqual({ en: 'Button', de: 'Knopf' });
+    expect(after.get('button.save')?.locales).toEqual({ en: 'Save', de: 'Speichern', ro: 'Speichern' });
+    expect(after.get('button.cancel.now')?.locales).toEqual({ en: 'Cancel', de: 'Abbrechen', ro: 'Abbrechen' });
+  });
+
+  test('an import shows what changes, is new and stays, and saves it on Import only', async ({ page, api, space }) => {
     await api.createTranslation(space.id, { key: 'greeting', locales: { en: 'Hello', de: 'Hallo', ro: 'Bună' } });
+    await api.createTranslation(space.id, { key: 'same', locales: { en: 'Same', ro: 'La fel' } });
     await api.createTranslation(space.id, { key: 'farewell', locales: { en: 'Bye' } });
     const translations = new TranslationsPage(page);
 
     // Pre-check.
     await translations.goto(space.id);
     const before = await translationsByKey(api, space.id);
-    expect(before.size).toBe(2);
+    expect(before.size).toBe(3);
 
-    // Action: `ro.json` names its locale (chosen for the user).
-    const form = await translations.openImport();
-    await chooseFile(page, form, keyValueFile('ro.json', { greeting: 'Salut', 'new.key': 'Nou' }));
+    // Action 1: `ro.json` names its locale (chosen for the user). The review, then Cancel.
+    const file = jsonFile('ro.json', { greeting: 'Salut', same: 'La fel', 'new.key': 'Nou', farewell: 'Pa' });
+    let form = await translations.openImport();
+    await expect(form.getByRole('button', { name: 'Import', exact: true })).toBeDisabled();
+    await chooseFile(page, form, file);
     await expect(form.getByLabel('Locale')).toContainText('Romanian');
-    await translations.startImport(form);
-    await expectTaskToast(page, 'Translation Import finished');
+    await translations.expectImportReview(form, { changed: '1', added: '2', unchanged: '1' });
+    await expect(await translations.importRows(form, 'Changed')).toHaveText([/^\s*greeting\s*Bună\s*Salut\s*$/]);
+    await expect(await translations.importRows(form, 'New')).toHaveText([/new\.key\s*Nou/, /farewell\s*Pa/]);
+    await expect(await translations.importRows(form, 'Unchanged')).toHaveText([/same\s*La fel/]);
+    await cancel(form);
+    expect(await translationsByKey(api, space.id)).toEqual(before);
 
-    // Post-check: Romanian updated and the new key added; the other locales and keys as they were.
+    // Action 2: the same file, imported.
+    form = await translations.openImport();
+    await chooseFile(page, form, file);
+    await translations.import(form, 'Import 3 values', '2 values added, 1 replaced.');
+
+    // Post-check: the list shows the new key at once and after a reload; the other locales and keys are as they were.
+    await expect(translations.item('new.key')).toBeVisible();
     await page.reload();
     await expect(translations.item('new.key')).toBeVisible();
     const after = await translationsByKey(api, space.id);
-    expect(after.size).toBe(3);
+    expect(after.size).toBe(4);
     expect(after.get('greeting')?.locales).toEqual({ en: 'Hello', de: 'Hallo', ro: 'Salut' });
     expect(after.get('new.key')?.locales).toEqual({ ro: 'Nou' });
-    expect(after.get('farewell')).toEqual(before.get('farewell'));
+    expect(after.get('farewell')?.locales).toEqual({ en: 'Bye', ro: 'Pa' });
+    expect(after.get('same')).toEqual(before.get('same'));
   });
 
-  test('an import with an invalid key fails, says why on the task page, and writes nothing', async ({ page, api, space }) => {
+  test('without "Replace existing values", only the new values are imported', async ({ page, api, space }) => {
+    await api.createTranslation(space.id, { key: 'greeting', locales: { en: 'Hello', de: 'Hallo' } });
+    const translations = new TranslationsPage(page);
+    await translations.goto(space.id);
+
+    const form = await translations.openImport();
+    await chooseFile(page, form, jsonFile('de.json', { greeting: 'Guten Tag', 'new.key': 'Neu' }));
+    await expect(form.getByRole('button', { name: 'Import 2 values', exact: true })).toBeEnabled();
+    const replace = form.getByRole('checkbox', { name: 'Replace existing values' });
+    await expect(replace).toBeChecked();
+    await replace.click();
+    await expect(replace).not.toBeChecked();
+    await expect(form.getByText('The changed key keeps the value it has.')).toBeVisible();
+    await translations.import(form, 'Import 1 value', '1 value added.');
+
+    const after = await translationsByKey(api, space.id);
+    expect(after.get('greeting')?.locales).toEqual({ en: 'Hello', de: 'Hallo' });
+    expect(after.get('new.key')?.locales).toEqual({ de: 'Neu' });
+  });
+
+  test('a file with mistakes: all of them listed, nothing imported until a corrected one is chosen', async ({ page, api, space }) => {
     await api.createTranslation(space.id, { key: 'greeting', locales: { en: 'Hello' } });
     const translations = new TranslationsPage(page);
 
@@ -63,44 +128,59 @@ test.describe('Translations → import and export', () => {
     await translations.goto(space.id);
     const before = await translationsByKey(api, space.id);
 
-    // Action: one valid key, one with a trailing dot.
+    // Action 1: a valid change, a number, a key twice (flat and nested) and a new key against the key rule.
     const form = await translations.openImport();
-    await chooseFile(page, form, keyValueFile('en.json', { greeting: 'Hi', 'fine.key': 'Fine', 'trailing.': 'Bad' }));
-    await translations.startImport(form);
-    await clickToastAction(page, 'Translation Import failed', 'View');
-
-    // Post-check: the task page says why, by line; nothing written, also not the valid values.
-    const tasks = new TasksPage(page);
-    await expect(page.getByRole('heading', { name: 'Translation Import' })).toBeVisible();
-    await expect(page.getByText('Error', { exact: true })).toBeVisible();
-    await expect(tasks.logs.filter({ hasText: 'The file has 1 problem.' })).toHaveCount(1);
-    await expect(tasks.logs.filter({ hasText: 'trailing.: invalid key' })).toHaveCount(1);
-    expect((await endedTask(api, space.id, 'translation_import')).status).toBe('error');
+    const bad = { greeting: 'Hi', total: 5, 'nav.home': 'Home', nav: { home: 'Start' }, 'trailing.': 'Bad' };
+    await chooseFile(page, form, jsonFile('en.json', bad));
+    await expect(form.getByRole('alert')).toHaveText(/3 problems\.\s+Nothing can be imported until they are fixed in the file\./);
+    await expect(form.getByRole('list', { name: 'Problems' }).getByRole('listitem')).toHaveText([
+      /total\s*The value is a number, not a text\./,
+      /nav\.home\s*The key is in the file twice, flat and nested\./,
+      /trailing\.\s*A new key starts with a letter/,
+    ]);
+    await expect(form.getByRole('button', { name: 'Import', exact: true })).toBeDisabled();
     expect(await translationsByKey(api, space.id)).toEqual(before);
+
+    // Action 2: the corrected file, of the same name.
+    await chooseFile(page, form, jsonFile('en.json', { greeting: 'Hi', nav: { home: 'Start' } }), 'Change');
+    await expect(form.getByRole('alert')).toHaveCount(0);
+    await translations.import(form, 'Import 2 values', '1 value added, 1 replaced.');
+    const after = await translationsByKey(api, space.id);
+    expect([...after.keys()].sort()).toEqual(['greeting', 'nav.home']);
+    expect(after.get('greeting')?.locales.en).toBe('Hi');
   });
 
-  test('the dialog refuses a file of another type, and one until its locale is chosen', async ({ page, api, space }) => {
+  test('a file that changes nothing, of another type, over 5 MB, or without a locale is not imported', async ({ page, api, space }) => {
+    await api.createTranslation(space.id, { key: 'greeting', locales: { en: 'Hello', de: 'Hallo' } });
     const translations = new TranslationsPage(page);
     await translations.goto(space.id);
+    const before = await translationsByKey(api, space.id);
     const form = await translations.openImport();
-    const importButton = form.getByRole('button', { name: 'Import' });
+    const importButton = form.getByRole('button', { name: /^Import/ });
 
     // A zip too: the exports of earlier versions are no longer read.
     await chooseFile(page, form, { name: 'site.localess.zip', mimeType: 'application/zip', buffer: Buffer.from('PK') });
-    await expect(form.getByText('Expected a key-value JSON file (*.json).', { exact: true })).toBeVisible();
+    await expect(form.getByRole('alert')).toHaveText('Expected a JSON file (*.json).');
+    await expect(importButton).toBeDisabled();
+
+    const large = Object.fromEntries(Array.from({ length: 600 }, (_, i) => [`large.k${i}`, 'x'.repeat(9000)]));
+    await chooseFile(page, form, jsonFile('de.json', large), 'Change');
+    await expect(form.getByRole('alert')).toContainText('The file is larger than 5 MB. Import it with the Localess CLI');
     await expect(importButton).toBeDisabled();
 
     // A JSON whose name is no locale of the space: the user chooses one.
-    await chooseFile(page, form, keyValueFile('strings.json', { greeting: 'Hello' }));
+    await chooseFile(page, form, jsonFile('strings.json', { greeting: 'Hallo' }), 'Change');
+    await expect(form.getByRole('alert')).toHaveCount(0);
     await expect(importButton).toBeDisabled();
-    await choose(page, form.getByLabel('Locale'), /^German/);
-    await expect(importButton).toBeEnabled();
+    await choose(page, form.getByLabel('Locale'), 'English');
+    await expect(importButton).toHaveText(/Import 1 value/);
+    await choose(page, form.getByLabel('Locale'), 'German');
+    await expect(form.getByText('Nothing to import: its key already has this German value.')).toBeVisible();
+    await expect(importButton).toHaveCount(0);
 
-    // Cancel starts nothing.
-    await form.getByRole('button', { name: 'Cancel' }).click();
+    await closeDialog(form);
     await expect(form).toBeHidden();
-    expect(await tasksOf(api, space.id, 'translation_import')).toEqual([]);
-    expect((await translationsByKey(api, space.id)).size).toBe(0);
+    expect(await translationsByKey(api, space.id)).toEqual(before);
   });
 
   test('import and export are for developers and up: an editor only translates', async ({ api, space, createUser, signInAs }) => {
@@ -118,5 +198,42 @@ test.describe('Translations → import and export', () => {
     const asDeveloper = new TranslationsPage(developer);
     await asDeveloper.goto(space.id);
     expect(await asDeveloper.moreMenuItems()).toEqual(expect.arrayContaining(['Translate Locale', 'Import', 'Export']));
+  });
+});
+
+test.describe('Translations → import and export of a large space', () => {
+  test.use({ spaceTemplate: 'translations_large' });
+
+  test('10,000 keys exported, changed and imported again in one go; the review loads as it is scrolled', async ({ page, api, space }) => {
+    const translations = new TranslationsPage(page);
+    await translations.goto(space.id);
+    const total = await translationCount(api, space.id);
+
+    const exporting = await translations.openExportLocale('English');
+    const file = await downloadOf(page, () => exporting.getByRole('button', { name: 'Export' }).click());
+    const values = JSON.parse(file.buffer.toString('utf8')) as Record<string, string>;
+    const keys = Object.keys(values);
+    expect(keys.length).toBeGreaterThan(9000);
+    const changed = Object.fromEntries(keys.map(key => [key, `${values[key]} (new)`]));
+
+    const form = await translations.openImport();
+    await chooseFile(page, form, jsonFile('en.json', { ...changed, 'import.added': 'Added' }));
+    const count = keys.length.toLocaleString('en-US');
+    await translations.expectImportReview(form, { changed: count, added: '1', unchanged: '0' });
+    const rows = await translations.importRows(form, 'Changed');
+    // 100 rows and "and … more"; the next ones come as its end is reached.
+    await expect(rows).toHaveCount(101);
+    await rows.last().scrollIntoViewIfNeeded();
+    await expect(rows).toHaveCount(201);
+
+    await translations.import(form, `Import ${(keys.length + 1).toLocaleString('en-US')} values`, `1 value added, ${count} replaced.`);
+    expect(await translationCount(api, space.id)).toBe(total + 1);
+    const [first, last] = [keys[0], keys[keys.length - 1]];
+    for (const key of [first, last]) {
+      const { items } = await api.get<{ items: { key: string; locales: Record<string, string> }[] }>(
+        `/api/app/spaces/${space.id}/translations?key=${encodeURIComponent(key)}`,
+      );
+      expect(items.map(it => it.locales.en)).toEqual([`${values[key]} (new)`]);
+    }
   });
 });

@@ -4,7 +4,7 @@ import { and, eq, like } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { newUuid } from '../src/infra/database/id.js';
-import { tasks, tokens, translations, webhooks } from '../src/infra/database/schema.js';
+import { tokens, translations, webhooks } from '../src/infra/database/schema.js';
 import { EventService } from '../src/infra/events/event.service.js';
 import { IntegrationService } from '../src/shared/services/integration.service.js';
 import { TranslateService } from '../src/shared/services/translate.service.js';
@@ -209,7 +209,7 @@ describe('app API: translations, machine translation, Unsplash', () => {
         .values(Array.from({ length: count }, (_, i) => ({ id: newUuid(), spaceId: S1, key: `many.k${i}`, locales: { en: value(i) } })));
     const removeMany = () => t.db.delete(translations).where(and(eq(translations.spaceId, S1), like(translations.key, 'many.%')));
 
-    it('translates and saves the keys missing the target, all of them with overwrite; no task', async () => {
+    it('translates and saves the keys missing the target, all of them with overwrite', async () => {
       expect(await translateLocale(en2de)).toEqual([{ translated: 1, failed: [], processed: 1, remaining: 0 }]);
       expect((await stored('hero.title')).locales.de).toBe('Welcome : en -> de');
       expect((await stored('taken')).locales.de).toBe('genommen');
@@ -221,7 +221,6 @@ describe('app API: translations, machine translation, Unsplash', () => {
 
       expect(await translateLocale({ ...en2de, overwrite: true })).toMatchObject([{ translated: 2, processed: 2 }]);
       expect((await stored('taken')).locales.de).toBe('x : en -> de');
-      expect(await t.db.select().from(tasks)).toEqual([]);
     });
 
     it('goes on step by step: 50 keys each, one change event a step, the webhook once at the end', async () => {
@@ -386,6 +385,20 @@ describe('app API: translations, machine translation, Unsplash', () => {
       expect(values['kv.zeta']).toBe('Zett');
       expect(values).not.toHaveProperty('kv.alpha');
       expect(Object.keys(values)).toEqual([...Object.keys(values)].sort((a, b) => (Buffer.from(a) < Buffer.from(b) ? -1 : 1)));
+    });
+
+    it('nests the keys by their dots, without a key that is also a group', async () => {
+      await t.db.insert(translations).values([
+        { id: newUuid(), spaceId: S1, key: 'nest.save', locales: { de: 'Speichern' } },
+        { id: newUuid(), spaceId: S1, key: 'nest.save.done', locales: { de: 'Gespeichert' } },
+        { id: newUuid(), spaceId: S1, key: 'nest.title', locales: { de: 'Titel' } },
+      ]);
+      const response = await developer.get(`${base}/export/de?format=nested`);
+      expect(response.statusCode).toBe(200);
+      expect(response.headers['content-disposition']).toMatch(/attachment; filename="s-de.json"/);
+      expect(response.json().nest).toEqual({ save: { done: 'Gespeichert' }, title: 'Titel' });
+      expect((await developer.get(`${base}/export/de?format=flat`)).json()).toMatchObject({ 'nest.save': 'Speichern' });
+      expect((await developer.get(`${base}/export/de?format=csv`)).statusCode).toBe(400);
     });
 
     it('is for developers, and only for a locale of the space', async () => {

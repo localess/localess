@@ -124,8 +124,27 @@ describe('TranslationService', () => {
     await done;
   });
 
-  it('exportLocaleUrl() is the key-value download of one locale (no request: saveAs opens it)', () => {
+  it('checkImport() and import() post the texts of one locale; exportLocale() reads them', async () => {
     const service = setup();
-    expect(service.exportLocaleUrl('space-1', 'de')).toBe(`${BASE}/export/de`);
+    const check = firstValueFrom(service.checkImport('space-1', { locale: 'de', values: { a1: 'A' } }));
+    const checking = http.expectOne(`${BASE}/import/check`);
+    expect([checking.request.method, checking.request.body]).toEqual(['POST', { locale: 'de', values: { a1: 'A' } }]);
+    checking.flush({ changed: [], added: ['a1'], invalid: [] });
+    expect((await check).added).toEqual(['a1']);
+
+    const imported = firstValueFrom(service.import('space-1', { locale: 'de', values: { a1: 'A' }, replace: false }));
+    const importing = http.expectOne(`${BASE}/import`);
+    expect([importing.request.method, importing.request.body]).toEqual(['POST', { locale: 'de', values: { a1: 'A' }, replace: false }]);
+    importing.flush({ added: 1, replaced: 0 });
+    expect(await imported).toEqual({ added: 1, replaced: 0 });
+
+    const exported = firstValueFrom(service.exportLocale('space-1', 'de'));
+    http.expectOne(`${BASE}/export/de?format=flat`).flush({ a1: 'A' });
+    expect(await exported).toEqual({ a1: 'A' });
+  });
+
+  it('exportLocaleUrl() is the download of one locale (no request: saveAs opens it)', () => {
+    const service = setup();
+    expect(service.exportLocaleUrl('space-1', 'de', 'nested')).toBe(`${BASE}/export/de?format=nested`);
   });
 });

@@ -100,18 +100,6 @@ const routes: Routes = [
               } satisfies BreadcrumbItem,
             },
           },
-          {
-            // No sidebar item for now: a task is opened from its pill in the action bar, or from the toast at its end.
-            path: 'tasks',
-            title: 'Tasks',
-            loadChildren: () => import('./spaces/tasks/tasks.module').then(m => m.TasksModule),
-            canActivate: [roleGuard(DEVELOPERS)],
-            data: {
-              breadcrumb: {
-                label: 'Tasks',
-              } satisfies BreadcrumbItem,
-            },
-          },
           // Where Webhooks were until 5.1.0: links to them go on working.
           { path: 'developers/webhooks', redirectTo: 'settings/webhooks', pathMatch: 'full' },
           { path: 'developers/webhooks/:webhookId', redirectTo: 'settings/webhooks/:webhookId' },

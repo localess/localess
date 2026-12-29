@@ -1,11 +1,14 @@
 import { Locale } from '@localess/shared';
 
 export interface ImportDialogContext {
+  spaceId: string;
   locales: Locale[];
 }
 
-/** A key-value JSON file, and the locale its values go into. */
-export interface ImportDialogResult {
-  file: File;
-  locale: string;
+/** One key of the file, as the review lists it. */
+export interface ImportRow {
+  key: string;
+  /** The text the locale has now, when the file has another one. */
+  current?: string;
+  value: string;
 }

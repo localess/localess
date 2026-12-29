@@ -12,6 +12,9 @@ export interface InstanceLabel {
   color: InstanceColor;
 }
 
+/** The largest JSON body the server takes: a schema push, or a translation import (its dialog checks it before sending). */
+export const REQUEST_MAX_BYTES = 5 * 1024 * 1024;
+
 /** Runtime settings the SPA loads from `GET /api/config` before it renders (public: the login page needs them). */
 export interface PublicAppConfig {
   auth: {

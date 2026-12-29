@@ -10,7 +10,6 @@ import { isPageAllowed } from '@core/guards/role.guard';
 import { AuthApiService } from '@core/services/auth-api.service';
 import { NotificationService } from '@core/services/notification.service';
 import { TabActivityService } from '@core/services/tab-activity.service';
-import { TaskNotifierService } from '@core/services/task-notifier.service';
 import { LocalSettingsStore } from '@core/stores/local-settings.store';
 import { SpaceStore } from '@core/stores/space.store';
 import { UserStore } from '@core/stores/user.store';
@@ -245,9 +244,7 @@ export class FeaturesComponent {
   breadcrumbs = signal<BreadcrumbItem[]>([]);
 
   constructor() {
-    // A task the user started tells its end wherever they are.
-    inject(TaskNotifierService).start();
-    // ... and swaps the browser tab's icon, with its progress in the title, until it ends.
+    // Translate Locale swaps the browser tab's icon, with its progress in the title, until it ends.
     inject(TabActivityService).start();
     // An admin connecting or disconnecting an integration shows or hides Translate and Unsplash without a reload.
     const configWatch = this.appConfig.watch();

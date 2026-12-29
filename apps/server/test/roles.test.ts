@@ -65,7 +65,7 @@ describe('app API: roles', () => {
 
   it('ANY_ROLE reads a space and what is in it; a user without a role gets the 404 of an unknown space', async () => {
     const readers = holders(EVERYWHERE);
-    for (const path of ['', '/overview', '/contents', '/translations', '/schemas', '/assets', '/locales', '/environments', '/tasks/active'])
+    for (const path of ['', '/overview', '/contents', '/translations', '/schemas', '/assets', '/locales', '/environments'])
       expect(await allowed(client => client.get(`${base}${path}`)), path).toEqual(readers);
   });
 
@@ -81,11 +81,12 @@ describe('app API: roles', () => {
     expect(await allowed(client => client.post(`${base}/temporary-tokens`))).toEqual(writers);
   });
 
-  it('DEVELOPERS change schemas, export translations and follow the imports', async () => {
+  it('DEVELOPERS change schemas, export and import translations', async () => {
     const developers = holders(['admin', 'space_admin', 'developer']);
     expect(await allowed((client, i) => client.post(`${base}/schemas`, { name: `schema${i}`, type: 'root' }))).toEqual(developers);
     expect(await allowed(client => client.get(`${base}/translations/export/en`))).toEqual(developers);
-    expect(await allowed(client => client.get(`${base}/tasks`))).toEqual(developers);
+    expect(await allowed(client => client.post(`${base}/translations/import/check`, {}))).toEqual(developers);
+    expect(await allowed(client => client.post(`${base}/translations/import`, {}))).toEqual(developers);
   });
 
   it('SPACE_ADMINS change Space Settings, tokens, webhooks and members, and delete every translation', async () => {

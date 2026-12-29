@@ -65,3 +65,19 @@ export interface TranslationActionResponse {
   /** The keys sent but not written (already there, unknown, unchanged, or changed concurrently), in the order sent. */
   skipped: string[];
 }
+
+/** What an import of a file would do to a locale (`POST …/translations/import/check`). Keys in neither list have the text already. */
+export interface TranslationImportCheckResult {
+  /** Keys with another text in the locale, and that text; in the file's order. */
+  changed: { key: string; value: string }[];
+  /** Keys without a text in the locale, or not in the space at all; in the file's order. */
+  added: string[];
+  /** Keys the space doesn't have and can't get: they break the key rule (`isTranslationKey`). An import is refused with them. */
+  invalid: string[];
+}
+
+/** What an import wrote. */
+export interface TranslationImportResult {
+  added: number;
+  replaced: number;
+}

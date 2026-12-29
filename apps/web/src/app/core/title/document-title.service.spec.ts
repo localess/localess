@@ -14,14 +14,14 @@ describe('DocumentTitleService', () => {
   it("leads the page's title with the activity while one runs", () => {
     const { service, setTitle } = setup();
 
-    service.setPage('Localess - Tasks');
-    expect(setTitle).toHaveBeenLastCalledWith('Localess - Tasks');
+    service.setPage('Localess - Contents');
+    expect(setTitle).toHaveBeenLastCalledWith('Localess - Contents');
 
-    service.setActivity('42% Translation Export');
-    expect(setTitle).toHaveBeenLastCalledWith('42% Translation Export · Localess - Tasks');
+    service.setActivity('42% Translate Locale');
+    expect(setTitle).toHaveBeenLastCalledWith('42% Translate Locale · Localess - Contents');
 
     service.setPage('Localess - Translations');
-    expect(setTitle).toHaveBeenLastCalledWith('42% Translation Export · Localess - Translations');
+    expect(setTitle).toHaveBeenLastCalledWith('42% Translate Locale · Localess - Translations');
 
     service.setActivity(undefined);
     expect(setTitle).toHaveBeenLastCalledWith('Localess - Translations');

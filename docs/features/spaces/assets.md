@@ -1,6 +1,6 @@
 # Spaces — Assets Module
 
-> Parent: [Spaces Overview](overview.md) · Related: [Tasks](tasks.md) · [Concepts — Asset](../../concepts.md) · [CDN & Caching](../../cdn-caching.md)
+> Parent: [Spaces Overview](overview.md) · Related: [Concepts — Asset](../../concepts.md) · [CDN & Caching](../../cdn-caching.md)
 
 > **Import and Export** of assets are removed: assets move with the full export ([Space export and backups](../../roadmap/space-export-backup.md), [why](../../roadmap/import-export.md#why-contents-and-assets-are-not-here)).
 
@@ -70,7 +70,7 @@ says which version of the extraction read it.
 Every install then reads its images and videos of an older version again by itself (`AssetMetadataRefreshService`), at
 start and every hour, only on instances with `LOCALESS_TASK_WORKER` on:
 
-- One file at a time over all instances, no task and nothing on screen; the server log has a line with the counts at the end. A
+- One file at a time over all instances, nothing on screen; the server log has a line with the counts at the end. A
   run cut off goes on at the next one, and people can edit an asset meanwhile.
 - A damaged or missing file keeps the metadata it has, is named in the log, and waits for the next version. A file that
   could not be tried (storage out of reach) is tried again by the next run, three times at most until a restart; five of them in a

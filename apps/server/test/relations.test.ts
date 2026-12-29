@@ -2,10 +2,9 @@ import { eq } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { newUuid } from '../src/infra/database/id.js';
-import { contents, spaceEnvironments, spaces, taskLogs, tasks } from '../src/infra/database/schema.js';
+import { contents, spaceEnvironments, spaces } from '../src/infra/database/schema.js';
 import type { ContentSelect } from '../src/shared/entities/content.entity.js';
 import type { SpaceSelect } from '../src/shared/entities/space.entity.js';
-import type { TaskSelect } from '../src/shared/entities/task.entity.js';
 import { S1 } from './ids.js';
 import { createTestApp, insertSpace, TestApp } from './test-app.js';
 
@@ -16,7 +15,6 @@ describe('database relations', () => {
   let t: TestApp;
   const folder = newUuid();
   const document = newUuid();
-  const task = newUuid();
 
   beforeAll(async () => {
     t = await createTestApp();
@@ -33,8 +31,6 @@ describe('database relations', () => {
       { id: folder, spaceId: S1, kind: 'folder', name: 'Blog', slug: 'blog' },
       { id: document, spaceId: S1, kind: 'document', name: 'Post', slug: 'post', parentId: folder, schema: 'page' },
     ]);
-    await t.db.insert(tasks).values({ id: task, spaceId: S1, kind: 'translation_import', status: 'finished' });
-    await t.db.insert(taskLogs).values({ id: newUuid(), taskId: task, level: 'info', message: 'done' });
   });
 
   afterAll(() => t?.close());
@@ -60,11 +56,5 @@ describe('database relations', () => {
       with: { children: true },
     });
     expect(blog?.children?.map(it => it.name)).toEqual(['Post']);
-  });
-
-  it('reads a task with its logs and its space', async () => {
-    const row: TaskSelect | undefined = await t.db.query.tasks.findFirst({ where: eq(tasks.id, task), with: { logs: true, space: true } });
-    expect(row?.logs?.map(it => it.message)).toEqual(['done']);
-    expect(row?.space?.name).toBe('S');
   });
 });

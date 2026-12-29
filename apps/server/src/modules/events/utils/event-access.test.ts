@@ -36,25 +36,6 @@ describe('canReceive', () => {
     }
   });
 
-  it("gives a task's logs' events to the roles that may start its kind", () => {
-    const logs = (kind?: string): ChangeEvent => ({ spaceId: S, entity: 'task_logs', id: 't', op: 'created', kind });
-    expect(canReceive(as('developer'), logs('translation_import'))).toBe(true);
-    expect(canReceive(as('editor'), logs('translation_import'))).toBe(false);
-    expect(canReceive(as('space_admin'), logs('translation_import'))).toBe(true);
-    expect(canReceive(as('viewer'), logs('translation_import'))).toBe(false);
-    // Without its kind: admins only.
-    expect(canReceive(as('developer'), logs())).toBe(false);
-    expect(canReceive(as('admin'), logs())).toBe(true);
-  });
-
-  it("gives a task's own events (its row, its progress) to every role, so every screen can tell it runs", () => {
-    for (const op of ['updated', 'progress'] as const) {
-      const task: ChangeEvent = { spaceId: S, entity: 'tasks', id: 't', op, kind: 'translation_import' };
-      for (const role of ['viewer', 'editor'] as const) expect(canReceive(as(role), task), `${op} for ${role}`).toBe(true);
-    }
-    expect(canReceive(as(null), { spaceId: S, entity: 'tasks', id: 't', op: 'updated' })).toBe(false);
-  });
-
   it('gives user events to admins, and to a user about themselves', () => {
     expect(canReceive(as('developer'), event('users', null, 'other'))).toBe(false);
     expect(canReceive(as('viewer'), event('users', null, 'me'))).toBe(true);
@@ -108,12 +89,12 @@ describe('isGlobal / isInSpace', () => {
     expect(isGlobal(event('spaces', null, S))).toBe(true);
     expect(isGlobal(event('users', null, 'u'))).toBe(true);
     expect(isGlobal(event('contents', S))).toBe(false);
-    expect(isGlobal(event('tasks', S))).toBe(false);
+    expect(isGlobal(event('translations', S))).toBe(false);
   });
 
   it("puts on a space's stream its own events and the space itself, nothing of another space or of users", () => {
     expect(isInSpace(event('contents', S), S)).toBe(true);
-    expect(isInSpace(event('tasks', S), S)).toBe(true);
+    expect(isInSpace(event('translations', S), S)).toBe(true);
     expect(isInSpace(event('spaces', null, S), S)).toBe(true);
     expect(isInSpace(event('spaces', null, OTHER), S)).toBe(false);
     expect(isInSpace(event('contents', OTHER), S)).toBe(false);
