@@ -89,17 +89,11 @@ describe('task worker: imports', () => {
   }
 
   it('refuses the retired kinds', async () => {
-    for (const kind of ['schema_export', 'translation_export', 'asset_regen_metadata', 'CONTENT_EXPORT', 'ASSET_EXPORT']) {
-      const response = await t.request({
-        method: 'POST',
-        url: `/api/app/spaces/${SPACE_A}/tasks`,
-        headers: headers(),
-        payload: { kind },
-      });
-      expect(response.statusCode, kind).toBe(400);
-    }
     const imports: Record<string, string>[] = [
       { kind: 'schema_import' },
+      { kind: 'schema_export' },
+      { kind: 'asset_regen_metadata' },
+      { kind: 'translation_translate' },
       { kind: 'translation_import', type: 'translation-full' },
       { kind: 'CONTENT_IMPORT' },
       { kind: 'ASSET_IMPORT' },

@@ -25,7 +25,7 @@ import {
 import { FilterDef, FilterToolbarValue, LlFilterToolbarImports } from '@shared/components/filter-toolbar/filter-toolbar.imports';
 import { LlPaginatorImports } from '@shared/components/paginator/paginator.imports';
 import { LlTableImports, TableDataSource, TableSortState } from '@shared/components/table/table.imports';
-import { formatTaskParams, formatTaskProgress, TASK_KIND_LABELS, taskDurations, TASKS_PAGE_KINDS } from '@shared/models/task.model';
+import { formatTaskParams, formatTaskProgress, TASK_KIND_LABELS, taskDurations } from '@shared/models/task.model';
 import { FormatFileSizePipe } from '@shared/pipes/digital-store.pipe';
 import { HlmButtonImports } from '@spartan-ng/helm/button';
 import { HlmDialogService } from '@spartan-ng/helm/dialog';
@@ -87,7 +87,7 @@ export class TasksComponent {
   displayedColumns: string[] = ['id', 'kind', 'status', 'file', 'description', 'createdBy', 'createdAt', 'actions'];
 
   /** The kinds listed: the imports the user's role may start (the only ones the server lists for them). */
-  private readonly kinds = taskKindsFor({ role: this.spaceStore.role() }).filter(kind => TASKS_PAGE_KINDS.includes(kind));
+  private readonly kinds = taskKindsFor({ role: this.spaceStore.role() });
 
   /** The query: paged and filtered on the server, newest first unless sorted otherwise; always of the listed kinds. */
   readonly list = new PagedList(20);

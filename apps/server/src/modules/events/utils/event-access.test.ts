@@ -40,9 +40,8 @@ describe('canReceive', () => {
     const logs = (kind?: string): ChangeEvent => ({ spaceId: S, entity: 'task_logs', id: 't', op: 'created', kind });
     expect(canReceive(as('developer'), logs('translation_import'))).toBe(true);
     expect(canReceive(as('editor'), logs('translation_import'))).toBe(false);
-    expect(canReceive(as('editor'), logs('translation_translate'))).toBe(true);
     expect(canReceive(as('space_admin'), logs('translation_import'))).toBe(true);
-    expect(canReceive(as('viewer'), logs('translation_translate'))).toBe(false);
+    expect(canReceive(as('viewer'), logs('translation_import'))).toBe(false);
     // Without its kind: admins only.
     expect(canReceive(as('developer'), logs())).toBe(false);
     expect(canReceive(as('admin'), logs())).toBe(true);

@@ -60,7 +60,7 @@ export type {
   SpaceTokenUpdate,
   SpaceUpdate,
 } from './models/space.zod.js';
-export type { TaskActiveQuery, TaskCreate, TaskImportCreate, TaskPageable } from './models/task.zod.js';
+export type { TaskActiveQuery, TaskImportCreate, TaskPageable } from './models/task.zod.js';
 export type {
   TranslationCreate,
   TranslationKeysDelete,
@@ -68,6 +68,7 @@ export type {
   TranslationNodePageable,
   TranslationPageable,
   TranslationRename,
+  TranslationTranslate,
   TranslationUpdate,
   TranslationValuesCreate,
   TranslationValuesUpdate,

@@ -167,7 +167,7 @@ shared/           ← reusable UI only (`@shared/*`)
   models/        ← UI-only model helpers (labels, icons, sorting, form shapes). The API's JSON shapes themselves
                    (timestamps are ISO strings), enums and role lists come from `@localess/shared` (packages/shared)
   components/    ← tree, table, paginator, filter-toolbar, upload-queue (see components/README.md), active-tasks, instance-label, locale-icon, asset-card, background, logo,
-                   confirmation-dialog, image-preview-dialog, translate-locale-dialog, unsplash-assets-select-dialog, dialog (width constants)
+                   confirmation-dialog, image-preview-dialog, translate-locale-dialog, translate-locale-progress (header), unsplash-assets-select-dialog, dialog (width constants)
   directives/    ← custom Angular directives
   pipes/         ← custom Angular pipes (incl. `hasRole`, see frontend-permissions.md)
   validators/    ← reactive form validators used by more than one feature (`common`, `label`, `space`); single-feature validators

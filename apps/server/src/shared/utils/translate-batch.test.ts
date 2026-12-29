@@ -1,7 +1,7 @@
-import { TranslateItem } from '@localess/shared';
+import { TRANSLATE_REQUEST_LENGTH, TranslateItem } from '@localess/shared';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { TRANSLATE_CHUNK_LIMIT, translateItems } from './translate-batch.js';
+import { translateItems } from './translate-batch.js';
 
 const translateCloudBatch = vi.hoisted(() => vi.fn());
 
@@ -34,7 +34,7 @@ describe('translateItems', () => {
 
   it('reports an item larger than the chunk limit as failed instead of sending it', async () => {
     translateCloudBatch.mockImplementation(async (contents: string[]) => contents.map(c => `T:${c}`));
-    const huge = 'x'.repeat(TRANSLATE_CHUNK_LIMIT + 1);
+    const huge = 'x'.repeat(TRANSLATE_REQUEST_LENGTH + 1);
 
     const result = await translateItems(
       [

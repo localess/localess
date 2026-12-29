@@ -17,7 +17,7 @@ export interface TranslationLocaleWrite {
 }
 
 /**
- * The `translations` rows the translation import and Translate Locale read and write. A task that writes anything drops the space's translation drafts (translation-drafts.ts) in its transaction.
+ * The `translations` rows the translation import reads and writes. A task that writes anything drops the space's translation drafts (translation-drafts.ts) in its transaction.
  */
 @Injectable()
 export class TranslationTransferRepository {
@@ -51,34 +51,6 @@ export class TranslationTransferRepository {
       }
       if (writes.length) await this.changed(t, spaceId);
       return writes.length;
-    });
-  }
-
-  /**
-   * One locale's values of existing translations (by row id), in one transaction. `onlyEmpty`: a row whose value in
-   * `locale` was filled meanwhile keeps it.
-   */
-  updateLocaleValues(
-    spaceId: string,
-    locale: string,
-    values: { id: string; value: string }[],
-    onlyEmpty: boolean,
-    tx?: Transaction,
-  ): Promise<void> {
-    return transaction(this.db, tx, async t => {
-      for (const { id, value } of values) {
-        await t
-          .update(translations)
-          .set({ locales: sql`jsonb_set(${translations.locales}, ${`{${locale}}`}::text[], ${JSON.stringify(value)}::jsonb)` })
-          .where(
-            and(
-              eq(translations.spaceId, spaceId),
-              eq(translations.id, id),
-              onlyEmpty ? sql`coalesce(${translations.locales} ->> ${locale}, '') = ''` : undefined,
-            ),
-          );
-      }
-      if (values.length) await this.changed(t, spaceId);
     });
   }
 

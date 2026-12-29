@@ -3,7 +3,6 @@ import { Injectable } from '@nestjs/common';
 import type { TaskEntity } from '../../../shared/entities/task.entity.js';
 import { TaskLogService } from '../services/task-log.service.js';
 import { TranslationTransferService } from '../services/translation-transfer.service.js';
-import { TranslationTranslateService } from '../services/translation-translate.service.js';
 import type { TaskOutcome } from '../utils/task.utils.js';
 import type { TaskProgressReporter } from '../utils/task-progress.js';
 
@@ -15,7 +14,6 @@ import type { TaskProgressReporter } from '../utils/task-progress.js';
 export class TaskRunner {
   constructor(
     private readonly translationTransferService: TranslationTransferService,
-    private readonly translationTranslateService: TranslationTranslateService,
     private readonly taskLogService: TaskLogService,
   ) {}
 
@@ -23,8 +21,6 @@ export class TaskRunner {
     switch (task.kind) {
       case 'translation_import':
         return this.translationTransferService.import(task, progress);
-      case 'translation_translate':
-        return this.translationTranslateService.translate(task, progress);
       default: {
         // Every kind is handled above (a new one fails to compile here); a row written by a newer build still answers.
         const kind: never = task.kind;

@@ -40,7 +40,7 @@ describe('ActiveTasksComponent', () => {
     });
     const fixture = TestBed.createComponent(ActiveTasksComponent);
     fixture.componentRef.setInput('spaceId', 's1');
-    fixture.componentRef.setInput('kinds', [TaskKind.TRANSLATION_IMPORT, TaskKind.TRANSLATION_TRANSLATE]);
+    fixture.componentRef.setInput('kinds', [TaskKind.TRANSLATION_IMPORT]);
     fixture.detectChanges();
     return fixture;
   }
@@ -49,7 +49,7 @@ describe('ActiveTasksComponent', () => {
 
   it('reads the active tasks of its kinds in its space', () => {
     setup([]);
-    expect(findActive).toHaveBeenCalledWith('s1', [TaskKind.TRANSLATION_IMPORT, TaskKind.TRANSLATION_TRANSLATE]);
+    expect(findActive).toHaveBeenCalledWith('s1', [TaskKind.TRANSLATION_IMPORT]);
   });
 
   it('shows nothing while no task is active', () => {
@@ -77,9 +77,9 @@ describe('ActiveTasksComponent', () => {
 
   it('puts the running task in the pill and counts the queued ones', () => {
     const fixture = setup([
-      task({ id: 'q1', status: TaskStatus.QUEUED, kind: TaskKind.TRANSLATION_TRANSLATE }),
+      task({ id: 'q1', status: TaskStatus.QUEUED }),
       task({ id: 'r1' }),
-      task({ id: 'q2', status: TaskStatus.QUEUED, kind: TaskKind.TRANSLATION_TRANSLATE }),
+      task({ id: 'q2', status: TaskStatus.QUEUED }),
     ]);
     expect(fixture.componentInstance.current()?.task.id).toBe('r1');
     expect(pill(fixture)?.textContent).toContain('+2 queued');

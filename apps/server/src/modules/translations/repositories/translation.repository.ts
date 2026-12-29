@@ -1,6 +1,6 @@
-import type { TranslationNodePageable, TranslationPageable } from '@localess/shared';
+import type { TranslationNodePageable, TranslationPageable, TranslationTranslate } from '@localess/shared';
 import { ConflictException, Inject, Injectable } from '@nestjs/common';
-import { and, arrayOverlaps, asc, desc, eq, ilike, inArray, or, type SQL, sql } from 'drizzle-orm';
+import { and, arrayOverlaps, asc, desc, eq, gt, ilike, inArray, not, or, type SQL, sql } from 'drizzle-orm';
 
 import { DATABASE, type Database } from '../../../infra/database/database.module.js';
 import { newUuid } from '../../../infra/database/id.js';
@@ -161,16 +161,41 @@ export class TranslationRepository {
     });
   }
 
-  /** One locale's value of several translations (by id), e.g. machine translations. */
-  updateLocaleValues(spaceId: string, locale: string, values: { id: string; value: string }[], tx?: Transaction): Promise<void> {
+  /** The next `limit` translations Translate Locale has to go through (`translatable`), by id. */
+  findTranslatable(spaceId: string, query: TranslationTranslate, limit: number): Promise<TranslationEntity[]> {
+    return this.db.query.translations.findMany({
+      where: this.translatable(spaceId, query),
+      orderBy: [asc(translations.id)],
+      limit,
+    });
+  }
+
+  findTranslatableCount(spaceId: string, query: TranslationTranslate): Promise<number> {
+    return this.db.$count(translations, this.translatable(spaceId, query));
+  }
+
+  /**
+   * One locale's value of several translations, one change event for all of them. `onlyEmpty`: one whose value was filled
+   * meanwhile keeps it. Answers how many were written.
+   */
+  updateLocaleValues(
+    spaceId: string,
+    locale: string,
+    values: { id: string; key: string; value: string }[],
+    onlyEmpty: boolean,
+    tx?: Transaction,
+  ): Promise<number> {
     return this.write(spaceId, tx, async t => {
-      for (const { id, value } of values) {
-        await t
+      let written = 0;
+      for (const { id, value } of byKey(values, it => it.key)) {
+        const rows = await t
           .update(translations)
           .set({ locales: this.localeValue(locale, value) })
-          .where(this.byId(spaceId, id));
+          .where(and(this.byId(spaceId, id), onlyEmpty ? this.isEmpty(locale) : undefined))
+          .returning({ id: translations.id });
+        written += rows.length;
       }
-      return { result: undefined, changed: values.map(it => ({ id: it.id, op: 'updated' as const })) };
+      return { result: written, changed: written ? [{ op: 'updated' }] : [] };
     });
   }
 
@@ -320,6 +345,20 @@ export class TranslationRepository {
       if (query.localeStatus.length === 1) conditions.push(query.localeStatus[0] === 'untranslated' ? blank : sql`NOT ${blank}`);
     }
     return and(...conditions);
+  }
+
+  /** With a source value and, unless `overwrite`, no target value; after `after`, in the order of the id. */
+  private translatable(spaceId: string, { sourceLocale, targetLocale, overwrite, after }: TranslationTranslate): SQL | undefined {
+    return and(
+      eq(translations.spaceId, spaceId),
+      after ? gt(translations.id, after) : undefined,
+      not(this.isEmpty(sourceLocale)),
+      overwrite ? undefined : this.isEmpty(targetLocale),
+    );
+  }
+
+  private isEmpty(locale: string): SQL {
+    return sql`coalesce(${translations.locales} ->> ${locale}, '') = ''`;
   }
 
   private byId(spaceId: string, id: string) {

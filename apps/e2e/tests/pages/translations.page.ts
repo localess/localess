@@ -302,6 +302,11 @@ export class TranslationsPage {
     await expectToast(this.page, 'Translation Import started');
   }
 
+  /** The Translate Locale this tab runs, in the app header (on every page). */
+  get translateLocalePill(): Locator {
+    return this.page.getByTestId('translate-locale');
+  }
+
   /** More menu → Translate Locale: machine-translates a whole locale. */
   async translateLocale(source: string, target: string, overwrite: boolean): Promise<void> {
     await this.page.getByRole('button', { name: 'More' }).click();

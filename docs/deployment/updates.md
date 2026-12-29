@@ -51,7 +51,7 @@ still running 5.0.0, and going back to an older version. Tell your users to relo
 
 ### Upgrade notes
 
-**5.3.0** removes the zip exports and imports and the Regenerate Metadata button. Migration `0003` applies on boot.
+**5.3.0** removes the zip exports and imports and the Regenerate Metadata button, and Translate Locale runs from the browser. Migration `0003` applies on boot.
 
 - **Before the upgrade, download the exports you still need:** the migration deletes every past export and zip import, with
   its log and its stored file. Imports of a single locale from JSON stay in the history.
@@ -64,7 +64,9 @@ still running 5.0.0, and going back to an older version. Tell your users to relo
 - **Assets → Regenerate Metadata** is gone: the server reads images and videos again by itself when an upgrade reads more
   from them. This upgrade does it once for assets imported from Firebase and for images and videos without metadata, in the background; with a
   bucket, each of those files is downloaded once.
-- **Going back** to 5.2.0 works, but its zip exports and imports and Regenerate Metadata then fail, and the deleted tasks and files don't come back.
+- **Translate Locale** saves its translations step by step while the tab stays open, and can be cancelled. It is no task any more: the
+  migration deletes the past ones from the history (the translations stay), and one still waiting or running at the upgrade has to be started again.
+- **Going back** to 5.2.0 works, but its zip exports and imports, Regenerate Metadata and Translate Locale then fail, and the deleted tasks and files don't come back.
   Restore the backup if you need them.
 
 **5.2.0** changes what each role may do, and adds roles per space. Migration `0002`

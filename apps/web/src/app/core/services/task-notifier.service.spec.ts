@@ -94,8 +94,8 @@ describe('TaskNotifierService', () => {
 
   it('says a task the user just started has started', () => {
     const { notifier, info } = setup();
-    notifier.watch('s1', task({ kind: TaskKind.TRANSLATION_TRANSLATE }));
-    expect(info).toHaveBeenCalledWith('Translate Locale started');
+    notifier.watch('s1', task());
+    expect(info).toHaveBeenCalledWith('Translation Import started');
   });
 
   it('reads a task the user may not see once, not on every update', () => {
@@ -127,8 +127,8 @@ describe('TaskNotifierService', () => {
     const { notifier } = setup();
     expect(notifier.active()).toBeUndefined();
 
-    notifier.watch('s1', task({ kind: TaskKind.TRANSLATION_TRANSLATE }));
-    expect(notifier.active()).toEqual({ count: 1, label: 'Translate Locale', percent: undefined });
+    notifier.watch('s1', task());
+    expect(notifier.active()).toEqual({ count: 1, label: 'Translation Import', percent: undefined });
 
     streams
       .get('s1')!
@@ -136,12 +136,12 @@ describe('TaskNotifierService', () => {
     streams
       .get('s1')!
       .next({ spaceId: 's1', entity: 'tasks', id: 'other', op: 'progress', progress: { step: 'translations', done: 1, total: 2 } });
-    expect(notifier.active()).toEqual({ count: 1, label: 'Translate Locale', percent: 42 });
+    expect(notifier.active()).toEqual({ count: 1, label: 'Translation Import', percent: 42 });
 
     notifier.watch('s1', task({ id: 't2' }));
     expect(notifier.active()?.count).toBe(2);
 
-    current = task({ kind: TaskKind.TRANSLATION_TRANSLATE });
+    current = task();
     update('t1');
     current = task({ id: 't2' });
     update('t2');

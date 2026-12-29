@@ -2,7 +2,7 @@ import { NgModule } from '@angular/core';
 import { RouterModule, Routes } from '@angular/router';
 import { roleGuard } from '@core/guards/role.guard';
 import { spaceSelectionGuard } from '@core/guards/space-selection.guard';
-import { ADMINS, ANY_ROLE, CONTENT_WRITERS, DEVELOPERS, SPACE_ADMINS } from '@localess/shared';
+import { ADMINS, ANY_ROLE, DEVELOPERS, SPACE_ADMINS } from '@localess/shared';
 import { BreadcrumbItem } from '@shared/models/breadcrumb.model';
 
 import { FeaturesComponent } from './features.component';
@@ -105,7 +105,7 @@ const routes: Routes = [
             path: 'tasks',
             title: 'Tasks',
             loadChildren: () => import('./spaces/tasks/tasks.module').then(m => m.TasksModule),
-            canActivate: [roleGuard(CONTENT_WRITERS)],
+            canActivate: [roleGuard(DEVELOPERS)],
             data: {
               breadcrumb: {
                 label: 'Tasks',

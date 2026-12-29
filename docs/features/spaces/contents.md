@@ -448,11 +448,16 @@ Three things worth knowing:
   measured **365 ms** to load, and would require the extension list to be
   duplicated across both npm projects, where a mismatch silently drops nodes rather than erroring.
 
-Translate Locale for translation keys is a different feature that shares the name: a task (`translation_translate`,
-`apps/server/src/modules/tasks/services/translation-translate.service.ts`) using the same provider and `translateItems` batching,
-writing its values in one transaction at the end. Both open the shared `TranslateLocaleDialogComponent`, whose `mode` says the
+**In steps, with Cancel.** `TranslateService.translateInSteps()` sends the fields 50 at a time (`TRANSLATE_STEP_SIZE`), one
+request after the other, while a modal (`translate-progress-dialog`) shows how far it is and offers **Cancel**. The document can't be
+edited or saved until it ends (`translating`, also for Ctrl+S). Nothing is filled in before the end: after Cancel, or when a
+step fails, the fields translated so far are filled in and the author is told which it was. A step that can't reach the server is sent again
+(`retryInterrupted`), and three steps in a row in which nothing could be translated end it.
+
+[Translate Locale for translation keys](translations.md#translate-locale) shares the name and the steps, but there each step is saved by the
+server. Both open the shared `TranslateLocaleDialogComponent`, whose `mode` says the
 difference before the author starts: `review` here ("…are filled… Nothing is saved: review them, then press Save.", button
-**Translate**), `save` on Translations ("…saved at once, as a task.", button **Translate and Save**, and a "cannot be undone" warning
+**Translate**), `save` on Translations ("…saved step by step", button **Translate and Save**, and a "cannot be undone" warning
 when Overwrite is ticked).
 
 ### Styling

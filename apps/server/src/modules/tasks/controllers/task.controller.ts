@@ -1,8 +1,8 @@
 import type { MultipartFile } from '@fastify/multipart';
-import type { Page, Task, TaskActiveQuery, TaskCreate, TaskPageable, UserRole } from '@localess/shared';
-import { ANY_ROLE, CONTENT_WRITERS } from '@localess/shared';
-import { zTaskActiveQuery, zTaskCreate, zTaskImportCreate, zTaskPageable } from '@localess/shared/zod';
-import { BadRequestException, Body, Controller, Delete, Get, HttpCode, Param, Post, Query, Req, Res } from '@nestjs/common';
+import type { Page, Task, TaskActiveQuery, TaskPageable, UserRole } from '@localess/shared';
+import { ANY_ROLE, DEVELOPERS } from '@localess/shared';
+import { zTaskActiveQuery, zTaskImportCreate, zTaskPageable } from '@localess/shared/zod';
+import { BadRequestException, Controller, Delete, Get, HttpCode, Param, Post, Query, Req, Res } from '@nestjs/common';
 import type { FastifyReply, FastifyRequest } from 'fastify';
 
 import { RequireRole } from '../../../auth/decorators.js';
@@ -29,7 +29,7 @@ export class TaskController {
   constructor(private readonly taskService: TaskService) {}
 
   @Get()
-  @RequireRole(CONTENT_WRITERS)
+  @RequireRole(DEVELOPERS)
   findAll(
     @Param('spaceId', UuidParamPipe) spaceId: string,
     @Query({ schema: zTaskPageable }) query: TaskPageable,
@@ -49,7 +49,7 @@ export class TaskController {
   }
 
   @Get(':id')
-  @RequireRole(CONTENT_WRITERS)
+  @RequireRole(DEVELOPERS)
   findOne(
     @Param('spaceId', UuidParamPipe) spaceId: string,
     @Param('id', UuidParamPipe) id: string,
@@ -60,7 +60,7 @@ export class TaskController {
 
   /** The task's file (what an import uploaded), as an attachment. */
   @Get(':id/download')
-  @RequireRole(CONTENT_WRITERS)
+  @RequireRole(DEVELOPERS)
   async download(
     @Param('spaceId', UuidParamPipe) spaceId: string,
     @Param('id', UuidParamPipe) id: string,
@@ -76,24 +76,12 @@ export class TaskController {
       .send(stream);
   }
 
-  /** Translate Locale: `{ kind, params }`. */
-  @Post()
-  @RequireRole(CONTENT_WRITERS)
-  create(
-    @Param('spaceId', UuidParamPipe) spaceId: string,
-    @Body({ schema: zTaskCreate }) body: TaskCreate,
-    @CurrentRole() role: UserRole,
-    @CurrentUser() user: UserEntity,
-  ): Promise<Task> {
-    return this.taskService.create(spaceId, body, role, user);
-  }
-
   /**
    * Imports: `multipart/form-data` with `kind`, `type` and `locale` (`zTaskImportCreate`) **before** the `file` part.
    * The file is stored as the task's original.
    */
   @Post('import')
-  @RequireRole(CONTENT_WRITERS)
+  @RequireRole(DEVELOPERS)
   async createImport(
     @Param('spaceId', UuidParamPipe) spaceId: string,
     @Req() request: FastifyRequest,
@@ -120,7 +108,7 @@ export class TaskController {
   /** Logs cascade; the task's files go too. */
   @Delete(':id')
   @HttpCode(204)
-  @RequireRole(CONTENT_WRITERS)
+  @RequireRole(DEVELOPERS)
   remove(
     @Param('spaceId', UuidParamPipe) spaceId: string,
     @Param('id', UuidParamPipe) id: string,

@@ -61,6 +61,18 @@ export type TranslationUpdate = z.infer<typeof zTranslationUpdate>;
 export const zTranslationLocaleUpdate = z.strictObject({ value: zTranslationValue });
 export type TranslationLocaleUpdate = z.infer<typeof zTranslationLocaleUpdate>;
 
+/**
+ * `POST …/translations/translate`: one step of Translate Locale, over the next `TRANSLATE_STEP_SIZE` keys. `after` is the
+ * `next` of the step before; without it, the first step.
+ */
+export const zTranslationTranslate = z.strictObject({
+  sourceLocale: z.string().min(1).max(64),
+  targetLocale: z.string().min(1).max(64),
+  overwrite: z.boolean().default(false),
+  after: z.uuid().optional(),
+});
+export type TranslationTranslate = z.infer<typeof zTranslationTranslate>;
+
 /** `PUT …/translations/:id/key`. */
 export const zTranslationRename = z.strictObject({ key: zTranslationKey });
 export type TranslationRename = z.infer<typeof zTranslationRename>;

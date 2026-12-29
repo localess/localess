@@ -58,7 +58,7 @@ in implicitly:
 | List | Roles | Guards |
 |---|---|---|
 | `ANY_ROLE` | all five | a space and what is in it: reading contents, assets, translations and the schemas they are made of (the Schemas section is for `DEVELOPERS`); the Dashboard |
-| `CONTENT_WRITERS` | Admin, Space Admin, Developer, Editor | contents, assets, translations (values, keys, labels, delete), publishing, Translate Locale, machine translation, Unsplash, the preview links (`POST …/temporary-tokens`), a task's page (each role sees the kinds it may start) |
+| `CONTENT_WRITERS` | Admin, Space Admin, Developer, Editor | contents, assets, translations (values, keys, labels, delete), publishing, Translate Locale, machine translation, Unsplash, the preview links (`POST …/temporary-tokens`) |
 | `DEVELOPERS` | Admin, Space Admin, Developer | schemas (the section, write), translations import/export |
 | `SPACE_ADMINS` | Admin, Space Admin | Space Settings, tokens, members, webhooks, delete all translations |
 | `ADMINS` | Admin | users, Admin → Spaces (list, create, delete), integrations, the Firebase import |
@@ -88,8 +88,8 @@ code never reads `user.role`.
 On a method `@RequireRole` replaces the controller's. No session → `401`; no role in the space → `404`; a role outside the
 list → `403`. Checks that
 depend on the body live in the service: creating or deleting a task needs the roles its `kind` names
-(`modules/tasks/utils/task-roles.ts`: translation import `DEVELOPERS`,
-Translate Locale `CONTENT_WRITERS`). The same map decides what a user reads: the task list
+(`modules/tasks/utils/task-roles.ts`: translation import, the only one,
+`DEVELOPERS`). The same map decides what a user reads: the task list
 answers only the kinds the user may start, and another kind's task, logs or file answer 404. The change streams (`/api/app/events`, `/api/app/spaces/:spaceId/events`) send each entity's events to the roles that may read it, except a task's own events (its row, its progress), which reach every role like `GET …/tasks/active`: every screen tells everyone what a task is about to change
 (`modules/events/utils/event-access.ts`), with the roles the stream was opened with (the global stream sends a `spaces` event by the role in that space); a stream ends when that access changes
 (signed out, disabled, deleted, another global role or space role), so the browser reconnects with the new role or stops on 401
@@ -110,7 +110,7 @@ The role is the one in the URL's space (`SpaceStore.role`: `spaceSelectionGuard`
 outside a space the one of the remembered space, or the global role when there is none; `admin` is never a space role, so
 the admin pages are safe with either. The guard waits until `UserStore.loaded()` (the `GET /api/auth/me` check has answered), so a deep link opened in a new
 tab is decided on the real role; a role outside the list is redirected to `/features`. Every section has its guard:
-Dashboard, Translations, Contents, Assets (`ANY_ROLE`), Schemas (`DEVELOPERS`), Tasks (`CONTENT_WRITERS`; no sidebar item: a task is
+Dashboard, Translations, Contents, Assets (`ANY_ROLE`), Schemas (`DEVELOPERS`), Tasks (`DEVELOPERS`; no sidebar item: a task is
 opened from its **View task** link or the toast at its end, see [Tasks](features/spaces/tasks.md)), Settings with its Webhooks
 (`SPACE_ADMINS`), Admin → Users, Admin → Spaces and Admin → Settings (`ADMINS`). The addresses Webhooks had before
 (`/developers/webhooks`) redirect to `/settings/webhooks`.

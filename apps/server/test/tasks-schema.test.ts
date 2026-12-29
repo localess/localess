@@ -69,7 +69,14 @@ describe('tasks table', () => {
   });
 
   it('refuses the retired kinds', async () => {
-    for (const kind of ['CONTENT_EXPORT', 'schema_export', 'schema_import', 'translation_export', 'asset_regen_metadata']) {
+    for (const kind of [
+      'CONTENT_EXPORT',
+      'schema_export',
+      'schema_import',
+      'translation_export',
+      'asset_regen_metadata',
+      'translation_translate',
+    ]) {
       await expect(
         t.db.insert(tasks).values({ id: newUuid(), spaceId: S2, kind: kind as 'translation_import', status: 'queued' }),
         kind,

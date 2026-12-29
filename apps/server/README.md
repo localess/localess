@@ -154,11 +154,11 @@ over HTTPS every response carries HSTS (`infra/http/response-headers.ts`, see
 | Import from Firebase (admin) | `POST /api/app/admin/firebase-import/spaces` (list a Firebase environment's spaces), `POST /api/app/admin/firebase-import` (start, 202), `GET …` (runs), `GET …/:id` (stages), `POST …/:id/cancel` |
 | Schemas | `/api/app/spaces/:s/schemas` CRUD (`?type=`; `:schemaId` = UUID), `GET …/:schemaId/usage`, `PUT …/:schemaId/name` (rename); every route checks the space first |
 | Contents | `/api/app/spaces/:s/contents` list (paged: folders first; `?parentId=` (absent: root), `?deep=`, `?kind=`, `?search=`; no `data`), `GET …/folders` and `GET …/documents` (every folder, every document, light, for `SpaceStore`), `GET …/count?kind=`, get/create, `POST …/resolve` (the links, references and assets a live edit points to, as a CDN draft has them; every role), `PATCH …/:contentId` (rename/move), `PUT …/:contentId/data`, `POST …/:contentId/clone`, `POST …/:contentId/publish`, `POST …/:contentId/unpublish`, `DELETE` (`:contentId` = UUID); every route checks the space first |
-| Translations | `/api/app/spaces/:s/translations` CRUD (`GET` paged and filtered), `GET …/nodes` (one level of the key tree), `GET …/labels`, `PUT …/:translationId/locales/:localeId`, `PUT …/:translationId/key` (rename; `:translationId` = UUID), `POST …/publish`, `GET …/export/:locale` (one locale as a key-value JSON download), `DELETE` (all; Translate locale is a task: `translation_translate`); every route checks the space first |
+| Translations | `/api/app/spaces/:s/translations` CRUD (`GET` paged and filtered), `GET …/nodes` (one level of the key tree), `GET …/labels`, `PUT …/:translationId/locales/:localeId`, `PUT …/:translationId/key` (rename; `:translationId` = UUID), `POST …/publish`, `GET …/export/:locale` (one locale as a key-value JSON download), `POST …/translate` (one step of Translate Locale: the next 50 keys translated and saved), `DELETE` (all); every route checks the space first |
 | Machine translation | `POST /api/app/spaces/:s/translate` (`content` or `items`); whether it is configured: `GET /api/config` (`translate.enabled`) |
 | Assets | `/api/app/spaces/:s/assets` list (paged: folders first; `?parentId=` (absent: root), `?deep=`, `?kind=`, `?fileType=`, `?search=`), `GET …/folders` and `GET …/files` (every folder, every file, light, for `SpaceStore`), `count?kind=`/get, `GET …/:assetId/usage`, `GET …/:assetId/{thumbnail,preview,original,download}` (the bytes), `POST …/folders`, `POST …/files` (multipart, fields before file; an unknown field is a 400), `PUT …/:assetId/file` (the file of an asset imported without it), `PATCH …/:assetId` (rename and/or move: `parentId`, null is the root, as contents), `DELETE …/:assetId`. Every route checks the space first (404 "Space not found"), then the asset (404 "Asset not found"); ids that aren't UUIDs are 404s |
 | Tokens / webhooks | `/api/app/spaces/:s/tokens` (+ `POST …/:id/regenerate`), `POST /api/app/spaces/:s/temporary-tokens` (the caller's token for Links and the JSON items, for an hour, the same until 15 minutes before: content writers), `/api/app/spaces/:s/webhooks` (+ `PATCH …/:id/status`, `GET …/:id/logs`) |
-| Tasks | `/api/app/spaces/:s/tasks` list/get/`logs`/`download` (each role reads the kinds it may start), `GET …/active` (queued and running, every kind for every role), `POST` (Translate Locale), `POST …/import` (multipart), `DELETE` |
+| Tasks | `/api/app/spaces/:s/tasks` list/get/`logs`/`download` (developers and up), `GET …/active` (queued and running, for every role), `POST …/import` (multipart), `DELETE` |
 | Integrations (admin) | `/api/app/admin/integrations`: `GET`, `PUT/DELETE …/:id`, `PATCH …/:id/enabled`, `POST …/:id/test`, `PUT …/translate-primary` |
 | Misc | `GET /api/app/spaces/:s/plugins/unsplash/{search,random}` |
 
@@ -167,7 +167,7 @@ are part of the same transaction, and webhooks are sent only after it commits.
 
 ## Background tasks
 
-`src/modules/tasks/`: translation import (a key-value JSON into one locale) and Translate Locale
+`src/modules/tasks/`: translation import (a key-value JSON into one locale)
 ([docs/features/spaces/tasks.md](../../docs/features/spaces/tasks.md)). The `tasks` row is
 the queue: `TaskWorker` claims the oldest queued task of a space with no task in progress (`FOR UPDATE SKIP LOCKED`,
 and a partial unique index stops two instances racing), is woken by `tasks` change events and polls every 30 s, and
@@ -175,8 +175,7 @@ runs `LOCALESS_TASK_CONCURRENCY` tasks at once (default 1). Jobs publish their p
 most once a second, never stored) and log what they did and why they failed; an import checks every key, then writes in one transaction (all or nothing). A busy instance refreshes its tasks' locks
 every minute; a task in_progress without a refresh for 5 minutes was interrupted and is marked error (not re-run). A
 queued or running task can't be deleted (409). `workers/` holds `TaskWorker` (the queue slots) and
-`TaskRunner` (dispatch by kind); each kind's job is a service (`*-transfer.service.ts`,
-`translation-translate.service.ts`) with its own repository.
+`TaskRunner` (dispatch by kind); each kind's job is a service (`*-transfer.service.ts`) with its own repository.
 
 ## Migrating from a Firebase install
 

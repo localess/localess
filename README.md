@@ -151,7 +151,7 @@ flowchart LR
       ui["Admin UI"]
       api["CDN API<br/>/api/cdn/v1"]
       app["App API + Auth<br/>/api/app, /api/auth"]
-      worker["Task worker<br/>(imports, Translate Locale)"]
+      worker["Task worker<br/>(imports)"]
     end
     postgres[("PostgreSQL")]
     files[("File storage")]

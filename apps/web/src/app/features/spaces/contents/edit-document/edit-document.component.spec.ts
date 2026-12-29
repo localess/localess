@@ -18,10 +18,10 @@ import { ContentService } from '@core/services/content.service';
 import { NotificationService } from '@core/services/notification.service';
 import { PlatformService } from '@core/services/platform.service';
 import { SpaceTokenService } from '@core/services/space-token.service';
-import { TranslateService } from '@core/services/translate.service';
+import { TranslateService, TranslateStepsResult } from '@core/services/translate.service';
 import { SpaceStore } from '@core/stores/space.store';
 import { computed, signal } from '@angular/core';
-import { of, throwError } from 'rxjs';
+import { of, Subject, throwError } from 'rxjs';
 import { vi } from 'vitest';
 
 import { ContentPreviewComponent } from '../content-preview/content-preview.component';
@@ -83,12 +83,13 @@ describe('EditDocumentComponent', () => {
     const unpublish = vi.fn().mockReturnValue(of(undefined));
     const resolve = vi.fn().mockReturnValue(of({ assets: {}, links: {}, references: {} }));
     const updateDocumentData = vi.fn().mockReturnValue(of(undefined));
-    const translateBatch = vi.fn().mockReturnValue(of({ items: [], failed: [] }));
+    const translateInSteps = vi.fn().mockReturnValue(of({ items: [], failed: [], done: 0 }));
     const temporaryToken = vi.fn().mockReturnValue(of('token1'));
     const isActionSave = vi.fn().mockReturnValue(false);
     const navigate = vi.fn();
     const success = vi.fn();
     const error = vi.fn();
+    const info = vi.fn();
     const warning = vi.fn();
     const open = vi.fn();
 
@@ -96,10 +97,10 @@ describe('EditDocumentComponent', () => {
     TestBed.configureTestingModule({
       providers: [
         { provide: ContentService, useValue: { publish, unpublish, updateData: updateDocumentData, resolve } },
-        { provide: TranslateService, useValue: { translateBatch } },
+        { provide: TranslateService, useValue: { translateInSteps } },
         { provide: SpaceTokenService, useValue: { temporaryToken } },
         { provide: HlmDialogService, useValue: { open } },
-        { provide: NotificationService, useValue: { success, error, warning } },
+        { provide: NotificationService, useValue: { success, error, info, warning } },
         { provide: PlatformService, useValue: { isActionSave } },
         { provide: Router, useValue: { navigate } },
         {
@@ -135,12 +136,13 @@ describe('EditDocumentComponent', () => {
       unpublish,
       updateDocumentData,
       resolve,
-      translateBatch,
+      translateInSteps,
       temporaryToken,
       isActionSave,
       navigate,
       success,
       error,
+      info,
       warning,
       open,
     };
@@ -984,6 +986,14 @@ describe('EditDocumentComponent', () => {
       return setup(documentOf({ _id: 'd1', _schema: 'root1', title: 'Hello' }), { schemas: [translatableSchema] });
     }
 
+    /** What the author chose in the dialog; the second dialog opened is the progress. */
+    const close = vi.fn();
+    const answer = (open: ReturnType<typeof vi.fn>, closed$: unknown) => {
+      close.mockClear();
+      open.mockReturnValueOnce({ closed$ }).mockReturnValueOnce({ close });
+    };
+    const german = { sourceLocale: CONTENT_DEFAULT_LOCALE.id, targetLocale: 'de', overwrite: false };
+
     // The dialog preselects the locale the document is open in as the translation target and marks
     // it in both lists, so it has to be told which one that is.
     it('tells the dialog which locale the document is open in', () => {
@@ -996,17 +1006,17 @@ describe('EditDocumentComponent', () => {
       expect(open.mock.calls[0][1].context).toMatchObject({ mode: 'review', selectedLocale: 'de', defaultLocale: en });
     });
 
-    it('sends the collected fields as one batch and applies the results to the document', () => {
-      const { component, open, translateBatch, success } = translatableSetup();
-      open.mockReturnValue({ closed$: of({ sourceLocale: CONTENT_DEFAULT_LOCALE.id, targetLocale: 'de', overwrite: false }) });
-      translateBatch.mockImplementation((_spaceId: string, data: { items: { id: string }[] }) =>
-        of({ items: data.items.map(it => ({ id: it.id, content: 'Hallo' })), failed: [] }),
+    it('sends the collected fields and applies the results to the document', () => {
+      const { component, open, translateInSteps, success } = translatableSetup();
+      answer(open, of({ sourceLocale: CONTENT_DEFAULT_LOCALE.id, targetLocale: 'de', overwrite: false }));
+      translateInSteps.mockImplementation((_spaceId: string, data: { items: { id: string }[] }) =>
+        of({ items: data.items.map(it => ({ id: it.id, content: 'Hallo' })), failed: [], done: 1 }),
       );
 
       component.openTranslateLocaleDialog();
 
-      expect(translateBatch).toHaveBeenCalledTimes(1);
-      expect(translateBatch.mock.calls[0][1]).toMatchObject({
+      expect(translateInSteps).toHaveBeenCalledTimes(1);
+      expect(translateInSteps.mock.calls[0][1]).toMatchObject({
         // `default` is the space's default locale, so the provider is told the real language
         // rather than being left to auto-detect it.
         sourceLocale: 'en',
@@ -1020,27 +1030,27 @@ describe('EditDocumentComponent', () => {
     // Translating *into* the default locale asks the provider for the language of the default locale, and the
     // result belongs under the bare field name. Sending `default` would be rejected as a language.
     it('resolves the default locale to the language of the default locale in both directions', () => {
-      const { component, open, translateBatch } = setup(documentOf({ _id: 'd1', _schema: 'root1', title_i18n_de: 'Hallo' }), {
+      const { component, open, translateInSteps } = setup(documentOf({ _id: 'd1', _schema: 'root1', title_i18n_de: 'Hallo' }), {
         schemas: [translatableSchema],
       });
-      open.mockReturnValue({ closed$: of({ sourceLocale: 'de', targetLocale: CONTENT_DEFAULT_LOCALE.id, overwrite: false }) });
-      translateBatch.mockImplementation((_spaceId: string, data: { items: { id: string }[] }) =>
-        of({ items: data.items.map(it => ({ id: it.id, content: 'Hello' })), failed: [] }),
+      answer(open, of({ sourceLocale: 'de', targetLocale: CONTENT_DEFAULT_LOCALE.id, overwrite: false }));
+      translateInSteps.mockImplementation((_spaceId: string, data: { items: { id: string }[] }) =>
+        of({ items: data.items.map(it => ({ id: it.id, content: 'Hello' })), failed: [], done: 1 }),
       );
 
       component.openTranslateLocaleDialog();
 
-      expect(translateBatch.mock.calls[0][1]).toMatchObject({ sourceLocale: 'de', targetLocale: 'en' });
+      expect(translateInSteps.mock.calls[0][1]).toMatchObject({ sourceLocale: 'de', targetLocale: 'en' });
       expect(component.documentData['title']).toBe('Hello');
       expect(component.documentData['title_i18n_default']).toBeUndefined();
     });
 
     it('rebuilds the form so the applied values are visible', () => {
-      const { component, open, translateBatch } = translatableSetup();
+      const { component, open, translateInSteps } = translatableSetup();
       const before = component.formRefresh();
-      open.mockReturnValue({ closed$: of({ sourceLocale: CONTENT_DEFAULT_LOCALE.id, targetLocale: 'de', overwrite: false }) });
-      translateBatch.mockImplementation((_spaceId: string, data: { items: { id: string }[] }) =>
-        of({ items: data.items.map(it => ({ id: it.id, content: 'Hallo' })), failed: [] }),
+      answer(open, of({ sourceLocale: CONTENT_DEFAULT_LOCALE.id, targetLocale: 'de', overwrite: false }));
+      translateInSteps.mockImplementation((_spaceId: string, data: { items: { id: string }[] }) =>
+        of({ items: data.items.map(it => ({ id: it.id, content: 'Hallo' })), failed: [], done: 1 }),
       );
 
       component.openTranslateLocaleDialog();
@@ -1049,13 +1059,13 @@ describe('EditDocumentComponent', () => {
     });
 
     it('passes the overwrite choice through to collection', () => {
-      const { component, open, translateBatch } = setup(
+      const { component, open, translateInSteps } = setup(
         documentOf({ _id: 'd1', _schema: 'root1', title: 'Hello', title_i18n_de: 'Hallo' }),
         { schemas: [translatableSchema] },
       );
-      open.mockReturnValue({ closed$: of({ sourceLocale: CONTENT_DEFAULT_LOCALE.id, targetLocale: 'de', overwrite: true }) });
-      translateBatch.mockImplementation((_spaceId: string, data: { items: { id: string }[] }) =>
-        of({ items: data.items.map(it => ({ id: it.id, content: 'Neu' })), failed: [] }),
+      answer(open, of({ sourceLocale: CONTENT_DEFAULT_LOCALE.id, targetLocale: 'de', overwrite: true }));
+      translateInSteps.mockImplementation((_spaceId: string, data: { items: { id: string }[] }) =>
+        of({ items: data.items.map(it => ({ id: it.id, content: 'Neu' })), failed: [], done: 1 }),
       );
 
       component.openTranslateLocaleDialog();
@@ -1064,22 +1074,22 @@ describe('EditDocumentComponent', () => {
     });
 
     it('does not call the provider when every target is already translated', () => {
-      const { component, open, translateBatch, success } = setup(
+      const { component, open, translateInSteps, success } = setup(
         documentOf({ _id: 'd1', _schema: 'root1', title: 'Hello', title_i18n_de: 'Hallo' }),
         { schemas: [translatableSchema] },
       );
-      open.mockReturnValue({ closed$: of({ sourceLocale: CONTENT_DEFAULT_LOCALE.id, targetLocale: 'de', overwrite: false }) });
+      answer(open, of({ sourceLocale: CONTENT_DEFAULT_LOCALE.id, targetLocale: 'de', overwrite: false }));
 
       component.openTranslateLocaleDialog();
 
-      expect(translateBatch).not.toHaveBeenCalled();
+      expect(translateInSteps).not.toHaveBeenCalled();
       expect(success).toHaveBeenCalledWith('Nothing to translate: every field already has a translation.');
     });
 
     it('reports partial failures rather than swallowing them', () => {
-      const { component, open, translateBatch, error } = translatableSetup();
-      open.mockReturnValue({ closed$: of({ sourceLocale: CONTENT_DEFAULT_LOCALE.id, targetLocale: 'de', overwrite: false }) });
-      translateBatch.mockReturnValue(of({ items: [], failed: [{ id: 'd1.title', reason: 'too large' }] }));
+      const { component, open, translateInSteps, error } = translatableSetup();
+      answer(open, of({ sourceLocale: CONTENT_DEFAULT_LOCALE.id, targetLocale: 'de', overwrite: false }));
+      translateInSteps.mockReturnValue(of({ items: [], failed: [{ id: 'd1.title', reason: 'too large' }], done: 1 }));
 
       component.openTranslateLocaleDialog();
 
@@ -1087,9 +1097,9 @@ describe('EditDocumentComponent', () => {
     });
 
     it('notifies an error on failure, leaving the document untouched', () => {
-      const { component, open, translateBatch, error } = translatableSetup();
-      translateBatch.mockReturnValue(throwError(() => new Error('boom')));
-      open.mockReturnValue({ closed$: of({ sourceLocale: CONTENT_DEFAULT_LOCALE.id, targetLocale: 'de', overwrite: false }) });
+      const { component, open, translateInSteps, error } = translatableSetup();
+      translateInSteps.mockReturnValue(of({ items: [], failed: [], done: 0, error: new Error('boom') }));
+      answer(open, of({ sourceLocale: CONTENT_DEFAULT_LOCALE.id, targetLocale: 'de', overwrite: false }));
 
       component.openTranslateLocaleDialog();
 
@@ -1098,13 +1108,80 @@ describe('EditDocumentComponent', () => {
     });
 
     it('explains that translation is not configured on a 412', () => {
-      const { component, open, translateBatch, error } = translatableSetup();
-      translateBatch.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 412, error: { message: 'not configured' } })));
-      open.mockReturnValue({ closed$: of({ sourceLocale: CONTENT_DEFAULT_LOCALE.id, targetLocale: 'de', overwrite: false }) });
+      const { component, open, translateInSteps, error } = translatableSetup();
+      translateInSteps.mockReturnValue(
+        of({ items: [], failed: [], done: 0, error: new HttpErrorResponse({ status: 412, error: { message: 'not configured' } }) }),
+      );
+      answer(open, of({ sourceLocale: CONTENT_DEFAULT_LOCALE.id, targetLocale: 'de', overwrite: false }));
 
       component.openTranslateLocaleDialog();
 
       expect(error).toHaveBeenCalledWith(TRANSLATE_NOT_CONFIGURED);
+    });
+
+    it('shows the progress and keeps Ctrl+S from saving until the last step, then closes it', () => {
+      const { component, open, translateInSteps, isActionSave, updateDocumentData } = translatableSetup();
+      isActionSave.mockReturnValue(true);
+      const steps = new Subject<TranslateStepsResult>();
+      translateInSteps.mockReturnValue(steps);
+      answer(open, of(german));
+      component.openTranslateLocaleDialog();
+      const { context, disableClose } = open.mock.calls[1][1];
+      expect(disableClose).toBe(true);
+      expect([context.done(), context.total]).toEqual([0, 1]);
+
+      const [{ id }] = translateInSteps.mock.calls[0][1].items;
+      steps.next({ items: [{ id, content: 'Hallo' }], failed: [], done: 1 });
+      expect(context.done()).toBe(1);
+      expect(component.documentData['title_i18n_de']).toBeUndefined();
+      component.captureKeyboard(new KeyboardEvent('keydown', { key: 's', ctrlKey: true }));
+      expect(updateDocumentData).not.toHaveBeenCalled();
+      expect(close).not.toHaveBeenCalled();
+
+      steps.complete();
+      expect(component.documentData['title_i18n_de']).toBe('Hallo');
+      expect(close).toHaveBeenCalled();
+    });
+
+    it('fills in what was translated before a failure, and says why it stopped', () => {
+      const { component, open, translateInSteps, error } = setup(
+        documentOf({ _id: 'd1', _schema: 'root1', title: 'Hello', subtitle: 'World' }),
+        {
+          schemas: [
+            {
+              ...translatableSchema,
+              fields: ['title', 'subtitle'].map(name => ({ name, kind: SchemaFieldKind.TEXT, translatable: true }) as never),
+            } as Schema,
+          ],
+        },
+      );
+      const reason = new HttpErrorResponse({ status: 424, error: { message: 'Machine translation is unavailable.' } });
+      translateInSteps.mockImplementation((_spaceId: string, data: { items: { id: string }[] }) =>
+        of({ items: [{ id: data.items[0].id, content: 'Hallo' }], failed: [], done: 1, error: reason }),
+      );
+      answer(open, of(german));
+
+      component.openTranslateLocaleDialog();
+
+      expect(component.documentData['title_i18n_de']).toBe('Hallo');
+      expect(error).toHaveBeenCalledWith('Translated 1 of 2 fields. Locale Translate failed: Machine translation is unavailable.');
+    });
+
+    it('Cancel stops the steps; nothing translated leaves the document as it was', () => {
+      const { component, open, translateInSteps, info } = translatableSetup();
+      const steps = new Subject<TranslateStepsResult>();
+      translateInSteps.mockReturnValue(steps);
+      answer(open, of(german));
+      component.openTranslateLocaleDialog();
+      const cancelled = translateInSteps.mock.calls[0][2] as () => boolean;
+      expect(cancelled()).toBe(false);
+
+      open.mock.calls[1][1].context.cancel();
+      expect(cancelled()).toBe(true);
+      steps.complete();
+
+      expect(info).toHaveBeenCalledWith('Translate Locale cancelled.');
+      expect(component.documentData['title_i18n_de']).toBeUndefined();
     });
   });
 });

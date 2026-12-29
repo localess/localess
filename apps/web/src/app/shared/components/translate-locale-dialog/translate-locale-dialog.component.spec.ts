@@ -96,7 +96,7 @@ describe('TranslateLocaleDialogComponent', () => {
 
       expect(component.submitLabel).toBe('Translate and Save');
       expect(component.explanation()).toBe(
-        'Every key is translated from English into German and saved at once, as a task. Keys that already have a German value keep it.',
+        'Every key is translated from English into German and saved step by step. Keys that already have a German value keep it. Keep this tab open until it is done.',
       );
       expect(component.overwriteWarning()).toBeUndefined();
     });
@@ -106,7 +106,9 @@ describe('TranslateLocaleDialogComponent', () => {
 
       component.form.controls['overwrite'].setValue(true);
 
-      expect(component.explanation()).toBe('Every key is translated from English into German and saved at once, as a task.');
+      expect(component.explanation()).toBe(
+        'Every key is translated from English into German and saved step by step. Keep this tab open until it is done.',
+      );
       expect(component.overwriteWarning()).toBe('Existing German translations will be replaced. This cannot be undone.');
     });
 

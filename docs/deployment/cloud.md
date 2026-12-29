@@ -35,7 +35,8 @@ The database is billed all the time in either mode, unless its provider can paus
 
 - **A Localess tab someone may be using.** It holds a connection for live updates. A tab that is hidden (another tab
   in front, the window minimised) disconnects after 5 minutes, and one that is shown but not used (no mouse, touch or keyboard) after 30. It catches up as soon as it is shown or used again; until then it may show old data.
-- **A running task** (an import, Translate Locale). The tab of the user who started it stays connected until it ends, used or not.
+- **A running import, or a Translate Locale.** The tab of the user who started it stays connected until it ends, used or not. Translate Locale is run by
+  that tab, so it ends when the tab is closed.
 - **Your sites.** A CDN API request that no cache answers starts the container. Put
   [a CDN in front of `/api/cdn/v1`](production.md#a-cdn-in-front-of-apicdnv1).
 - **Uptime monitors** that call it.

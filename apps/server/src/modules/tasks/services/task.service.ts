@@ -4,11 +4,9 @@ import {
   type Page,
   type Task,
   type TaskActiveQuery,
-  type TaskCreate,
   type TaskImportCreate,
   taskKindsFor,
   type TaskPageable,
-  type TranslationTranslateParams,
   type UserRole,
 } from '@localess/shared';
 import { BadRequestException, ConflictException, Inject, Injectable, NotFoundException, PayloadTooLargeException } from '@nestjs/common';
@@ -18,7 +16,6 @@ import { STORAGE_DRIVER, type StorageDriver } from '../../../infra/storage/stora
 import type { TaskSelect } from '../../../shared/entities/task.entity.js';
 import type { UserEntity } from '../../../shared/entities/user.entity.js';
 import { SpaceLookupRepository } from '../../../shared/repositories/space-lookup.repository.js';
-import { TranslateService } from '../../../shared/services/translate.service.js';
 import { toTask } from '../../../shared/transformers/task.transformer.js';
 import { sanitizeFileName } from '../../../shared/utils/file-name.js';
 import { toPage } from '../../../shared/utils/paging.js';
@@ -52,7 +49,6 @@ export class TaskService {
     private readonly taskRepository: TaskRepository,
     private readonly spaceLookupRepository: SpaceLookupRepository,
     @Inject(STORAGE_DRIVER) private readonly storage: StorageDriver,
-    private readonly translateService: TranslateService,
     private readonly taskProgressService: TaskProgressService,
   ) {}
 
@@ -95,16 +91,6 @@ export class TaskService {
     const object = await this.storage.open(taskFileKey(task, task.file.name));
     if (!object) throw new NotFoundException('This task has no file');
     return { filename: task.file.name, size: object.size, stream: object.stream };
-  }
-
-  /** The task without an upload: Translate Locale. */
-  async create(spaceId: string, input: TaskCreate, role: UserRole, user: UserEntity): Promise<Task> {
-    assertCanManage(role, input.kind);
-    await this.requireSpace(spaceId);
-    await this.checkTranslate(spaceId, input.params);
-    const id = newUuid();
-    await this.taskRepository.create(spaceId, { id, ...input, createdById: user.id });
-    return this.findOne(spaceId, id, role);
   }
 
   /**
@@ -155,16 +141,6 @@ export class TaskService {
     const task = await this.taskRepository.findOne(spaceId, id, taskKindsFor({ role }));
     if (!task) throw new NotFoundException('Task not found');
     return task;
-  }
-
-  /** A translate-locale task fails when it is created, not in the queue: both locales in the space (400), a provider (412). */
-  private async checkTranslate(spaceId: string, params: TranslationTranslateParams): Promise<void> {
-    const space = await this.spaceLookupRepository.findOne(spaceId);
-    for (const locale of [params.sourceLocale, params.targetLocale]) {
-      if (!space?.spaceLocales.some(it => it.localeId === locale))
-        throw new BadRequestException(`Locale ${locale} is not in the space locales.`);
-    }
-    await this.translateService.requireProvider();
   }
 
   private async requireSpace(spaceId: string): Promise<void> {

@@ -9,6 +9,8 @@ import {
   TranslationLocaleUpdate,
   TranslationNode,
   TranslationRename,
+  TranslationTranslate,
+  TranslationTranslateResult,
   TranslationUpdate,
 } from '@localess/shared';
 import { Observable } from 'rxjs';
@@ -89,6 +91,11 @@ export class TranslationService {
 
   remove(spaceId: string, id: string): Observable<void> {
     return this.http.delete<void>(`${this.base(spaceId)}/${id}`);
+  }
+
+  /** One step of Translate Locale: the server translates and saves the next keys (`TranslateLocaleService` asks for all). */
+  translate(spaceId: string, body: TranslationTranslate): Observable<TranslationTranslateResult> {
+    return this.http.post<TranslationTranslateResult>(`${this.base(spaceId)}/translate`, body);
   }
 
   publish(spaceId: string): Observable<void> {

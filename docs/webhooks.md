@@ -100,7 +100,7 @@ the **path** (Netlify, Vercel or Slack hook URLs) can't be told apart from a pla
 | `CONTENT_UNPUBLISHED`   | `content.unpublished`   | `ContentService.unpublish()` (`POST …/contents/:id/unpublish`) |
 | `CONTENT_CHANGED`       | `content.changed`       | Document data save, document metadata edit, a new slug or a move of a document or folder (one, with `previousFullSlug`; a folder's stands for everything under it), delete (one per deleted item, folders and their subtrees included) |
 | `TRANSLATION_PUBLISHED` | `translation.published` | `TranslationService.publish()` (`POST …/translations/publish`) |
-| `TRANSLATION_CHANGED`   | `translation.changed`   | Every translation write through the app API (`TranslationService`: `create`, `update`, `updateLocale`, `rename`, `remove`, `removeAll`), translation import with changes, a Translate Locale task that wrote something, a Management API translation action (`POST /api/management/v1/spaces/:s/translations/:locale/create`, `…/:locale/update`, `…/translations/delete`) that wrote something (not when every key was skipped) |
+| `TRANSLATION_CHANGED`   | `translation.changed`   | Every translation write through the app API (`TranslationService`: `create`, `update`, `updateLocale`, `rename`, `remove`, `removeAll`), translation import with changes, Translate Locale (one for the whole run, about ten seconds after its last step that wrote something), a Management API translation action (`POST /api/management/v1/spaces/:s/translations/:locale/create`, `…/:locale/update`, `…/translations/delete`) that wrote something (not when every key was skipped) |
 
 Events are dispatched only **after** the transaction that caused them commits, and the request does not wait for delivery (`WebhookDispatcher.dispatch()` is fire-and-forget; shutdown waits for deliveries in flight).
 ---
@@ -259,9 +259,9 @@ Every delivery adds a row; `WebhookLogCleanupService` deletes rows older than `L
 | `apps/server/src/modules/contents/services/content.service.ts` — `update()`, `updateData()`, `remove()` | `CONTENT_CHANGED` |
 | `apps/server/src/modules/translations/services/translation.service.ts` — `publish()` | `TRANSLATION_PUBLISHED` |
 | `apps/server/src/modules/translations/services/translation.service.ts` — writes   | `TRANSLATION_CHANGED`   |
-| `apps/server/src/modules/tasks/services/translation-transfer.service.ts` (import), `translation-translate.service.ts` (Translate Locale) | `TRANSLATION_CHANGED` |
+| `apps/server/src/modules/tasks/services/translation-transfer.service.ts` (import) | `TRANSLATION_CHANGED` |
 
-All call `WebhookDispatcher.dispatch(spaceId, event, data)` from `apps/server/src/shared/services/webhook-dispatcher.service.ts`.
+`translation.service.ts` — `translate()` (a step of Translate Locale) calls `dispatchLater(spaceId, event)`, which sends one event once none came for ten seconds (each instance on its own; a stopping server sends it at once). All others call `WebhookDispatcher.dispatch(spaceId, event, data)`, both from `apps/server/src/shared/services/webhook-dispatcher.service.ts`.
 
 > Translation actions on the Management API (`POST /api/management/v1/.../translations/:locale/create`, `…/:locale/update`, `…/translations/delete`) dispatch `translation.changed` too, when something was written (`TranslationDeliveryService.create()` / `update()` / `remove()`).
 

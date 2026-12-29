@@ -5,9 +5,10 @@ SELECT 'spaces/' || "space_id" || '/tasks/' || "id" || '/', "space_id", "id" FRO
 WHERE "kind" IN ('schema_export', 'schema_import', 'translation_export')
 	OR ("kind" = 'translation_import' AND "params"->>'type' IS DISTINCT FROM 'translation-json-flat')
 ON CONFLICT ("prefix") DO NOTHING;--> statement-breakpoint
--- Metadata is read again by the server itself (assets.metadata_version): its tasks go too; they have no files.
+-- Metadata is read again by the server itself (assets.metadata_version) and Translate Locale is run by the browser, step
+-- by step: their tasks go too; they have no files.
 DELETE FROM "tasks"
-WHERE "kind" IN ('schema_export', 'schema_import', 'translation_export', 'asset_regen_metadata')
+WHERE "kind" IN ('schema_export', 'schema_import', 'translation_export', 'asset_regen_metadata', 'translation_translate')
 	OR ("kind" = 'translation_import' AND "params"->>'type' IS DISTINCT FROM 'translation-json-flat');--> statement-breakpoint
 ALTER TABLE "tasks" DROP CONSTRAINT "tasks_kind_check";--> statement-breakpoint
 ALTER TABLE "assets" ADD COLUMN "metadata_version" integer;--> statement-breakpoint
@@ -15,4 +16,4 @@ ALTER TABLE "assets" ADD COLUMN "metadata_version" integer;--> statement-breakpo
 -- assets from Firebase (they may keep the metadata Firebase had read) and those without metadata.
 UPDATE "assets" SET "metadata_version" = 1
 WHERE "metadata" IS NOT NULL AND "legacy_id" IS NULL AND ("type" LIKE 'image/%' OR "type" LIKE 'video/%');--> statement-breakpoint
-ALTER TABLE "tasks" ADD CONSTRAINT "tasks_kind_check" CHECK ("tasks"."kind" in ('translation_import', 'translation_translate'));
+ALTER TABLE "tasks" ADD CONSTRAINT "tasks_kind_check" CHECK ("tasks"."kind" in ('translation_import'));

@@ -1,6 +1,7 @@
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { ActiveTasksSummary, TaskNotifierService } from '@core/services/task-notifier.service';
+import { TranslateLocaleService } from '@core/services/translate-locale.service';
 import { DocumentTitleService } from '@core/title/document-title.service';
 import { vi } from 'vitest';
 
@@ -8,6 +9,8 @@ import { TAB_ICON_FRAME_MS, TAB_ICON_SWAPPED, TabActivityService } from './tab-a
 
 describe('TabActivityService', () => {
   const active = signal<ActiveTasksSummary | undefined>(undefined);
+  const translating = signal(false);
+  const percent = signal<number | undefined>(undefined);
   const setActivity = vi.fn();
   let icon: HTMLLinkElement;
   let touchIcon: HTMLLinkElement;
@@ -16,6 +19,7 @@ describe('TabActivityService', () => {
     TestBed.configureTestingModule({
       providers: [
         { provide: TaskNotifierService, useValue: { active } },
+        { provide: TranslateLocaleService, useValue: { running: translating, percent } },
         { provide: DocumentTitleService, useValue: { setActivity } },
       ],
     });
@@ -31,6 +35,8 @@ describe('TabActivityService', () => {
   beforeEach(() => {
     vi.useFakeTimers();
     active.set(undefined);
+    translating.set(false);
+    percent.set(undefined);
     icon = Object.assign(document.createElement('link'), { rel: 'icon', href: '/favicon-32x32.png' });
     touchIcon = Object.assign(document.createElement('link'), { rel: 'apple-touch-icon', href: '/apple-touch-icon.png' });
     document.head.append(icon, touchIcon);
@@ -54,7 +60,7 @@ describe('TabActivityService', () => {
 
   it('swaps the tab icon while a task runs, and puts it back when it ends', () => {
     start();
-    set({ count: 1, label: 'Translation Export' });
+    set({ count: 1, label: 'Translation Import' });
 
     vi.advanceTimersByTime(TAB_ICON_FRAME_MS);
     expect(icon.href).toContain(TAB_ICON_SWAPPED);
@@ -72,16 +78,30 @@ describe('TabActivityService', () => {
   it('leads the title with the task and its progress', () => {
     start();
 
-    set({ count: 1, label: 'Translation Export' });
-    expect(setActivity).toHaveBeenLastCalledWith('Translation Export…');
+    set({ count: 1, label: 'Translation Import' });
+    expect(setActivity).toHaveBeenLastCalledWith('Translation Import…');
 
-    set({ count: 1, label: 'Translation Export', percent: 42 });
-    expect(setActivity).toHaveBeenLastCalledWith('42% Translation Export');
+    set({ count: 1, label: 'Translation Import', percent: 42 });
+    expect(setActivity).toHaveBeenLastCalledWith('42% Translation Import');
 
-    set({ count: 3, label: 'Translation Export', percent: 42 });
+    set({ count: 3, label: 'Translation Import', percent: 42 });
     expect(setActivity).toHaveBeenLastCalledWith('3 tasks…');
 
     set(undefined);
     expect(setActivity).toHaveBeenLastCalledWith(undefined);
+  });
+
+  it('counts the Translate Locale this tab runs, alone or beside the tasks', () => {
+    start();
+    translating.set(true);
+    TestBed.tick();
+    expect(setActivity).toHaveBeenLastCalledWith('Translate Locale…');
+
+    percent.set(30);
+    TestBed.tick();
+    expect(setActivity).toHaveBeenLastCalledWith('30% Translate Locale');
+
+    set({ count: 1, label: 'Translation Import' });
+    expect(setActivity).toHaveBeenLastCalledWith('2 tasks…');
   });
 });

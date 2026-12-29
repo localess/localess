@@ -1,6 +1,7 @@
 import { DOCUMENT } from '@angular/common';
 import { DestroyRef, effect, inject, Injectable, Injector } from '@angular/core';
 import { ActiveTasksSummary, TaskNotifierService } from '@core/services/task-notifier.service';
+import { TranslateLocaleService } from '@core/services/translate-locale.service';
 import { DocumentTitleService } from '@core/title/document-title.service';
 
 /** How long each of the two icons shows while a task runs: the Swap of the sidebar logo, in the browser tab. */
@@ -9,15 +10,16 @@ export const TAB_ICON_FRAME_MS = 700;
 export const TAB_ICON_SWAPPED = 'assets/favicon-swapped-32x32.png';
 
 /**
- * Shows in the browser tab that a task the user started is still running (an import, an export, Translate Locale), so
+ * Shows in the browser tab that something the user started is still running (an import, Translate Locale), so
  * it can be seen from another tab: the tab icon swaps its colours, and the title leads with the task and its progress
- * ("42% Translation Export · Localess - Tasks"). Both go back to normal when the last one ends. Started once by the
+ * ("42% Translate Locale · Localess - Tasks"). Both go back to normal when the last one ends. Started once by the
  * features shell, after TaskNotifierService, which knows the user's tasks.
  */
 @Injectable({ providedIn: 'root' })
 export class TabActivityService {
   private readonly document = inject(DOCUMENT);
   private readonly taskNotifier = inject(TaskNotifierService);
+  private readonly translateLocale = inject(TranslateLocaleService);
   private readonly documentTitle = inject(DocumentTitleService);
   private readonly injector = inject(Injector);
   private readonly destroyRef = inject(DestroyRef);
@@ -32,7 +34,7 @@ export class TabActivityService {
     this.started = true;
     effect(
       () => {
-        const active = this.taskNotifier.active();
+        const active = this.active();
         this.documentTitle.setActivity(active ? describe(active) : undefined);
         if (active) this.swapIcon();
         else this.restoreIcon();
@@ -43,6 +45,13 @@ export class TabActivityService {
       this.restoreIcon();
       this.documentTitle.setActivity(undefined);
     });
+  }
+
+  /** The user's tasks on the server, and the Translate Locale this tab runs. */
+  private active(): ActiveTasksSummary | undefined {
+    const tasks = this.taskNotifier.active();
+    if (!this.translateLocale.running()) return tasks;
+    return { count: (tasks?.count ?? 0) + 1, label: 'Translate Locale', percent: this.translateLocale.percent() };
   }
 
   private swapIcon(): void {

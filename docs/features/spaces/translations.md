@@ -45,11 +45,11 @@ apps/web/src/app/shared/components/
 The main component is one of the most complex in the app. It renders a hierarchical tree (or flat list) of translation keys across all
 locales of the selected space.
 
-**Injected services:** `TranslationService`, `TaskService`, `TaskNotifierService`, `SpaceTokenService`, `TranslateService`, `NotificationService`, `HlmDialogService`, `LocalSettingsStore`, `SpaceStore`
+**Injected services:** `TranslationService`, `TranslateLocaleService`, `TaskService`, `TaskNotifierService`, `SpaceTokenService`, `TranslateService`, `NotificationService`, `HlmDialogService`, `LocalSettingsStore`, `SpaceStore`
 
 **Key behaviour:**
 
-- The action bar starts with `ll-active-tasks` for Translation Import and Translate Locale: while one is queued or running, everyone on the screen sees it, its progress and what it may overwrite (see [Tasks → Active tasks on a screen](tasks.md#active-tasks-on-a-screen)). Nothing is blocked.
+- The action bar starts with `ll-active-tasks` for Translation Import: while one is queued or running, everyone on the screen sees it, its progress and what it may overwrite (see [Tasks → Active tasks on a screen](tasks.md#active-tasks-on-a-screen)). Nothing is blocked. A Translate Locale is shown in the app header, to the user who runs it only ([Translate Locale](#translate-locale)).
 
 - Keys come from the server, never all at once (see [Pagination](../../server/pagination.md#translations-a-paged-list-and-a-tree-read-by-level)): the **list** view loads as you scroll (`TranslationPages`: the first 50 keys, then 50 more each time the end marker of the virtual list comes into view, `llInView`; no paginator, a count line under the list) and starts at the top on a new filter; the **tree** view reads one level at a time (`TranslationTree`, `GET …/translations/nodes`), its "Load more" row loading by itself when scrolled into view, opening every group of a filter with at most 200 matches. After a `translations` change event both read again what they show, in place
 - `ngOnInit()` — loads the labels for the filter (`findLabels`); the selected translation is read by id (`findOne`, live), so an edit elsewhere shows at once
@@ -60,7 +60,7 @@ locales of the selected space.
 - `publish()` — publishes all translations (`POST /api/app/spaces/:s/translations/publish`), which writes one published `translation_snapshots` row per locale (see [Publish Flow](../../publish-flow.md))
 - `openImportDialog()` — developers and up: a key-value `.json` and its locale (preselected from the file name, `de.json` → German; one already chosen stays) → a `translation_import` task, shown in the action bar (`ll-active-tasks`) while it runs, a toast when it ends ([Tasks](tasks.md)). Missing keys are added, existing ones updated; nothing is deleted; all or nothing
 - `openExportDialog()` — developers and up: asks the locale, then downloads `{ key: value }` of the draft values at once (`TranslationService.exportLocaleUrl()`, `GET …/translations/export/:locale`), no task
-- `openTranslateLocaleDialog()` — opens the shared `TranslateLocaleDialogComponent` in `save` mode (it says every key is translated and saved at once, the button reads **Translate and Save**, and ticking Overwrite warns that it cannot be undone; source preselected as the space default locale, target as the locale the list shows) → a `translation_translate` task (`TaskService.createTranslationTranslate()`), shown in the action bar (`ll-active-tasks`) while it runs, a toast when it ends ([Tasks](tasks.md)); editors may start it
+- `openTranslateLocaleDialog()` — opens the shared `TranslateLocaleDialogComponent` in `save` mode (it says the values are saved step by step and the tab has to stay open, the button reads **Translate and Save**, and ticking Overwrite warns that it cannot be undone; source preselected as the space default locale, target as the locale the list shows), then `TranslateLocaleService.start()`; the menu item is disabled while one runs ([Translate Locale](#translate-locale))
 - Layout toggle: **list** (flat) ↔ **tree** (hierarchical), persisted in `LocalSettingsStore.translationLayout`
 
 The page fills the window below the header; its columns follow the width the page has (container queries): list,
@@ -100,6 +100,36 @@ users, are gone; the Firebase import keeps such a value as the text it was store
 - **Value limit** (`TRANSLATION_VALUE_MAX_LENGTH`): 10,000 characters per locale, on every write (App API, CLI push,
   the import file) and in the editor.
 
+## Translate Locale
+
+More → **Translate Locale** (editors and up) machine-translates every key from one locale into another: only the keys
+without a value in the target, or all with **Overwrite existing translations**. There is no task and nothing runs on the
+server between requests: **the browser asks for one small step after the other** until none is left.
+
+**A step** is `POST /api/app/spaces/:s/translations/translate` (`CONTENT_WRITERS`; `{ sourceLocale, targetLocale,
+overwrite, after? }`, `zTranslationTranslate`). The server picks the next keys by id (`after` is the last one of the step
+before), at most 50 (`TRANSLATE_STEP_SIZE`) and no more text than one provider request takes (`TRANSLATE_REQUEST_LENGTH`,
+27,000 characters), translates and **saves** them, and answers `TranslationTranslateResult`: `translated`, `failed`
+(`key` and `reason`), `processed`, `remaining`, and `next`, the `after` of the next step (absent at the end). Without
+overwrite, a value written by someone else meanwhile is kept. A locale the space does not have is a 400, no provider a
+412, a provider that can't be used (key, quota, a language it does not know) a 424.
+
+**The run** is `TranslateLocaleService` (`core/services/translate-locale.service.ts`), one per tab:
+
+- It goes on while the user opens other pages of the app; `ll-translate-locale-progress` in the header shows it on every
+  page ("Translating 1,200 / 9,980"), with **Cancel** in its popover, and the browser tab's title and icon show it too
+  (`TabActivityService`). Other users see the values appear, but not that it runs.
+- **Cancel** ends it after the step under way, and says how many keys are saved.
+- Closing or reloading the tab ends it (the browser asks first), and so does signing out.
+- A step that can't reach the server (no connection, 502, 503, 504) is sent again after 2, 4 and 8 seconds
+  (`retryInterrupted`). Any other error ends the run with its reason, and so do three steps in a row in which nothing
+  could be translated.
+- A key the provider refuses does not stop it: the header keeps the list of those keys with the reason until **Dismiss**.
+
+**Whatever ends it, the keys translated so far stay.** Run it again and it does the rest; with Overwrite it starts from the
+first key again (a cancelled one leaves new and old values side by side). The webhook `translation.changed` is sent once
+for the whole run, about ten seconds after its last step (`WebhookDispatcher.dispatchLater`).
+
 ## Dialogs
 
 | Dialog                           | Purpose                                                                                                                                                               |
@@ -117,7 +147,8 @@ users, are gone; the Firebase import keeps such a value as the text it was store
 | Service               | Purpose                                                                                                  |
 | --------------------- | -------------------------------------------------------------------------------------------------------- |
 | `TranslationService`  | CRUD + publish + the key-value export URL via `/api/app/spaces/:s/translations` (reads are live)                 |
-| `TaskService`         | Create import and translate-locale tasks                                                                               |
+| `TaskService`         | Create import tasks                                                                                                    |
+| `TranslateLocaleService` | Runs Translate Locale from this tab, step by step                                                                   |
 | `SpaceTokenService`   | Retrieve API token for CDN preview links (`temporaryToken()`: a new one for each link, for an hour; the More menu's Draft / Published JSON items: editors and up) |
 | `TranslateService`    | AI translation via `POST /api/app/spaces/:spaceId/translate` (`translate()` single, `translateBatch()` batch)            |
 | `NotificationService` | Toast feedback                                                                                           |

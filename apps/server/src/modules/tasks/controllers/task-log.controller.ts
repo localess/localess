@@ -1,4 +1,4 @@
-import { CONTENT_WRITERS, type TaskLog, type UserRole } from '@localess/shared';
+import { DEVELOPERS, type TaskLog, type UserRole } from '@localess/shared';
 import { Controller, Get, Param } from '@nestjs/common';
 
 import { RequireRole } from '../../../auth/decorators.js';
@@ -12,7 +12,7 @@ export class TaskLogController {
   constructor(private readonly taskLogService: TaskLogService) {}
 
   @Get()
-  @RequireRole(CONTENT_WRITERS)
+  @RequireRole(DEVELOPERS)
   findAll(
     @Param('spaceId', UuidParamPipe) spaceId: string,
     @Param('id', UuidParamPipe) id: string,

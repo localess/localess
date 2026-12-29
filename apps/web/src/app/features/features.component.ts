@@ -48,6 +48,7 @@ import {
 import { tablerSpaces } from '@ng-icons/tabler-icons';
 import { InstanceLabelComponent } from '@shared/components/instance-label';
 import { LogoComponent } from '@shared/components/logo';
+import { TranslateLocaleProgressComponent } from '@shared/components/translate-locale-progress';
 import { BreadcrumbItem } from '@shared/models/breadcrumb.model';
 import { releaseOf, shortVersion } from '@shared/models/version.model';
 import { HasRolePipe } from '@shared/pipes/has-role.pipe';
@@ -99,6 +100,7 @@ const SIDEBAR_AUTO_COLLAPSED_KEY = 'll-sidebar-auto-collapsed';
     HasRolePipe,
     CommonModule,
     LogoComponent,
+    TranslateLocaleProgressComponent,
     HlmSidebarImports,
     HlmIconImports,
     HlmTooltipImports,

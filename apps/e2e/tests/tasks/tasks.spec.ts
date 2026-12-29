@@ -1,27 +1,11 @@
 import type { Page } from '@playwright/test';
 
 import { Shell } from '../pages/shell.page';
-import { downloadOf, endedImport, keyValueFile, TASK_ENDS_WITHIN, type TaskDto } from '../pages/tasks';
+import { downloadOf, endedImport, keyValueFile, type TaskDto } from '../pages/tasks';
 import { TasksPage } from '../pages/tasks.page';
 import { TranslationsPage } from '../pages/translations.page';
 import type { AppApi } from '../support/app-api';
 import { expect, test } from '../support/fixtures';
-
-/** Starts a task through the App API and waits until it ended. */
-async function ended(api: AppApi, spaceId: string, body: object): Promise<TaskDto> {
-  const task = await api.send<TaskDto>('post', `/api/app/spaces/${spaceId}/tasks`, body);
-  let current = task;
-  await expect
-    .poll(
-      async () => {
-        current = await api.get<TaskDto>(`/api/app/spaces/${spaceId}/tasks/${task.id}`);
-        return current.status;
-      },
-      { timeout: TASK_ENDS_WITHIN },
-    )
-    .toMatch(/^(finished|error)$/);
-  return current;
-}
 
 /** A user's Tasks page lists exactly these kinds (the list loads, then stays live: polled until it matches). */
 async function expectKinds(page: Page, spaceId: string, expected: string[]): Promise<void> {
@@ -78,14 +62,8 @@ test.describe('Space → Tasks', () => {
     signInAs,
   }) => {
     await api.addLocale(space.id, 'de');
-    await api.createTranslation(space.id, { key: 'greeting', locales: { en: 'Hello' } });
     await endedImport(api, space.id, 'de.json', { greeting: 'Hallo' });
-    await ended(api, space.id, {
-      kind: 'translation_translate',
-      params: { type: 'translation-translate', sourceLocale: 'en', targetLocale: 'de', overwrite: false },
-    });
 
-    // Translate Locale shows only while it runs, on Translations.
     await expectKinds(page, space.id, ['Translation Import']);
     const developer = await signInAs(await createUser({ role: 'developer' }));
     await expectKinds(developer, space.id, ['Translation Import']);
@@ -143,12 +121,19 @@ test.describe('Space → Tasks', () => {
   });
 });
 
-// A task runs long enough to be seen only on a large space: Translate Locale with overwrite on the 10,000 keys of
-// the `translations_large` template runs for seconds (about 13 s on a developer machine).
+// A task is seen only while it runs: an import that changes all of the 10,000 German values of the
+// `translations_large` template runs for seconds.
 test.describe('Space → active tasks in the action bar', () => {
   test.use({ spaceTemplate: 'translations_large' });
 
-  test("everyone on the screen sees another user's running task until it ends; only who may open it gets a link", async ({
+  /** A file with another German value for every key. */
+  async function changedGerman(api: AppApi, spaceId: string): Promise<Record<string, string>> {
+    const keys = Object.keys(await api.get<Record<string, string>>(`/api/app/spaces/${spaceId}/translations/export/en`));
+    expect(keys.length).toBeGreaterThan(9_000);
+    return Object.fromEntries(keys.map(key => [key, `Neu: ${key}`]));
+  }
+
+  test("everyone on the screen sees another user's running import until it ends; only who may open it gets a link", async ({
     page,
     api,
     space,
@@ -156,26 +141,24 @@ test.describe('Space → active tasks in the action bar', () => {
     signInAs,
   }) => {
     test.slow();
+    const file = keyValueFile('de.json', await changedGerman(api, space.id));
     const viewer = await signInAs(await createUser({ role: 'viewer' }));
-    const indicator = (on: Page) => on.getByRole('button', { name: 'Active tasks: Translate Locale' });
+    const indicator = (on: Page) => on.getByRole('button', { name: 'Active tasks: Translation Import' });
     await new TranslationsPage(viewer).gotoWithoutPublish(space.id);
     await new TranslationsPage(page).goto(space.id);
 
     // Pre-check: nothing active.
     await expect(indicator(viewer)).toHaveCount(0);
 
-    // Another user (the admin, through the API) starts Translate Locale over every German value.
-    const task = await api.send<TaskDto>('post', `/api/app/spaces/${space.id}/tasks`, {
-      kind: 'translation_translate',
-      params: { type: 'translation-translate', sourceLocale: 'en', targetLocale: 'de', overwrite: true },
-    });
+    // Another user (the admin, through the API) imports over every German value.
+    const task = await api.importTranslationsJson(space.id, 'de', file);
 
     // The viewer sees it without a reload, with what it means for the values in front of them, and no link: a
-    // viewer may not open a Translate Locale task.
+    // viewer may not open an import.
     await expect(indicator(viewer)).toBeVisible();
     await indicator(viewer).click();
     await expect(viewer.getByText('May overwrite translations changed while it runs.', { exact: true })).toBeVisible();
-    await expect(viewer.getByText('en → de')).toBeVisible();
+    await expect(viewer.getByText('Locale de (key-value JSON)')).toBeVisible();
     await expect(viewer.getByRole('link', { name: 'View task' })).toHaveCount(0);
     await viewer.keyboard.press('Escape');
 
@@ -196,19 +179,16 @@ test.describe('Space → active tasks in the action bar', () => {
     space,
   }) => {
     test.slow();
-    const indicator = page.getByRole('button', { name: 'Active tasks: Translate Locale' });
+    const file = keyValueFile('de.json', await changedGerman(api, space.id));
+    const indicator = page.getByRole('button', { name: 'Active tasks: Translation Import' });
     await new TranslationsPage(page).goto(space.id);
     await expect(page.getByRole('button', { name: /^Active tasks:/ })).toHaveCount(0);
 
-    // Translate Locale over 10,000 values, then an import into the same space: it waits for the first.
-    const translate = await api.send<TaskDto>('post', `/api/app/spaces/${space.id}/tasks`, {
-      kind: 'translation_translate',
-      params: { type: 'translation-translate', sourceLocale: 'en', targetLocale: 'de', overwrite: true },
-    });
-    const imported = await api.importTranslationsJson(space.id, 'de', keyValueFile('de.json', { 'e2e.waited': 'Gewartet' }));
+    // An import over 10,000 values, then another one into the same space: it waits for the first.
+    const first = await api.importTranslationsJson(space.id, 'de', file);
+    const second = await api.importTranslationsJson(space.id, 'de', keyValueFile('de.json', { 'e2e.waited': 'Gewartet' }));
 
-    // The pill: the running task, its step and how far it got (from its progress events: Translating, then Writing,
-    // the long step here as the stub provider translates at once; the keys with an English value), and the one waiting.
+    // The pill: the running task, its step and how far it got (from its progress events), and the one waiting.
     await expect(indicator).toContainText('+1 queued');
     await expect(indicator).toContainText(/Writing [\d,]+ \/ [\d,]+/, { timeout: 30_000 });
 
@@ -216,24 +196,22 @@ test.describe('Space → active tasks in the action bar', () => {
     await indicator.click();
     const entries = page.getByTestId('active-task');
     await expect(entries).toHaveCount(2);
-    await expect(entries.nth(0)).toContainText('Translate Locale');
     await expect(entries.nth(0)).toContainText('Running');
-    await expect(entries.nth(0)).toContainText('May overwrite translations changed while it runs.');
-    await expect(entries.nth(1)).toContainText('Translation Import');
-    await expect(entries.nth(1)).toContainText('Locale de (key-value JSON)');
     await expect(entries.nth(1)).toContainText('Queued');
-    await expect(entries.nth(1)).toContainText('May overwrite translations changed while it runs.');
+    for (const entry of [entries.nth(0), entries.nth(1)]) {
+      await expect(entry).toContainText('Translation Import');
+      await expect(entry).toContainText('Locale de (key-value JSON)');
+      await expect(entry).toContainText('May overwrite translations changed while it runs.');
+    }
     await page.keyboard.press('Escape');
 
     // Both run, one after the other; then nothing is active.
     await expect(page.getByRole('button', { name: /^Active tasks:/ })).toHaveCount(0, { timeout: 120_000 });
     const ended = await Promise.all(
-      [translate, imported].map(it =>
-        api.get<TaskDto & { startedAt: string; finishedAt: string }>(`/api/app/spaces/${space.id}/tasks/${it.id}`),
-      ),
+      [first, second].map(it => api.get<TaskDto & { startedAt: string; finishedAt: string }>(`/api/app/spaces/${space.id}/tasks/${it.id}`)),
     );
     expect(ended.map(it => it.status)).toEqual(['finished', 'finished']);
-    // The import started only once Translate Locale had finished.
+    // The second started only once the first had finished.
     expect(Date.parse(ended[1].startedAt)).toBeGreaterThanOrEqual(Date.parse(ended[0].finishedAt));
   });
 });

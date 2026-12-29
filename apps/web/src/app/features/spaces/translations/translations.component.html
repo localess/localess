@@ -49,7 +49,7 @@
     <ng-template #extraMenu>
       <hlm-dropdown-menu class="text-nowrap">
         <hlm-dropdown-menu-group>
-          <button hlmDropdownMenuItem (click)="openTranslateLocaleDialog(spaceStore.locales())">
+          <button hlmDropdownMenuItem [disabled]="translateLocale.running()" (click)="openTranslateLocaleDialog(spaceStore.locales())">
             <ng-icon hlm size="sm" name="lucideLanguages" />
             Translate Locale
           </button>

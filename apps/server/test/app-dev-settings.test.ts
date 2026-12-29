@@ -430,15 +430,9 @@ describe('app API: tokens, webhooks, tasks', () => {
   describe('tasks', () => {
     const base = `/api/app/spaces/${S1}/tasks`;
 
-    const translate = {
-      kind: 'translation_translate',
-      params: { type: 'translation-translate', sourceLocale: 'en', targetLocale: 'de', overwrite: false },
-    };
-
-    it('refuses a role that may start no task, a retired kind and an unknown field', async () => {
-      expect((await nobody.post(base, translate)).statusCode).toBe(403);
-      for (const body of [{ kind: 'CONTENT_EXPORT', path: 'blog' }, { kind: 'asset_regen_metadata' }, { ...translate, extra: true }])
-        expect((await admin.post(base, body)).statusCode, body.kind).toBe(400);
+    it('has no way to start a task but an import, and only for the roles that may', async () => {
+      for (const user of [admin, editor, nobody]) expect((await user.post(base, { kind: 'translation_translate' })).statusCode).toBe(404);
+      for (const user of [editor, nobody]) expect((await user.post(`${base}/import`, {})).statusCode).toBe(403);
     });
 
     it('stores an import upload as the task file, downloadable with the session', async () => {
@@ -483,12 +477,12 @@ describe('app API: tokens, webhooks, tasks', () => {
       const older = newUuid();
       await t.db.insert(tasks).values({
         ...{ id: older, spaceId: S1, status: 'finished', createdAt: new Date('2026-01-01') },
-        ...{ kind: 'translation_translate', params: { ...translate.params, type: 'translation-translate' } },
+        ...{ kind: 'translation_import', params: { type: 'translation-json-flat', locale: 'en' } },
       });
       const list = (await exporter.get(base)).json().items;
-      expect(list.map((it: { kind: string }) => it.kind)).toEqual(['translation_import', 'translation_translate']);
-      // An editor reads the kind it may start: not the developers' import.
-      expect((await editor.get(base)).json().items.map((it: { id: string }) => it.id)).toEqual([older]);
+      expect(list.map((it: { id: string }) => it.id)).toEqual([expect.not.stringContaining(older), older]);
+      // An editor starts no task, so it reads none.
+      expect((await editor.get(base)).statusCode).toBe(403);
       await t.db.insert(taskLogs).values([
         { id: newUuid(), taskId: list[0].id, level: 'info', message: 'first' },
         { id: newUuid(), taskId: list[0].id, level: 'info', message: 'second' },
@@ -501,14 +495,13 @@ describe('app API: tokens, webhooks, tasks', () => {
       for (const log of (await exporter.get(`${base}/${list[0].id}/logs`)).json()) expect(log.id).toMatch(UUID_V7);
       expect((await exporter.get(`${base}/not-a-uuid/logs`)).statusCode).toBe(404);
       expect((await exporter.get(`${base}/${older}/download`)).statusCode).toBe(404);
-      expect((await editor.get(`${base}/${list[0].id}`)).statusCode).toBe(404);
+      expect((await editor.get(`${base}/${list[0].id}`)).statusCode).toBe(403);
     });
 
     it('answers 404 for a malformed or unknown space, and for the logs of an unknown task', async () => {
       const unknown = `/api/app/spaces/${newUuid()}/tasks`;
       expect((await exporter.get('/api/app/spaces/not-a-uuid/tasks')).statusCode).toBe(404);
       expect((await exporter.get(unknown)).statusCode).toBe(404);
-      expect((await admin.post(unknown, translate)).statusCode).toBe(404);
       expect((await exporter.get(`${unknown}/${newUuid()}/logs`)).statusCode).toBe(404);
       expect((await exporter.get(`${base}/${newUuid()}/logs`)).statusCode).toBe(404);
     });
@@ -516,8 +509,7 @@ describe('app API: tokens, webhooks, tasks', () => {
     it('deletes with the role the kind names, removing logs and files', async () => {
       const list = (await admin.get(base)).json().items;
       const imported = list.find((it: { kind: string }) => it.kind === 'translation_import');
-      // The import is not there for an editor.
-      expect((await editor.delete(`${base}/${imported.id}`)).statusCode).toBe(404);
+      expect((await editor.delete(`${base}/${imported.id}`)).statusCode).toBe(403);
       // Queued: refused until it ends (the worker is off here, so it ends by hand).
       expect((await exporter.delete(`${base}/${imported.id}`)).statusCode).toBe(409);
       await t.db.update(tasks).set({ status: 'error' }).where(eq(tasks.id, imported.id));

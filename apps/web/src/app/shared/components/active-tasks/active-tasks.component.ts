@@ -20,7 +20,7 @@ import { combineLatest, map, of, scan, startWith, switchMap } from 'rxjs';
 export interface ActiveTaskView {
   task: Task;
   label: string;
-  /** "en → de", "Locale de (key-value JSON)". */
+  /** "Locale de (key-value JSON)". */
   details?: string;
   progress?: TaskProgress;
   progressText?: string;

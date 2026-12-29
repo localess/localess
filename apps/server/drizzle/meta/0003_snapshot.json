@@ -1907,7 +1907,7 @@
       "checkConstraints": {
         "tasks_kind_check": {
           "name": "tasks_kind_check",
-          "value": "\"tasks\".\"kind\" in ('translation_import', 'translation_translate')"
+          "value": "\"tasks\".\"kind\" in ('translation_import')"
         },
         "tasks_status_check": {
           "name": "tasks_status_check",

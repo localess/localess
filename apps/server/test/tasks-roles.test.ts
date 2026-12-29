@@ -9,7 +9,7 @@ import { api, createTestApp, insertSpace, TestApp, userWithAccess } from './test
 const en = { id: 'en', name: 'English' };
 const base = `/api/app/spaces/${S1}/tasks`;
 
-describe('app API: tasks, each role sees the kinds it may start', () => {
+describe('app API: tasks, for the roles that may start one', () => {
   let t: TestApp;
   let admin: ReturnType<typeof api>;
   let developer: ReturnType<typeof api>;
@@ -40,52 +40,31 @@ describe('app API: tasks, each role sees the kinds it may start', () => {
         params: { type: 'translation-json-flat', locale: 'de' },
         createdAt: new Date('2026-01-01'),
       },
-      {
-        id: newUuid(),
-        spaceId: S1,
-        kind: 'translation_translate',
-        status: 'finished',
-        params: { type: 'translation-translate', sourceLocale: 'en', targetLocale: 'de', overwrite: false },
-        createdAt: new Date('2026-01-03'),
-      },
     ]);
   });
 
   afterAll(() => t?.close());
 
-  const kinds = async (user: ReturnType<typeof api>, query = '') =>
-    ((await user.get(`${base}${query}`)).json().items as { kind: string }[]).map(it => it.kind).sort();
+  const kinds = async (user: ReturnType<typeof api>) =>
+    ((await user.get(base)).json().items as { kind: string }[]).map(it => it.kind).sort();
 
-  it('each role lists only the kinds it may start', async () => {
-    expect(await kinds(editor)).toEqual(['translation_translate']);
-    for (const user of [developer, spaceAdmin, admin]) expect(await kinds(user)).toEqual(['translation_import', 'translation_translate']);
+  it('developers and up list the imports', async () => {
+    for (const user of [developer, spaceAdmin, admin]) expect(await kinds(user)).toEqual(['translation_import']);
   });
 
   it('by the role in the space, not the one in all spaces', async () => {
-    expect(await kinds(member)).toEqual(['translation_import', 'translation_translate']);
+    expect(await kinds(member)).toEqual(['translation_import']);
     expect((await member.get(`${base}/${importTask}`)).statusCode).toBe(200);
     expect((await member.get(`${base}/${importTask}/logs`)).statusCode).toBe(200);
   });
 
-  it('counts only those kinds', async () => {
-    expect((await developer.get(base)).json().total).toBe(2);
-    expect((await editor.get(base)).json().total).toBe(1);
-  });
-
-  it('another kind is 404: the task, its logs, its file', async () => {
-    for (const path of ['', '/logs', '/download']) {
-      expect((await editor.get(`${base}/${importTask}${path}`)).statusCode).toBe(404);
+  it('an editor and a viewer start no task, so they read none: the list, a task, its logs, its file', async () => {
+    for (const user of [editor, viewer]) {
+      for (const path of ['', `/${importTask}`, `/${importTask}/logs`, `/${importTask}/download`]) {
+        expect((await user.get(`${base}${path}`)).statusCode).toBe(403);
+      }
+      expect((await user.delete(`${base}/${importTask}`)).statusCode).toBe(403);
     }
-    expect((await developer.get(`${base}/${importTask}`)).statusCode).toBe(200);
-  });
-
-  it('a kind filter outside the role answers an empty page', async () => {
-    expect((await editor.get(`${base}?kind=translation_import`)).json()).toMatchObject({ items: [], total: 0 });
-    expect(await kinds(editor, '?kind=translation_import&kind=translation_translate')).toEqual(['translation_translate']);
-  });
-
-  it('a viewer reads no tasks', async () => {
-    expect((await viewer.get(base)).statusCode).toBe(403);
   });
 
   it('refuses to delete a task that is queued or running (409), so its space never runs two', async () => {

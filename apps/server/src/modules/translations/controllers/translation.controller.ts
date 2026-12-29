@@ -11,6 +11,8 @@ import {
   type TranslationNodePageable,
   type TranslationPageable,
   type TranslationRename,
+  type TranslationTranslate,
+  type TranslationTranslateResult,
   type TranslationUpdate,
 } from '@localess/shared';
 import {
@@ -19,6 +21,7 @@ import {
   zTranslationNodePageable,
   zTranslationPageable,
   zTranslationRename,
+  zTranslationTranslate,
   zTranslationUpdate,
 } from '@localess/shared/zod';
 import { Body, Controller, Delete, Get, HttpCode, Param, Patch, Post, Put, Query, Res } from '@nestjs/common';
@@ -141,6 +144,17 @@ export class TranslationController {
   @RequireRole(SPACE_ADMINS)
   async removeAll(@Param('spaceId', UuidParamPipe) spaceId: string): Promise<void> {
     await this.translationService.removeAll(spaceId);
+  }
+
+  /** One step of Translate Locale: the next keys translated and saved. The browser goes on with `after` = `next`. */
+  @Post('translate')
+  @HttpCode(200)
+  @RequireRole(CONTENT_WRITERS)
+  translate(
+    @Param('spaceId', UuidParamPipe) spaceId: string,
+    @Body({ schema: zTranslationTranslate }) body: TranslationTranslate,
+  ): Promise<TranslationTranslateResult> {
+    return this.translationService.translate(spaceId, body);
   }
 
   @Post('publish')

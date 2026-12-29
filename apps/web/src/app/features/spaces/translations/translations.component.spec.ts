@@ -7,6 +7,7 @@ import { NotificationService } from '@core/services/notification.service';
 import { TaskService } from '@core/services/task.service';
 import { TaskNotifierService } from '@core/services/task-notifier.service';
 import { SpaceTokenService } from '@core/services/space-token.service';
+import { TranslateLocaleService } from '@core/services/translate-locale.service';
 import { TranslateService } from '@core/services/translate.service';
 import { TranslationService } from '@core/services/translation.service';
 import { SpaceStore } from '@core/stores/space.store';
@@ -52,7 +53,7 @@ describe('TranslationsComponent', () => {
     const updateLocale = vi.fn().mockReturnValue(of(undefined));
     const exportLocaleUrl = vi.fn((spaceId: string, locale: string) => `/api/app/spaces/${spaceId}/translations/export/${locale}`);
     const createTranslationImport = vi.fn().mockReturnValue(of({ id: 'task1' }));
-    const createTranslationTranslate = vi.fn().mockReturnValue(of({ id: 'task1' }));
+    const start = vi.fn();
     const translate = vi.fn().mockReturnValue(of('translated'));
     const temporaryToken = vi.fn().mockReturnValue(of('token1'));
     const success = vi.fn();
@@ -71,13 +72,13 @@ describe('TranslationsComponent', () => {
           provide: TaskService,
           useValue: {
             createTranslationImport,
-            createTranslationTranslate,
             findActive: () => of([]),
             spaceProgress: () => EMPTY,
           },
         },
         { provide: HlmDialogService, useValue: { open } },
         { provide: TaskNotifierService, useValue: { watch } },
+        { provide: TranslateLocaleService, useValue: { start, running: signal(false) } },
         { provide: NotificationService, useValue: { success, error } },
         { provide: TranslateService, useValue: { translate } },
         { provide: SpaceTokenService, useValue: { temporaryToken } },
@@ -105,7 +106,7 @@ describe('TranslationsComponent', () => {
       updateLocale,
       exportLocaleUrl,
       createTranslationImport,
-      createTranslationTranslate,
+      start,
       translate,
       temporaryToken,
       success,
@@ -323,15 +324,7 @@ describe('TranslationsComponent', () => {
   });
 
   describe('openTranslateLocaleDialog', () => {
-    function run(result: unknown) {
-      const { component, open, createTranslationTranslate, error, watch } = setup();
-      createTranslationTranslate.mockReturnValue(result);
-      open.mockReturnValue({ closed$: of({ sourceLocale: 'en', targetLocale: 'de', overwrite: true }) });
-      component.openTranslateLocaleDialog([en, de]);
-      return { createTranslationTranslate, error, open, watch };
-    }
-
-    // The task writes every key at once, so the dialog has to say it saves; the column on show is the likely target.
+    // It saves every key, so the dialog has to say it saves; the column on show is the likely target.
     it('opens the dialog in save mode, on the locale the list shows', () => {
       const { component, open } = setup();
       open.mockReturnValue({ closed$: of(undefined) });
@@ -342,20 +335,13 @@ describe('TranslationsComponent', () => {
       expect(open.mock.calls[0][1].context).toMatchObject({ mode: 'save', locales: [en, de], selectedLocale: 'de' });
     });
 
-    it('starts a translate-locale task and watches it', () => {
-      const { createTranslationTranslate, watch } = run(of({ id: 'task1' }));
-      expect(createTranslationTranslate).toHaveBeenCalledWith('space-1', { sourceLocale: 'en', targetLocale: 'de', overwrite: true });
-      expect(watch).toHaveBeenCalledWith('space-1', { id: 'task1' });
-    });
+    it('starts it in this tab', () => {
+      const { component, open, start } = setup();
+      open.mockReturnValue({ closed$: of({ sourceLocale: 'en', targetLocale: 'de', overwrite: true }) });
 
-    it('explains that translation is not configured on a 412', () => {
-      const { error } = run(throwError(() => new HttpErrorResponse({ status: 412, error: { message: 'not configured' } })));
-      expect(error).toHaveBeenCalledWith(TRANSLATE_NOT_CONFIGURED);
-    });
+      component.openTranslateLocaleDialog([en, de]);
 
-    it('notifies a plain error on other failures', () => {
-      const { error } = run(throwError(() => new Error('boom')));
-      expect(error).toHaveBeenCalledWith('Locale Translate failed.');
+      expect(start).toHaveBeenCalledWith('space-1', { sourceLocale: 'en', targetLocale: 'de', overwrite: true });
     });
   });
 

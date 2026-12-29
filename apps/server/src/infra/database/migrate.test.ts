@@ -118,7 +118,7 @@ describe('migrateDatabase', () => {
     await expect(pool.query(`update users set role = 'translator'`)).rejects.toThrow(/users_role_check/);
   });
 
-  it('removes the zip and metadata tasks of 5.2, queues the zip files for deletion and keeps every other task', async () => {
+  it('removes the zip, metadata and Translate Locale tasks of 5.2, queues the zip files for deletion and keeps every other task', async () => {
     await migrateTo(3);
     await pool.query(`insert into spaces (id, name, default_locale_id) values ($1, 'S', 'en')`, [A]);
     const task = (n: number) => `00000000-0000-7000-8000-0000000000e${n}`;
@@ -148,11 +148,11 @@ describe('migrateDatabase', () => {
     await migrateDatabase(pool);
 
     const ids = async (query: string) => (await pool.query<{ id: string }>(query)).rows.map(it => it.id);
-    expect(await ids('select id from tasks order by id')).toEqual([task(4), task(5)]);
-    expect(await ids('select task_id as id from task_logs order by task_id')).toEqual([task(4), task(5)]);
+    expect(await ids('select id from tasks order by id')).toEqual([task(4)]);
+    expect(await ids('select task_id as id from task_logs order by task_id')).toEqual([task(4)]);
     const { rows } = await pool.query('select prefix, space_id, not_before <= now() as due from storage_deletions order by prefix');
     expect(rows).toEqual([0, 1, 2, 3].map(n => ({ prefix: `spaces/${A}/tasks/${task(n)}/`, space_id: A, due: true })));
-    for (const kind of ['schema_export', 'asset_regen_metadata']) {
+    for (const kind of ['schema_export', 'asset_regen_metadata', 'translation_translate']) {
       await expect(pool.query(`update tasks set kind = $1`, [kind])).rejects.toThrow(/tasks_kind_check/);
     }
   });

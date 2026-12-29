@@ -1,10 +1,7 @@
-import { TranslateBatchResult, TranslateFormat, TranslateItem } from '@localess/shared';
+import { TRANSLATE_REQUEST_LENGTH, TranslateBatchResult, TranslateFormat, TranslateItem } from '@localess/shared';
 
 import { chunkBySize } from './chunk-by-size.js';
 import { errorMessage } from './error-message.js';
-
-/** Google Cloud Translation caps a request at 30,000 code points; the margin covers the envelope. */
-export const TRANSLATE_CHUNK_LIMIT = 27_000;
 
 /**
  * Translate a batch of items, grouped by format and chunked to the provider's request cap.
@@ -40,11 +37,11 @@ export async function translateItems(
   }
 
   for (const [format, group] of byFormat) {
-    const { chunks, oversized } = chunkBySize(group, TRANSLATE_CHUNK_LIMIT, it => it.content.length);
+    const { chunks, oversized } = chunkBySize(group, TRANSLATE_REQUEST_LENGTH, it => it.content.length);
     for (const item of oversized) {
       result.failed.push({
         id: item.id,
-        reason: `Field is too large to translate (${item.content.length} of ${TRANSLATE_CHUNK_LIMIT} characters).`,
+        reason: `Field is too large to translate (${item.content.length} of ${TRANSLATE_REQUEST_LENGTH} characters).`,
       });
     }
     for (const chunk of chunks) {

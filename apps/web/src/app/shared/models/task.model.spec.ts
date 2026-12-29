@@ -4,7 +4,6 @@ import { formatDuration, formatTaskParams, formatTaskProgress, TASK_KIND_LABELS,
 
 describe('task model', () => {
   it('names every kind', () => {
-    expect(TASK_KIND_LABELS[TaskKind.TRANSLATION_TRANSLATE]).toBe('Translate Locale');
     expect(Object.keys(TASK_KIND_LABELS)).toHaveLength(Object.keys(TaskKind).length);
   });
 
@@ -28,9 +27,6 @@ describe('task model', () => {
 
   it('tells the input of a task by its params type', () => {
     expect(formatTaskParams({ type: 'translation-json-flat', locale: 'de' })).toBe('Locale de (key-value JSON)');
-    expect(formatTaskParams({ type: 'translation-translate', sourceLocale: 'en', targetLocale: 'de', overwrite: true })).toBe(
-      'en → de (overwrite)',
-    );
     expect(formatTaskParams(undefined)).toBeUndefined();
   });
 });

@@ -1,16 +1,14 @@
-import { CONTENT_WRITERS, DEVELOPERS, hasRole } from '../roles.js';
+import { DEVELOPERS, hasRole } from '../roles.js';
 import type { Timestamp } from './timestamp.js';
 import type { UserRole } from './user.model.js';
 
 export enum TaskKind {
   TRANSLATION_IMPORT = 'translation_import',
-  TRANSLATION_TRANSLATE = 'translation_translate',
 }
 
 /** Who may start, read and delete a task of each kind (the server checks it; the web shows only these kinds). */
 export const TASK_KIND_ROLES: Record<TaskKind, readonly UserRole[]> = {
   [TaskKind.TRANSLATION_IMPORT]: DEVELOPERS,
-  [TaskKind.TRANSLATION_TRANSLATE]: CONTENT_WRITERS,
 };
 
 /** The kinds a role may start (and so read), sorted: the caller's role in the task's space. */
@@ -67,26 +65,14 @@ export interface TaskUser {
   displayName?: string;
 }
 
-/**
- * A task's input, discriminated by `type` (so the app can switch on it): what a translation import reads, or what a
- * translate-locale task translates. Nested JSON is not supported yet.
- */
-export const TASK_PARAMS_TYPES = ['translation-json-flat', 'translation-translate'] as const;
+/** The `type` of a task's input: what a translation import reads. Nested JSON is not supported yet. */
+export const TASK_PARAMS_TYPES = ['translation-json-flat'] as const;
 export type TaskParamsType = (typeof TASK_PARAMS_TYPES)[number];
 
 /** A translation import of one locale from a key-value JSON. */
 export interface TranslationJsonFlatParams {
   type: 'translation-json-flat';
   locale: string;
-}
-
-/** A translate-locale task's input. */
-export interface TranslationTranslateParams {
-  type: 'translation-translate';
-  sourceLocale: string;
-  targetLocale: string;
-  /** Replace target values that already exist instead of filling only the empty ones. */
-  overwrite: boolean;
 }
 
 /** A `tasks` row as the App API answers it. */
@@ -116,12 +102,7 @@ export interface TaskTranslationImport extends TaskBase {
   params: TranslationJsonFlatParams;
 }
 
-export interface TaskTranslationTranslate extends TaskBase {
-  kind: TaskKind.TRANSLATION_TRANSLATE;
-  params: TranslationTranslateParams;
-}
-
-export type Task = TaskTranslationImport | TaskTranslationTranslate;
+export type Task = TaskTranslationImport;
 
 /** The input of a task of any kind. */
-export type TaskParams = TranslationJsonFlatParams | TranslationTranslateParams;
+export type TaskParams = TranslationJsonFlatParams;

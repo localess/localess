@@ -83,7 +83,7 @@ The role lists follow: `TRANSLATORS` goes (its routes become `CONTENT_WRITERS`),
 |---|---|
 | `SPACE_ADMINS` | `PATCH /spaces/:spaceId`, `PUT …/default-locale`; writes of locales and environments; tokens; webhooks and their logs; `DELETE …/translations`; the task kind `asset_regen_metadata`; the events `tokens`, `webhooks`, `webhook_logs` |
 | `DEVELOPERS` | `GET …/translations/export/:locale`; the task kind `translation_import` (and `translation_export`, removed since) |
-| `CONTENT_WRITERS` | Everything `TRANSLATORS` had: a translation value, machine translation, the task kind `translation_translate`, the task routes |
+| `CONTENT_WRITERS` | Everything `TRANSLATORS` had: a translation value, machine translation, the task kind `translation_translate` (removed since: Translate Locale is no task), the task routes (`DEVELOPERS` since) |
 
 ### Sections
 

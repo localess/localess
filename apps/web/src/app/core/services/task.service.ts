@@ -3,7 +3,7 @@ import { inject, Injectable } from '@angular/core';
 import { ChangeEventsService } from '@core/api/change-events.service';
 import { liveQueryWith } from '@core/api/live-query';
 import { multipartForm } from '@core/utils/multipart';
-import { Page, Task, TaskCreate, TaskImportCreate, TaskKind, TaskProgress, TranslationTranslateParams } from '@localess/shared';
+import { Page, Task, TaskImportCreate, TaskKind, TaskProgress } from '@localess/shared';
 import { filter, map, Observable, of } from 'rxjs';
 
 /**
@@ -39,11 +39,6 @@ export class TaskService {
     return liveQueryWith(this.events, { spaceId, entities: ['tasks'], id }, () => this.http.get<Task>(`${this.base(spaceId)}/${id}`));
   }
 
-  /** A task without an upload; the `create<Kind>` methods below fill the body. */
-  create(spaceId: string, body: TaskCreate): Observable<Task> {
-    return this.http.post<Task>(this.base(spaceId), body);
-  }
-
   /** An import: the fields and the file, multipart; `createTranslationImport` below fills the fields. */
   createImport(spaceId: string, fields: TaskImportCreate, file: File): Observable<Task> {
     return this.http.post<Task>(`${this.base(spaceId)}/import`, multipartForm(fields, file));
@@ -52,11 +47,6 @@ export class TaskService {
   /** A key-value JSON file, its values going into `locale`. */
   createTranslationImport(spaceId: string, file: File, locale: string): Observable<Task> {
     return this.createImport(spaceId, { kind: TaskKind.TRANSLATION_IMPORT, type: 'translation-json-flat', locale }, file);
-  }
-
-  /** Machine-translates a locale into another, as a task. */
-  createTranslationTranslate(spaceId: string, params: Omit<TranslationTranslateParams, 'type'>): Observable<Task> {
-    return this.create(spaceId, { kind: TaskKind.TRANSLATION_TRANSLATE, params: { type: 'translation-translate', ...params } });
   }
 
   /** One task's progress, live, from the space's change events (published by the worker, never stored). */

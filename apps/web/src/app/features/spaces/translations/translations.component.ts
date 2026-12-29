@@ -18,6 +18,7 @@ import { SpaceTokenService } from '@core/services/space-token.service';
 import { TaskService } from '@core/services/task.service';
 import { TaskNotifierService } from '@core/services/task-notifier.service';
 import { TranslateService } from '@core/services/translate.service';
+import { TranslateLocaleService } from '@core/services/translate-locale.service';
 import { TranslationService } from '@core/services/translation.service';
 import { LocalSettingsStore } from '@core/stores/local-settings.store';
 import { SpaceStore } from '@core/stores/space.store';
@@ -109,10 +110,11 @@ import { TranslationListComponent } from './shared/components/translation-list/t
 })
 export class TranslationsComponent implements OnInit {
   /** The tasks that change the translations shown: told in the action bar while queued or running. */
-  readonly translationTaskKinds: readonly TaskKind[] = [TaskKind.TRANSLATION_IMPORT, TaskKind.TRANSLATION_TRANSLATE];
+  readonly translationTaskKinds: readonly TaskKind[] = [TaskKind.TRANSLATION_IMPORT];
   private readonly translationService = inject(TranslationService);
   private readonly taskNotifier = inject(TaskNotifierService);
   private readonly taskService = inject(TaskService);
+  protected readonly translateLocale = inject(TranslateLocaleService);
   private readonly notificationService = inject(NotificationService);
   private readonly dialog = inject(HlmDialogService);
   private readonly cd = inject(ChangeDetectorRef);
@@ -335,6 +337,7 @@ export class TranslationsComponent implements OnInit {
       .subscribe(({ locale }) => saveAs(this.translationService.exportLocaleUrl(this.spaceId(), locale), `${locale}.json`));
   }
 
+  /** Every key into one locale; this tab runs it, whatever page is open (`TranslateLocaleService`). */
   openTranslateLocaleDialog(locales: Locale[]): void {
     this.dialog
       .open<TranslateLocaleDialogResult, TranslateLocaleDialogContext>(TranslateLocaleDialogComponent, {
@@ -349,18 +352,10 @@ export class TranslationsComponent implements OnInit {
       .closed$.pipe(
         take(1),
         filter(it => it !== undefined),
-        switchMap(it =>
-          this.taskService.createTranslationTranslate(this.spaceId(), {
-            sourceLocale: it.sourceLocale,
-            targetLocale: it.targetLocale,
-            overwrite: it.overwrite,
-          }),
-        ),
       )
-      .subscribe({
-        next: task => this.taskNotifier.watch(this.spaceId(), task),
-        error: (err: unknown) => this.notificationService.error(translateErrorMessage(err, 'Locale Translate failed.')),
-      });
+      .subscribe(({ sourceLocale, targetLocale, overwrite }) =>
+        this.translateLocale.start(this.spaceId(), { sourceLocale, targetLocale, overwrite }),
+      );
   }
 
   selectTranslation(translation: Translation): void {

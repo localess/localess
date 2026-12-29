@@ -26,6 +26,8 @@ import { maskWebhookUrl } from '../utils/webhook-url.js';
 
 const MAX_RESPONSE_BODY_LENGTH = 4096;
 const TIMEOUT_MS = 30_000;
+/** How long `dispatchLater` waits for the next change before it tells about all of them. */
+const LATER_MS = 10_000;
 
 /**
  * Delivers webhook events (ported from functions/src/utils/webhook-utils.ts): one POST per enabled
@@ -39,6 +41,8 @@ const TIMEOUT_MS = 30_000;
 export class WebhookDispatcher implements OnApplicationShutdown {
   private readonly logger = new Logger(WebhookDispatcher.name);
   private readonly inFlight = new Set<Promise<void>>();
+  /** What `dispatchLater` still has to send, by space and event. */
+  private readonly later = new Map<string, { timer: NodeJS.Timeout; send: () => void }>();
 
   constructor(
     @Inject(APP_CONFIG) private readonly config: AppConfig,
@@ -59,8 +63,26 @@ export class WebhookDispatcher implements OnApplicationShutdown {
     this.inFlight.add(delivery);
   }
 
-  /** Resolves when every dispatched delivery has finished (tests, shutdown). */
+  /**
+   * One event for a series of changes (Translate Locale saves step by step): sent once none came for ten seconds, or at
+   * shutdown. Kept in memory: a crash within those seconds loses it.
+   */
+  dispatchLater(spaceId: string, event: TranslationWebhookEvent): void {
+    const key = `${spaceId}:${event}`;
+    clearTimeout(this.later.get(key)?.timer);
+    const send = () => {
+      this.later.delete(key);
+      this.dispatch(spaceId, event);
+    };
+    this.later.set(key, { timer: setTimeout(send, LATER_MS).unref(), send });
+  }
+
+  /** Sends what waits, and resolves when every dispatched delivery has finished (tests, shutdown). */
   async whenIdle(): Promise<void> {
+    for (const { timer, send } of [...this.later.values()]) {
+      clearTimeout(timer);
+      send();
+    }
     while (this.inFlight.size) await Promise.allSettled([...this.inFlight]);
   }
 

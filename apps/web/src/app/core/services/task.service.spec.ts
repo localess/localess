@@ -39,8 +39,8 @@ describe('TaskService', () => {
 
   it('findActive() reads the queued and running tasks of the kinds given', async () => {
     const service = setup();
-    const result = firstValueFrom(service.findActive('space-1', [TaskKind.TRANSLATION_IMPORT, TaskKind.TRANSLATION_TRANSLATE]));
-    http.expectOne(`${BASE}/active?kind=translation_import&kind=translation_translate`).flush([{ id: 't1' }]);
+    const result = firstValueFrom(service.findActive('space-1', [TaskKind.TRANSLATION_IMPORT]));
+    http.expectOne(`${BASE}/active?kind=translation_import`).flush([{ id: 't1' }]);
     expect(await result).toEqual([{ id: 't1' }]);
   });
 
@@ -49,23 +49,6 @@ describe('TaskService', () => {
     const result = firstValueFrom(service.findOne('space-1', 't1'));
     http.expectOne(`${BASE}/t1`).flush({ id: 't1' });
     expect(await result).toEqual({ id: 't1' });
-  });
-
-  async function expectTask(call: Observable<Task>, body: object) {
-    const done = firstValueFrom(call);
-    const request = http.expectOne({ method: 'POST', url: BASE });
-    expect(request.request.body).toEqual(body);
-    request.flush({ id: 'new-task' });
-    expect((await done).id).toBe('new-task');
-  }
-
-  it('translate locale posts its kind and params', async () => {
-    const service = setup();
-    const params = { sourceLocale: 'en', targetLocale: 'de', overwrite: false };
-    await expectTask(service.createTranslationTranslate('space-1', params), {
-      kind: 'translation_translate',
-      params: { type: 'translation-translate', ...params },
-    });
   });
 
   async function expectImport(call: Observable<Task>, fields: [string, string][]) {
