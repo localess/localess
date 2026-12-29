@@ -20,7 +20,7 @@ import { UuidParamPipe } from '../../../infra/http/uuid-param.pipe.js';
 import type { UserEntity } from '../../../shared/entities/user.entity.js';
 import { UserService } from '../services/user.service.js';
 
-/** Admin → Users, for admins only: add, change a user's role, disable, hand a reset link, delete. */
+/** Admin → Users, for admins only: add, change a user's roles, disable, hand a reset link, delete. */
 @Controller('api/app/users')
 @RequireRole(ADMINS)
 export class UserController {

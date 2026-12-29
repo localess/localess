@@ -177,14 +177,14 @@
       } @else if (invalidEnvironmentUrl()) {
         <div class="m-auto max-w-md text-center">
           Invalid preview URL.<br />
-          The environment URL must be an absolute http:// or https:// address of your site. You can fix it in Settings.
+          The environment URL must be an absolute http:// or https:// address of your site. {{ environmentSettingsHint('fix it') }}
         </div>
       }
     </div>
   } @else {
     <div class="text-center">
       No Configured Environments.<br />
-      You can configure them in Settings.
+      {{ environmentSettingsHint('configure them') }}
     </div>
   }
 </div>

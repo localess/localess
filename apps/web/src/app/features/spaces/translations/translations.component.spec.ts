@@ -2,7 +2,7 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { TRANSLATE_NOT_CONFIGURED } from '@core/utils/translate-error';
 import { TestBed } from '@angular/core/testing';
 import { HlmDialogService } from '@spartan-ng/helm/dialog';
-import { Locale, Space, Token, TokenType, Translation } from '@localess/shared';
+import { Locale, Space, Translation } from '@localess/shared';
 import { NotificationService } from '@core/services/notification.service';
 import { TaskService } from '@core/services/task.service';
 import { TaskNotifierService } from '@core/services/task-notifier.service';
@@ -55,7 +55,7 @@ describe('TranslationsComponent', () => {
     const createTranslationExport = vi.fn().mockReturnValue(of({ id: 'task1' }));
     const createTranslationTranslate = vi.fn().mockReturnValue(of({ id: 'task1' }));
     const translate = vi.fn().mockReturnValue(of('translated'));
-    const firstValue = vi.fn().mockReturnValue(of('token1'));
+    const temporaryToken = vi.fn().mockReturnValue(of('token1'));
     const success = vi.fn();
     const error = vi.fn();
     const open = vi.fn();
@@ -82,7 +82,7 @@ describe('TranslationsComponent', () => {
         { provide: TaskNotifierService, useValue: { watch } },
         { provide: NotificationService, useValue: { success, error } },
         { provide: TranslateService, useValue: { translate } },
-        { provide: SpaceTokenService, useValue: { firstValue } },
+        { provide: SpaceTokenService, useValue: { temporaryToken } },
         {
           provide: SpaceStore,
           useValue: {
@@ -110,7 +110,7 @@ describe('TranslationsComponent', () => {
       createTranslationExport,
       createTranslationTranslate,
       translate,
-      firstValue,
+      temporaryToken,
       success,
       error,
       open,
@@ -228,7 +228,7 @@ describe('TranslationsComponent', () => {
 
       component.openAddDialog();
 
-      expect(translate).toHaveBeenCalledWith({ content: 'Hello', sourceLocale: 'en', targetLocale: 'de' });
+      expect(translate).toHaveBeenCalledWith('space-1', { content: 'Hello', sourceLocale: 'en', targetLocale: 'de' });
       expect(create).toHaveBeenCalledWith('space-1', {
         key: 'new.id',
         locales: { en: 'Hello', de: 'translated' },
@@ -418,66 +418,48 @@ describe('TranslationsComponent', () => {
   });
 
   describe('API links', () => {
-    it('openPublishedV1InNewTab() opens the link with a public token, or the preview one when the space has no public token', () => {
-      const { component, firstValue } = setup();
+    it('openPublishedV1InNewTab() opens the link with a temporary token', () => {
+      const { component, temporaryToken } = setup();
       const openSpy = vi.spyOn(window, 'open').mockImplementation(() => null);
 
       component.openPublishedV1InNewTab('en');
 
-      expect(firstValue).toHaveBeenCalledWith('space-1', [TokenType.PUBLIC, TokenType.PREVIEW]);
+      expect(temporaryToken).toHaveBeenCalledWith('space-1');
       expect(String(openSpy.mock.calls[0][0])).toContain('token=token1');
       openSpy.mockRestore();
     });
 
     it('openPublishedV1InNewTab() asks again on every click (a regenerated token is picked up)', () => {
-      const { component, firstValue } = setup();
+      const { component, temporaryToken } = setup();
       const openSpy = vi.spyOn(window, 'open').mockImplementation(() => null);
       component.openPublishedV1InNewTab('en');
-      firstValue.mockReturnValue(of('token2'));
+      temporaryToken.mockReturnValue(of('token2'));
 
       component.openPublishedV1InNewTab('en');
 
-      expect(firstValue).toHaveBeenCalledTimes(2);
+      expect(temporaryToken).toHaveBeenCalledTimes(2);
       expect(String(openSpy.mock.calls[1][0])).toContain('token=token2');
       openSpy.mockRestore();
     });
 
-    it('openPublishedV1InNewTab() says which token to create when the space has none', () => {
-      const { component, firstValue, error } = setup();
-      firstValue.mockReturnValue(of(undefined));
+    it('openPublishedV1InNewTab() says when the token could not be read', () => {
+      const { component, temporaryToken, error } = setup();
+      temporaryToken.mockReturnValue(throwError(() => new Error('403')));
 
       component.openPublishedV1InNewTab('en');
 
-      expect(error).toHaveBeenCalledWith('Please create a Public Token in your Space Settings');
+      expect(error).toHaveBeenCalledWith('The link could not be opened');
     });
 
-    it('openPublishedV1InNewTab() says when the tokens could not be loaded', () => {
-      const { component, firstValue, error } = setup();
-      firstValue.mockReturnValue(throwError(() => new Error('403')));
-
-      component.openPublishedV1InNewTab('en');
-
-      expect(error).toHaveBeenCalledWith('Tokens could not be loaded');
-    });
-
-    it('openDraftV1InNewTab() opens the draft link with a preview token only', () => {
-      const { component, firstValue } = setup();
+    it('openDraftV1InNewTab() opens the draft link with it', () => {
+      const { component, temporaryToken } = setup();
       const openSpy = vi.spyOn(window, 'open').mockImplementation(() => null);
 
       component.openDraftV1InNewTab('en');
 
-      expect(firstValue).toHaveBeenCalledWith('space-1', [TokenType.PREVIEW]);
+      expect(temporaryToken).toHaveBeenCalledWith('space-1');
       expect(String(openSpy.mock.calls[0][0])).toContain('version=draft');
       openSpy.mockRestore();
-    });
-
-    it('openDraftV1InNewTab() says to create a Preview Token when the space has none', () => {
-      const { component, firstValue, error } = setup();
-      firstValue.mockReturnValue(of(undefined));
-
-      component.openDraftV1InNewTab('en');
-
-      expect(error).toHaveBeenCalledWith('Please create a Preview Token in your Space Settings');
     });
   });
 });

@@ -58,6 +58,8 @@ export class LinkSelectComponent implements OnInit {
   // Input
   /** Marks the label required (the editor's default locale only). */
   required = input(false);
+  /** The value can only be read (`EditDocumentSchemaComponent.isLocked`): the type, the document and the target aren't form controls. */
+  locked = input(false);
   form = input.required<FormGroup>();
   component = input.required<SchemaFieldLink>();
   documents = input.required<ContentSummaryWithPath[]>();

@@ -1,7 +1,7 @@
 import { MePage } from '../pages/me.page';
 import { Shell } from '../pages/shell.page';
 import { CSRF } from '../support/app-api';
-import { anonymousRequest, expect, test, uniqueId } from '../support/fixtures';
+import { anonymousRequest, expect, test, uniqueId, uniqueName } from '../support/fixtures';
 
 // Every test works on its own user (the shared admin must not change) and follows pre-check → action (UI) →
 // post-check (the page, again after a reload, the API, and what the account can now do).
@@ -19,10 +19,8 @@ test.describe('Me → profile', () => {
       await expect(page).toHaveURL(/\/features\/me$/);
       await expect(me.field('Email')).toHaveText(`Email: ${user.email}`);
       await expect(me.field('Email Verified')).toHaveText('Email Verified: No');
-      await expect(me.field('Role')).toHaveText('Role: Viewer');
-      await expect(
-        page.getByText('Reviews and follows along: reads contents, assets, translations and schemas; changes nothing.'),
-      ).toBeVisible();
+      await expect(me.field('Global role')).toHaveText('Global role: Viewer');
+      await expect(page.getByText('Reads contents, assets, translations and schemas; changes nothing.')).toBeVisible();
       for (const button of ['Update Profile', 'Update Email', 'Update Password'] as const) {
         await expect(me.button(button)).toBeVisible();
       }
@@ -35,8 +33,38 @@ test.describe('Me → profile', () => {
 
       await me.goto(user.email);
 
-      await expect(me.field('Role')).toHaveText('Role: Admin');
-      await expect(page.getByText(/^Runs the installation: invites and manages users/)).toBeVisible();
+      await expect(me.field('Global role')).toHaveText('Global role: Admin');
+      await expect(page.getByText(/^Runs the installation: users, spaces and integrations/)).toBeVisible();
+      // An admin opens every space: none is listed.
+      await expect(page.getByRole('list', { name: 'Your spaces' })).toHaveCount(0);
+    });
+
+    test('lists the spaces the user may open, with the role in each and where it comes from', async ({
+      api,
+      space,
+      cleanup,
+      createUser,
+      signInAs,
+    }) => {
+      const otherName = uniqueName('Other');
+      cleanup.space(otherName);
+      const other = await api.createSpace(otherName);
+      const reader = await createUser({ role: 'viewer', spaceMembers: [{ spaceId: other.id, role: 'space_admin' }] });
+      const freelancer = await createUser({ role: null, spaceMembers: [{ spaceId: space.id, role: 'editor' }] });
+
+      const readerPage = await signInAs(reader);
+      const me = new MePage(readerPage);
+      await me.goto(reader.email);
+      await expect(me.space(other.name)).toContainText('Space Admin');
+      await expect(me.space(other.name)).toContainText('Space role');
+      await expect(me.space(space.name)).toContainText('Viewer');
+      await expect(me.space(space.name)).toContainText('Global role');
+
+      const own = new MePage(await signInAs(freelancer));
+      await own.goto(freelancer.email);
+      await expect(own.field('Global role')).toHaveText('Global role: None');
+      await expect(own.space(space.name)).toContainText('Editor');
+      await expect(own.space(other.name)).toHaveCount(0);
     });
   });
 

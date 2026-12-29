@@ -16,6 +16,10 @@ Key properties:
 - `defaultLocale` — `default_locale_id`: new translations are created in it, content stores its values in the bare field,
   and a locale with no value falls back to it (one of the space's locales, checked by the API)
 
+Who may open a space: users with a **global role** (`users.role`, in every space) and those with a **space role** in it
+(`space_members`); the higher of the two applies ([User Roles](frontend-permissions.md)). For anyone else the space does not
+exist (404).
+
 ---
 
 ## Schema
@@ -206,12 +210,13 @@ All tables are defined in `apps/server/src/infra/database/schema.ts` (Drizzle; m
 
 ```
 app_settings, integration_settings  install-wide settings (Admin → Settings)
-users                             role, disabled
+users                             role (global, or none), disabled
   user_credentials                password hash (argon2id)
   sessions, password_reset_tokens
 locales                           every locale a space can use (seeded by migrations, read-only API)
 spaces                            default_locale_id
   space_locales     (space_id, locale_id)   position, created_at
+  space_members     (space_id, user_id)     a user's role in the space
   space_environments (id)                   Visual Editor previews: name, url, position
   contents          (space_id, id)
     content_snapshots (space_id, content_id, version, locale)
@@ -223,6 +228,7 @@ spaces                            default_locale_id
   tasks             (id)
     task_logs
   tokens            (id)
+  temporary_tokens  (id)                    links the app opens, for an hour
   webhooks          (id)
     webhook_logs
   firebase_imports  (id)                    one run per imported space

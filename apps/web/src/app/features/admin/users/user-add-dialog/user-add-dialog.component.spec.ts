@@ -2,6 +2,7 @@ import { TestBed } from '@angular/core/testing';
 import { BrnDialogRef } from '@spartan-ng/brain/dialog';
 import { vi } from 'vitest';
 
+import { spaceRoleForm } from '../user-access/user-access.model';
 import { UserAddDialogComponent } from './user-add-dialog.component';
 
 describe('UserAddDialogComponent', () => {
@@ -18,7 +19,13 @@ describe('UserAddDialogComponent', () => {
     const { component } = setup();
 
     expect(component.form.invalid).toBe(true);
-    expect(component.form.value).toEqual({ email: '', password: '', passwordChangeRequired: true, displayName: '', role: '' });
+    expect(component.form.getRawValue()).toEqual({
+      email: '',
+      password: '',
+      passwordChangeRequired: true,
+      displayName: '',
+      access: { role: 'none', spaceMembers: [] },
+    });
   });
 
   it('is valid with an email alone: the password is optional (a reset link sets it)', () => {
@@ -31,7 +38,7 @@ describe('UserAddDialogComponent', () => {
 
   it('sends no password and no passwordChangeRequired when the password is empty', () => {
     const { component, close } = setup();
-    component.form.patchValue({ email: 'no-password@example.com', role: 'viewer' });
+    component.form.patchValue({ email: 'no-password@example.com', access: { role: 'viewer' } });
 
     component.save();
 
@@ -64,7 +71,7 @@ describe('UserAddDialogComponent', () => {
 
   it('closes with the form value, the role included, when saved', () => {
     const { component, close } = setup();
-    component.form.patchValue({ email: 'new@example.com', password: 'secret123', role: 'editor' });
+    component.form.patchValue({ email: 'new@example.com', password: 'secret123', access: { role: 'editor' } });
 
     component.save();
 
@@ -80,5 +87,15 @@ describe('UserAddDialogComponent', () => {
     component.save();
 
     expect(close).toHaveBeenCalledWith(expect.objectContaining({ role: null }));
+  });
+
+  it('sends the space roles when there are some', () => {
+    const { component, close } = setup();
+    component.form.patchValue({ email: 'new@example.com' });
+    component.form.controls.access.controls.spaceMembers.push(spaceRoleForm('shop', 'developer'));
+
+    component.save();
+
+    expect(close).toHaveBeenCalledWith(expect.objectContaining({ role: null, spaceMembers: [{ spaceId: 'shop', role: 'developer' }] }));
   });
 });

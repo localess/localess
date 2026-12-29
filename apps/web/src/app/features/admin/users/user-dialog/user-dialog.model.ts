@@ -1,10 +1,7 @@
-import { UserRole } from '@localess/shared';
+import { User, UserUpdate } from '@localess/shared';
 
-export interface UserDialogContext {
-  role?: UserRole;
-}
+/** The user as listed: with their space roles, each with its space. */
+export type UserDialogContext = Pick<User, 'email' | 'displayName' | 'role' | 'spaceMembers'>;
 
-export interface UserDialogResult {
-  /** `null`: no access. */
-  role: UserRole | null;
-}
+/** `spaceMembers` only when they changed: left out, the server keeps those the user has by then. */
+export type UserDialogResult = UserUpdate;

@@ -3,9 +3,10 @@ import type { APIRequestContext } from '@playwright/test';
 export interface Access {
   signIn: boolean;
   role?: string | null;
-  /** Status of `GET /api/app/users` and `GET /api/app/spaces` for this user. */
+  /** Status of `GET /api/app/users` for this user. */
   users?: number;
-  spaces?: number;
+  /** What the sidebar's list of spaces (`GET /api/app/spaces/names`) offers them; `refused`: not even the list. */
+  spaces?: 'some' | 'none' | 'refused';
 }
 
 /**
@@ -28,12 +29,13 @@ export class SessionProbe {
   async accessOf(email: string, password: string): Promise<Access> {
     if (!(await this.canSignIn(email, password))) return { signIn: false };
     const { user } = await (await this.client.get('/api/auth/me')).json();
+    // Everyone signed in gets the list: the spaces they have a role in.
+    const names = await this.client.get('/api/app/spaces/names');
     return {
       signIn: true,
       role: user.role ?? null,
       users: (await this.client.get('/api/app/users')).status(),
-      // Any role reads the spaces it can open (the sidebar list).
-      spaces: (await this.client.get('/api/app/spaces/names')).status(),
+      spaces: !names.ok() ? 'refused' : (await names.json()).length > 0 ? 'some' : 'none',
     };
   }
 }

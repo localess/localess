@@ -18,7 +18,7 @@ describe('app API: webhook delivery logs, one page at a time', () => {
   beforeAll(async () => {
     t = await createTestApp();
     const admin = api(t, await userWithAccess(t, 'admin@example.com', { role: 'admin' }));
-    manager = api(t, await userWithAccess(t, 'manager@example.com', { role: 'developer' }));
+    manager = api(t, await userWithAccess(t, 'manager@example.com', { role: 'space_admin' }));
     const spaceId = (await admin.post('/api/app/spaces', { name: 'Logs' })).json().id;
     const webhook = (
       await manager.post(`/api/app/spaces/${spaceId}/webhooks`, {

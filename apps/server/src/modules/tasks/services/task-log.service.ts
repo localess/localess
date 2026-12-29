@@ -1,8 +1,7 @@
-import { taskKindsFor, type TaskLog } from '@localess/shared';
+import { taskKindsFor, type TaskLog, type UserRole } from '@localess/shared';
 import { Injectable, Logger, NotFoundException } from '@nestjs/common';
 
 import type { TaskEntity } from '../../../shared/entities/task.entity.js';
-import type { UserEntity } from '../../../shared/entities/user.entity.js';
 import { SpaceLookupRepository } from '../../../shared/repositories/space-lookup.repository.js';
 import { toTaskLog } from '../../../shared/transformers/task.transformer.js';
 import { errorMessage } from '../../../shared/utils/error-message.js';
@@ -21,10 +20,10 @@ export class TaskLogService {
     private readonly taskLogRepository: TaskLogRepository,
   ) {}
 
-  /** In the order they were written; 404 when the space or its task `taskId` is not there, or of a kind `user` may not read. */
-  async findAll(spaceId: string, taskId: string, user: UserEntity): Promise<TaskLog[]> {
+  /** In the order they were written; 404 when the space or its task `taskId` is not there, or of a kind `role` may not read. */
+  async findAll(spaceId: string, taskId: string, role: UserRole): Promise<TaskLog[]> {
     if (!(await this.spaceLookupRepository.exists(spaceId))) throw new NotFoundException('Space not found');
-    if (!(await this.taskRepository.findOne(spaceId, taskId, taskKindsFor(user)))) throw new NotFoundException('Task not found');
+    if (!(await this.taskRepository.findOne(spaceId, taskId, taskKindsFor({ role })))) throw new NotFoundException('Task not found');
     return (await this.taskLogRepository.findAll(taskId)).map(toTaskLog);
   }
 

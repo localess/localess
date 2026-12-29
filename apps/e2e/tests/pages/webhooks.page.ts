@@ -16,17 +16,17 @@ export interface WebhookInput {
   removeHeaders?: string[];
 }
 
-/** Space → Developers → Webhooks: the list (`/developers/webhooks`) and a webhook's page with its logs (`/:id`). */
+/** Space → Settings → Webhooks: the list (`/settings/webhooks`) and a webhook's page with its logs (`/:id`). */
 export class WebhooksPage {
   constructor(private readonly page: Page) {}
 
   async goto(spaceId: string): Promise<void> {
-    await this.page.goto(`/features/spaces/${spaceId}/developers/webhooks`);
+    await this.page.goto(`/features/spaces/${spaceId}/settings/webhooks`);
     await expect(this.page.getByRole('button', { name: 'Add Webhook' })).toBeVisible();
   }
 
   async gotoDetail(spaceId: string, webhookId: string): Promise<void> {
-    await this.page.goto(`/features/spaces/${spaceId}/developers/webhooks/${webhookId}`);
+    await this.page.goto(`/features/spaces/${spaceId}/settings/webhooks/${webhookId}`);
     await expect(this.page.getByRole('heading', { name: 'Logs' })).toBeVisible();
   }
 

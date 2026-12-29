@@ -1,12 +1,12 @@
 import type { MultipartFile } from '@fastify/multipart';
-import type { Page, Task, TaskActiveQuery, TaskCreate, TaskPageable } from '@localess/shared';
-import { ANY_ROLE, TRANSLATORS } from '@localess/shared';
+import type { Page, Task, TaskActiveQuery, TaskCreate, TaskPageable, UserRole } from '@localess/shared';
+import { ANY_ROLE, CONTENT_WRITERS } from '@localess/shared';
 import { zTaskActiveQuery, zTaskCreate, zTaskImportCreate, zTaskPageable } from '@localess/shared/zod';
 import { BadRequestException, Body, Controller, Delete, Get, HttpCode, Param, Post, Query, Req, Res } from '@nestjs/common';
 import type { FastifyReply, FastifyRequest } from 'fastify';
 
 import { RequireRole } from '../../../auth/decorators.js';
-import { CurrentUser } from '../../../auth/request-context.js';
+import { CurrentRole, CurrentUser } from '../../../auth/request-context.js';
 import { buildContentDisposition } from '../../../infra/http/content-disposition.js';
 import { UuidParamPipe } from '../../../infra/http/uuid-param.pipe.js';
 import type { UserEntity } from '../../../shared/entities/user.entity.js';
@@ -29,13 +29,13 @@ export class TaskController {
   constructor(private readonly taskService: TaskService) {}
 
   @Get()
-  @RequireRole(TRANSLATORS)
+  @RequireRole(CONTENT_WRITERS)
   findAll(
     @Param('spaceId', UuidParamPipe) spaceId: string,
     @Query({ schema: zTaskPageable }) query: TaskPageable,
-    @CurrentUser() user: UserEntity,
+    @CurrentRole() role: UserRole,
   ): Promise<Page<Task>> {
-    return this.taskService.findAll(spaceId, query, user);
+    return this.taskService.findAll(spaceId, query, role);
   }
 
   /** Queued and running tasks, every kind for every role: what a screen warns about while they change its data. */
@@ -49,25 +49,25 @@ export class TaskController {
   }
 
   @Get(':id')
-  @RequireRole(TRANSLATORS)
+  @RequireRole(CONTENT_WRITERS)
   findOne(
     @Param('spaceId', UuidParamPipe) spaceId: string,
     @Param('id', UuidParamPipe) id: string,
-    @CurrentUser() user: UserEntity,
+    @CurrentRole() role: UserRole,
   ): Promise<Task> {
-    return this.taskService.findOne(spaceId, id, user);
+    return this.taskService.findOne(spaceId, id, role);
   }
 
   /** The task's file (export result or uploaded import), as an attachment. */
   @Get(':id/download')
-  @RequireRole(TRANSLATORS)
+  @RequireRole(CONTENT_WRITERS)
   async download(
     @Param('spaceId', UuidParamPipe) spaceId: string,
     @Param('id', UuidParamPipe) id: string,
-    @CurrentUser() user: UserEntity,
+    @CurrentRole() role: UserRole,
     @Res() reply: FastifyReply,
   ): Promise<void> {
-    const { filename, size, stream } = await this.taskService.download(spaceId, id, user);
+    const { filename, size, stream } = await this.taskService.download(spaceId, id, role);
     void reply
       .header('content-disposition', buildContentDisposition(filename, true))
       .header('content-length', size)
@@ -78,13 +78,14 @@ export class TaskController {
 
   /** Exports and metadata regeneration: `{ kind, path? | locale? }`. */
   @Post()
-  @RequireRole(TRANSLATORS)
+  @RequireRole(CONTENT_WRITERS)
   create(
     @Param('spaceId', UuidParamPipe) spaceId: string,
     @Body({ schema: zTaskCreate }) body: TaskCreate,
+    @CurrentRole() role: UserRole,
     @CurrentUser() user: UserEntity,
   ): Promise<Task> {
-    return this.taskService.create(spaceId, body, user);
+    return this.taskService.create(spaceId, body, role, user);
   }
 
   /**
@@ -92,10 +93,11 @@ export class TaskController {
    * **before** the `file` part. The file is stored as the task's original.
    */
   @Post('import')
-  @RequireRole(TRANSLATORS)
+  @RequireRole(CONTENT_WRITERS)
   async createImport(
     @Param('spaceId', UuidParamPipe) spaceId: string,
     @Req() request: FastifyRequest,
+    @CurrentRole() role: UserRole,
     @CurrentUser() user: UserEntity,
   ): Promise<Task> {
     if (!request.isMultipart()) throw new BadRequestException('Expected multipart/form-data');
@@ -107,23 +109,23 @@ export class TaskController {
       throw new BadRequestException(fields.error.issues.map(it => `${it.path.join('.')}: ${it.message}`).join('; '));
     }
     try {
-      assertCanManage(user, fields.data.kind);
+      assertCanManage(role, fields.data.kind);
     } catch (error) {
       file.file.resume();
       throw error;
     }
-    return this.taskService.createImport(spaceId, { ...fields.data, filename: file.filename, stream: file.file }, user);
+    return this.taskService.createImport(spaceId, { ...fields.data, filename: file.filename, stream: file.file }, role, user);
   }
 
   /** Logs cascade; the task's files go too. */
   @Delete(':id')
   @HttpCode(204)
-  @RequireRole(TRANSLATORS)
+  @RequireRole(CONTENT_WRITERS)
   remove(
     @Param('spaceId', UuidParamPipe) spaceId: string,
     @Param('id', UuidParamPipe) id: string,
-    @CurrentUser() user: UserEntity,
+    @CurrentRole() role: UserRole,
   ): Promise<void> {
-    return this.taskService.remove(spaceId, id, user);
+    return this.taskService.remove(spaceId, id, role);
   }
 }

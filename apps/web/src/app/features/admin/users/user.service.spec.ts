@@ -63,7 +63,17 @@ describe('UserService', () => {
     await done;
   });
 
-  it('update() sends a null role to clear the access', async () => {
+  it('update() sends the space roles when they are given', async () => {
+    const service = setup();
+    const model = { role: null, spaceMembers: [{ spaceId: 's1', role: 'editor' as const }] };
+    const done = firstValueFrom(service.update('u1', model));
+    const request = http.expectOne({ method: 'PATCH', url: '/api/app/users/u1' });
+    expect(request.request.body).toEqual(model);
+    request.flush({});
+    await done;
+  });
+
+  it('update() sends a null role to clear the global role', async () => {
     const service = setup();
     const done = firstValueFrom(service.update('u1', { role: null }));
     const request = http.expectOne({ method: 'PATCH', url: '/api/app/users/u1' });

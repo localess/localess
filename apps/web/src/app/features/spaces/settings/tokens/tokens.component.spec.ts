@@ -238,10 +238,23 @@ describe('TokensComponent', () => {
     expect(error).toHaveBeenCalledWith("Token 'CI' can not be regenerated.");
   });
 
-  it('shows the columns hint, name, type, cache TTL, updated at and actions', () => {
+  it('shows the columns hint, name, type, cache TTL, created by, updated at and actions', () => {
     const { component } = setup([], space());
 
-    expect(component.displayedColumns).toEqual(['hint', 'name', 'type', 'cacheTtl', 'updatedAt', 'actions']);
+    expect(component.displayedColumns).toEqual(['hint', 'name', 'type', 'cacheTtl', 'createdBy', 'updatedAt', 'actions']);
+  });
+
+  it('names who created a token, and says when they should not have its value any more', () => {
+    const creator = { id: 'u1', email: 'mia@example.com', displayName: 'Mia Berger', disabled: false, spaceAdmin: true };
+    const { component } = setup([], space());
+    const creatorOf = (createdBy?: Token['createdBy']) => component['creatorOf'](token({ createdBy }));
+
+    expect(creatorOf(creator)).toEqual({ name: 'Mia Berger', note: undefined });
+    expect(creatorOf({ ...creator, displayName: undefined })?.name).toBe('mia@example.com');
+    expect(creatorOf({ ...creator, spaceAdmin: false })?.note).toBe('No longer a Space Admin');
+    // Said first: with it, no role counts.
+    expect(creatorOf({ ...creator, disabled: true })?.note).toBe('Account disabled');
+    expect(creatorOf()).toBeUndefined();
   });
 
   it('shows a new management token once, with its CLI login command', () => {

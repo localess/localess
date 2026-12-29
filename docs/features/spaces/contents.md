@@ -84,7 +84,7 @@ File-system-like browser that shows a breadcrumb path and lists folders/document
 - `openUnpublishDialog(element)` — stops serving a published document, or every published document under a folder (`POST …/:contentId/unpublish` deletes the published `content_snapshots` rows)
 - `openMoveDialog()` — moves a document or folder (`PATCH …/:contentId { parentId }`, `null`: the root). The dialog (`move-dialog/`) shows a tree (`ll-tree` with `selectGroups`): Root, with every folder of `SpaceStore.contentFolders()` under it by name; the path to where the item is opens, and that folder is marked *(current)*, Move staying disabled until another one is chosen; a folder with folders under it is a target like any other (a click selects and opens it); a moved folder and everything under it are left out. The filter box (as you type: every folder is already there) keeps a match's parents, with every branch open
 - `openCloneDialog()` — deep clones a document (`POST …/:contentId/clone`): a new name and slug with a random suffix, never published; the server works out the asset, link and reference ids of its data again, so the CDN resolves them before anyone edits the clone
-- `openLinksV1InNewTab()` — developers only (the **Links** item): opens the CDN API links URL of the space in a browser tab
+- `openLinksV1InNewTab()` — editors and up (the **Links** item): opens the CDN API links URL of the space in a browser tab
 - `copiedSlug()` / `copiedFullSlug()` — success toast after copying the slug / full slug to the clipboard
 
 ## EditDocumentComponent (routed)
@@ -217,7 +217,8 @@ it.
 (Vue's `RouterLink`, Angular's `routerLink`), does not navigate the preview. Clicks outside every block reach the page as usual. Hovering
 sends `hoverSchema` and `leaveSchema` from listeners on each block and field.
 
-**Block toolbar:** the sync script shows a toolbar on the selected block (the one `enterSchema` marked). It needs no message of its own:
+**Block toolbar:** the sync script shows a toolbar on the selected block (the one `enterSchema` marked; none with `readOnly: true`, which a
+viewer's editor sends). It needs no message of its own:
 the script works out the actions from where the block sits in the document it last received in `input`/`change` (`blockActionsOf()`).
 A block is an object with an `_id`, so the script needs no schemas:
 
@@ -253,6 +254,17 @@ the content again whenever they change.
 view only as far as needed. Conversely, a `hoverSchema`/`leaveSchema` event _from_ the
 app is emitted by `ContentPreviewComponent` and handled in `EditDocumentComponent`, which sets `hoverSchemaPath`/`hoverSchemaField` signals
 passed into `EditDocumentSchemaComponent` to highlight the corresponding field in the form.
+
+### Read-only (viewers)
+
+Without a role that writes contents (`EditDocumentComponent.readOnly`, from `SpaceStore.role`) the same editor opens to read:
+
+- `EditDocumentSchemaComponent.readOnly` disables the whole form and **never subscribes to its changes**: the link and asset pickers
+  fill in their empty groups by themselves, and none of that may reach the document. `isLocked(field)` covers it and the older case, a
+  shared field seen in another locale; the pickers get it as `[locked]`.
+- Nothing adds, copies, moves or removes a block, and `save()` and the page's block actions return at once. So `isFormDirty` stays false.
+- Disabled fields keep their full text color: they are there to be read.
+- Opening blocks, the locale menu, Markdown's source / visual switch and the preview go on working. The role is followed live.
 
 ## Field Editors: `markdown` vs `richtext`
 
@@ -542,6 +554,6 @@ renders identically, and flagging it would disable WYSIWYG for most documents.
 | Service               | Purpose                                                |
 | --------------------- | ------------------------------------------------------ |
 | `ContentService`      | CRUD, publish, unpublish, move, clone via `/api/app/spaces/:s/contents` (reads are live) |
-| `SpaceTokenService`   | API token for CDN preview links (developers only: the Draft / Published JSON and Links items) |
+| `SpaceTokenService`   | A token for each preview link, for an hour (`temporaryToken()`; editors and up: the Draft / Published JSON and Links items) |
 | `NotificationService` | Toast feedback                                         |
 | `SpaceStore`          | Current space, its schemas, `contentFolderId` (the folder shown) and `contentFolders()` for the breadcrumbs |

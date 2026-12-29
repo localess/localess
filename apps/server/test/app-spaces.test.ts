@@ -5,10 +5,8 @@ import { eq } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { newUuid } from '../src/infra/database/id.js';
-import { assets, contents, firebaseImports, schemas, spaces, tokens, translations } from '../src/infra/database/schema.js';
-import { transaction } from '../src/infra/database/transaction.js';
+import { assets, contents, firebaseImports, schemas, spaces, translations } from '../src/infra/database/schema.js';
 import { STORAGE_DRIVER, StorageDriver } from '../src/infra/storage/storage.driver.js';
-import { SpaceRepository } from '../src/modules/spaces/repositories/space.repository.js';
 import { StorageSweeperService } from '../src/shared/services/storage-sweeper.service.js';
 import { S2, UUID_V7 } from './ids.js';
 import { api, createTestApp, insertSpace, setImport, TestApp, userWithAccess } from './test-app.js';
@@ -31,7 +29,7 @@ describe('app API: spaces, locales, instance label', () => {
     t = await createTestApp();
     adminCookie = await userWithAccess(t, 'admin@example.com', { role: 'admin' });
     admin = api(t, adminCookie);
-    managerCookie = await userWithAccess(t, 'manager@example.com', { role: 'developer' });
+    managerCookie = await userWithAccess(t, 'manager@example.com', { role: 'space_admin' });
     manager = api(t, managerCookie);
     readerCookie = await userWithAccess(t, 'reader@example.com', { role: 'viewer' });
     reader = api(t, readerCookie);
@@ -41,27 +39,14 @@ describe('app API: spaces, locales, instance label', () => {
   afterAll(() => t?.close());
 
   describe('spaces', () => {
-    it('gives a new space one preview token, "Auto Generated Preview Token", that reads drafts', async () => {
-      const space = (await admin.post('/api/app/spaces', { name: 'With token' })).json();
-      const list = (await admin.get(`/api/app/spaces/${space.id}/tokens`)).json().items;
-      expect(list).toHaveLength(1);
-      expect(list[0]).toMatchObject({ type: 'preview', name: 'Auto Generated Preview Token' });
-      expect(list[0].token).toMatch(/^prv_/);
-      const draft = await t.request({ method: 'GET', url: `/api/cdn/v1/spaces/${space.id}/links?version=draft&token=${list[0].token}` });
+    it("starts a new space without API tokens; the app's own links read its drafts all the same", async () => {
+      const space = (await admin.post('/api/app/spaces', { name: 'No token' })).json();
+      expect((await admin.get(`/api/app/spaces/${space.id}/tokens`)).json()).toMatchObject({ items: [], total: 0 });
+      const { token } = (await admin.post(`/api/app/spaces/${space.id}/temporary-tokens`)).json();
+      const draft = await t.request({ method: 'GET', url: `/api/cdn/v1/spaces/${space.id}/links?version=draft&token=${token}` });
       expect(draft.statusCode).not.toBe(401);
       expect(draft.statusCode).not.toBe(403);
       await t.db.delete(spaces).where(eq(spaces.id, space.id)); // the listing tests below count spaces
-    });
-
-    it('leaves no token behind when the space is rolled back', async () => {
-      const before = (await t.db.select({ id: tokens.id }).from(tokens)).length;
-      await expect(
-        transaction(t.db, undefined, async tx => {
-          await t.app.get(SpaceRepository).create('Rolled back', 'en', tx);
-          throw new Error('boom');
-        }),
-      ).rejects.toThrow('boom');
-      expect((await t.db.select({ id: tokens.id }).from(tokens)).length).toBe(before);
     });
 
     let spaceId: string;
@@ -86,7 +71,7 @@ describe('app API: spaces, locales, instance label', () => {
       expect(spaceId).toMatch(UUID_V7);
     });
 
-    it('lists spaces by name for an admin, and their names for any role, but not for users without one', async () => {
+    it('lists spaces by name for an admin, and their names for any role; none for users without one', async () => {
       await admin.post('/api/app/spaces', { name: 'alpha' });
       await admin.post('/api/app/spaces', { name: 'Beta' });
       // Case-insensitive, whatever the database collation. Admin → Spaces only: each item carries its Firebase import
@@ -100,11 +85,12 @@ describe('app API: spaces, locales, instance label', () => {
       expect((await reader.get('/api/app/spaces')).statusCode).toBe(403);
       expect((await noRole.get('/api/app/spaces')).statusCode).toBe(403);
       expect((await reader.get(`/api/app/spaces/${spaceId}`)).json().name).toBe('Marketing');
-      // The sidebar list: every space as `{ id, name }`, by name whatever the case.
+      // The sidebar list: every space as `{ id, name, role }`, by name whatever the case.
       const names = (await reader.get('/api/app/spaces/names')).json();
       expect(names.map((s: { name: string }) => s.name)).toEqual(['alpha', 'Beta', 'Marketing']);
-      expect(Object.keys(names[0]).sort()).toEqual(['id', 'name']);
-      expect((await noRole.get('/api/app/spaces/names')).statusCode).toBe(403);
+      expect(Object.keys(names[0]).sort()).toEqual(['id', 'name', 'role']);
+      expect(new Set(names.map((s: { role: string }) => s.role))).toEqual(new Set(['viewer']));
+      expect((await noRole.get('/api/app/spaces/names')).json()).toEqual([]);
       expect((await reader.get('/api/app/spaces/missing')).statusCode).toBe(404);
       expect((await reader.get(`/api/app/spaces/${S2}`)).statusCode).toBe(404);
       expect((await reader.get('/api/app/spaces/a%2Fb')).statusCode).toBe(404);
@@ -192,7 +178,7 @@ describe('app API: spaces, locales, instance label', () => {
       /** The space's environments in its order (every one: they are few). */
       const names = async () => (await reader.get(base)).json().items.map((it: { name: string }) => it.name);
       expect((await reader.get(base)).json()).toEqual({ items: [], page: 0, size: 20, total: 0 });
-      expect((await noRole.get(base)).statusCode).toBe(403);
+      expect((await noRole.get(base)).statusCode).toBe(404);
 
       // Adding and updating answer the environment; removing and moving answer nothing.
       const created = await manager.post(base, { name: 'Preview', url: 'https://preview.example.com' });
@@ -427,7 +413,8 @@ describe('app API: spaces, locales, instance label', () => {
       // Sorted as English reads, not by code point: Māori between Manx and Marathi.
       const names = response.json<{ name: string }[]>().map(it => it.name);
       expect(names.slice(names.indexOf('Māori') - 1, names.indexOf('Māori') + 2)).toEqual(['Manx (United Kingdom)', 'Māori', 'Marathi']);
-      expect((await noRole.get('/api/app/locales')).statusCode).toBe(403);
+      // A fixed catalog, nothing of a space: any signed-in user.
+      expect((await noRole.get('/api/app/locales')).statusCode).toBe(200);
       expect((await admin.post('/api/app/locales', { id: 'xx', name: 'X' })).statusCode).toBe(404);
     });
 
@@ -470,7 +457,7 @@ describe('app API: spaces, locales, instance label', () => {
           ],
         },
       });
-      expect((await noRole.get(`${base}/overview`)).statusCode).toBe(403);
+      expect((await noRole.get(`${base}/overview`)).statusCode).toBe(404);
       expect((await reader.get(`/api/app/spaces/${newUuid()}/overview`)).statusCode).toBe(404);
       // The stored overview and its recalculation are gone.
       expect((await admin.post(`${base}/overview`)).statusCode).toBe(404);

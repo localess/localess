@@ -150,7 +150,6 @@ Detailed documentation lives in `docs/`. Read the relevant file when working on 
 | Schemas | [docs/features/spaces/schemas.md](../docs/features/spaces/schemas.md) | `features/spaces/schemas/` |
 | Tasks | [docs/features/spaces/tasks.md](../docs/features/spaces/tasks.md) | `features/spaces/tasks/` |
 | Space Settings | [docs/features/spaces/settings.md](../docs/features/spaces/settings.md) | `features/spaces/settings/` |
-| Open API | [docs/features/spaces/open-api.md](../docs/features/spaces/open-api.md) | `features/spaces/developers/open-api/` |
 | **Feature modules — Me** | | |
 | Me / User profile | [docs/features/me.md](../docs/features/me.md) | `features/me/` |
 

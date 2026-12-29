@@ -67,6 +67,17 @@ describe('LinkSelectComponent', () => {
     }
   }
 
+  it.each(['url', 'content'])('changes nothing while locked (%s link)', type => {
+    setInputs({ form: makeForm(type, 'doc-1') });
+    fixture.componentRef.setInput('locked', true);
+    fixture.detectChanges();
+
+    const host = fixture.nativeElement as HTMLElement;
+    const controls = [...host.querySelectorAll<HTMLButtonElement | HTMLInputElement>('button, input:not([formcontrolname])')];
+    expect(controls.length).toBeGreaterThan(1);
+    expect(controls.filter(it => !it.disabled).map(it => it.outerHTML)).toEqual([]);
+  });
+
   it("labels the 'Open in a new tab' switch with an id of its own field, prefixed like every field's", () => {
     setInputs({ form: makeForm() });
     fixture.detectChanges();

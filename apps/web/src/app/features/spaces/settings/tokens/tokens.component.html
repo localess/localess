@@ -46,6 +46,19 @@
           }
         </td>
       </ng-container>
+      <ng-container llColumnDef="createdBy" llColumnDefClass="hidden @3xl/table:table-cell">
+        <th llHeaderCell *llHeaderCellDef>Created By</th>
+        <td llCell *llCellDef="let element">
+          @if (creatorOf(element); as creator) {
+            <span class="wrap-anywhere">{{ creator.name }}</span>
+            @if (creator.note) {
+              <div class="text-muted-foreground text-xs">{{ creator.note }}</div>
+            }
+          } @else {
+            <span class="text-muted-foreground">—</span>
+          }
+        </td>
+      </ng-container>
       <ng-container llColumnDef="updatedAt" llColumnDefClass="hidden @3xl/table:table-cell">
         <th llHeaderCell *llHeaderCellDef llTableSortHeader="updatedAt">Updated At</th>
         <td llCell *llCellDef="let element" [hlmTooltip]="element.updatedAt | date: 'medium'">

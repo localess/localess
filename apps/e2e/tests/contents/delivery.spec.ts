@@ -1,4 +1,5 @@
 import { ContentsPage } from '../pages/contents.page';
+import { tokensOf } from '../pages/tokens.page';
 import { Cdn, pageSchema } from '../support/contents';
 import { expect, test } from '../support/fixtures';
 import { WebhookReceiver } from '../support/webhook-receiver';
@@ -64,13 +65,13 @@ test.describe('Contents → delivery', () => {
     await expect(contents.row('From a colleague')).toBeVisible();
   });
 
-  test('the Draft and Published JSON links open the CDN documents with the right token', async ({ page, api, space }) => {
+  test('the Draft and Published JSON links open the CDN with the same temporary token', async ({ page, api, space, request }) => {
     const schema = await pageSchema(api, space);
     const doc = await api.createDocument(space.id, { name: 'Home', slug: 'home', schema: schema.name });
     await api.saveDocumentData(space.id, doc, { title: 'Published text' });
     await api.publishContent(space.id, doc.id);
     await api.saveDocumentData(space.id, doc, { title: 'Draft text' });
-    await api.createToken(space.id, { name: 'Website', type: 'public' });
+    const used: string[] = [];
     const contents = new ContentsPage(page);
     await contents.gotoDocument(space.id, doc.id);
 
@@ -86,9 +87,50 @@ test.describe('Contents → delivery', () => {
       const url = new URL(json.url());
       expect(url.pathname).toBe(`/api/cdn/v1/spaces/${space.id}/contents/${doc.id}`);
       expect(url.searchParams.get('version') ?? undefined).toBe(version);
-      expect(url.searchParams.get('token')).toMatch(version ? /^prv_/ : /^pub_/);
       expect(await json.textContent('body')).toContain(title);
+      used.push(url.searchParams.get('token')!);
+      // Never kept: neither by the browser nor by a CDN in front.
+      const answer = await request.get(json.url());
+      expect(answer.status()).toBe(200);
+      expect(answer.headers()['cache-control']).toContain('no-store');
       await json.close();
     }
+
+    // The same for both, and none that a space admin has to look after. When a new one is due: the server's tests.
+    for (const token of used) expect(token).toMatch(/^tmp_/);
+    expect(new Set(used).size).toBe(1);
+    expect(await tokensOf(api, space.id)).toEqual([]);
+  });
+
+  test('a link someone opened stops working once their account is deleted', async ({ api, space, createUser, signInAs, request }) => {
+    const schema = await pageSchema(api, space);
+    const doc = await api.createDocument(space.id, { name: 'Home', slug: 'home', schema: schema.name });
+    await api.saveDocumentData(space.id, doc, { title: 'Draft text' });
+    const editor = await createUser({ role: 'editor' });
+    const page = await signInAs(editor);
+    await new ContentsPage(page).gotoDocument(space.id, doc.id);
+
+    await page.getByRole('button', { name: 'More', exact: true }).click();
+    const popup = page.waitForEvent('popup');
+    await page.getByRole('menuitem', { name: /^Draft .* JSON$/ }).click();
+    const json = await popup;
+    await json.waitForLoadState();
+    const link = json.url();
+    await json.close();
+    // The link needs no session: whoever has it reads it, for its hour.
+    const opened = await request.get(link);
+    expect(opened.status()).toBe(200);
+    expect(await opened.text()).toContain('Draft text');
+    // It reads, and only on the CDN API.
+    const token = new URL(link).searchParams.get('token')!;
+    const managed = await request.get(`/api/management/v1/spaces/${space.id}/schemas`, { headers: { Authorization: `Bearer ${token}` } });
+    expect(managed.ok()).toBe(false);
+
+    await page.close();
+    await api.deleteUser(editor.id);
+
+    const gone = await request.get(link);
+    expect(gone.status()).toBe(401);
+    expect(await gone.text()).toContain('This link has expired. Open it again from Localess.');
   });
 });

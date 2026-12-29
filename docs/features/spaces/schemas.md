@@ -9,12 +9,15 @@ Define and manage content type schemas that structure `ContentDocument` data. Sc
 ## Routes
 
 ```
-/features/spaces/:spaceId/schemas              [ANY_ROLE] → SchemasComponent
+/features/spaces/:spaceId/schemas              [DEVELOPERS] → SchemasComponent
 /features/spaces/:spaceId/schemas/comp/:schemaId             → EditCompComponent
   (canDeactivate: isFormDirtyGuard)
 /features/spaces/:spaceId/schemas/enum/:schemaId             → EditEnumComponent
   (canDeactivate: isFormDirtyGuard)
 ```
+
+The section is for developers and up, so nothing in it has a read-only form. `GET …/schemas` is for every role: the document
+editor and the Contents list are built from the schemas.
 
 ## Key Files
 

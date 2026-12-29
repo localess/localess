@@ -18,15 +18,13 @@ All routes are scoped to a specific space via `:spaceId` in the URL. The active 
 | Translations | `/features/spaces/:spaceId/translations` | `ANY_ROLE` | [translations.md](translations.md) |
 | Contents | `/features/spaces/:spaceId/contents` | `ANY_ROLE` | [contents.md](contents.md) |
 | Assets | `/features/spaces/:spaceId/assets` | `ANY_ROLE` | [assets.md](assets.md) |
-| Schemas | `/features/spaces/:spaceId/schemas` | `ANY_ROLE` | [schemas.md](schemas.md) |
-| Tasks | `/features/spaces/:spaceId/tasks` | `TRANSLATORS` (sidebar item: `CONTENT_WRITERS`) | [tasks.md](tasks.md) |
-| Developers → Webhooks | `/features/spaces/:spaceId/developers/webhooks` | `DEVELOPERS` | [webhooks.md](../../webhooks.md) |
-| Developers → Open API | `/features/spaces/:spaceId/developers/open-api` | `DEVELOPERS` | [open-api.md](open-api.md) |
-| Settings | `/features/spaces/:spaceId/settings` | `DEVELOPERS` | [settings.md](settings.md) |
+| Schemas | `/features/spaces/:spaceId/schemas` | `DEVELOPERS` | [schemas.md](schemas.md) |
+| Tasks | `/features/spaces/:spaceId/tasks` | `CONTENT_WRITERS` (no sidebar item) | [tasks.md](tasks.md) |
+| Settings | `/features/spaces/:spaceId/settings` | `SPACE_ADMINS` | [settings.md](settings.md) |
 
 The guard of each row is `roleGuard(list)` (`features-routing.module.ts`), the list the sidebar item and the server's `@RequireRole` use too ([User Roles](../../frontend-permissions.md)).
 
-Webhooks (under Developers) has no page in this folder — it is documented in [webhooks.md](../../webhooks.md).
+Webhooks is a tab of Settings, documented in [webhooks.md](../../webhooks.md).
 
 ---
 

@@ -2,7 +2,15 @@ import { ChangeDetectionStrategy, Component, inject, input, signal } from '@angu
 import { Router, RouterModule } from '@angular/router';
 import { Space } from '@localess/shared';
 import { provideIcons } from '@ng-icons/core';
-import { lucideFingerprintPattern, lucideGlobe, lucideLayoutDashboard, lucideShredder, lucideVectorSquare } from '@ng-icons/lucide';
+import {
+  lucideFingerprintPattern,
+  lucideGlobe,
+  lucideLayoutDashboard,
+  lucideShredder,
+  lucideUsers,
+  lucideVectorSquare,
+  lucideWebhook,
+} from '@ng-icons/lucide';
 import { HlmIconImports } from '@spartan-ng/helm/icon';
 import { HlmTabsImports } from '@spartan-ng/helm/tabs';
 
@@ -27,6 +35,8 @@ interface TabItem {
       lucideVectorSquare,
       lucideFingerprintPattern,
       lucideShredder,
+      lucideUsers,
+      lucideWebhook,
     }),
   ],
 })
@@ -43,6 +53,8 @@ export class SettingsComponent {
     { icon: 'lucideGlobe', label: 'Locales', link: 'locales' },
     { icon: 'lucideVectorSquare', label: 'Visual Editor', link: 'visual-editor' },
     { icon: 'lucideFingerprintPattern', label: 'Access Tokens', link: 'tokens' },
+    { icon: 'lucideWebhook', label: 'Webhooks', link: 'webhooks' },
+    { icon: 'lucideUsers', label: 'Members', link: 'members' },
     {
       icon: 'lucideShredder',
       label: 'Danger Zone',
@@ -53,8 +65,9 @@ export class SettingsComponent {
   ];
 
   constructor() {
-    const idx = this.router.url.lastIndexOf('/');
-    this.activeTab.set(this.router.url.substring(idx + 1));
+    // The part after `settings`, not the last one: a webhook's page is below its tab.
+    const tab = /\/settings\/([^/?#]+)/.exec(this.router.url)?.[1];
+    if (tab) this.activeTab.set(tab);
   }
 
   onTabActivated(tabLink: string) {

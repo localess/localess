@@ -153,20 +153,20 @@ test.describe('Translations → import and export', () => {
     expect((await translationsByKey(api, space.id)).size).toBe(0);
   });
 
-  test('import and export are for editors and up: a translator only translates', async ({ api, space, createUser, signInAs }) => {
+  test('import and export are for developers and up: an editor only translates', async ({ api, space, createUser, signInAs }) => {
     await api.createTranslation(space.id, { key: 'greeting', locales: { en: 'Hello' } });
-    const translator = await signInAs(await createUser({ role: 'translator' }));
     const editor = await signInAs(await createUser({ role: 'editor' }));
-
-    const asTranslator = new TranslationsPage(translator);
-    await asTranslator.gotoWithoutPublish(space.id);
-    const translatorItems = await asTranslator.moreMenuItems();
-    expect(translatorItems).toContain('Translate Locale');
-    expect(translatorItems).not.toContain('Import');
-    expect(translatorItems).not.toContain('Export');
+    const developer = await signInAs(await createUser({ role: 'developer' }));
 
     const asEditor = new TranslationsPage(editor);
     await asEditor.goto(space.id);
-    expect(await asEditor.moreMenuItems()).toEqual(expect.arrayContaining(['Translate Locale', 'Import', 'Export']));
+    const editorItems = await asEditor.moreMenuItems();
+    expect(editorItems).toContain('Translate Locale');
+    expect(editorItems).not.toContain('Import');
+    expect(editorItems).not.toContain('Export');
+
+    const asDeveloper = new TranslationsPage(developer);
+    await asDeveloper.goto(space.id);
+    expect(await asDeveloper.moreMenuItems()).toEqual(expect.arrayContaining(['Translate Locale', 'Import', 'Export']));
   });
 });

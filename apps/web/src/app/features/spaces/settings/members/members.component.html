@@ -1,0 +1,63 @@
+<div class="flex items-center justify-end gap-2 p-2">
+  <button hlmBtn (click)="openAddDialog()">
+    <ng-icon hlm size="sm" name="lucideUserPlus" />
+    Add Member
+  </button>
+</div>
+@if (isLoading()) {
+  <hlm-progress class="h-0.5">
+    <hlm-progress-indicator />
+  </hlm-progress>
+}
+<div class="my-3">
+  <ll-filter-toolbar class="mb-3" searchPlaceholder="Search emails and names..." (filterChange)="onFilterChange($event)" />
+  <div llTableContainer>
+    <table ll-table [dataSource]="dataSource" llTableSort (sortChange)="onSortChange($event)">
+      <ng-container llColumnDef="email">
+        <th llHeaderCell *llHeaderCellDef llTableSortHeader="email">Email</th>
+        <td llCell *llCellDef="let element" class="break-all">{{ element.email }}</td>
+      </ng-container>
+      <ng-container llColumnDef="name" llColumnDefClass="hidden @3xl/table:table-cell">
+        <th llHeaderCell *llHeaderCellDef llTableSortHeader="name">Name</th>
+        <td llCell *llCellDef="let element" class="break-all">{{ element.displayName }}</td>
+      </ng-container>
+      <ng-container llColumnDef="role">
+        <th llHeaderCell *llHeaderCellDef>Role in This Space</th>
+        <td llCell *llCellDef="let element">
+          <ll-role-label [role]="element.role" />
+        </td>
+      </ng-container>
+      <ng-container llColumnDef="source">
+        <th llHeaderCell *llHeaderCellDef>Comes From</th>
+        <td llCell *llCellDef="let element">
+          <span hlmBadge variant="outline">{{ element.source }}</span>
+          @if (element.other) {
+            <div class="text-muted-foreground mt-1 text-xs">{{ element.other }}</div>
+          }
+        </td>
+      </ng-container>
+      <ng-container llColumnDef="actions">
+        <th llHeaderCell *llHeaderCellDef>Actions</th>
+        <td llCell *llCellDef="let element">
+          @if (element.canEdit) {
+            <button hlmBtn size="icon" variant="ghost" (click)="openEditDialog(element)" hlmTooltip="Edit" aria-label="Edit">
+              <ng-icon hlm size="sm" name="lucidePencil" />
+            </button>
+          }
+          @if (element.spaceRole) {
+            <button hlmBtn size="icon" variant="ghost" (click)="openRemoveDialog(element)" hlmTooltip="Remove" aria-label="Remove">
+              <ng-icon hlm size="sm" name="lucideTrash" />
+            </button>
+          }
+        </td>
+      </ng-container>
+      <tr ll-header-row *llHeaderRowDef="displayedColumns; sticky: true"></tr>
+      <tr ll-row *llRowDef="let row; columns: displayedColumns"></tr>
+      <tr *llNoDataRow>
+        <td [attr.colspan]="displayedColumns.length">No members found.</td>
+      </tr>
+    </table>
+  </div>
+
+  <ll-paginator [sticky]="true" [length]="total()" [(pageIndex)]="list.page" [(pageSize)]="list.size" />
+</div>

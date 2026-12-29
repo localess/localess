@@ -1,6 +1,6 @@
 # Webhooks
 
-> Related: [Concepts](concepts.md) · [Publish Flow](publish-flow.md) · [Open API](features/spaces/open-api.md)
+> Related: [Concepts](concepts.md) · [Publish Flow](publish-flow.md) · [Space Settings](features/spaces/settings.md)
 
 Webhooks deliver HTTP POST notifications to external URLs when content or translation events occur in a space. Each webhook is scoped to a space, can subscribe to multiple events, and optionally signs payloads with HMAC-SHA256.
 
@@ -17,7 +17,7 @@ webhook_logs   (id uuid, webhook_id → webhooks on delete cascade, delivery fie
 
 Postgres tables defined in `apps/server/src/infra/database/schema.ts`. Enabled webhooks for an event are found with `events @> array[event]` among the space's webhooks (`WebhookDeliveryRepository.findTargets`; the only index is `webhooks_space_idx` on `space_id, name`, there is no GIN index on `events`).
 
-**Access control:** Developers and Admins (`@RequireRole(DEVELOPERS)` on `WebhookController` and `WebhookLogController`; the Developers route has `roleGuard(DEVELOPERS)`, the `webhooks` / `webhook_logs` events go to the same roles). Logs are read-only through the API; only the server's dispatcher writes them.
+**Access control:** Space Admins and Admins (`@RequireRole(SPACE_ADMINS)` on `WebhookController` and `WebhookLogController`; the `webhooks` route has `roleGuard(SPACE_ADMINS)`, the `webhooks` / `webhook_logs` events go to the same roles). Logs are read-only through the API; only the server's dispatcher writes them.
 
 App API (`apps/server/src/modules/webhooks/controllers/webhook.controller.ts`, the logs in `webhook-log.controller.ts`):
 
@@ -275,11 +275,11 @@ All call `WebhookDispatcher.dispatch(spaceId, event, data)` from `apps/server/sr
 
 ## Frontend
 
-**Routes:** part of the **Developers** module (see [Open API](features/spaces/open-api.md) for the sibling module and route shell)
+**Routes:** the **Webhooks** tab of [Space Settings](features/spaces/settings.md) (until 5.1.0 under `/developers/webhooks`: those addresses redirect)
 
 ```
-/features/spaces/:spaceId/developers/webhooks             [DEVELOPERS]  ← WebhooksComponent (list)
-/features/spaces/:spaceId/developers/webhooks/:webhookId  [DEVELOPERS]  ← WebhookDetailComponent
+/features/spaces/:spaceId/settings/webhooks             [SPACE_ADMINS]  ← WebhooksComponent (list)
+/features/spaces/:spaceId/settings/webhooks/:webhookId  [SPACE_ADMINS]  ← WebhookDetailComponent
 ```
 
 **Form validation** (`WebhookDialogComponent`):
@@ -305,6 +305,6 @@ Webhooks created in the app start enabled (`WebhookRepository.create` sets `enab
 | `apps/server/src/modules/webhooks/controllers/webhook.controller.ts` | App API — CRUD, status toggle, signing secret (logs: `webhook-log.controller.ts`; URL validation: `services/webhook.service.ts`) |
 | `apps/server/src/shared/services/webhook-dispatcher.service.ts` | HTTP dispatch, HMAC signing, execution logging                         |
 | `apps/server/src/shared/utils/webhook-request.ts`       | Destination checks (URL, resolved address, headers), guarded POST         |
-| `apps/web/src/app/features/spaces/developers/webhooks/webhook.service.ts`     | Frontend HttpClient CRUD + log queries (live queries over SSE)            |
-| `apps/web/src/app/features/spaces/developers/webhooks/webhook.validator.ts` | Form validators                                                           |
-| `apps/web/src/app/features/spaces/developers/webhooks/`   | UI — list (`webhooks.component`), create/edit (`webhook-dialog/`), detail + log history (`webhook-detail/`) |
+| `apps/web/src/app/features/spaces/settings/webhooks/webhook.service.ts`     | Frontend HttpClient CRUD + log queries (live queries over SSE)            |
+| `apps/web/src/app/features/spaces/settings/webhooks/webhook.validator.ts` | Form validators                                                           |
+| `apps/web/src/app/features/spaces/settings/webhooks/`   | UI — list (`webhooks.component`), create/edit (`webhook-dialog/`), detail + log history (`webhook-detail/`) |

@@ -1,7 +1,16 @@
-import { type Page, type SpaceTokenCreate, type SpaceTokenPageable, type SpaceTokenUpdate, type Token, TokenType } from '@localess/shared';
+import {
+  type Page,
+  type SpaceTokenCreate,
+  type SpaceTokenPageable,
+  type SpaceTokenUpdate,
+  type TemporaryToken,
+  type Token,
+  TokenType,
+} from '@localess/shared';
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 
-import type { TokenEntity } from '../../../shared/entities/token.entity.js';
+import { TemporaryTokenService } from '../../../auth/services/temporary-token.service.js';
+import type { TokenSelect } from '../../../shared/entities/token.entity.js';
 import { toToken } from '../../../shared/transformers/token.transformer.js';
 import { newApiToken, tokenColumns } from '../../../shared/utils/api-token-format.js';
 import { toPage } from '../../../shared/utils/paging.js';
@@ -11,7 +20,8 @@ import { SpaceTokenRepository } from '../repositories/space-token.repository.js'
 const NO_CACHE_FOR_MANAGEMENT = 'Management tokens are never cached: leave the cache TTL empty.';
 
 /**
- * A space's API tokens. The value is returned on create and regenerate; afterwards only for public and preview tokens.
+ * A space's API tokens. The value is returned on create and regenerate; afterwards only for public and preview tokens. Both
+ * name the user, who was shown the value, as its creator.
  * Every route checks the space first (404 "Space not found" before "Token not found").
  */
 @Injectable()
@@ -19,6 +29,7 @@ export class SpaceTokenService {
   constructor(
     private readonly spaceRepository: SpaceRepository,
     private readonly spaceTokenRepository: SpaceTokenRepository,
+    private readonly temporaryTokenService: TemporaryTokenService,
   ) {}
 
   /** One page, newest first unless sorted otherwise. */
@@ -35,8 +46,14 @@ export class SpaceTokenService {
     return toToken(await this.requireToken(spaceId, tokenId));
   }
 
+  /** The user's token for the app's links into the CDN API, a new one when they have none that lasts; the list never has it. */
+  async findOrCreateTemporary(spaceId: string, userId: string): Promise<TemporaryToken> {
+    await this.requireSpace(spaceId);
+    return this.temporaryTokenService.findOrCreate(spaceId, userId);
+  }
+
   /** Answers the token with its value: the only time a management token's value is returned. */
-  async create(spaceId: string, token: SpaceTokenCreate): Promise<Token> {
+  async create(spaceId: string, token: SpaceTokenCreate, userId: string): Promise<Token> {
     if (token.type === TokenType.MANAGEMENT && token.cacheTtl != null) throw new BadRequestException(NO_CACHE_FOR_MANAGEMENT);
     await this.requireSpace(spaceId);
     const value = newApiToken(token.type);
@@ -44,6 +61,7 @@ export class SpaceTokenService {
       type: token.type,
       name: token.name,
       cacheTtl: token.cacheTtl ?? null,
+      createdById: userId,
       ...tokenColumns(token.type, value),
     });
     return { ...toToken(await this.findToken(spaceId, tokenId)), token: value };
@@ -57,11 +75,11 @@ export class SpaceTokenService {
     return toToken(await this.findToken(spaceId, tokenId));
   }
 
-  /** The same token (id, type, name) under a new value of its type, returned once. */
-  async regenerate(spaceId: string, tokenId: string): Promise<Token> {
+  /** The same token (id, type, name) under a new value of its type, returned once, to `userId`. */
+  async regenerate(spaceId: string, tokenId: string, userId: string): Promise<Token> {
     const type = (await this.requireToken(spaceId, tokenId)).type as TokenType;
     const value = newApiToken(type);
-    await this.spaceTokenRepository.update(spaceId, tokenId, tokenColumns(type, value));
+    await this.spaceTokenRepository.update(spaceId, tokenId, { ...tokenColumns(type, value), createdById: userId });
     return { ...toToken(await this.findToken(spaceId, tokenId)), token: value };
   }
 
@@ -71,13 +89,13 @@ export class SpaceTokenService {
   }
 
   /** The space first: its 404 comes before the token's. */
-  private async requireToken(spaceId: string, tokenId: string): Promise<TokenEntity> {
+  private async requireToken(spaceId: string, tokenId: string): Promise<TokenSelect> {
     await this.requireSpace(spaceId);
     return this.findToken(spaceId, tokenId);
   }
 
   /** The token alone, the space already checked (the re-read after a write). */
-  private async findToken(spaceId: string, tokenId: string): Promise<TokenEntity> {
+  private async findToken(spaceId: string, tokenId: string): Promise<TokenSelect> {
     const token = await this.spaceTokenRepository.findOne(spaceId, tokenId);
     if (!token) throw new NotFoundException('Token not found');
     return token;

@@ -7,7 +7,9 @@ import type { LocaleEntity, LocaleSelect } from './locale.entity.js';
 import type { SchemaSelect } from './schema.entity.js';
 import type { SpaceEnvironmentSelect } from './space-environment.entity.js';
 import type { SpaceLocaleEntity, SpaceLocaleSelect } from './space-locale.entity.js';
+import type { SpaceMemberSelect } from './space-member.entity.js';
 import type { TaskSelect } from './task.entity.js';
+import type { TemporaryTokenSelect } from './temporary-token.entity.js';
 import type { TokenSelect } from './token.entity.js';
 import type { TranslationSelect } from './translation.entity.js';
 import type { TranslationSnapshotSelect } from './translation-snapshot.entity.js';
@@ -23,6 +25,7 @@ export type SpaceSelect = SpaceEntity & {
   defaultLocale?: LocaleSelect | null;
   spaceLocales?: SpaceLocaleSelect[] | null;
   environments?: SpaceEnvironmentSelect[] | null;
+  spaceMembers?: SpaceMemberSelect[] | null;
   contents?: ContentSelect[] | null;
   contentLinkSnapshots?: ContentLinkSnapshotSelect[] | null;
   assets?: AssetSelect[] | null;
@@ -31,6 +34,7 @@ export type SpaceSelect = SpaceEntity & {
   translationSnapshots?: TranslationSnapshotSelect[] | null;
   tasks?: TaskSelect[] | null;
   tokens?: TokenSelect[] | null;
+  temporaryTokens?: TemporaryTokenSelect[] | null;
   webhooks?: WebhookSelect[] | null;
   firebaseImport?: FirebaseImportSelect | null;
 };

@@ -155,6 +155,30 @@ describe('liveQueryWith', () => {
       subscription.unsubscribe();
     });
 
+    it('keeps the last answer when a refetch is refused (403: the role was lowered), and goes on listening', async () => {
+      vi.useFakeTimers();
+      const { events, service } = setup();
+      const { fetch } = scripted([1, 403, 2]);
+      const { values, errors, subscription } = subscribe(service, fetch);
+      await vi.advanceTimersByTimeAsync(0);
+      events.next(RESYNC_EVENT);
+      await vi.advanceTimersByTimeAsync(200);
+      expect([values, errors]).toEqual([[1], []]);
+      events.next(RESYNC_EVENT);
+      await vi.advanceTimersByTimeAsync(200);
+      expect(values).toEqual([1, 2]);
+      subscription.unsubscribe();
+    });
+
+    it('passes a first fetch that is refused (403) through', async () => {
+      vi.useFakeTimers();
+      const { service } = setup();
+      const { errors, subscription } = subscribe(service, scripted([403]).fetch);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(errors).toHaveLength(1);
+      subscription.unsubscribe();
+    });
+
     it('refetches at once when a change event arrives during the backoff', async () => {
       vi.useFakeTimers();
       const { events, service } = setup();

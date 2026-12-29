@@ -15,7 +15,7 @@ import { newApiToken } from '../src/shared/utils/api-token-format.js';
 import { openWebhookHeaders, openWebhookSecret } from '../src/shared/utils/webhook-secrets.js';
 import { S1, S2, UUID_V7 } from './ids.js';
 import { tokenRow } from './seed.js';
-import { api, createTestApp, insertSpace, TestApp, userWithAccess, XHR } from './test-app.js';
+import { api, createTestApp, insertSpace, login, TestApp, userWithAccess, XHR } from './test-app.js';
 
 function multipart(fields: Record<string, string>, file: { filename: string; bytes: Buffer }) {
   const boundary = `----localess${randomBytes(8).toString('hex')}`;
@@ -45,11 +45,12 @@ async function eventually(check: () => Promise<void>, timeoutMs = 3000): Promise
   }
 }
 
-describe('app API: tokens, webhooks, tasks, OpenAPI', () => {
+describe('app API: tokens, webhooks, tasks', () => {
   let t: TestApp;
   let admin: ReturnType<typeof api>;
   let manager: ReturnType<typeof api>;
   let exporter: ReturnType<typeof api>;
+  let editor: ReturnType<typeof api>;
   let exporterCookie: string;
   let nobody: ReturnType<typeof api>;
 
@@ -61,11 +62,10 @@ describe('app API: tokens, webhooks, tasks, OpenAPI', () => {
       .insert(schemas)
       .values({ id: newUuid(), spaceId: S1, name: 'page', type: 'root', fields: [{ name: 'title', kind: SchemaFieldKind.TEXT }] });
     admin = api(t, await userWithAccess(t, 'admin@example.com', { role: 'admin' }));
-    manager = api(t, await userWithAccess(t, 'manager@example.com', { role: 'developer' }));
-    // An editor: content tasks, not schema tasks (a developer's).
-    exporterCookie = await userWithAccess(t, 'exporter@example.com', {
-      role: 'editor',
-    });
+    manager = api(t, await userWithAccess(t, 'manager@example.com', { role: 'space_admin' }));
+    // A developer: import and export, not metadata regeneration (a space admin's).
+    exporterCookie = await userWithAccess(t, 'exporter@example.com', { role: 'developer' });
+    editor = api(t, await userWithAccess(t, 'editor@example.com', { role: 'editor' }));
     exporter = api(t, exporterCookie);
     nobody = api(t, await userWithAccess(t, 'nobody@example.com', { role: 'viewer' }));
   });
@@ -76,7 +76,7 @@ describe('app API: tokens, webhooks, tasks, OpenAPI', () => {
     const base = `/api/app/spaces/${S1}/tokens`;
     const cdn = (value: string) => t.request({ method: 'GET', url: `/api/cdn/v1/spaces/${S1}/links?token=${value}` });
 
-    it('creates typed tokens with a UUIDv7 id and a prefixed value, for developers only', async () => {
+    it('creates typed tokens with a UUIDv7 id and a prefixed value, for space admins only', async () => {
       const response = await manager.post(base, { name: 'Website', type: 'public', cacheTtl: 120 });
       expect(response.statusCode).toBe(201);
       const body = response.json();
@@ -412,7 +412,7 @@ describe('app API: tokens, webhooks, tasks, OpenAPI', () => {
       expect((await manager.get(`${base}/${hook.id}`)).json()).toMatchObject({ name: 'Site 2', enabled: false });
     });
 
-    it('lists by name and deletes with logs, for developers only', async () => {
+    it('lists by name and deletes with logs, for space admins only', async () => {
       expect((await manager.get(base)).json().items.map((it: { name: string }) => it.name)).toEqual(['Alpha', 'Site 2']);
       expect((await nobody.get(base)).statusCode).toBe(403);
       const publish = vi.spyOn(t.app.get(EventService), 'publish');
@@ -435,13 +435,14 @@ describe('app API: tokens, webhooks, tasks, OpenAPI', () => {
       expect(response.statusCode).toBe(201);
       expect(response.json()).toMatchObject({ kind: 'translation_export' });
       expect(response.json()).not.toHaveProperty('lockedBy');
-      expect((await exporter.post(base, { kind: 'schema_export' })).statusCode).toBe(403);
+      expect((await editor.post(base, { kind: 'translation_export' })).statusCode).toBe(403);
+      expect((await editor.post(base, { kind: 'schema_export' })).statusCode).toBe(403);
       expect((await nobody.post(base, { kind: 'translation_export' })).statusCode).toBe(403);
       expect((await exporter.post(base, { kind: 'CONTENT_EXPORT', path: 'blog' })).statusCode).toBe(400);
       expect((await exporter.post(base, { kind: 'translation_export', extra: true })).statusCode).toBe(400);
     });
 
-    it('keeps metadata regeneration admin-only', async () => {
+    it('keeps metadata regeneration for space admins', async () => {
       expect((await exporter.post(base, { kind: 'asset_regen_metadata' })).statusCode).toBe(403);
       expect((await admin.post(base, { kind: 'asset_regen_metadata' })).statusCode).toBe(201);
     });
@@ -473,7 +474,7 @@ describe('app API: tokens, webhooks, tasks, OpenAPI', () => {
           await t.request({
             method: 'POST',
             url: `${base}/import`,
-            headers: { ...XHR, cookie: exporterCookie, 'content-type': forbidden.contentType },
+            headers: { ...XHR, cookie: await login(t, 'editor@example.com', 'secret1'), 'content-type': forbidden.contentType },
             payload: forbidden.payload,
           })
         ).statusCode,
@@ -482,7 +483,7 @@ describe('app API: tokens, webhooks, tasks, OpenAPI', () => {
 
     it('lists newest first, with logs in order', async () => {
       const list = (await exporter.get(base)).json().items;
-      // An editor reads the kinds it may start: not the admins' metadata regeneration.
+      // A developer reads the kinds it may start: not the space admins' metadata regeneration.
       expect(list.map((it: { kind: string }) => it.kind)).toEqual(['translation_import', 'translation_export']);
       const all = (await admin.get(base)).json().items;
       expect(all.map((it: { kind: string }) => it.kind)).toEqual(['translation_import', 'asset_regen_metadata', 'translation_export']);
@@ -514,7 +515,7 @@ describe('app API: tokens, webhooks, tasks, OpenAPI', () => {
       const list = (await admin.get(base)).json().items;
       const imported = list.find((it: { kind: string }) => it.kind === 'translation_import');
       const regen = list.find((it: { kind: string }) => it.kind === 'asset_regen_metadata');
-      // Another kind is not there for an editor.
+      // Another kind is not there for a developer.
       expect((await exporter.delete(`${base}/${regen.id}`)).statusCode).toBe(404);
       // Queued: refused until it ends (the worker is off here, so it ends by hand).
       expect((await exporter.delete(`${base}/${imported.id}`)).statusCode).toBe(409);
@@ -522,16 +523,6 @@ describe('app API: tokens, webhooks, tasks, OpenAPI', () => {
       expect((await exporter.delete(`${base}/${imported.id}`)).statusCode).toBe(204);
       expect(await t.db.select().from(taskLogs)).toEqual([]);
       expect(await readdir(join(t.storageDir, `spaces/${S1}/tasks`))).toEqual([]);
-    });
-  });
-
-  describe('OpenAPI', () => {
-    it('generates the document for a developer, not an editor', async () => {
-      const response = await manager.post(`/api/app/spaces/${S1}/open-api`);
-      expect(response.statusCode).toBe(200);
-      expect(response.json().openapi).toMatch(/^3\./);
-      expect((await exporter.post(`/api/app/spaces/${S1}/open-api`)).statusCode).toBe(403);
-      expect((await nobody.post(`/api/app/spaces/${S1}/open-api`)).statusCode).toBe(403);
     });
   });
 });

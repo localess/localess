@@ -4,22 +4,24 @@
 
 ## Purpose
 
-Configure a specific space — manage locales, API tokens, visual editor integration, general metadata, and destructive danger-zone
+Configure a specific space — manage locales, API tokens, webhooks, members, visual editor integration, general metadata, and destructive danger-zone
 operations.
-
-> Webhooks moved out of Settings into the **Developers** section — see [Webhooks](../../webhooks.md).
 
 ## Routes
 
 ```
-/features/spaces/:spaceId/settings    [DEVELOPERS]
+/features/spaces/:spaceId/settings    [SPACE_ADMINS]
   → redirects to /settings/general
   /general          ← GeneralComponent
   /locales          ← LocalesComponent
   /visual-editor    ← VisualEditorComponent
   /tokens           ← TokensComponent
+  /webhooks         ← WebhooksComponent; /webhooks/:webhookId ← WebhookDetailComponent (see [Webhooks](../../webhooks.md))
+  /members          ← MembersComponent
   /danger-zone      ← DangerZoneComponent
 ```
+
+The active tab is the part of the URL after `settings`, so a webhook's page stays on Webhooks.
 
 ## Key Files
 
@@ -34,6 +36,8 @@ apps/web/src/app/features/spaces/settings/
   tokens/
     token-dialog/
     token-secret-dialog/
+  members/
+    member-dialog/
   danger-zone/
 ```
 
@@ -179,14 +183,17 @@ dialogs in `features/spaces` now follow this pattern (the delete confirmation in
 ## TokensComponent
 
 Create and manage API tokens ([Auth Tokens](../../auth-tokens.md)), displayed in an `ll-table` with columns `hint`, `name`, `type`,
-`cacheTtl`, `updatedAt`, `actions` (`displayedColumns` in `tokens.component.ts`). A new space already has one token, the
-**Auto Generated Preview Token**. The table is one page from the server (`PagedList`, `SpaceTokenService.findAll`,
+`cacheTtl`, `createdBy`, `updatedAt`, `actions` (`displayedColumns` in `tokens.component.ts`). A new space has none.
+The table is one page from the server (`PagedList`, `SpaceTokenService.findAll`,
 `GET …/tokens?page=&size=&sort=&direction=&search=`), newest first unless sorted by Name or Updated At; the search box
-matches the name or the hint. It reloads on every `tokens` change event.
+matches the name or the hint. It reloads on every `tokens` and `space_members` change event.
 
 - **Token** shows the `hint` (prefix and last 4 characters, e.g. `mgt_…aB3x`), never the whole value.
 - **Type** is a badge (icon and label from `TOKEN_TYPE_INFO`, `shared/models/token.model.ts`), its description as tooltip.
 - **Cache TTL** shows `—` for management tokens, which are never cached.
+- **Created By** names who created the token or regenerated it last, with *No longer a Space Admin* or *Account disabled* below when
+  they should not have its value any more; `—` when it is not known ([Auth Tokens](../../auth-tokens.md#who-created-a-token)).
+  Hidden in a narrow table, as Updated At is.
 
 **Token dialog** (`token-dialog/`): name, the type as choice cards (`hlm-radio-group`, the same markup as the template choice in
 Admin → Spaces → Create), one card per type with where to use it, and the Cache TTL field for Public and Preview only. The type
@@ -219,6 +226,37 @@ Form fields (`form` in `token-dialog.component.ts`):
   behaviour on the backend (including `cacheTtl: 0` disabling caching entirely).
 
 > See [Auth Tokens](../../auth-tokens.md) for the token types and how tokens are validated on the CDN.
+
+---
+
+## MembersComponent
+
+Who may open the space, and their role in it ([User Roles](../../frontend-permissions.md)): one page from the server
+(`PagedList`, `SpaceMemberService.findAll`, `GET …/members?page=&size=&sort=&direction=&search=`), sorted by Email or Name;
+the search box matches either. It holds the users with a **space role** here and those with a **global role**, admins
+included. It reloads on `space_members` change events, which a deleted user's spaces get too; a global role that changes, or
+goes with its user, shows when the page is loaded again.
+
+- **Role in This Space** is the higher of the two roles.
+- **Comes From** says which one it is, *Space role* or *Global role*, and names the other when there is one: *Global role:
+  Viewer*, or *Space role: Viewer, no effect*.
+- **Add Member** (`member-dialog/`): the whole email of a user who exists, and a role, Editor to begin with. The dialog stays
+  open and says so when no user has the email (404; an admin adds them in Admin → Users) or the user has a space role here
+  already (409).
+- **Edit** (pencil) changes the space role, or gives one on top of a global role, starting with the next higher one; the
+  dialog says what the global role gives, and when the space role has no effect. Not offered for a global Space Admin or an
+  Admin: there is no higher role to give.
+- **Remove** (bin) takes the space role away, after a confirmation that says what is left: nothing, or the global role. A
+  space admin may remove themself and then leaves the space.
+- **Tokens they may still have.** Removing a Space Admin, or choosing a lower role for one, shows a reminder in the dialog
+  (`ll-token-reminder`): the space's tokens keep working, and the management tokens this person created are named, five at
+  most, with their hints (`MemberTokenReminderService`). The toast afterwards has an **Access Tokens** button, except for
+  one's own role, which no longer opens that page. Nothing is shown for a lower role, or while the global role still
+  manages tokens.
+
+A global role changes only in [Admin → Users](../admin/admin-users.md).
+
+**Services:** `SpaceMemberService`, `MemberTokenReminderService`, `NotificationService`, `HlmDialogService`, `SpaceStore`, `UserStore`
 
 ---
 
@@ -296,6 +334,7 @@ in this component.
 | `SpaceEnvironmentService` | The space's Visual Editor environments: page, names, add, update, delete, move (`SpaceEnvironmentController`) |
 | `LocaleService`       | The locale catalog (`LocaleController`) and what the translation provider supports |
 | `SpaceTokenService`   | CRUD for API tokens                          |
+| `SpaceMemberService`  | The space's members: page, add, change, remove (`SpaceMemberController`; in `settings/members/`) |
 | `TranslationService`  | Delete all translations (Danger Zone)        |
 | `NotificationService` | Toast feedback                               |
 | `SpaceStore`          | Read selected space data                     |

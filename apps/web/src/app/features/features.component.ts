@@ -1,11 +1,14 @@
+import { Dialog } from '@angular/cdk/dialog';
 import { BreakpointObserver } from '@angular/cdk/layout';
 import { CommonModule } from '@angular/common';
-import { ChangeDetectionStrategy, Component, computed, DestroyRef, effect, inject, Signal, signal, WritableSignal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, DestroyRef, effect, inject, Signal, signal, untracked } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ReactiveFormsModule } from '@angular/forms';
 import { ActivatedRoute, NavigationEnd, Router, RouterModule } from '@angular/router';
 import { AppConfigService } from '@core/api/app-config.service';
+import { isPageAllowed } from '@core/guards/role.guard';
 import { AuthApiService } from '@core/services/auth-api.service';
+import { NotificationService } from '@core/services/notification.service';
 import { TabActivityService } from '@core/services/tab-activity.service';
 import { TaskNotifierService } from '@core/services/task-notifier.service';
 import { LocalSettingsStore } from '@core/stores/local-settings.store';
@@ -18,15 +21,12 @@ import {
   lucideBadgeInfo,
   lucideBookOpen,
   lucideChevronDown,
-  lucideChevronRight,
   lucideChevronsUpDown,
   lucideCircleQuestionMark,
   lucideCode,
-  lucideCode2,
   lucideDot,
   lucideEarth,
   lucideExternalLink,
-  lucideFileCheck,
   lucideGalleryHorizontal,
   lucideGauge,
   lucideHeartHandshake,
@@ -44,9 +44,8 @@ import {
   lucideToyBrick,
   lucideUserCircle,
   lucideUsers,
-  lucideWebhook,
 } from '@ng-icons/lucide';
-import { tablerApi, tablerSpaces } from '@ng-icons/tabler-icons';
+import { tablerSpaces } from '@ng-icons/tabler-icons';
 import { InstanceLabelComponent } from '@shared/components/instance-label';
 import { LogoComponent } from '@shared/components/logo';
 import { BreadcrumbItem } from '@shared/models/breadcrumb.model';
@@ -55,7 +54,6 @@ import { HasRolePipe } from '@shared/pipes/has-role.pipe';
 import { HlmAvatarImports } from '@spartan-ng/helm/avatar';
 import { HlmBreadcrumbImports } from '@spartan-ng/helm/breadcrumb';
 import { HlmButtonImports } from '@spartan-ng/helm/button';
-import { HlmCollapsibleImports } from '@spartan-ng/helm/collapsible';
 import { HlmDialogService } from '@spartan-ng/helm/dialog';
 import { HlmDropdownMenuImports } from '@spartan-ng/helm/dropdown-menu';
 import { HlmFieldImports } from '@spartan-ng/helm/field';
@@ -83,8 +81,6 @@ interface SideMenuItem {
   /** Who sees it (`roles.ts` of @localess/shared); none: everyone signed in. */
   role?: RoleListName;
   color?: 'primary';
-  items?: SideMenuItem[];
-  isOpen?: WritableSignal<boolean>;
 }
 
 /** A window narrower than this collapses the sidebar to its icons. */
@@ -116,7 +112,6 @@ const SIDEBAR_AUTO_COLLAPSED_KEY = 'll-sidebar-auto-collapsed';
     HlmFieldImports,
     HlmSwitchImports,
     ReactiveFormsModule,
-    HlmCollapsibleImports,
   ],
   providers: [
     provideIcons({
@@ -125,11 +120,6 @@ const SIDEBAR_AUTO_COLLAPSED_KEY = 'll-sidebar-auto-collapsed';
       lucideGalleryHorizontal,
       lucideImage,
       lucideToyBrick,
-      lucideFileCheck,
-      lucideCode2,
-      lucideWebhook,
-      lucideChevronRight,
-      tablerApi,
       lucideSettings,
       lucideUsers,
       tablerSpaces,
@@ -160,6 +150,8 @@ export class FeaturesComponent {
   private readonly authApi = inject(AuthApiService);
   private route = inject(ActivatedRoute);
   private readonly hlmDialog = inject(HlmDialogService);
+  private readonly cdkDialog = inject(Dialog);
+  private readonly notificationService = inject(NotificationService);
   public readonly sidebarService = inject(HlmSidebarService);
   private readonly breakpoints = inject(BreakpointObserver);
   /** Whether the window is narrow (`SIDEBAR_COLLAPSE_QUERY`). */
@@ -202,10 +194,8 @@ export class FeaturesComponent {
 
   userSideMenu: Signal<SideMenuItem[]> = computed(() => {
     const selectedSpaceId = this.spaceStore.selectedSpaceId();
-    const lastSuccessfulNavigation = this.router.lastSuccessfulNavigation();
-    const url = lastSuccessfulNavigation?.finalUrl?.toString() ?? this.router.url;
     console.log('User Side Menu Computed : Selected Space Id :', selectedSpaceId);
-    console.log('User Side Menu Computed : User Role :', this.userStore.role());
+    console.log('User Side Menu Computed : User Role :', this.spaceStore.role());
     if (selectedSpaceId) {
       return [
         { link: `spaces/${selectedSpaceId}/dashboard`, label: 'Dashboard', icon: 'lucideGauge' },
@@ -222,34 +212,12 @@ export class FeaturesComponent {
           role: 'ANY_ROLE',
         },
         { link: `spaces/${selectedSpaceId}/assets`, label: 'Assets', icon: 'lucideImage', role: 'ANY_ROLE' },
-        { link: `spaces/${selectedSpaceId}/schemas`, label: 'Schemas', icon: 'lucideToyBrick', role: 'ANY_ROLE' },
-        { link: `spaces/${selectedSpaceId}/tasks`, label: 'Tasks', icon: 'lucideFileCheck', role: 'CONTENT_WRITERS' },
-        {
-          link: '',
-          label: 'Developers',
-          icon: 'lucideCode2',
-          role: 'DEVELOPERS',
-          isOpen: signal(url.includes(`/spaces/${selectedSpaceId}/developers/`)),
-          items: [
-            {
-              link: `spaces/${selectedSpaceId}/developers/webhooks`,
-              label: 'Webhooks',
-              icon: 'lucideWebhook',
-              role: 'DEVELOPERS',
-            },
-            {
-              link: `spaces/${selectedSpaceId}/developers/open-api`,
-              label: 'Open API',
-              icon: 'tablerApi',
-              role: 'DEVELOPERS',
-            },
-          ],
-        },
+        { link: `spaces/${selectedSpaceId}/schemas`, label: 'Schemas', icon: 'lucideToyBrick', role: 'DEVELOPERS' },
         {
           link: `spaces/${selectedSpaceId}/settings`,
           label: 'Settings',
           icon: 'lucideSettings',
-          role: 'DEVELOPERS',
+          role: 'SPACE_ADMINS',
         },
       ];
     } else {
@@ -309,22 +277,63 @@ export class FeaturesComponent {
       }
     });
 
+    // The open space left the list: deleted, or the user's access taken away. Its page can load nothing any more, so the
+    // app goes to the space the store fell back to, or to Welcome. (A link to such a space: `spaceSelectionGuard`.)
+    effect(() => {
+      const spaces = this.spaceStore.spaces();
+      if (!this.spaceStore.loaded()) return;
+      untracked(() => {
+        const openSpaceId = this.openSpaceId();
+        if (!openSpaceId || spaces.some(it => it.id === openSpaceId)) return;
+        this.notificationService.warning('This space can no longer be opened', {
+          description: 'It was deleted, or your access to it was taken away.',
+        });
+        const next = this.spaceStore.selectedSpaceId();
+        void this.leavePage(next ? ['/features', 'spaces', next, 'dashboard'] : ['/features', 'welcome']);
+      });
+    });
+
+    // The user's role was lowered: guards run only when a page is opened, so the open one is checked again.
+    effect(() => {
+      this.spaceStore.role();
+      this.spaceStore.loaded();
+      untracked(() => this.leaveRefusedPage());
+    });
+
     this.router.events
       .pipe(
         filter(event => event instanceof NavigationEnd),
         takeUntilDestroyed(this.destroyRef),
       )
       .subscribe(() => {
+        // The role may have changed between the page's guard and here.
+        this.leaveRefusedPage();
         const breadcrumbs = this.buildBreadcrumbs(this.route);
         this.breadcrumbs.set(breadcrumbs);
-        // Auto-open sub-menus when navigating to a sub-route
-        for (const item of this.userSideMenu()) {
-          if (item.isOpen && item.items) {
-            const isActive = item.items.some(sub => this.router.url.includes(sub.link));
-            if (isActive) item.isOpen.set(true);
-          }
-        }
       });
+  }
+
+  /** The page is not for the role the user has now: to the space's dashboard, or, outside a space, to the start page. */
+  private leaveRefusedPage(): void {
+    if (!this.spaceStore.loaded()) return;
+    const openSpaceId = this.openSpaceId();
+    // Another space is selected: the user is on the way there, and its guards decide. Or the open one left the list (above).
+    if (openSpaceId && openSpaceId !== this.spaceStore.selectedSpaceId()) return;
+    if (openSpaceId && !this.spaceStore.spaces().some(it => it.id === openSpaceId)) return;
+    if (isPageAllowed(this.router.routerState.snapshot.root, this.spaceStore.role())) return;
+    this.notificationService.warning('Your role has changed', { description: 'You can no longer open this page.' });
+    void this.leavePage(openSpaceId ? ['/features', 'spaces', openSpaceId, 'dashboard'] : ['/features']);
+  }
+
+  /** Goes to `commands` without the user having asked: a dialog open on the page would stay over the next one. */
+  private async leavePage(commands: string[]): Promise<void> {
+    // Not when they chose to stay, with unsaved changes.
+    if (await this.router.navigate(commands)) this.cdkDialog.closeAll();
+  }
+
+  /** The space of the page shown, by its URL; `undefined` outside a space. */
+  private openSpaceId(): string | undefined {
+    return /^\/features\/spaces\/([^/?#]+)/.exec(this.router.url)?.[1];
   }
 
   /** What is typed in the space switcher's search box (shown past 10 spaces). */

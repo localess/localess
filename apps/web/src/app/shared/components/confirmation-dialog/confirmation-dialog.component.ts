@@ -1,4 +1,6 @@
+import { AsyncPipe } from '@angular/common';
 import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
+import { TokenReminderComponent } from '@shared/components/token-reminder';
 import { BrnDialogRef, injectBrnDialogContext } from '@spartan-ng/brain/dialog';
 import { HlmButtonImports } from '@spartan-ng/helm/button';
 import { HlmDialogImports } from '@spartan-ng/helm/dialog';
@@ -12,7 +14,7 @@ import { ConfirmationDialogContext, ConfirmationDialogResult } from './confirmat
   // `hlm-dialog-content` is a grid whose single item is this host, so its `gap-4` never reaches the
   // parts inside - set the spacing here or header and footer end up flush against each other.
   host: { class: 'grid gap-4' },
-  imports: [HlmButtonImports, HlmDialogImports],
+  imports: [AsyncPipe, HlmButtonImports, HlmDialogImports, TokenReminderComponent],
 })
 export class ConfirmationDialogComponent {
   private readonly dialogRef = inject<BrnDialogRef<ConfirmationDialogResult>>(BrnDialogRef);

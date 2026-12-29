@@ -1,11 +1,12 @@
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { computed, inject } from '@angular/core';
 import { toObservable } from '@angular/core/rxjs-interop';
+import { ChangeEventsService } from '@core/api/change-events.service';
 import { User, UserRole } from '@localess/shared';
 import { tapResponse } from '@ngrx/operators';
 import { patchState, signalStore, withComputed, withHooks, withMethods, withProps, withState } from '@ngrx/signals';
 import { rxMethod } from '@ngrx/signals/rxjs-interop';
-import { pipe, retry, switchMap, throwError, timer } from 'rxjs';
+import { debounceTime, EMPTY, filter, Observable, pipe, retry, switchMap, throwError, timer } from 'rxjs';
 
 const LS_KEY = 'LL-USER-STATE';
 
@@ -15,6 +16,7 @@ export interface UserState {
   initials: string | undefined | null;
   email: string | undefined | null;
   emailVerified: boolean;
+  /** The role in every space; `undefined`: none. In a space, `SpaceStore.role` counts. */
   role: UserRole | undefined;
   photoUrl: string | undefined;
   /** Whether the user has a password (without one, only a reset link sets it). */
@@ -95,8 +97,18 @@ export const UserStore = signalStore(
     /** `loaded` as an observable, created once with the store, for guards that must wait for the session check. */
     loaded$: toObservable(store.loaded),
   })),
+  withComputed(state => ({
+    /**
+     * The user who may use the app now: `undefined` while the session check runs, signed out, or as long as a password
+     * someone else chose has to be changed first (the server refuses everything else). What is kept per user, and every
+     * long-lived subscription, follows it: the user can change without the page being loaded again (sign-out, or someone
+     * else signing in from another tab: the cookie is shared).
+     */
+    activeUserId: computed(() => (state.loaded() && state.isAuthenticated() && !state.passwordChangeRequired() ? state.id() : undefined)),
+  })),
   withMethods(state => {
     const http = inject(HttpClient);
+    const events = inject(ChangeEventsService);
     const signedIn = (user: User) => {
       patchState(state, { ...userToState(user), unreachable: false });
       localStorage.setItem(LS_KEY, JSON.stringify({ isAuthenticated: true }));
@@ -105,28 +117,43 @@ export const UserStore = signalStore(
       patchState(state, { ...initialState, loaded: true });
       localStorage.setItem(LS_KEY, JSON.stringify({ isAuthenticated: false }));
     };
+    /** The session check, repeated until the server says something about the session. */
+    const readSession = (): Observable<{ user: User }> =>
+      http.get<{ user: User }>('/api/auth/me').pipe(
+        retry({
+          delay: (error: unknown, attempt: number) => {
+            if (!isRetryableSessionError(error)) return throwError(() => error);
+            // Read again while the app is open: it goes on with what it knows, without the "unavailable" screen.
+            if (!state.loaded()) patchState(state, { unreachable: true });
+            return timer(sessionRetryDelay(attempt));
+          },
+        }),
+        tapResponse({
+          next: ({ user }) => signedIn(user),
+          error: () => signedOut(),
+        }),
+      );
     return {
       /**
        * Reads the session. A 401 means signed out. A failure that says nothing about the session (a restart) is retried
        * until the server answers, with `loaded` false meanwhile, so the guards wait and a deep link is kept.
        */
-      load: rxMethod<void>(
+      load: rxMethod<void>(pipe(switchMap(readSession))),
+      /**
+       * Reads the session again when the user's account changes (an admin gives them another role, …) or when changes may
+       * have been missed: a new role ends the change stream, and the reconnect says "anything may have changed".
+       */
+      _watchOwnAccount: rxMethod<string | undefined>(
         pipe(
-          switchMap(() =>
-            http.get<{ user: User }>('/api/auth/me').pipe(
-              retry({
-                delay: (error: unknown, attempt: number) => {
-                  if (!isRetryableSessionError(error)) return throwError(() => error);
-                  patchState(state, { unreachable: true });
-                  return timer(sessionRetryDelay(attempt));
-                },
-              }),
-            ),
+          switchMap(userId =>
+            userId === undefined
+              ? EMPTY
+              : events.changes().pipe(
+                  filter(event => event.entity === '*' || (event.entity === 'users' && event.id === userId)),
+                  debounceTime(100),
+                  switchMap(readSession),
+                ),
           ),
-          tapResponse({
-            next: ({ user }) => signedIn(user),
-            error: () => signedOut(),
-          }),
         ),
       ),
       signedIn,
@@ -141,6 +168,7 @@ export const UserStore = signalStore(
   withHooks({
     onInit: store => {
       store.load();
+      store._watchOwnAccount(store.activeUserId);
     },
   }),
 );

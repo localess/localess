@@ -4,6 +4,8 @@ import { HlmDialogService } from '@spartan-ng/helm/dialog';
 import { MeService } from './me.service';
 import { NotificationService } from '@core/services/notification.service';
 import { UserStore } from '@core/stores/user.store';
+import { SpaceStore } from '@core/stores/space.store';
+import { SpaceSummary, UserRole } from '@localess/shared';
 import { signal } from '@angular/core';
 import { of, throwError } from 'rxjs';
 import { vi } from 'vitest';
@@ -11,7 +13,7 @@ import { vi } from 'vitest';
 import { MeComponent } from './me.component';
 
 describe('MeComponent', () => {
-  function setup() {
+  function setup(role: UserRole | undefined = undefined, spaces: SpaceSummary[] = []) {
     const open = vi.fn();
     const updateProfile = vi.fn().mockReturnValue(of(undefined));
     const updateEmail = vi.fn().mockReturnValue(of(undefined));
@@ -25,13 +27,40 @@ describe('MeComponent', () => {
         { provide: HlmDialogService, useValue: { open } },
         { provide: NotificationService, useValue: { success, error } },
         { provide: MeService, useValue: { updateProfile, updateEmail, updatePassword } },
-        { provide: UserStore, useValue: { displayName: signal('Alex'), photoUrl: signal('https://example.com/a.png') } },
+        {
+          provide: UserStore,
+          useValue: { displayName: signal('Alex'), photoUrl: signal('https://example.com/a.png'), role: signal(role) },
+        },
+        { provide: SpaceStore, useValue: { spaces: signal(spaces) } },
       ],
     });
     const fixture = TestBed.createComponent(MeComponent);
     fixture.detectChanges();
     return { component: fixture.componentInstance, open, updateProfile, updateEmail, updatePassword, success, error };
   }
+
+  describe('the spaces', () => {
+    const SPACES: SpaceSummary[] = [
+      { id: 's1', name: 'Blog', role: 'viewer' },
+      { id: 's2', name: 'Shop', role: 'space_admin' },
+    ];
+    const sources = (role?: UserRole) =>
+      setup(role, SPACES)
+        .component['spaces']()
+        .map(it => it.source);
+
+    it('say whether the role is the global one or one of the space', () => {
+      expect(sources('viewer')).toEqual(['Global role', 'Space role']);
+    });
+
+    it('are all space roles without a global one', () => {
+      expect(sources()).toEqual(['Space role', 'Space role']);
+    });
+
+    it('are not listed for an admin, who opens every one', () => {
+      expect(sources('admin')).toEqual([]);
+    });
+  });
 
   describe('openEditDialog', () => {
     it('opens the dialog with the current profile and updates it on confirm', () => {

@@ -156,7 +156,6 @@ export class EditDocumentSchemaComponent {
 
   isDefaultLocale = computed(() => this.selectedLocale().id === CONTENT_DEFAULT_LOCALE.id);
 
-  /** A non-translatable field viewed outside the default locale: its shared value is read-only. */
   /** Removes a field's value, as an emptied input does: the field then holds no value (another locale falls back). */
   clearValue(fieldName: string): void {
     const control = this.form.controls[fieldName];
@@ -185,8 +184,12 @@ export class EditDocumentSchemaComponent {
     return this.isDefaultLocale() && !!field.required;
   }
 
-  isLockedInLocale(field: SchemaField): boolean {
-    return !this.isDefaultLocale() && !isFieldTranslatable(field);
+  /**
+   * Whether the field's value can only be read: the whole form is read-only, or the field isn't translatable and is
+   * viewed outside the default locale (its value is shared by every locale).
+   */
+  isLocked(field: SchemaField): boolean {
+    return this.readOnly() || (!this.isDefaultLocale() && !isFieldTranslatable(field));
   }
   selectedLocaleId = computed(() => this.selectedLocale().id);
   // Subscriptions
@@ -206,6 +209,8 @@ export class EditDocumentSchemaComponent {
    * which changes when a bulk translation writes new values into the same document.
    */
   readonly refresh = input(0);
+  /** Shows the document without letting it be changed: every field disabled, no block added, moved or removed. */
+  readonly readOnly = input(false);
   selectedLocale = input.required<Locale>();
   availableLocales = input.required<Locale[]>();
   // Form Highlight
@@ -307,6 +312,7 @@ export class EditDocumentSchemaComponent {
       this.documentId();
       this.selectedLocaleId();
       this.refresh();
+      this.readOnly();
       untracked(() => this.onChanged());
     });
   }
@@ -325,8 +331,13 @@ export class EditDocumentSchemaComponent {
     this.cd.detectChanges();
     this.generateForm();
     this.formPatch();
-    // Subscribed after the patch, so loading the form isn't reported as an edit.
-    this.listenToFormChanges();
+    if (this.readOnly()) {
+      // Never subscribed: the pickers fill in their empty groups on their own, and nothing may reach the document.
+      this.form.disable({ emitEvent: false });
+    } else {
+      // Subscribed after the patch, so loading the form isn't reported as an edit.
+      this.listenToFormChanges();
+    }
     this.isFormLoading.set(false);
   }
 
@@ -680,11 +691,13 @@ export class EditDocumentSchemaComponent {
     if (content === undefined || content === null || content === '') {
       this.notificationService.error('No content to translate');
     } else {
+      const space = this.space();
+      if (!space) return;
       this.translateService
-        .translate({
+        .translate(space.id, {
           content: content,
-          sourceLocale: toProviderLocale(sourceLocale, this.space()?.defaultLocale?.id),
-          targetLocale: toProviderLocale(targetLocale, this.space()?.defaultLocale?.id),
+          sourceLocale: toProviderLocale(sourceLocale, space.defaultLocale?.id),
+          targetLocale: toProviderLocale(targetLocale, space.defaultLocale?.id),
         })
         .subscribe({
           next: result => {

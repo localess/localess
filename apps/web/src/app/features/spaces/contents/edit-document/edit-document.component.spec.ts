@@ -12,8 +12,7 @@ import {
   SchemaFieldKind,
   SchemaType,
   Space,
-  Token,
-  TokenType,
+  UserRole,
 } from '@localess/shared';
 import { ContentService } from '@core/services/content.service';
 import { NotificationService } from '@core/services/notification.service';
@@ -72,7 +71,10 @@ describe('EditDocumentComponent', () => {
     vi.unstubAllGlobals();
   });
 
-  function setup(document: ContentDocument, options: { schemas?: Schema[]; selectedSpace?: Space; documentIds?: string[] } = {}) {
+  function setup(
+    document: ContentDocument,
+    options: { schemas?: Schema[]; selectedSpace?: Space; documentIds?: string[]; role?: UserRole } = {},
+  ) {
     const schemas = signal(options.schemas ?? [rootSchema, childSchema]);
     const contentById = signal(new Map((options.documentIds ?? []).map(id => [id, { id, kind: ContentKind.DOCUMENT }])));
     const selectedSpace = signal(options.selectedSpace ?? space());
@@ -82,7 +84,7 @@ describe('EditDocumentComponent', () => {
     const resolve = vi.fn().mockReturnValue(of({ assets: {}, links: {}, references: {} }));
     const updateDocumentData = vi.fn().mockReturnValue(of(undefined));
     const translateBatch = vi.fn().mockReturnValue(of({ items: [], failed: [] }));
-    const firstValue = vi.fn().mockReturnValue(of('token1'));
+    const temporaryToken = vi.fn().mockReturnValue(of('token1'));
     const isActionSave = vi.fn().mockReturnValue(false);
     const navigate = vi.fn();
     const success = vi.fn();
@@ -95,7 +97,7 @@ describe('EditDocumentComponent', () => {
       providers: [
         { provide: ContentService, useValue: { publish, unpublish, updateData: updateDocumentData, resolve } },
         { provide: TranslateService, useValue: { translateBatch } },
-        { provide: SpaceTokenService, useValue: { firstValue } },
+        { provide: SpaceTokenService, useValue: { temporaryToken } },
         { provide: HlmDialogService, useValue: { open } },
         { provide: NotificationService, useValue: { success, error, warning } },
         { provide: PlatformService, useValue: { isActionSave } },
@@ -103,6 +105,7 @@ describe('EditDocumentComponent', () => {
         {
           provide: SpaceStore,
           useValue: {
+            role: signal<UserRole>(options.role ?? 'editor'),
             documents: signal([]),
             schemas,
             selectedSpace,
@@ -133,7 +136,7 @@ describe('EditDocumentComponent', () => {
       updateDocumentData,
       resolve,
       translateBatch,
-      firstValue,
+      temporaryToken,
       isActionSave,
       navigate,
       success,
@@ -460,66 +463,48 @@ describe('EditDocumentComponent', () => {
   });
 
   describe('API links', () => {
-    it('openPublishedV1InNewTab() opens the link with a public token, or the preview one when the space has no public token', () => {
-      const { component, firstValue } = setup(documentOf({ _id: 'd1', _schema: 'root1' }));
+    it('openPublishedV1InNewTab() opens the link with a temporary token', () => {
+      const { component, temporaryToken } = setup(documentOf({ _id: 'd1', _schema: 'root1' }));
       const openSpy = vi.spyOn(window, 'open').mockImplementation(() => null);
 
       component.openPublishedV1InNewTab('en');
 
-      expect(firstValue).toHaveBeenCalledWith('space-1', [TokenType.PUBLIC, TokenType.PREVIEW]);
+      expect(temporaryToken).toHaveBeenCalledWith('space-1');
       expect(String(openSpy.mock.calls[0][0])).toContain('token=token1');
       openSpy.mockRestore();
     });
 
     it('openPublishedV1InNewTab() asks again on every click (a regenerated token is picked up)', () => {
-      const { component, firstValue } = setup(documentOf({ _id: 'd1', _schema: 'root1' }));
+      const { component, temporaryToken } = setup(documentOf({ _id: 'd1', _schema: 'root1' }));
       const openSpy = vi.spyOn(window, 'open').mockImplementation(() => null);
       component.openPublishedV1InNewTab('en');
-      firstValue.mockReturnValue(of('token2'));
+      temporaryToken.mockReturnValue(of('token2'));
 
       component.openPublishedV1InNewTab('en');
 
-      expect(firstValue).toHaveBeenCalledTimes(2);
+      expect(temporaryToken).toHaveBeenCalledTimes(2);
       expect(String(openSpy.mock.calls[1][0])).toContain('token=token2');
       openSpy.mockRestore();
     });
 
-    it('openPublishedV1InNewTab() says which token to create when the space has none', () => {
-      const { component, firstValue, error } = setup(documentOf({ _id: 'd1', _schema: 'root1' }));
-      firstValue.mockReturnValue(of(undefined));
+    it('openPublishedV1InNewTab() says when the token could not be read', () => {
+      const { component, temporaryToken, error } = setup(documentOf({ _id: 'd1', _schema: 'root1' }));
+      temporaryToken.mockReturnValue(throwError(() => new Error('403')));
 
       component.openPublishedV1InNewTab('en');
 
-      expect(error).toHaveBeenCalledWith('Please create a Public Token in your Space Settings');
+      expect(error).toHaveBeenCalledWith('The link could not be opened');
     });
 
-    it('openPublishedV1InNewTab() says when the tokens could not be loaded', () => {
-      const { component, firstValue, error } = setup(documentOf({ _id: 'd1', _schema: 'root1' }));
-      firstValue.mockReturnValue(throwError(() => new Error('403')));
-
-      component.openPublishedV1InNewTab('en');
-
-      expect(error).toHaveBeenCalledWith('Tokens could not be loaded');
-    });
-
-    it('openDraftV1InNewTab() opens the draft link with a preview token only', () => {
-      const { component, firstValue } = setup(documentOf({ _id: 'd1', _schema: 'root1' }));
+    it('openDraftV1InNewTab() opens the draft link with it', () => {
+      const { component, temporaryToken } = setup(documentOf({ _id: 'd1', _schema: 'root1' }));
       const openSpy = vi.spyOn(window, 'open').mockImplementation(() => null);
 
       component.openDraftV1InNewTab('en');
 
-      expect(firstValue).toHaveBeenCalledWith('space-1', [TokenType.PREVIEW]);
+      expect(temporaryToken).toHaveBeenCalledWith('space-1');
       expect(String(openSpy.mock.calls[0][0])).toContain('version=draft');
       openSpy.mockRestore();
-    });
-
-    it('openDraftV1InNewTab() says to create a Preview Token when the space has none', () => {
-      const { component, firstValue, error } = setup(documentOf({ _id: 'd1', _schema: 'root1' }));
-      firstValue.mockReturnValue(of(undefined));
-
-      component.openDraftV1InNewTab('en');
-
-      expect(error).toHaveBeenCalledWith('Please create a Preview Token in your Space Settings');
     });
   });
 
@@ -823,6 +808,39 @@ describe('EditDocumentComponent', () => {
     expect(updateDocumentData).not.toHaveBeenCalled();
   });
 
+  describe('for a viewer', () => {
+    it('sends nothing on Ctrl/Cmd+S, and keeps the browser from saving the page', () => {
+      const { component, isActionSave, updateDocumentData } = setup(documentOf({ _id: 'd1', _schema: 'root1' }), { role: 'viewer' });
+      isActionSave.mockReturnValue(true);
+      const event = { preventDefault: vi.fn() } as unknown as KeyboardEvent;
+
+      component.captureKeyboard(event);
+
+      expect(event.preventDefault).toHaveBeenCalled();
+      expect(updateDocumentData).not.toHaveBeenCalled();
+      expect(component.isSaveLoading()).toBe(false);
+    });
+
+    it('opens blocks, telling the page to show no toolbar on them, and changes nothing on a block action', () => {
+      const { component } = setup(documentOf({ _id: 'root-id', _schema: 'root1', child: { _id: 'child-id', _schema: 'child1' } }), {
+        role: 'viewer',
+      });
+      const sendEvent = vi.fn();
+      vi.spyOn(component, 'previewComponent').mockReturnValue({
+        sendEvent,
+        iframeStatus: () => 'connected',
+      } as unknown as ContentPreviewComponent);
+
+      component.navigateToSchemaForwards({ contentId: 'child-id', schemaName: 'child1', fieldName: 'child' });
+      expect(sendEvent).toHaveBeenLastCalledWith({ type: 'enterSchema', id: 'child-id', schema: 'child1', readOnly: true });
+
+      component.onPreviewBlockAction({ id: 'child-id', action: 'remove' });
+
+      expect(component.documentData['child']).toEqual({ _id: 'child-id', _schema: 'child1' });
+      expect(component.isFormDirty).toBe(false);
+    });
+  });
+
   describe('preview block actions', () => {
     const listSchema: Schema = {
       id: 'root1',
@@ -981,14 +999,14 @@ describe('EditDocumentComponent', () => {
     it('sends the collected fields as one batch and applies the results to the document', () => {
       const { component, open, translateBatch, success } = translatableSetup();
       open.mockReturnValue({ closed$: of({ sourceLocale: CONTENT_DEFAULT_LOCALE.id, targetLocale: 'de', overwrite: false }) });
-      translateBatch.mockImplementation((data: { items: { id: string }[] }) =>
+      translateBatch.mockImplementation((_spaceId: string, data: { items: { id: string }[] }) =>
         of({ items: data.items.map(it => ({ id: it.id, content: 'Hallo' })), failed: [] }),
       );
 
       component.openTranslateLocaleDialog();
 
       expect(translateBatch).toHaveBeenCalledTimes(1);
-      expect(translateBatch.mock.calls[0][0]).toMatchObject({
+      expect(translateBatch.mock.calls[0][1]).toMatchObject({
         // `default` is the space's default locale, so the provider is told the real language
         // rather than being left to auto-detect it.
         sourceLocale: 'en',
@@ -1006,13 +1024,13 @@ describe('EditDocumentComponent', () => {
         schemas: [translatableSchema],
       });
       open.mockReturnValue({ closed$: of({ sourceLocale: 'de', targetLocale: CONTENT_DEFAULT_LOCALE.id, overwrite: false }) });
-      translateBatch.mockImplementation((data: { items: { id: string }[] }) =>
+      translateBatch.mockImplementation((_spaceId: string, data: { items: { id: string }[] }) =>
         of({ items: data.items.map(it => ({ id: it.id, content: 'Hello' })), failed: [] }),
       );
 
       component.openTranslateLocaleDialog();
 
-      expect(translateBatch.mock.calls[0][0]).toMatchObject({ sourceLocale: 'de', targetLocale: 'en' });
+      expect(translateBatch.mock.calls[0][1]).toMatchObject({ sourceLocale: 'de', targetLocale: 'en' });
       expect(component.documentData['title']).toBe('Hello');
       expect(component.documentData['title_i18n_default']).toBeUndefined();
     });
@@ -1021,7 +1039,7 @@ describe('EditDocumentComponent', () => {
       const { component, open, translateBatch } = translatableSetup();
       const before = component.formRefresh();
       open.mockReturnValue({ closed$: of({ sourceLocale: CONTENT_DEFAULT_LOCALE.id, targetLocale: 'de', overwrite: false }) });
-      translateBatch.mockImplementation((data: { items: { id: string }[] }) =>
+      translateBatch.mockImplementation((_spaceId: string, data: { items: { id: string }[] }) =>
         of({ items: data.items.map(it => ({ id: it.id, content: 'Hallo' })), failed: [] }),
       );
 
@@ -1036,7 +1054,7 @@ describe('EditDocumentComponent', () => {
         { schemas: [translatableSchema] },
       );
       open.mockReturnValue({ closed$: of({ sourceLocale: CONTENT_DEFAULT_LOCALE.id, targetLocale: 'de', overwrite: true }) });
-      translateBatch.mockImplementation((data: { items: { id: string }[] }) =>
+      translateBatch.mockImplementation((_spaceId: string, data: { items: { id: string }[] }) =>
         of({ items: data.items.map(it => ({ id: it.id, content: 'Neu' })), failed: [] }),
       );
 

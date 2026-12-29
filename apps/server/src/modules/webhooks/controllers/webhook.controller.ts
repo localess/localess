@@ -1,6 +1,6 @@
 import {
-  DEVELOPERS,
   type Page,
+  SPACE_ADMINS,
   type Webhook,
   type WebhookCreate,
   type WebhookPageable,
@@ -16,7 +16,7 @@ import { WebhookService } from '../services/webhook.service.js';
 
 /** Webhook configuration (the delivery logs: `WebhookLogController`). */
 @Controller('api/app/spaces/:spaceId/webhooks')
-@RequireRole(DEVELOPERS)
+@RequireRole(SPACE_ADMINS)
 export class WebhookController {
   constructor(private readonly webhookService: WebhookService) {}
 

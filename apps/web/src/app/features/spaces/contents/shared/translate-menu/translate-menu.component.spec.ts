@@ -2,9 +2,9 @@ import { provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { CONTENT_DEFAULT_LOCALE, GCP_SOURCE_SUPPORT_LOCALES, GCP_TARGET_SUPPORT_LOCALES, Locale } from '@localess/shared';
+import { CONTENT_DEFAULT_LOCALE, GCP_SOURCE_SUPPORT_LOCALES, GCP_TARGET_SUPPORT_LOCALES, Locale, UserRole } from '@localess/shared';
 import { AppConfigService } from '@core/api/app-config.service';
-import { UserStore } from '@core/stores/user.store';
+import { SpaceStore } from '@core/stores/space.store';
 
 import { TranslateMenuComponent } from './translate-menu.component';
 
@@ -15,12 +15,12 @@ const fr: Locale = { id: 'fr', name: 'French' };
 const unsupported: Locale = { id: 'xx-XX', name: 'Nowhere' };
 
 describe('TranslateMenuComponent', () => {
-  function setup(selectedLocale: Locale = de, availableLocales: Locale[] = [en, de, fr]) {
-    // The trigger's `canUserPerform` pipe reads UserStore, which would otherwise read the session.
+  function setup(selectedLocale: Locale = de, availableLocales: Locale[] = [en, de, fr], role: UserRole = 'editor') {
+    // The trigger's `hasRole` pipe reads SpaceStore, which would otherwise read the user's spaces.
     // Faked the same way the pipe's own spec does it.
     TestBed.configureTestingModule({
       providers: [
-        { provide: UserStore, useValue: { role: signal('admin') } },
+        { provide: SpaceStore, useValue: { role: signal(role) } },
         // The real LocaleService (over a testing HttpClient): what the menu offers should be decided
         // by the actual supported-locale lists, not by a hand-written stub of them.
         provideHttpClient(),
@@ -38,6 +38,12 @@ describe('TranslateMenuComponent', () => {
     fixture.detectChanges();
     return { component: fixture.componentInstance, fixture };
   }
+
+  it('is not shown to a viewer, who can translate nothing', () => {
+    const { fixture } = setup(de, [en, de, fr], 'viewer');
+
+    expect((fixture.nativeElement as HTMLElement).querySelector('button')).toBeNull();
+  });
 
   it('offers every locale except the one being translated into', () => {
     const { component } = setup(de);

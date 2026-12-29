@@ -23,7 +23,7 @@ import { LocalSettingsStore } from '@core/stores/local-settings.store';
 import { SpaceStore } from '@core/stores/space.store';
 import { apiErrorMessage } from '@core/utils/api-error';
 import { translateErrorMessage } from '@core/utils/translate-error';
-import { CONTENT_DEFAULT_LOCALE, Locale, TaskKind, TokenType, Translation, TranslationCreate } from '@localess/shared';
+import { CONTENT_DEFAULT_LOCALE, Locale, TaskKind, Translation, TranslationCreate } from '@localess/shared';
 import { provideIcons } from '@ng-icons/core';
 import {
   lucideCloudDownload,
@@ -46,7 +46,6 @@ import {
   TranslateLocaleDialogContext,
   TranslateLocaleDialogResult,
 } from '@shared/components/translate-locale-dialog';
-import { TOKEN_TYPE_INFO } from '@shared/models/token.model';
 import { HasRolePipe } from '@shared/pipes/has-role.pipe';
 import { HlmButtonImports } from '@spartan-ng/helm/button';
 import { HlmDialogService } from '@spartan-ng/helm/dialog';
@@ -269,7 +268,7 @@ export class TranslationsComponent implements OnInit {
           return forkJoin(
             otherLocales.map(locale =>
               this.translateService
-                .translate({
+                .translate(this.spaceId(), {
                   content: it!.value,
                   sourceLocale: defaultLocale.id,
                   targetLocale: locale.id,
@@ -416,21 +415,18 @@ export class TranslationsComponent implements OnInit {
   }
 
   openDraftV1InNewTab(locale: string): void {
-    this.withApiToken([TokenType.PREVIEW], token => this.openApiV1InNewTab(locale, token, 'draft'));
+    this.withTemporaryToken(token => this.openApiV1InNewTab(locale, token, 'draft'));
   }
 
   openPublishedV1InNewTab(locale: string): void {
-    this.withApiToken([TokenType.PUBLIC, TokenType.PREVIEW], token => this.openApiV1InNewTab(locale, token));
+    this.withTemporaryToken(token => this.openApiV1InNewTab(locale, token));
   }
 
-  /** Opens `open` with the current value of the first of `types` the space has; a toast when it has none or the lookup fails. */
-  private withApiToken(types: TokenType[], open: (token: string) => void): void {
-    this.spaceTokenService.firstValue(this.spaceId(), types).subscribe({
-      next: token => {
-        if (token) open(token);
-        else this.notificationService.error(`Please create a ${TOKEN_TYPE_INFO[types[0]].label} Token in your Space Settings`);
-      },
-      error: () => this.notificationService.error('Tokens could not be loaded'),
+  /** Calls `open` with the user's temporary token; a toast when there is none. */
+  private withTemporaryToken(open: (token: string) => void): void {
+    this.spaceTokenService.temporaryToken(this.spaceId()).subscribe({
+      next: open,
+      error: () => this.notificationService.error('The link could not be opened'),
     });
   }
 }

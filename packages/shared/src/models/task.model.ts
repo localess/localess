@@ -1,4 +1,4 @@
-import { ADMINS, CONTENT_WRITERS, DEVELOPERS, hasRole, TRANSLATORS } from '../roles.js';
+import { CONTENT_WRITERS, DEVELOPERS, hasRole, SPACE_ADMINS } from '../roles.js';
 import type { Timestamp } from './timestamp.js';
 import type { UserRole } from './user.model.js';
 
@@ -13,15 +13,15 @@ export enum TaskKind {
 
 /** Who may start, read and delete a task of each kind (the server checks it; the web shows only these kinds). */
 export const TASK_KIND_ROLES: Record<TaskKind, readonly UserRole[]> = {
-  [TaskKind.ASSET_REGEN_METADATA]: ADMINS,
+  [TaskKind.ASSET_REGEN_METADATA]: SPACE_ADMINS,
   [TaskKind.SCHEMA_EXPORT]: DEVELOPERS,
   [TaskKind.SCHEMA_IMPORT]: DEVELOPERS,
-  [TaskKind.TRANSLATION_EXPORT]: CONTENT_WRITERS,
-  [TaskKind.TRANSLATION_IMPORT]: CONTENT_WRITERS,
-  [TaskKind.TRANSLATION_TRANSLATE]: TRANSLATORS,
+  [TaskKind.TRANSLATION_EXPORT]: DEVELOPERS,
+  [TaskKind.TRANSLATION_IMPORT]: DEVELOPERS,
+  [TaskKind.TRANSLATION_TRANSLATE]: CONTENT_WRITERS,
 };
 
-/** The kinds `user` may start (and so read), sorted. */
+/** The kinds a role may start (and so read), sorted: the caller's role in the task's space. */
 export function taskKindsFor(user: { role?: UserRole | null } | null | undefined): TaskKind[] {
   return Object.values(TaskKind)
     .filter(kind => hasRole(user, TASK_KIND_ROLES[kind]))

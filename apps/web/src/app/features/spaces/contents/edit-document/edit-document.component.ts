@@ -29,15 +29,16 @@ import { ObjectUtils } from '@core/utils/object-utils.service';
 import { translateErrorMessage } from '@core/utils/translate-error';
 import {
   CONTENT_DEFAULT_LOCALE,
+  CONTENT_WRITERS,
   ContentData,
   ContentDocument,
   ContentKind,
   extractContent,
+  hasRole,
   Locale,
   Schema,
   SchemaFieldKind,
   SchemaType,
-  TokenType,
 } from '@localess/shared';
 import { provideIcons } from '@ng-icons/core';
 import {
@@ -70,7 +71,6 @@ import {
 import { SplitterValueDirective } from '@shared/directives/splitter-value.directive';
 import { ContentError } from '@shared/models/content.model';
 import { toProviderLocale } from '@shared/models/locale.model';
-import { TOKEN_TYPE_INFO } from '@shared/models/token.model';
 import { HasRolePipe } from '@shared/pipes/has-role.pipe';
 import { HlmAccordionImports } from '@spartan-ng/helm/accordion';
 import { HlmBreadcrumbImports } from '@spartan-ng/helm/breadcrumb';
@@ -198,6 +198,9 @@ export class EditDocumentComponent implements OnInit, DirtyFormGuardComponent {
   //Store
   spaceStore = inject(SpaceStore);
   settingsStore = inject(LocalSettingsStore);
+
+  /** Without a role that writes contents the document can be read, not changed: nothing here can end up unsaved. */
+  readonly readOnly = computed(() => !hasRole({ role: this.spaceStore.role() }, CONTENT_WRITERS));
 
   previewComponent = viewChild(ContentPreviewComponent);
 
@@ -385,6 +388,7 @@ export class EditDocumentComponent implements OnInit, DirtyFormGuardComponent {
   }
 
   save(): void {
+    if (this.readOnly()) return;
     this.isSaveLoading.set(true);
 
     const targets = this.targetLookups();
@@ -453,21 +457,18 @@ export class EditDocumentComponent implements OnInit, DirtyFormGuardComponent {
   }
 
   openDraftV1InNewTab(locale: string): void {
-    this.withApiToken([TokenType.PREVIEW], token => this.openApiV1InNewTab(locale, token, 'draft'));
+    this.withTemporaryToken(token => this.openApiV1InNewTab(locale, token, 'draft'));
   }
 
   openPublishedV1InNewTab(locale: string): void {
-    this.withApiToken([TokenType.PUBLIC, TokenType.PREVIEW], token => this.openApiV1InNewTab(locale, token));
+    this.withTemporaryToken(token => this.openApiV1InNewTab(locale, token));
   }
 
-  /** Opens `open` with the current value of the first of `types` the space has; a toast when it has none or the lookup fails. */
-  private withApiToken(types: TokenType[], open: (token: string) => void): void {
-    this.spaceTokenService.firstValue(this.spaceId(), types).subscribe({
-      next: token => {
-        if (token) open(token);
-        else this.notificationService.error(`Please create a ${TOKEN_TYPE_INFO[types[0]].label} Token in your Space Settings`);
-      },
-      error: () => this.notificationService.error('Tokens could not be loaded'),
+  /** Calls `open` with the user's temporary token; a toast when there is none. */
+  private withTemporaryToken(open: (token: string) => void): void {
+    this.spaceTokenService.temporaryToken(this.spaceId()).subscribe({
+      next: open,
+      error: () => this.notificationService.error('The link could not be opened'),
     });
   }
 
@@ -521,16 +522,23 @@ export class EditDocumentComponent implements OnInit, DirtyFormGuardComponent {
   /**
    * Tells the page which block the form shows. `root` lets the sync script clear its selection
    * highlight instead of outlining the whole page. The sync script works out the block's toolbar
-   * from the document it last received in `input`/`change`.
+   * from the document it last received in `input`/`change`; `readOnly` tells it to show none.
    */
   private sendSelection(): void {
+    const readOnly = this.readOnly() || undefined;
     const path = this.schemaPath();
     const selected = path.at(-1);
     if (!selected) return;
     if (path.length === 1) {
-      this.previewComponent()?.sendEvent({ type: 'enterSchema', id: selected.contentId, schema: selected.schemaName, root: true });
+      this.previewComponent()?.sendEvent({
+        type: 'enterSchema',
+        id: selected.contentId,
+        schema: selected.schemaName,
+        root: true,
+        readOnly,
+      });
     } else {
-      this.previewComponent()?.sendEvent({ type: 'enterSchema', id: selected.contentId, schema: selected.schemaName });
+      this.previewComponent()?.sendEvent({ type: 'enterSchema', id: selected.contentId, schema: selected.schemaName, readOnly });
     }
   }
 
@@ -662,6 +670,7 @@ export class EditDocumentComponent implements OnInit, DirtyFormGuardComponent {
    * The result is an unsaved edit, like one made in the form.
    */
   onPreviewBlockAction(event: { id: string; action: BlockAction }): void {
+    if (this.readOnly()) return;
     const path = this.schemaPath();
     if (path.length < 2 || path.at(-1)?.contentId !== event.id) return;
     const location = findBlock(this.documentData, event.id, this.schemaMapByName());
@@ -783,7 +792,7 @@ export class EditDocumentComponent implements OnInit, DirtyFormGuardComponent {
           const byId = new Map(fields.map(field => [field.id, field]));
           const defaultLocaleId = this.selectedSpace()?.defaultLocale?.id;
           return this.translateService
-            .translateBatch({
+            .translateBatch(this.spaceId(), {
               items: fields.map(({ id, content, format }) => ({ id, content, format })),
               sourceLocale: toProviderLocale(it.sourceLocale, defaultLocaleId),
               targetLocale: toProviderLocale(it.targetLocale, defaultLocaleId),

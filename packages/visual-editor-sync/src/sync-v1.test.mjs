@@ -646,6 +646,18 @@ describe('sync-v1 block toolbar', () => {
     assert.deepEqual(visibleActions(), []);
   });
 
+  it('shows no toolbar while the user can only read the document', async () => {
+    const { enter, change, visibleActions } = await connected();
+
+    enter('a', { readOnly: true });
+    assert.deepEqual(visibleActions(), []);
+    change(page(['b', 'a']));
+    assert.deepEqual(visibleActions(), []);
+    // The role changed while the editor was open.
+    enter('b');
+    assert.deepEqual(visibleActions(), ['moveDown', 'duplicate', 'remove']);
+  });
+
   it('follows the document the editor sends after an action, without scrolling to the block again', async () => {
     const { enter, change, visibleActions, scrollIntoView } = await connected();
     enter('a');

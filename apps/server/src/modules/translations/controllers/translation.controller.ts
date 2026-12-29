@@ -3,6 +3,7 @@ import {
   CONTENT_WRITERS,
   DEVELOPERS,
   type Page,
+  SPACE_ADMINS,
   type Translation,
   type TranslationCreate,
   type TranslationLocaleUpdate,
@@ -11,7 +12,6 @@ import {
   type TranslationPageable,
   type TranslationRename,
   type TranslationUpdate,
-  TRANSLATORS,
 } from '@localess/shared';
 import {
   zTranslationCreate,
@@ -66,7 +66,7 @@ export class TranslationController {
 
   /** One locale's draft values as a `{ key: value }` JSON download (no task: it is read-only and small). */
   @Get('export/:locale')
-  @RequireRole(CONTENT_WRITERS)
+  @RequireRole(DEVELOPERS)
   async exportLocale(
     @Param('spaceId', UuidParamPipe) spaceId: string,
     @Param('locale') locale: string,
@@ -106,7 +106,7 @@ export class TranslationController {
   }
 
   @Put(':translationId/locales/:localeId')
-  @RequireRole(TRANSLATORS)
+  @RequireRole(CONTENT_WRITERS)
   updateLocale(
     @Param('spaceId', UuidParamPipe) spaceId: string,
     @Param('translationId', UuidParamPipe) translationId: string,
@@ -138,7 +138,7 @@ export class TranslationController {
 
   @Delete()
   @HttpCode(204)
-  @RequireRole(DEVELOPERS)
+  @RequireRole(SPACE_ADMINS)
   async removeAll(@Param('spaceId', UuidParamPipe) spaceId: string): Promise<void> {
     await this.translationService.removeAll(spaceId);
   }

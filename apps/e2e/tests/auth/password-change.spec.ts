@@ -17,7 +17,7 @@ test.describe('First sign-in with a password someone else chose', () => {
 
     // Pre-check: the user signs in, but may do nothing yet, not even as an admin.
     expect(await api.findUserByEmail(user.email)).toMatchObject({ role: 'admin', passwordChangeRequired: true });
-    expect(await probe.accessOf(user.email, user.password)).toEqual({ signIn: true, role: 'admin', users: 403, spaces: 403 });
+    expect(await probe.accessOf(user.email, user.password)).toEqual({ signIn: true, role: 'admin', users: 403, spaces: 'refused' });
 
     // Action: sign in, find the app out of reach, choose a new password.
     await login.goto();
@@ -33,7 +33,7 @@ test.describe('First sign-in with a password someone else chose', () => {
     await login.expectSignedIn();
     expect((await api.findUserByEmail(user.email))?.passwordChangeRequired).toBeUndefined();
     expect(await probe.canSignIn(user.email, user.password)).toBe(false);
-    expect(await probe.accessOf(user.email, newPassword)).toEqual({ signIn: true, role: 'admin', users: 200, spaces: 200 });
+    expect(await probe.accessOf(user.email, newPassword)).toEqual({ signIn: true, role: 'admin', users: 200, spaces: 'some' });
   });
 
   test('refuses a wrong current password and the same password again, and signs out', async ({ page, api, createUser, probe }) => {
@@ -55,7 +55,7 @@ test.describe('First sign-in with a password someone else chose', () => {
     await page.reload();
     await form.expectShown();
     expect((await api.findUserByEmail(user.email))?.passwordChangeRequired).toBe(true);
-    expect(await probe.accessOf(user.email, user.password)).toMatchObject({ signIn: true, spaces: 403 });
+    expect(await probe.accessOf(user.email, user.password)).toMatchObject({ signIn: true, spaces: 'refused' });
 
     // Sign out leads back to the login page, signed out.
     await form.signOut();

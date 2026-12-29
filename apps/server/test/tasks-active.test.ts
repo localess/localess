@@ -12,7 +12,7 @@ const base = `/api/app/spaces/${S1}/tasks/active`;
 describe('app API: active tasks, for every role', () => {
   let t: TestApp;
   let viewer: ReturnType<typeof api>;
-  let translator: ReturnType<typeof api>;
+  let editor: ReturnType<typeof api>;
   const running = newUuid();
   const queued = newUuid();
 
@@ -21,7 +21,7 @@ describe('app API: active tasks, for every role', () => {
     t = await createTestApp({ LOCALESS_TASK_WORKER: 'false' });
     await insertSpace(t.db, { id: S1, name: 'S', locales: [en], defaultLocale: en });
     viewer = api(t, await userWithAccess(t, 'viewer@example.com', { role: 'viewer' }));
-    translator = api(t, await userWithAccess(t, 'translator@example.com', { role: 'translator' }));
+    editor = api(t, await userWithAccess(t, 'editor@example.com', { role: 'editor' }));
     await t.db.insert(tasks).values([
       {
         id: running,
@@ -51,7 +51,7 @@ describe('app API: active tasks, for every role', () => {
   });
 
   it('filters by kind', async () => {
-    const response = await translator.get(`${base}?kind=translation_import&kind=translation_export`);
+    const response = await editor.get(`${base}?kind=translation_import&kind=translation_export`);
     expect(response.json<{ id: string }[]>().map(it => it.id)).toEqual([running]);
   });
 

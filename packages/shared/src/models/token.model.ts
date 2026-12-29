@@ -21,6 +21,27 @@ export interface Token {
   token?: string;
   /** Seconds the `cv` redirect is cached (0: not cached); absent: the default. Public and preview only. */
   cacheTtl?: number;
+  /** Who created it, or last regenerated it; absent when unknown (a token from before this was recorded) or the user is deleted. */
+  createdBy?: TokenCreator;
   createdAt: Timestamp;
   updatedAt: Timestamp;
+}
+
+/** Who created a token, with whether they may still manage the space's tokens: someone who may not can still know its value. */
+export interface TokenCreator {
+  id: string;
+  email: string;
+  displayName?: string;
+  disabled: boolean;
+  /** Whether they are a Space Admin of the space today, by a role in it or a global one. */
+  spaceAdmin: boolean;
+}
+
+/**
+ * What the app opens a link into the CDN API with (Links, Draft JSON, Published JSON): the user's own value (`tmp_…`),
+ * that reads the space, drafts included, until `expiresAt`. Not an API token: it is in no list, and the SDK and the CLI refuse it.
+ */
+export interface TemporaryToken {
+  token: string;
+  expiresAt: Timestamp;
 }

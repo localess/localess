@@ -24,7 +24,7 @@ apps/web/src/app/features/me/
 
 ## MeComponent
 
-Displays the current user's profile card — avatar, name, email, email-verified status and role. Reads all data from `UserStore`.
+Displays the current user's profile card — avatar, name, email, email-verified status and **global role** with what it may do. Below it **Your spaces**: every space the user may open, with their role in it and whether that comes from the global role or a space role; an admin, who opens them all, gets no list. Reads the user from `UserStore` and the spaces from `SpaceStore` (`GET /api/app/spaces/names` answers the role in each).
 
 **Injected services:** `HlmDialogService`, `NotificationService`, `MeService`, `UserStore`
 
@@ -62,4 +62,5 @@ in within the last 10 minutes (`RECENT_SIGN_IN_REQUIRED`); that went with [socia
 |---------|---------|
 | `MeService` | Update display name / photo (`PATCH /api/app/me`), email (`PUT /api/app/me/email`), password (`PUT /api/app/me/password`); `UserStore` takes the user the profile and email changes answer (who is signed in is `GET /api/auth/me`) |
 | `NotificationService` | Toast feedback |
-| `UserStore` | Read current user state (email, how they sign in, displayName) |
+| `UserStore` | Read current user state (email, how they sign in, displayName, global role) |
+| `SpaceStore` | The user's spaces with their role in each |

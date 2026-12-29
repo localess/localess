@@ -8,7 +8,6 @@ import { firebaseImports, spaceLocales, spaces } from '../../../infra/database/s
 import { type Transaction, transaction } from '../../../infra/database/transaction.js';
 import { EventService } from '../../../infra/events/event.service.js';
 import { dropContentDrafts } from '../../../shared/data-rules/content-snapshots.js';
-import { createPreviewToken } from '../../../shared/data-rules/space-tokens.js';
 import { scheduleSpaceFilesDeletion } from '../../../shared/data-rules/storage-deletions.js';
 import { dropTranslationDrafts } from '../../../shared/data-rules/translation-drafts.js';
 import type { SpaceEntity, SpaceSelect, SpaceWithLocales } from '../../../shared/entities/space.entity.js';
@@ -48,11 +47,11 @@ export class SpaceRepository {
     return this.db.$count(spaces, this.where(query));
   }
 
-  /** Every space that can be opened (not importing, no failed import), by name: the sidebar list. */
-  findAllNames(): Promise<Pick<SpaceEntity, 'id' | 'name'>[]> {
+  /** Every space that can be opened (not importing, no failed import), by name; with `ids`, only those of them. */
+  findAllNames(ids?: string[]): Promise<Pick<SpaceEntity, 'id' | 'name'>[]> {
     return this.db.query.spaces.findMany({
       columns: { id: true, name: true },
-      where: this.openable(),
+      where: ids ? and(inArray(spaces.id, ids), this.openable()) : this.openable(),
       orderBy: [asc(sql`lower(${spaces.name})`), asc(spaces.id)],
     });
   }
@@ -83,7 +82,6 @@ export class SpaceRepository {
     return transaction(this.db, tx, async t => {
       await t.insert(spaces).values({ id, name, defaultLocaleId });
       await t.insert(spaceLocales).values({ spaceId: id, localeId: defaultLocaleId, position: 0 });
-      await createPreviewToken(t, id);
       await this.eventService.publish({ spaceId: null, entity: 'spaces', id, op: 'created' }, t);
       return id;
     });

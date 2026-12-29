@@ -87,9 +87,19 @@ export class TokensComponent {
   readonly total = signal(0);
   private readonly tokens = signal<Token[]>([]);
   readonly dataSource = new TableDataSource<Token>(this.tokens, this.injector);
-  displayedColumns: string[] = ['hint', 'name', 'type', 'cacheTtl', 'updatedAt', 'actions'];
+  displayedColumns: string[] = ['hint', 'name', 'type', 'cacheTtl', 'createdBy', 'updatedAt', 'actions'];
   /** A token type's label, icon and description (typed key: table rows are untyped). */
   protected readonly typeInfoOf = (type: TokenType) => TOKEN_TYPE_INFO[type];
+
+  /**
+   * Who created the token or last regenerated it, so who was shown its value; with a note when they should not have it any
+   * more. `undefined`: unknown (from before creators were recorded, or a deleted user).
+   */
+  protected creatorOf({ createdBy }: Token): { name: string; note?: string } | undefined {
+    if (!createdBy) return undefined;
+    const note = createdBy.disabled ? 'Account disabled' : createdBy.spaceAdmin ? undefined : 'No longer a Space Admin';
+    return { name: createdBy.displayName ?? createdBy.email, note };
+  }
 
   private destroyRef = inject(DestroyRef);
 

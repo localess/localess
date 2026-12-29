@@ -1,23 +1,36 @@
 import { expect, type Locator, type Page } from '@playwright/test';
 
-import { dialog, rowMenu } from './dialogs';
+import { choose, dialog, rowMenu } from './dialogs';
 import { confirmDialog, expectToast } from './notifications';
 import { cellUnder } from './table';
 
-/** A role as the role cards and the Role column show it. */
-export type RoleLabel = 'None' | 'Admin' | 'Developer' | 'Editor' | 'Translator' | 'Viewer';
+/** A role in one space, as the lists show it. */
+export type SpaceRoleLabel = 'Space Admin' | 'Developer' | 'Editor' | 'Viewer';
+
+/** A global role as its list and the Global Role column show it. */
+export type RoleLabel = 'None' | 'Admin' | SpaceRoleLabel;
+
+/** A row of "Space roles": the space's name, and the role there. */
+export interface SpaceRoleInput {
+  space: string;
+  role: SpaceRoleLabel;
+}
 
 export interface UserAddInput {
   email: string;
   password: string;
   displayName?: string;
   role: RoleLabel;
+  spaceRoles?: SpaceRoleInput[];
   /** `false` unticks "Change password at first sign-in" (ticked when the dialog opens). */
   passwordChangeRequired?: boolean;
 }
 
 export interface AccessInput {
-  role: RoleLabel;
+  /** Left out: the global role stays as it is. */
+  role?: RoleLabel;
+  /** Rows added to those there are. */
+  spaceRoles?: SpaceRoleInput[];
 }
 
 /** Admin → Users (`/features/admin/users`). */
@@ -50,9 +63,14 @@ export class AdminUsersPage {
     return this.page.getByRole('row').filter({ hasText: email });
   }
 
-  /** The Role column of a user's row: the role's label (`Editor`), or `None`. */
+  /** The Global Role column of a user's row: the role's label (`Editor`), or `None`. */
   roleCell(email: string): Promise<Locator> {
-    return cellUnder(this.page.getByRole('table'), this.row(email), 'Role');
+    return cellUnder(this.page.getByRole('table'), this.row(email), 'Global Role');
+  }
+
+  /** The Space Roles column: a badge per space role (`Shop: Editor`), `—`, or `No access yet`. */
+  spaceRolesCell(email: string): Promise<Locator> {
+    return cellUnder(this.page.getByRole('table'), this.row(email), 'Space Roles');
   }
 
   /** The Active column's icon: "User is Active" or "User is Disabled". */
@@ -73,38 +91,72 @@ export class AdminUsersPage {
       await expect(changeRequired).not.toBeChecked();
     }
     if (input.displayName) await form.getByLabel('Display Name').fill(input.displayName);
-    await this.chooseRole(form, input.role);
+    await this.fillAccess(form, input);
     await form.getByRole('button', { name: 'Add', exact: true }).click();
     await expect(form).toBeHidden();
     await expectToast(this.page, 'User has been added.');
   }
 
-  /** Edit: the role (all the admin can change on an existing user). */
+  /** Edit: the global role and the space roles (all the admin can change on an existing user). */
   async editAccess(email: string, input: AccessInput): Promise<void> {
-    const form = await this.openEditAccess(email, input);
+    await this.saveAccess(await this.openEditAccess(email, input));
+  }
+
+  /** Saves an open Edit and waits for the toast. */
+  async saveAccess(form: Locator): Promise<void> {
     await form.getByRole('button', { name: 'Save' }).click();
     await expect(form).toBeHidden();
     await expectToast(this.page, 'User has been updated.');
   }
 
-  /** Opens Edit and chooses the role, without saving. */
+  /** Opens Edit and fills it, without saving. */
   async openEditAccess(email: string, input: AccessInput): Promise<Locator> {
     await this.action(email, 'Edit');
-    const form = await dialog(this.page, 'User');
-    await this.chooseRole(form, input.role);
+    const form = await dialog(this.page, email);
+    await this.fillAccess(form, input);
     return form;
   }
 
-  /** The role cards (a radio each, named by its title): None, Admin, Developer, Editor, Translator, Viewer. */
-  roleCards(form: Locator): Locator {
-    return form.getByRole('group', { name: 'Role' }).getByRole('radio');
+  private async fillAccess(form: Locator, { role, spaceRoles = [] }: AccessInput): Promise<void> {
+    if (role) await this.chooseRole(form, role);
+    for (const spaceRole of spaceRoles) await this.addSpaceRole(form, spaceRole);
+  }
+
+  /** The list of the global role: None, Viewer, Editor, Developer, Space Admin, Admin. */
+  globalRole(form: Locator): Locator {
+    return form.getByRole('combobox', { name: 'Global role' });
   }
 
   async chooseRole(form: Locator, role: RoleLabel): Promise<void> {
-    const card = form.getByRole('radio', { name: role, exact: true });
-    // The radio input is visually hidden: click the card's title, as a user does.
-    await form.getByRole('group', { name: 'Role' }).getByText(role, { exact: true }).click();
-    await expect(card).toBeChecked();
+    await choose(this.page, this.globalRole(form), role);
+    await expect(this.globalRole(form)).toHaveText(role);
+  }
+
+  /** The rows below "Space roles", one per space. */
+  spaceRoleRows(form: Locator): Locator {
+    return form.getByRole('group', { name: /^Space role \d+$/ });
+  }
+
+  /** The row that names `space`. */
+  async spaceRoleRow(form: Locator, space: string): Promise<Locator> {
+    const rows = this.spaceRoleRows(form);
+    for (const row of await rows.all()) {
+      if ((await row.getByRole('combobox', { name: 'Space', exact: true }).inputValue()) === space) return row;
+    }
+    throw new Error(`No space role for '${space}'`);
+  }
+
+  async addSpaceRole(form: Locator, { space, role }: SpaceRoleInput): Promise<void> {
+    const rows = this.spaceRoleRows(form);
+    const count = await rows.count();
+    await form.getByRole('button', { name: 'Add space' }).click();
+    await expect(rows).toHaveCount(count + 1);
+    const row = rows.last();
+    const picker = row.getByRole('combobox', { name: 'Space', exact: true });
+    await picker.fill(space);
+    await this.page.getByRole('option', { name: space, exact: true }).click();
+    await expect(picker).toHaveValue(space);
+    await choose(this.page, row.getByRole('combobox', { name: 'Role' }), role);
   }
 
   async action(email: string, item: string): Promise<void> {

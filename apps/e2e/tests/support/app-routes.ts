@@ -26,7 +26,7 @@ function controllerFiles(dir: string): string[] {
   });
 }
 
-/** The role lists of `@localess/shared` (`roles.ts`), by name: `CONTENT_WRITERS` → `['admin', 'developer', 'editor']`. */
+/** The role lists of `@localess/shared` (`roles.ts`), by name: `DEVELOPERS` → `['admin', 'space_admin', 'developer']`. */
 export function roleLists(): Record<string, string[]> {
   const lists: Record<string, string[]> = {};
   const source = readFileSync(ROLES_FILE, 'utf8');
@@ -50,7 +50,8 @@ const ACCESS = /@RequireRole\(([^)]*)\)/;
 
 /**
  * Every App API route (`/api/app/**`) that declares its access, read from the server's controllers: a method's own
- * decorator, else its class's. Routes with none (signed in is enough: `me`, `events`, `locales`) are left out.
+ * decorator, else its class's. Routes for everyone signed in
+ * (`@SignedIn()`: `me`, `events`, `locales`, the names of one's spaces) are left out.
  */
 export function appRoutes(): AppRoute[] {
   const lists = roleLists();
@@ -67,6 +68,7 @@ export function appRoutes(): AppRoute[] {
     const handler = /@(Get|Post|Put|Patch|Delete)\((?:'([^']*)')?\)([\s\S]*?)\n\s+(?:async\s+)?(\w+)\(/g;
     for (let match = handler.exec(body); match; match = handler.exec(body)) {
       const [, verb, sub, decorators, name] = match;
+      if (decorators.includes('@SignedIn()')) continue;
       const own = decorators.match(ACCESS);
       const found = own ?? classAccess;
       if (!found) continue;

@@ -5,13 +5,16 @@ import { zPageable, zSearch } from './page.zod.js';
 import {
   SPACE_ENVIRONMENT_SORT_FIELDS,
   SPACE_LOCALE_SORT_FIELDS,
+  SPACE_MEMBER_SORT_FIELDS,
   SPACE_SORT_FIELDS,
   SPACE_TEMPLATE_IDS,
   SPACE_TOKEN_SORT_FIELDS,
 } from './space.model.js';
 import { TokenType } from './token.model.js';
+import { SPACE_ROLES } from './user.model.js';
+import { zEmail } from './user.zod.js';
 
-// App API requests of spaces, their environments, their locales and their API tokens. Bodies are strict (an unknown field is a 400 that
+// App API requests of spaces, their environments, their locales, their members and their API tokens. Bodies are strict (an unknown field is a 400 that
 // names it); queries are not (a link may carry parameters of its own).
 
 const zName = z.string().trim().min(1).max(200);
@@ -78,11 +81,12 @@ export const zSpaceDefaultLocaleUpdate = z.strictObject({ defaultLocaleId: zLoca
 export type SpaceDefaultLocaleUpdate = z.infer<typeof zSpaceDefaultLocaleUpdate>;
 
 /**
- * `GET …/tokens`: one page, newest first unless sorted otherwise; `?type=` (one type), `?search=` (the name or the
- * hint, `pub_…aB3x`).
+ * `GET …/tokens`: one page, newest first unless sorted otherwise; `?type=` (one type), `?createdById=` (who created or
+ * last regenerated them), `?search=` (the name or the hint, `pub_…aB3x`).
  */
 export const zSpaceTokenPageable = zPageable(SPACE_TOKEN_SORT_FIELDS, 'createdAt', 'desc').extend({
   type: z.enum(TokenType).optional(),
+  createdById: z.uuid().optional(),
   search: zSearch,
 });
 export type SpaceTokenPageable = z.infer<typeof zSpaceTokenPageable>;
@@ -98,3 +102,15 @@ export type SpaceTokenCreate = z.infer<typeof zSpaceTokenCreate>;
 /** `PUT …/tokens/:tokenId`: the name and the cache TTL. The type can't change: a `type` key is a 400. */
 export const zSpaceTokenUpdate = zSpaceTokenCreate.omit({ type: true });
 export type SpaceTokenUpdate = z.infer<typeof zSpaceTokenUpdate>;
+
+/** `GET …/members`: one page of the users with access, by email unless sorted otherwise; `?search=` (email or name). */
+export const zSpaceMemberPageable = zPageable(SPACE_MEMBER_SORT_FIELDS, 'email').extend({ search: zSearch });
+export type SpaceMemberPageable = z.infer<typeof zSpaceMemberPageable>;
+
+/** `POST …/members`: the exact email of an existing account, and its role in the space. */
+export const zSpaceMemberCreate = z.strictObject({ email: zEmail, role: z.enum(SPACE_ROLES) });
+export type SpaceMemberCreate = z.infer<typeof zSpaceMemberCreate>;
+
+/** `PUT …/members/:userId`: the role in the space. */
+export const zSpaceMemberUpdate = z.strictObject({ role: z.enum(SPACE_ROLES) });
+export type SpaceMemberUpdate = z.infer<typeof zSpaceMemberUpdate>;

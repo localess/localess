@@ -61,7 +61,7 @@ describe('app API: translations, machine translation, Unsplash', () => {
         role: 'editor',
       }),
     );
-    reader = api(t, await userWithAccess(t, 'reader@example.com', { role: 'translator' }));
+    reader = api(t, await userWithAccess(t, 'reader@example.com', { role: 'viewer' }));
   });
 
   afterAll(async () => {
@@ -252,8 +252,9 @@ describe('app API: translations, machine translation, Unsplash', () => {
       ]);
     });
 
-    it('a translator may start it, and follow it', async () => {
-      expect(await translateLocale(reader, { sourceLocale: 'en', targetLocale: 'de' })).toMatchObject({ status: 'finished' });
+    it('a viewer may not start it', async () => {
+      const params = { type: 'translation-translate', sourceLocale: 'en', targetLocale: 'de' };
+      expect((await reader.post(tasksBase, { kind: 'translation_translate', params })).statusCode).toBe(403);
     });
 
     it('keys the provider failed on are skipped and listed, the rest written', async () => {
@@ -329,55 +330,73 @@ describe('app API: translations, machine translation, Unsplash', () => {
       expect((await editor.post(`${base}/translate-locale`, { sourceLocaleId: 'en', targetLocaleId: 'de' })).statusCode).toBe(404);
     });
 
-    it('translates single strings and batches for translators and up, not for a viewer', async () => {
+    it('translates single strings and batches for editors and up, not for a viewer', async () => {
       expect(
-        (await editor.post('/api/app/translate', { sourceLocale: 'en', targetLocale: 'de', content: '<p>Hi</p>', format: 'html' })).json(),
+        (
+          await editor.post(`/api/app/spaces/${S1}/translate`, {
+            sourceLocale: 'en',
+            targetLocale: 'de',
+            content: '<p>Hi</p>',
+            format: 'html',
+          })
+        ).json(),
       ).toEqual({
         content: '<p>Hi</p><p><em>en -&gt; de</em></p>',
       });
       expect(
-        (await editor.post('/api/app/translate', { sourceLocale: 'en', targetLocale: 'de', items: [{ id: 'a', content: 'One' }] })).json(),
+        (
+          await editor.post(`/api/app/spaces/${S1}/translate`, {
+            sourceLocale: 'en',
+            targetLocale: 'de',
+            items: [{ id: 'a', content: 'One' }],
+          })
+        ).json(),
       ).toEqual({
         items: [{ id: 'a', content: 'One : en -> de' }],
         failed: [],
       });
-      expect((await reader.post('/api/app/translate', { sourceLocale: 'en', targetLocale: 'de', content: 'x' })).statusCode).toBe(200);
-      const viewer = api(t, await userWithAccess(t, 'viewer@example.com', { role: 'viewer' }));
-      expect((await viewer.post('/api/app/translate', { sourceLocale: 'en', targetLocale: 'de', content: 'x' })).statusCode).toBe(403);
+      expect(
+        (await reader.post(`/api/app/spaces/${S1}/translate`, { sourceLocale: 'en', targetLocale: 'de', content: 'x' })).statusCode,
+      ).toBe(403);
     });
   });
 
   describe('Unsplash', () => {
     it('proxies search and random with the server-side key, passing rate limits through', async () => {
-      const search = await editor.get('/api/app/plugins/unsplash/search?query=cats&perPage=5&orientation=landscape');
+      const search = await editor.get(`/api/app/spaces/${S1}/plugins/unsplash/search?query=cats&perPage=5&orientation=landscape`);
       expect(search.json()).toEqual({ limit: 50, remaining: 49, total: 1, results: [{ id: 'p1' }] });
       const request = unsplash.requests.at(-1)!;
       expect(request.headers.authorization).toBe('Client-ID unsplash-key');
       expect(new URL(request.url, unsplash.url).searchParams.get('orientation')).toBe('landscape');
-      expect((await editor.get('/api/app/plugins/unsplash/random')).json()).toEqual({
+      expect((await editor.get(`/api/app/spaces/${S1}/plugins/unsplash/random`)).json()).toEqual({
         limit: 50,
         remaining: 49,
         results: [{ id: 'r1' }],
       });
-      expect((await reader.get('/api/app/plugins/unsplash/random')).statusCode).toBe(403);
+      expect((await reader.get(`/api/app/spaces/${S1}/plugins/unsplash/random`)).statusCode).toBe(403);
     });
 
     it('refuses a search without a query (400) and answers 424 when Unsplash refuses the key', async () => {
-      expect((await editor.get('/api/app/plugins/unsplash/search')).statusCode).toBe(400);
-      expect((await editor.get('/api/app/plugins/unsplash/search?orientation=round&query=cats')).statusCode).toBe(400);
-      const refused = await editor.get('/api/app/plugins/unsplash/search?query=refused');
+      expect((await editor.get(`/api/app/spaces/${S1}/plugins/unsplash/search`)).statusCode).toBe(400);
+      expect((await editor.get(`/api/app/spaces/${S1}/plugins/unsplash/search?orientation=round&query=cats`)).statusCode).toBe(400);
+      const refused = await editor.get(`/api/app/spaces/${S1}/plugins/unsplash/search?query=refused`);
       expect(refused.statusCode).toBe(424);
       expect(refused.json()).toMatchObject({ message: 'Unsplash is unavailable. Ask an admin to check Admin → Settings → Integrations.' });
     });
   });
 
   describe('key-value export', () => {
+    let developer: ReturnType<typeof api>;
+    beforeAll(async () => {
+      developer = api(t, await userWithAccess(t, 'developer@example.com', { role: 'developer' }));
+    });
+
     it("downloads one locale's draft values by key, without the keys that have none", async () => {
       await t.db.insert(translations).values([
         { id: newUuid(), spaceId: S1, key: 'kv.zeta', locales: { en: 'Z', de: 'Zett' } },
         { id: newUuid(), spaceId: S1, key: 'kv.alpha', locales: { en: 'A' } },
       ]);
-      const response = await editor.get(`${base}/export/de`);
+      const response = await developer.get(`${base}/export/de`);
       expect(response.statusCode).toBe(200);
       expect(response.headers['content-disposition']).toMatch(/attachment; filename="s-de.json"/);
       expect(response.headers['cache-control']).toBe('private, no-store');
@@ -387,17 +406,17 @@ describe('app API: translations, machine translation, Unsplash', () => {
       expect(Object.keys(values)).toEqual([...Object.keys(values)].sort((a, b) => (Buffer.from(a) < Buffer.from(b) ? -1 : 1)));
     });
 
-    it('is for content writers, and only for a locale of the space', async () => {
-      expect((await reader.get(`${base}/export/de`)).statusCode).toBe(403);
-      const unknown = await editor.get(`${base}/export/fr`);
+    it('is for developers, and only for a locale of the space', async () => {
+      expect((await editor.get(`${base}/export/de`)).statusCode).toBe(403);
+      const unknown = await developer.get(`${base}/export/fr`);
       expect(unknown.statusCode).toBe(400);
       expect(unknown.json().message).toBe('Locale fr is not in the space locales.');
-      expect((await editor.get(`/api/app/spaces/${newUuid()}/translations/export/de`)).statusCode).toBe(404);
+      expect((await developer.get(`/api/app/spaces/${newUuid()}/translations/export/de`)).statusCode).toBe(404);
     });
   });
 
   describe('deleting', () => {
-    it('deletes one key, or all keys as a developer', async () => {
+    it('deletes one key, or all keys as a space admin', async () => {
       expect((await editor.delete(url('taken'))).statusCode).toBe(204);
       expect((await editor.delete(base)).statusCode).toBe(403);
       const admin = api(t, await userWithAccess(t, 'admin@example.com', { role: 'admin' }));
@@ -428,13 +447,17 @@ describe('app API: without a translation provider or Unsplash key', () => {
   it('answers 412 with an explanation, so the UI can tell the user why', async () => {
     const admin = api(t, await userWithAccess(t, 'admin@example.com', { role: 'admin' }));
     expect((await admin.get('/api/config')).json().translate).toEqual({ enabled: false, sourceLocales: [], targetLocales: [] });
-    expect((await admin.get('/api/app/translate/status')).statusCode).toBe(404);
-    const single = await admin.post('/api/app/translate', { sourceLocale: 'en', targetLocale: 'de', content: 'x' });
+    expect((await admin.get(`/api/app/spaces/${S1}/translate/status`)).statusCode).toBe(404);
+    const single = await admin.post(`/api/app/spaces/${S1}/translate`, { sourceLocale: 'en', targetLocale: 'de', content: 'x' });
     expect(single.statusCode).toBe(412);
     expect(single.json().message).toBe(
       'Machine translation is not set up. Ask an admin to connect DeepL or Google in Admin → Settings → Integrations.',
     );
-    const batch = await admin.post('/api/app/translate', { sourceLocale: 'en', targetLocale: 'de', items: [{ id: 'a', content: 'x' }] });
+    const batch = await admin.post(`/api/app/spaces/${S1}/translate`, {
+      sourceLocale: 'en',
+      targetLocale: 'de',
+      items: [{ id: 'a', content: 'x' }],
+    });
     expect(batch.statusCode).toBe(412);
     // Even with nothing to translate: the user learns translation is unavailable, not "0 translated".
     const locale = await admin.post(`/api/app/spaces/${S1}/tasks`, {
@@ -442,7 +465,7 @@ describe('app API: without a translation provider or Unsplash key', () => {
       params: { type: 'translation-translate', sourceLocale: 'en', targetLocale: 'de' },
     });
     expect(locale.statusCode).toBe(412);
-    const unsplash = await admin.get('/api/app/plugins/unsplash/random');
+    const unsplash = await admin.get(`/api/app/spaces/${S1}/plugins/unsplash/random`);
     expect(unsplash.statusCode).toBe(424);
     expect(unsplash.json().message).toBe('Unsplash is unavailable. Ask an admin to check Admin → Settings → Integrations.');
   });
@@ -471,19 +494,19 @@ describe('app API: Unsplash with a key saved in Admin → Settings', () => {
 
   it('calls Unsplash with the saved key and marks it verified', async () => {
     answer = 200;
-    expect((await editor.get('/api/app/plugins/unsplash/random')).statusCode).toBe(200);
+    expect((await editor.get(`/api/app/spaces/${S1}/plugins/unsplash/random`)).statusCode).toBe(200);
     expect(unsplash.requests.at(-1)?.headers.authorization).toBe('Client-ID saved-key');
     expect(await status()).toBe('verified');
   });
 
   it('marks the key rejected on a 401, and verified again on the next success', async () => {
     answer = 401;
-    const refused = await editor.get('/api/app/plugins/unsplash/random');
+    const refused = await editor.get(`/api/app/spaces/${S1}/plugins/unsplash/random`);
     expect(refused.statusCode).toBe(424);
     expect(refused.json().message).toBe('Unsplash is unavailable. Ask an admin to check Admin → Settings → Integrations.');
     expect(await status()).toBe('rejected');
     answer = 200;
-    await editor.get('/api/app/plugins/unsplash/random');
+    await editor.get(`/api/app/spaces/${S1}/plugins/unsplash/random`);
     expect(await status()).toBe('verified');
   });
 });

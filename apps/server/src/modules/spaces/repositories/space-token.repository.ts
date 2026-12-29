@@ -4,13 +4,13 @@ import { and, asc, desc, eq, ilike, or, type SQL, sql } from 'drizzle-orm';
 
 import { DATABASE, type Database } from '../../../infra/database/database.module.js';
 import { newUuid } from '../../../infra/database/id.js';
-import { tokens } from '../../../infra/database/schema.js';
+import { spaceMembers, tokens } from '../../../infra/database/schema.js';
 import { type Transaction, transaction } from '../../../infra/database/transaction.js';
 import { EventService } from '../../../infra/events/event.service.js';
-import type { TokenEntity } from '../../../shared/entities/token.entity.js';
+import type { TokenEntity, TokenSelect } from '../../../shared/entities/token.entity.js';
 import { containsPattern, offsetOf } from '../../../shared/utils/paging.js';
 
-export type TokenValues = Pick<TokenEntity, 'type' | 'token' | 'tokenHash' | 'hint' | 'name' | 'cacheTtl'>;
+export type TokenValues = Pick<TokenEntity, 'type' | 'token' | 'tokenHash' | 'hint' | 'name' | 'cacheTtl' | 'createdById'>;
 
 /**
  * Space API tokens. Every change publishes a `tokens` event with the UUID, which also drops the public API's
@@ -25,9 +25,9 @@ export class SpaceTokenRepository {
 
   /**
    * One page by the query's sort (`createdAt` newest first by default; `name` case-insensitive), then the id so equal
-   * values page stably.
+   * values page stably. Each with who created it.
    */
-  findAll(spaceId: string, query: SpaceTokenPageable): Promise<TokenEntity[]> {
+  findAll(spaceId: string, query: SpaceTokenPageable): Promise<TokenSelect[]> {
     const order = query.direction === 'desc' ? desc : asc;
     const column = {
       createdAt: tokens.createdAt,
@@ -40,6 +40,7 @@ export class SpaceTokenRepository {
       orderBy: [order(column), asc(tokens.id)],
       limit: query.size,
       offset: offsetOf(query),
+      with: this.withCreator(spaceId),
     });
   }
 
@@ -48,8 +49,9 @@ export class SpaceTokenRepository {
     return this.db.$count(tokens, this.where(spaceId, query));
   }
 
-  findOne(spaceId: string, tokenId: string): Promise<TokenEntity | undefined> {
-    return this.db.query.tokens.findFirst({ where: this.byId(spaceId, tokenId) });
+  /** With who created it. */
+  findOne(spaceId: string, tokenId: string): Promise<TokenSelect | undefined> {
+    return this.db.query.tokens.findFirst({ where: this.byId(spaceId, tokenId), with: this.withCreator(spaceId) });
   }
 
   /** Answers the new token's id. */
@@ -62,7 +64,7 @@ export class SpaceTokenRepository {
     return id;
   }
 
-  /** The name and cache TTL, or a new value (`token`, `token_hash` and `hint` together); the type never changes. */
+  /** The name and cache TTL, or a new value (`token`, `token_hash` and `hint` together, with who asked for it); the type never changes. */
   update(spaceId: string, tokenId: string, values: Partial<Omit<TokenValues, 'type'>>, tx?: Transaction): Promise<void> {
     return transaction(this.db, tx, async t => {
       await t.update(tokens).set(values).where(this.byId(spaceId, tokenId));
@@ -78,10 +80,16 @@ export class SpaceTokenRepository {
     });
   }
 
-  /** The space's tokens, of the query's type, and its search (the name or the hint). */
+  /** The user with only their row in this space, which says whether they still manage its tokens. */
+  private withCreator(spaceId: string) {
+    return { createdBy: { with: { spaceMembers: { where: eq(spaceMembers.spaceId, spaceId) } } } } as const;
+  }
+
+  /** The space's tokens, of the query's type and creator, and its search (the name or the hint). */
   private where(spaceId: string, query: SpaceTokenPageable): SQL | undefined {
     const conditions: SQL[] = [eq(tokens.spaceId, spaceId)];
     if (query.type) conditions.push(eq(tokens.type, query.type));
+    if (query.createdById) conditions.push(eq(tokens.createdById, query.createdById));
     if (query.search) {
       const pattern = containsPattern(query.search);
       conditions.push(or(ilike(tokens.name, pattern), ilike(tokens.hint, pattern)) as SQL);

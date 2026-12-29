@@ -35,8 +35,6 @@ test.describe('Navigation', () => {
     await expect(page).toHaveURL(/\/dashboard$/);
     await expect(page.getByRole('heading', { name: 'Translation Keys' })).toBeVisible();
 
-    await page.goto(`/features/spaces/${space.id}/developers/open-api`);
-    await expect(page.locator('elements-api')).toBeAttached();
     await page.goto('/features/admin/users');
     await expect(page.getByRole('button', { name: 'Add User' })).toBeVisible();
     await page.goto('/features/admin/spaces');

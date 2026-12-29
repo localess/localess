@@ -17,8 +17,8 @@ Spaces move one at a time from a running Firebase-era Localess environment, from
 4. **After each import:** publish the space's content and translations, re-invite users, re-enable the webhooks
    (they are imported disabled; their secret and header values are stored encrypted with the secret key, and left out
    with a warning when the server has none), and update your SDK configuration: the new origin, the new space id and new tokens.
-   API tokens are **not imported**: each imported space gets an *Auto Generated Preview Token*; create Public and
-   Management tokens in Space Settings → Tokens, then update your sites (`?token=`) and CI (`localess login`).
+   API tokens are **not imported**: create Public, Preview and
+   Management tokens in Space Settings → Access Tokens, then update your sites (`?token=`) and CI (`localess login`).
 5. **Old asset URLs:** they keep working if the old host now points at this install (a custom domain you move with
    DNS); `/api/v1/spaces/<old space id>/assets/<old asset id>` redirects (301) to the new URL. On the default Firebase
    domains, keep the Firebase environment running as long as old asset URLs are in use.

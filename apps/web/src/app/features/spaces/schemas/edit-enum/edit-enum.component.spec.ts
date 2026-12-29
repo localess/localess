@@ -46,7 +46,7 @@ describe('EditEnumComponent', () => {
     TestBed.configureTestingModule({
       providers: [
         { provide: SchemaService, useValue: { findOne, update } },
-        { provide: SpaceStore, useValue: { schemas, schemasLoaded: signal(true) } },
+        { provide: SpaceStore, useValue: { role: signal('admin'), schemas, schemasLoaded: signal(true) } },
         { provide: NotificationService, useValue: { success, error } },
         { provide: PlatformService, useValue: { isActionSave: vi.fn().mockReturnValue(isActionSave) } },
         { provide: Router, useValue: { navigate } },
@@ -81,7 +81,7 @@ describe('EditEnumComponent', () => {
             findOne: vi.fn().mockReturnValue(of(enumSchema({ id: '01a1-uuid', name: 'Color', displayName: 'Color' }))),
           },
         },
-        { provide: SpaceStore, useValue: { schemas: signal([]), schemasLoaded: signal(true) } },
+        { provide: SpaceStore, useValue: { role: signal('admin'), schemas: signal([]), schemasLoaded: signal(true) } },
         { provide: NotificationService, useValue: { success: vi.fn(), error: vi.fn() } },
         { provide: PlatformService, useValue: { isActionSave: vi.fn().mockReturnValue(false) } },
         { provide: Router, useValue: { navigate: vi.fn() } },

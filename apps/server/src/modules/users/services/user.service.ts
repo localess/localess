@@ -4,14 +4,14 @@ import { ConflictException, ForbiddenException, Injectable, NotFoundException } 
 import { PasswordResetService } from '../../../auth/services/password-reset.service.js';
 import { hashPassword } from '../../../auth/utils/password.js';
 import type { UserEntity } from '../../../shared/entities/user.entity.js';
-import type { UserWithSignIn } from '../../../shared/queries/user.query.js';
+import type { UserWithAccess } from '../../../shared/queries/user.query.js';
 import { toUser } from '../../../shared/transformers/user.transformer.js';
 import { toPage } from '../../../shared/utils/paging.js';
 import { EMAIL_TAKEN, UserRepository } from '../repositories/user.repository.js';
 
 /**
- * Admin → Users (`ADMINS` only, on the controller): one role per user. At least one active admin always remains
- * (`UserRepository`), and nobody disables themselves.
+ * Admin → Users (`ADMINS` only, on the controller): a global role per user, and space roles on top of
+ * it. At least one active admin always remains (`UserRepository`), and nobody disables themselves.
  */
 @Injectable()
 export class UserService {
@@ -31,7 +31,7 @@ export class UserService {
   }
 
   /**
-   * Adds a user with the role given (none: no access yet); the email is free (409 otherwise). With a password, the
+   * Adds a user with the global role and space roles given (none: no access yet); the email is free (409 otherwise). With a password, the
    * admin chose it, so the user must replace it at first sign-in unless `passwordChangeRequired` is `false`; without
    * one, a password reset link sets their first password.
    */
@@ -40,14 +40,18 @@ export class UserService {
     const id = await this.userRepository.create(
       { email: input.email, emailVerified: false, displayName: input.displayName || null, role: input.role ?? null },
       input.password ? { hash: await hashPassword(input.password), changeRequired: input.passwordChangeRequired ?? true } : undefined,
+      input.spaceMembers,
     );
     return this.findOne(id);
   }
 
-  /** A user's role (`null`: no access). The last active admin keeps theirs (`UserRepository`). */
+  /**
+   * A user's global role (`null`: none) and, when given, the whole list of their space roles. The last
+   * active admin keeps theirs (`UserRepository`).
+   */
   async update(id: string, input: UserUpdate): Promise<User> {
     await this.requireUser(id);
-    await this.userRepository.update(id, { role: input.role });
+    await this.userRepository.update(id, { role: input.role }, input.spaceMembers);
     return this.findOne(id);
   }
 
@@ -72,7 +76,7 @@ export class UserService {
     await this.userRepository.delete(id);
   }
 
-  private async requireUser(id: string): Promise<UserWithSignIn> {
+  private async requireUser(id: string): Promise<UserWithAccess> {
     const user = await this.userRepository.findOne(id);
     if (!user) throw new NotFoundException('User not found');
     return user;

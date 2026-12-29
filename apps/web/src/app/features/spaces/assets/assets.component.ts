@@ -14,7 +14,7 @@ import { assetLocation, breadcrumbs } from '@core/utils/folder-tree';
 import { ObjectUtils } from '@core/utils/object-utils.service';
 import { pagedResource } from '@core/utils/paged-resource';
 import { UploadQueue } from '@core/utils/upload-queue';
-import { Asset, AssetFile, AssetFolder, AssetKind, TaskKind } from '@localess/shared';
+import { Asset, AssetFile, AssetFolder, AssetKind, CONTENT_WRITERS, hasRole, TaskKind } from '@localess/shared';
 import { UnsplashPhoto } from '@localess/shared';
 import { provideIcons } from '@ng-icons/core';
 import {
@@ -101,8 +101,8 @@ import { MoveDialogComponent, MoveDialogContext, MoveDialogResult } from './move
   },
   imports: [
     AssetCardComponent,
-    HasRolePipe,
     CommonModule,
+    HasRolePipe,
     FileDragAndDropDirective,
     LlTableImports,
     LlPaginatorImports,
@@ -166,6 +166,8 @@ export class AssetsComponent {
   readonly assetTaskKinds: readonly TaskKind[] = [TaskKind.ASSET_REGEN_METADATA];
 
   spaceStore = inject(SpaceStore);
+  /** Whether the user may change the assets: a drop, a paste and every button that writes ask it. */
+  readonly canWrite = computed(() => hasRole({ role: this.spaceStore.role() }, CONTENT_WRITERS));
 
   private destroyRef = inject(DestroyRef);
   /** The folder shown (`SpaceStore.assetFolderId`): paged, sorted and searched on the server (`GET …/assets`). */
@@ -431,10 +433,17 @@ export class AssetsComponent {
       });
   }
 
+  /** Whether a row's menu holds anything: a file can be downloaded by everyone, the rest changes the asset. */
+  hasActions(element: Asset): boolean {
+    return this.canWrite() || (element.kind === AssetKind.FILE && !element.missingFile);
+  }
+
   onAssetSelect(element: Asset): void {
     if (element.kind === AssetKind.FILE && element.missingFile) {
       this.notificationService.warning(`'${element.name}' has no file`, {
-        description: 'It was imported from Firebase without it. Upload one from its menu.',
+        description: this.canWrite()
+          ? 'It was imported from Firebase without it. Upload one from its menu.'
+          : 'It was imported from Firebase without it. An editor of this space can upload one.',
       });
     } else if (element.kind === AssetKind.FILE && this.filePreview(element.type)) {
       this.dialog
@@ -520,6 +529,7 @@ export class AssetsComponent {
   }
 
   onPaste(event: ClipboardEvent): void {
+    if (!this.canWrite()) return;
     const clipboardData = event.clipboardData;
     if (!clipboardData) return;
 

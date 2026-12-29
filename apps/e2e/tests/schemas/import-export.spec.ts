@@ -101,7 +101,11 @@ test.describe('Schemas → import and export', () => {
     expect(after.find(it => it.name === 'banner')).toEqual(before.find(it => it.name === 'banner'));
   });
 
-  test('import and export are for developers and up: an editor has no More menu', async ({ space, createUser, signInAs }) => {
+  test('import and export are for developers and up: an editor does not get the Schemas screen', async ({
+    space,
+    createUser,
+    signInAs,
+  }) => {
     const editor = await signInAs(await createUser({ role: 'editor' }));
     const developer = await signInAs(await createUser({ role: 'developer' }));
 
@@ -111,9 +115,8 @@ test.describe('Schemas → import and export', () => {
     await expect(developer.getByRole('menuitem', { name: 'Import' })).toBeVisible();
     await expect(developer.getByRole('menuitem', { name: 'Export' })).toBeVisible();
 
-    // An editor reads the schemas (the list loads) but may not change them.
+    // The route guard sends an editor away.
     await editor.goto(`/features/spaces/${space.id}/schemas`);
-    await expect(editor.getByRole('columnheader').first()).toBeVisible();
-    await expect(new SchemasPage(editor).moreButton).toHaveCount(0);
+    await expect(editor).toHaveURL(/\/features\/welcome/);
   });
 });
