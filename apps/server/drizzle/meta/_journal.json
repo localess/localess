@@ -26,8 +26,8 @@
     {
       "idx": 3,
       "version": "7",
-      "when": 1798555253736,
-      "tag": "0003_remove_zip_tasks",
+      "when": 1798557080986,
+      "tag": "0003_task_kinds_asset_metadata_version",
       "breakpoints": true
     }
   ]

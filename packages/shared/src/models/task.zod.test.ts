@@ -4,8 +4,8 @@ import { taskKindsFor } from './task.model.js';
 import { zTaskCreate, zTaskImportCreate } from './task.zod.js';
 
 describe('task requests', () => {
-  it('refuses the retired kinds: every zip export and import', () => {
-    for (const kind of ['CONTENT_EXPORT', 'ASSET_EXPORT', 'schema_export', 'translation_export']) {
+  it('refuses the retired kinds: every zip export and import, and the asset metadata', () => {
+    for (const kind of ['CONTENT_EXPORT', 'ASSET_EXPORT', 'schema_export', 'translation_export', 'asset_regen_metadata']) {
       expect(zTaskCreate.safeParse({ kind }).success, kind).toBe(false);
     }
     for (const kind of ['ASSET_IMPORT', 'schema_import']) {
@@ -43,8 +43,8 @@ describe('task kinds by role', () => {
   it('each role may start its kinds', () => {
     expect(taskKindsFor({ role: 'editor' })).toEqual(['translation_translate']);
     expect(taskKindsFor({ role: 'developer' })).toEqual(['translation_import', 'translation_translate']);
-    expect(taskKindsFor({ role: 'space_admin' })).toHaveLength(3);
-    expect(taskKindsFor({ role: 'admin' })).toHaveLength(3);
+    expect(taskKindsFor({ role: 'space_admin' })).toHaveLength(2);
+    expect(taskKindsFor({ role: 'admin' })).toHaveLength(2);
     expect(taskKindsFor({ role: 'viewer' })).toEqual([]);
   });
 });

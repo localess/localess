@@ -1,5 +1,5 @@
 {
-  "id": "03148618-df32-469e-9f7e-97cf29087bdd",
+  "id": "a365b337-f752-4aa0-b3e2-cb22c8ad0da4",
   "prevId": "81e41e25-b9b3-487d-993f-ebde8a3c06cb",
   "version": "7",
   "dialect": "postgresql",
@@ -148,6 +148,12 @@
         "metadata": {
           "name": "metadata",
           "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "metadata_version": {
+          "name": "metadata_version",
+          "type": "integer",
           "primaryKey": false,
           "notNull": false
         },
@@ -1901,7 +1907,7 @@
       "checkConstraints": {
         "tasks_kind_check": {
           "name": "tasks_kind_check",
-          "value": "\"tasks\".\"kind\" in ('asset_regen_metadata', 'translation_import', 'translation_translate')"
+          "value": "\"tasks\".\"kind\" in ('translation_import', 'translation_translate')"
         },
         "tasks_status_check": {
           "name": "tasks_status_check",

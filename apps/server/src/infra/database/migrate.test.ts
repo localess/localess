@@ -118,7 +118,7 @@ describe('migrateDatabase', () => {
     await expect(pool.query(`update users set role = 'translator'`)).rejects.toThrow(/users_role_check/);
   });
 
-  it('removes the zip tasks of 5.2, queues their files for deletion and keeps every other task', async () => {
+  it('removes the zip and metadata tasks of 5.2, queues the zip files for deletion and keeps every other task', async () => {
     await migrateTo(3);
     await pool.query(`insert into spaces (id, name, default_locale_id) values ($1, 'S', 'en')`, [A]);
     const task = (n: number) => `00000000-0000-7000-8000-0000000000e${n}`;
@@ -148,11 +148,42 @@ describe('migrateDatabase', () => {
     await migrateDatabase(pool);
 
     const ids = async (query: string) => (await pool.query<{ id: string }>(query)).rows.map(it => it.id);
-    expect(await ids('select id from tasks order by id')).toEqual([task(4), task(5), task(6)]);
-    expect(await ids('select task_id as id from task_logs order by task_id')).toEqual([task(4), task(5), task(6)]);
+    expect(await ids('select id from tasks order by id')).toEqual([task(4), task(5)]);
+    expect(await ids('select task_id as id from task_logs order by task_id')).toEqual([task(4), task(5)]);
     const { rows } = await pool.query('select prefix, space_id, not_before <= now() as due from storage_deletions order by prefix');
     expect(rows).toEqual([0, 1, 2, 3].map(n => ({ prefix: `spaces/${A}/tasks/${task(n)}/`, space_id: A, due: true })));
-    await expect(pool.query(`update tasks set kind = 'schema_export'`)).rejects.toThrow(/tasks_kind_check/);
+    for (const kind of ['schema_export', 'asset_regen_metadata']) {
+      await expect(pool.query(`update tasks set kind = $1`, [kind])).rejects.toThrow(/tasks_kind_check/);
+    }
+  });
+
+  it('marks the metadata of 5.2 as read by version 1, but for assets from Firebase and those without any', async () => {
+    await migrateTo(3);
+    await pool.query(`insert into spaces (id, name, default_locale_id) values ($1, 'S', 'en')`, [A]);
+    const old: [name: string, type: string, legacyId: string | null, metadata: object | null][] = [
+      ['photo', 'image/png', null, { type: 'image', width: 1, height: 1 }],
+      ['clip', 'video/mp4', null, { type: 'video', duration: 3 }],
+      ['imported', 'image/png', 'fire-1', { type: 'image', width: 1, height: 1 }],
+      ['unread', 'image/png', null, null],
+      ['terms', 'application/pdf', null, null],
+    ];
+    for (const [i, [name, type, legacyId, metadata]] of old.entries()) {
+      await pool.query(
+        `insert into assets (id, space_id, legacy_id, kind, name, original_name, type, metadata) values ($1, $2, $3, 'file', $4, $4, $5, $6)`,
+        [`00000000-0000-7000-8000-0000000000a${i}`, A, legacyId, name, type, metadata],
+      );
+    }
+
+    await migrateDatabase(pool);
+
+    const { rows } = await pool.query<{ name: string; v: number | null }>('select name, metadata_version as v from assets order by id');
+    expect(rows.map(it => [it.name, it.v])).toEqual([
+      ['photo', 1],
+      ['clip', 1],
+      ['imported', null],
+      ['unread', null],
+      ['terms', null],
+    ]);
   });
 
   it('a space role is any but admin, one per user and space', async () => {
@@ -250,7 +281,7 @@ describe('migrateDatabase', () => {
       [A],
     );
     await pool.query(
-      `insert into tasks (id, space_id, kind, status) values ('00000000-0000-7000-8000-0000000000e1', $1, 'asset_regen_metadata', 'queued')`,
+      `insert into tasks (id, space_id, kind, status) values ('00000000-0000-7000-8000-0000000000e1', $1, 'translation_import', 'queued')`,
       [A],
     );
     await pool.query(

@@ -63,7 +63,7 @@ describe('app API: tokens, webhooks, tasks', () => {
       .values({ id: newUuid(), spaceId: S1, name: 'page', type: 'root', fields: [{ name: 'title', kind: SchemaFieldKind.TEXT }] });
     admin = api(t, await userWithAccess(t, 'admin@example.com', { role: 'admin' }));
     manager = api(t, await userWithAccess(t, 'manager@example.com', { role: 'space_admin' }));
-    // A developer: import and export, not metadata regeneration (a space admin's).
+    // A developer: import and export.
     exporterCookie = await userWithAccess(t, 'exporter@example.com', { role: 'developer' });
     editor = api(t, await userWithAccess(t, 'editor@example.com', { role: 'editor' }));
     exporter = api(t, exporterCookie);
@@ -430,16 +430,15 @@ describe('app API: tokens, webhooks, tasks', () => {
   describe('tasks', () => {
     const base = `/api/app/spaces/${S1}/tasks`;
 
-    it('starts metadata regeneration for space admins only', async () => {
-      const response = await admin.post(base, { kind: 'asset_regen_metadata' });
-      expect(response.statusCode).toBe(201);
-      expect(response.json()).toMatchObject({ kind: 'asset_regen_metadata' });
-      expect(response.json()).not.toHaveProperty('lockedBy');
-      expect((await exporter.post(base, { kind: 'asset_regen_metadata' })).statusCode).toBe(403);
-      expect((await editor.post(base, { kind: 'asset_regen_metadata' })).statusCode).toBe(403);
-      expect((await nobody.post(base, { kind: 'asset_regen_metadata' })).statusCode).toBe(403);
-      expect((await admin.post(base, { kind: 'CONTENT_EXPORT', path: 'blog' })).statusCode).toBe(400);
-      expect((await admin.post(base, { kind: 'asset_regen_metadata', extra: true })).statusCode).toBe(400);
+    const translate = {
+      kind: 'translation_translate',
+      params: { type: 'translation-translate', sourceLocale: 'en', targetLocale: 'de', overwrite: false },
+    };
+
+    it('refuses a role that may start no task, a retired kind and an unknown field', async () => {
+      expect((await nobody.post(base, translate)).statusCode).toBe(403);
+      for (const body of [{ kind: 'CONTENT_EXPORT', path: 'blog' }, { kind: 'asset_regen_metadata' }, { ...translate, extra: true }])
+        expect((await admin.post(base, body)).statusCode, body.kind).toBe(400);
     });
 
     it('stores an import upload as the task file, downloadable with the session', async () => {
@@ -457,6 +456,10 @@ describe('app API: tokens, webhooks, tasks', () => {
       expect(response.statusCode, response.body).toBe(201);
       const task = response.json();
       expect(task).toMatchObject({ kind: 'translation_import', file: { name: 'de.json', size: json.length } });
+      expect(task).not.toHaveProperty('lockedBy');
+      // Who started it, also when it is read again.
+      expect(task.createdBy).toMatchObject({ email: 'exporter@example.com' });
+      expect((await exporter.get(`${base}/${task.id}`)).json().createdBy).toMatchObject({ email: 'exporter@example.com' });
 
       const download = await exporter.get(`${base}/${task.id}/download`);
       expect(download.statusCode).toBe(200);
@@ -477,11 +480,15 @@ describe('app API: tokens, webhooks, tasks', () => {
     });
 
     it('lists newest first, with logs in order', async () => {
+      const older = newUuid();
+      await t.db.insert(tasks).values({
+        ...{ id: older, spaceId: S1, status: 'finished', createdAt: new Date('2026-01-01') },
+        ...{ kind: 'translation_translate', params: { ...translate.params, type: 'translation-translate' } },
+      });
       const list = (await exporter.get(base)).json().items;
-      // A developer reads the kinds it may start: not the space admins' metadata regeneration.
-      expect(list.map((it: { kind: string }) => it.kind)).toEqual(['translation_import']);
-      const all = (await admin.get(base)).json().items;
-      expect(all.map((it: { kind: string }) => it.kind)).toEqual(['translation_import', 'asset_regen_metadata']);
+      expect(list.map((it: { kind: string }) => it.kind)).toEqual(['translation_import', 'translation_translate']);
+      // An editor reads the kind it may start: not the developers' import.
+      expect((await editor.get(base)).json().items.map((it: { id: string }) => it.id)).toEqual([older]);
       await t.db.insert(taskLogs).values([
         { id: newUuid(), taskId: list[0].id, level: 'info', message: 'first' },
         { id: newUuid(), taskId: list[0].id, level: 'info', message: 'second' },
@@ -493,15 +500,15 @@ describe('app API: tokens, webhooks, tasks', () => {
       expect(list[0].id).toMatch(UUID_V7);
       for (const log of (await exporter.get(`${base}/${list[0].id}/logs`)).json()) expect(log.id).toMatch(UUID_V7);
       expect((await exporter.get(`${base}/not-a-uuid/logs`)).statusCode).toBe(404);
-      expect((await admin.get(`${base}/${all[1].id}/download`)).statusCode).toBe(404);
-      expect((await exporter.get(`${base}/${all[1].id}`)).statusCode).toBe(404);
+      expect((await exporter.get(`${base}/${older}/download`)).statusCode).toBe(404);
+      expect((await editor.get(`${base}/${list[0].id}`)).statusCode).toBe(404);
     });
 
     it('answers 404 for a malformed or unknown space, and for the logs of an unknown task', async () => {
       const unknown = `/api/app/spaces/${newUuid()}/tasks`;
       expect((await exporter.get('/api/app/spaces/not-a-uuid/tasks')).statusCode).toBe(404);
       expect((await exporter.get(unknown)).statusCode).toBe(404);
-      expect((await admin.post(unknown, { kind: 'asset_regen_metadata' })).statusCode).toBe(404);
+      expect((await admin.post(unknown, translate)).statusCode).toBe(404);
       expect((await exporter.get(`${unknown}/${newUuid()}/logs`)).statusCode).toBe(404);
       expect((await exporter.get(`${base}/${newUuid()}/logs`)).statusCode).toBe(404);
     });
@@ -509,9 +516,8 @@ describe('app API: tokens, webhooks, tasks', () => {
     it('deletes with the role the kind names, removing logs and files', async () => {
       const list = (await admin.get(base)).json().items;
       const imported = list.find((it: { kind: string }) => it.kind === 'translation_import');
-      const regen = list.find((it: { kind: string }) => it.kind === 'asset_regen_metadata');
-      // Another kind is not there for a developer.
-      expect((await exporter.delete(`${base}/${regen.id}`)).statusCode).toBe(404);
+      // The import is not there for an editor.
+      expect((await editor.delete(`${base}/${imported.id}`)).statusCode).toBe(404);
       // Queued: refused until it ends (the worker is off here, so it ends by hand).
       expect((await exporter.delete(`${base}/${imported.id}`)).statusCode).toBe(409);
       await t.db.update(tasks).set({ status: 'error' }).where(eq(tasks.id, imported.id));

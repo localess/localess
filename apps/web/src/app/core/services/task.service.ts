@@ -49,10 +49,6 @@ export class TaskService {
     return this.http.post<Task>(`${this.base(spaceId)}/import`, multipartForm(fields, file));
   }
 
-  createAssetRegenerateMetadata(spaceId: string): Observable<Task> {
-    return this.create(spaceId, { kind: TaskKind.ASSET_REGEN_METADATA });
-  }
-
   /** A key-value JSON file, its values going into `locale`. */
   createTranslationImport(spaceId: string, file: File, locale: string): Observable<Task> {
     return this.createImport(spaceId, { kind: TaskKind.TRANSLATION_IMPORT, type: 'translation-json-flat', locale }, file);

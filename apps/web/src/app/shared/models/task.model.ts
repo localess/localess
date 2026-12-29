@@ -2,14 +2,13 @@ import { TaskKind, TaskParams, TaskProgress } from '@localess/shared';
 
 /** What each kind of task is called in the UI (the Tasks page, the progress dialog, the notifications). */
 export const TASK_KIND_LABELS: Record<TaskKind, string> = {
-  [TaskKind.ASSET_REGEN_METADATA]: 'Regenerate Asset Metadata',
   [TaskKind.TRANSLATION_IMPORT]: 'Translation Import',
   [TaskKind.TRANSLATION_TRANSLATE]: 'Translate Locale',
 };
 
 /**
- * The kinds the Tasks page lists: the imports. Translate Locale and Regenerate Asset Metadata show only while
- * they run, in the active tasks of the screen whose data they change (Translations, Assets).
+ * The kinds the Tasks page lists: the imports. Translate Locale shows only while it runs, in the
+ * active tasks of the Translations screen.
  */
 export const TASKS_PAGE_KINDS: readonly TaskKind[] = [TaskKind.TRANSLATION_IMPORT];
 
@@ -51,7 +50,6 @@ export function formatTaskParams(params: TaskParams | undefined): string | undef
 
 /** What a queued or running task of each kind means for the screen showing its data (`ll-active-tasks`). */
 export const TASK_KIND_WARNINGS: Record<TaskKind, string> = {
-  [TaskKind.ASSET_REGEN_METADATA]: 'May overwrite asset metadata changed while it runs.',
   [TaskKind.TRANSLATION_IMPORT]: 'May overwrite translations changed while it runs.',
   [TaskKind.TRANSLATION_TRANSLATE]: 'May overwrite translations changed while it runs.',
 };

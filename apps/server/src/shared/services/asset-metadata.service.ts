@@ -12,10 +12,20 @@ import { normaliseDuration } from '../utils/media-duration.js';
 import { resolveOrientedDimensions, resolveRotatedDimensions } from '../utils/media-orientation.js';
 import { isAnimatedPages } from '../utils/media-pages.js';
 
+/**
+ * What `extract` reads, as a number: raise it by one with every change to the metadata a file ends up with (a new field, a
+ * fixed value), and every image and video read by an older version is read again in the background
+ * (`AssetMetadataRefreshService`). That reads every file once, a download each with a bucket.
+ * `asset-metadata.service.test.ts` fails when the metadata of its sample files changed and this did not.
+ */
+export const ASSET_METADATA_VERSION = 1;
+
 export interface ExtractedMetadata {
   metadata?: Record<string, unknown>;
   /** Caption embedded in the file, only when the asset has no alt yet. */
   alt?: string;
+  /** The version that read the file, a damaged one too. Absent when it could not be tried, and for other files. */
+  version?: number;
 }
 
 /**
@@ -37,7 +47,10 @@ export class AssetMetadataService implements OnApplicationShutdown {
     if (!type.startsWith('image/') && !type.startsWith('video/')) return {};
     try {
       // The stored file itself where the storage keeps one: no copy of every upload.
-      return await withLocalFile(this.storage, key, file => (type.startsWith('image/') ? this.image(file, currentAlt) : this.video(file)));
+      const extracted = await withLocalFile(this.storage, key, file =>
+        type.startsWith('image/') ? this.image(file, currentAlt) : this.video(file),
+      );
+      return { ...extracted, version: ASSET_METADATA_VERSION };
     } catch (error) {
       this.logger.warn(`Could not read metadata of ${key}: ${errorMessage(error)}`);
       return {};

@@ -96,7 +96,7 @@ The generated password of the first admin is written there too, but is also in t
 - **Temporary space.** With a bucket, a video's thumbnail and reading a file's metadata work on a copy in the
   system's temp folder. It needs room for the largest upload (`LOCALESS_UPLOAD_MAX_MB`); on Cloud Run that folder is
   memory.
-- **Background tasks.** Imports, Translate Locale and metadata regeneration run between requests. A platform that stops the CPU when no request is open
+- **Background tasks.** Imports, Translate Locale and reading asset metadata again run between requests. A platform that stops the CPU when no request is open
   (Cloud Run's default) stalls them: keep the CPU always allocated. With no instance running all the time, keep Localess
   open until they are done: see [Always running, or on request](cloud.md#always-running-or-on-request).
 

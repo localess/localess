@@ -1,11 +1,10 @@
 import { randomBytes } from 'node:crypto';
 
 import { and, eq } from 'drizzle-orm';
-import sharp from 'sharp';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { newUuid } from '../src/infra/database/id.js';
-import { assets, taskLogs, tasks, translations } from '../src/infra/database/schema.js';
+import { taskLogs, tasks, translations } from '../src/infra/database/schema.js';
 import { EventService } from '../src/infra/events/event.service.js';
 import { STORAGE_DRIVER, StorageDriver } from '../src/infra/storage/storage.driver.js';
 import { TaskRepository } from '../src/modules/tasks/repositories/task.repository.js';
@@ -32,41 +31,18 @@ function multipart(fields: Record<string, string>, file: { filename: string; byt
   return { payload: Buffer.concat(parts), contentType: `multipart/form-data; boundary=${boundary}` };
 }
 
-const PHOTOS = '00000000-0000-7000-8000-0000000000f1';
-const PIC = '00000000-0000-7000-8000-0000000000f2';
-
-describe('task worker: imports and metadata', () => {
+describe('task worker: imports', () => {
   let t: TestApp;
   let cookie: string;
-  let jpeg: Buffer;
 
   beforeAll(async () => {
     t = await createTestApp();
     cookie = await userWithAccess(t, 'admin@example.com', { role: 'admin' });
-    jpeg = await sharp({ create: { width: 64, height: 48, channels: 3, background: '#336699' } })
-      .jpeg()
-      .toBuffer();
     for (const id of [SPACE_A, SPACE_B]) await insertSpace(t.db, { id, name: id, locales: [en, de], defaultLocale: en });
     await t.db.insert(translations).values([
       { id: newUuid(), spaceId: SPACE_B, key: 'greeting', locales: { en: 'Hello', de: 'Hallo' }, labels: ['ui'] },
       { id: newUuid(), spaceId: SPACE_B, key: 'farewell', locales: { en: 'Bye' } },
     ]);
-    await t.db.insert(assets).values([
-      { spaceId: SPACE_A, id: PHOTOS, kind: 'folder', name: 'Photos' },
-      {
-        spaceId: SPACE_A,
-        id: PIC,
-        kind: 'file',
-        name: 'pic',
-        originalName: 'pic.jpg',
-        parentId: PHOTOS,
-        extension: '.jpg',
-        type: 'image/jpeg',
-        size: jpeg.length,
-        metadata: { type: 'image', width: 64, height: 48 },
-      },
-    ]);
-    await t.app.get<StorageDriver>(STORAGE_DRIVER).put(`spaces/${SPACE_A}/assets/${PIC}/pic.jpg`, jpeg);
   });
 
   afterAll(() => t?.close());
@@ -98,12 +74,6 @@ describe('task worker: imports and metadata', () => {
     return { message, problems, counts, lines };
   }
 
-  async function startTask(spaceId: string, body: object) {
-    const response = await t.request({ method: 'POST', url: `/api/app/spaces/${spaceId}/tasks`, headers: headers(), payload: body });
-    expect(response.statusCode, response.body).toBe(201);
-    return settled(spaceId, response.json().id);
-  }
-
   /** Imports key-value JSON (an object, or a file's bytes) into `locale`. */
   async function importTask(spaceId: string, values: object | Buffer, locale = 'de') {
     const bytes = Buffer.isBuffer(values) ? values : Buffer.from(JSON.stringify(values));
@@ -118,8 +88,8 @@ describe('task worker: imports and metadata', () => {
     return settled(spaceId, response.json().id);
   }
 
-  it('refuses the retired zip exports and imports', async () => {
-    for (const kind of ['schema_export', 'translation_export', 'CONTENT_EXPORT', 'ASSET_EXPORT']) {
+  it('refuses the retired kinds', async () => {
+    for (const kind of ['schema_export', 'translation_export', 'asset_regen_metadata', 'CONTENT_EXPORT', 'ASSET_EXPORT']) {
       const response = await t.request({
         method: 'POST',
         url: `/api/app/spaces/${SPACE_A}/tasks`,
@@ -147,83 +117,23 @@ describe('task worker: imports and metadata', () => {
     expect(await t.db.select().from(tasks).where(eq(tasks.spaceId, SPACE_A))).toEqual([]);
   });
 
-  describe('assets', () => {
-    it('publishes its progress as events carrying its kind, not as a column', async () => {
-      const publish = vi.spyOn(t.app.get(EventService), 'publish');
-      await startTask(SPACE_A, { kind: 'asset_regen_metadata' });
-      const events = publish.mock.calls.map(([event]) => event);
-      publish.mockRestore();
-      expect(events).toContainEqual(
-        expect.objectContaining({
-          entity: 'tasks',
-          op: 'progress',
-          kind: 'asset_regen_metadata',
-          progress: expect.objectContaining({ step: 'Regenerating' }),
-        }),
-      );
-      // Every task and log event says its kind.
-      expect(events.filter(it => it.entity === 'tasks' || it.entity === 'task_logs').every(it => it.kind === 'asset_regen_metadata')).toBe(
-        true,
-      );
-    });
-
-    it('regenerates the metadata of every image and video, whatever else the space holds', async () => {
-      const storage = t.app.get<StorageDriver>(STORAGE_DRIVER);
-      const known = { type: 'image', format: 'jpg', width: 640, height: 480 };
-      const file = async (name: string, type: string, bytes: Buffer | null, metadata: Record<string, unknown> | null = null) => {
-        const [id, extension] = [newUuid(), name.slice(name.lastIndexOf('.'))];
-        const base = name.slice(0, name.lastIndexOf('.'));
-        await t.db.insert(assets).values({ id, spaceId: SPACE_B, kind: 'file', name: base, originalName: name, extension, type, metadata });
-        if (bytes) await storage.put(`spaces/${SPACE_B}/assets/${id}/${name}`, bytes);
-        return id;
-      };
-      const metadataOf = async (id: string) => (await t.db.select().from(assets).where(eq(assets.id, id)))[0].metadata;
-      const svg = '<svg xmlns="http://www.w3.org/2000/svg"/>';
-      const terms = await file('terms.pdf', 'application/pdf', Buffer.from('%PDF-1.4'));
-      const damaged = await file('damaged.jpg', 'image/jpeg', Buffer.from('not an image'), known);
-      const gone = await file('gone.jpg', 'image/jpeg', null, known);
-      const logo = await file('logo.svg', 'image/svg+xml', Buffer.from(svg));
-      const damagedLogo = await file('damaged.svg', 'image/svg+xml', Buffer.from('not an image'));
-      const photo = await file('photo.jpg', 'image/jpeg', jpeg);
-
-      const regenerated = await startTask(SPACE_B, { kind: 'asset_regen_metadata' });
-
-      expect(regenerated.status).toBe('finished');
-      const messages = regenerated.lines.map(it => it.message);
-      expect(messages).toContain('found 5 images and videos');
-      expect(messages).toContain('2 updated · 2 could not be read · 1 without a file');
-      expect(
-        regenerated.lines
-          .filter(it => it.level === 'warn')
-          .map(it => it.message)
-          .sort(),
-      ).toEqual([
-        `damaged.jpg (${damaged}) could not be read`,
-        `damaged.svg (${damagedLogo}) could not be read`,
-        `gone.jpg (${gone}) has no file`,
-      ]);
-      expect(await metadataOf(photo)).toMatchObject({ type: 'image', format: 'jpg', width: 64, height: 48 });
-      expect(await metadataOf(logo)).toMatchObject({ type: 'image', format: 'svg' });
-      // What was known stays: a file that can't be read says nothing about the image.
-      expect(await metadataOf(damaged)).toEqual(known);
-      expect(await metadataOf(gone)).toEqual(known);
-      expect(await metadataOf(terms)).toBeNull();
-    });
-
-    it('replaces lost metadata', async () => {
-      await t.db
-        .update(assets)
-        .set({ metadata: null })
-        .where(and(eq(assets.spaceId, SPACE_A), eq(assets.id, PIC)));
-      const regenerated = await startTask(SPACE_A, { kind: 'asset_regen_metadata' });
-      expect(regenerated.status).toBe('finished');
-      expect(regenerated.lines.map(it => it.message)).toContain('1 updated · 0 could not be read · 0 without a file');
-      const [pic] = await t.db
-        .select()
-        .from(assets)
-        .where(and(eq(assets.spaceId, SPACE_A), eq(assets.id, PIC)));
-      expect(pic.metadata).toMatchObject({ type: 'image', format: 'jpg', width: 64, height: 48 });
-    });
+  it('publishes its progress as events carrying its kind, not as a column', async () => {
+    const publish = vi.spyOn(t.app.get(EventService), 'publish');
+    await importTask(SPACE_A, { progress: 'Fortschritt' });
+    const events = publish.mock.calls.map(([event]) => event);
+    publish.mockRestore();
+    expect(events).toContainEqual(
+      expect.objectContaining({
+        entity: 'tasks',
+        op: 'progress',
+        kind: 'translation_import',
+        progress: expect.objectContaining({ step: 'Writing' }),
+      }),
+    );
+    // Every task and log event says its kind.
+    expect(events.filter(it => it.entity === 'tasks' || it.entity === 'task_logs').every(it => it.kind === 'translation_import')).toBe(
+      true,
+    );
   });
 
   describe('translations', () => {
@@ -371,8 +281,8 @@ describe('task worker: queue', () => {
 
   it('hands each task to exactly one claimant, oldest first', async () => {
     await t.db.insert(tasks).values([
-      { id: Q.older, spaceId: SPACE_S, kind: 'asset_regen_metadata', status: 'queued', createdAt: new Date('2026-01-01') },
-      { id: Q.newer, spaceId: SPACE_T, kind: 'asset_regen_metadata', status: 'queued', createdAt: new Date('2026-01-02') },
+      { id: Q.older, spaceId: SPACE_S, kind: 'translation_import', status: 'queued', createdAt: new Date('2026-01-01') },
+      { id: Q.newer, spaceId: SPACE_T, kind: 'translation_import', status: 'queued', createdAt: new Date('2026-01-02') },
     ]);
     const worker = t.app.get(TaskWorker);
     const claims = await Promise.all([worker.claim(), worker.claim(), worker.claim()]);
@@ -385,9 +295,9 @@ describe('task worker: queue', () => {
 
   it('never claims a second task of a space while one runs; another space goes ahead', async () => {
     await t.db.insert(tasks).values([
-      { id: newUuid(), spaceId: SPACE_S, kind: 'asset_regen_metadata', status: 'in_progress', lockedBy: 'other', heartbeatAt: new Date() },
-      { id: newUuid(), spaceId: SPACE_S, kind: 'asset_regen_metadata', status: 'queued', createdAt: new Date('2026-01-01') },
-      { id: newUuid(), spaceId: SPACE_T, kind: 'asset_regen_metadata', status: 'queued', createdAt: new Date('2026-01-02') },
+      { id: newUuid(), spaceId: SPACE_S, kind: 'translation_import', status: 'in_progress', lockedBy: 'other', heartbeatAt: new Date() },
+      { id: newUuid(), spaceId: SPACE_S, kind: 'translation_import', status: 'queued', createdAt: new Date('2026-01-01') },
+      { id: newUuid(), spaceId: SPACE_T, kind: 'translation_import', status: 'queued', createdAt: new Date('2026-01-02') },
     ]);
     const worker = t.app.get(TaskWorker);
     expect((await worker.claim())?.spaceId).toBe(SPACE_T);
@@ -397,8 +307,8 @@ describe('task worker: queue', () => {
 
   it('two simultaneous claimants of one space: one gets a task, the other nothing', async () => {
     await t.db.insert(tasks).values([
-      { id: newUuid(), spaceId: SPACE_U, kind: 'asset_regen_metadata', status: 'queued', createdAt: new Date('2026-01-01') },
-      { id: newUuid(), spaceId: SPACE_U, kind: 'asset_regen_metadata', status: 'queued', createdAt: new Date('2026-01-02') },
+      { id: newUuid(), spaceId: SPACE_U, kind: 'translation_import', status: 'queued', createdAt: new Date('2026-01-01') },
+      { id: newUuid(), spaceId: SPACE_U, kind: 'translation_import', status: 'queued', createdAt: new Date('2026-01-02') },
     ]);
     const worker = t.app.get(TaskWorker);
     const claims = await Promise.all([worker.claim(), worker.claim()]);
@@ -413,7 +323,7 @@ describe('task worker: queue', () => {
       {
         id: gone,
         spaceId: SPACE_T,
-        kind: 'asset_regen_metadata',
+        kind: 'translation_import',
         status: 'in_progress',
         lockedBy: 'gone',
         heartbeatAt: new Date(Date.now() - 6 * 60_000),
@@ -421,7 +331,7 @@ describe('task worker: queue', () => {
       {
         id: alive,
         spaceId: SPACE_U,
-        kind: 'asset_regen_metadata',
+        kind: 'translation_import',
         status: 'in_progress',
         lockedBy: 'alive',
         heartbeatAt: new Date(Date.now() - 6 * 60_000),
@@ -440,12 +350,12 @@ describe('task worker: queue', () => {
       {
         id: Q.stuck,
         spaceId: SPACE_S,
-        kind: 'asset_regen_metadata',
+        kind: 'translation_import',
         status: 'in_progress',
         lockedBy: 'gone',
         heartbeatAt: new Date(Date.now() - STALE_AFTER_MS - 1000),
       },
-      { id: Q.running, spaceId: SPACE_V, kind: 'asset_regen_metadata', status: 'in_progress', lockedBy: 'alive', heartbeatAt: new Date() },
+      { id: Q.running, spaceId: SPACE_V, kind: 'translation_import', status: 'in_progress', lockedBy: 'alive', heartbeatAt: new Date() },
     ]);
     await t.app.get(TaskWorker).failStale();
     const [stuck] = await t.db.select().from(tasks).where(eq(tasks.id, Q.stuck));
@@ -460,7 +370,7 @@ describe('task worker: queue', () => {
   it('a claimed task has started_at and a heartbeat; a finished one finished_at and no lock', async () => {
     await clear();
     const id = newUuid();
-    await t.db.insert(tasks).values({ id, spaceId: SPACE_V, kind: 'asset_regen_metadata', status: 'queued' });
+    await t.db.insert(tasks).values({ id, spaceId: SPACE_V, kind: 'translation_import', status: 'queued' });
     const worker = t.app.get(TaskWorker);
     const claimed = await worker.claim();
     expect(claimed).toMatchObject({ id, status: 'in_progress', lockedBy: worker.workerId });

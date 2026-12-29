@@ -80,13 +80,12 @@ test.describe('Space → Tasks', () => {
     await api.addLocale(space.id, 'de');
     await api.createTranslation(space.id, { key: 'greeting', locales: { en: 'Hello' } });
     await endedImport(api, space.id, 'de.json', { greeting: 'Hallo' });
-    await ended(api, space.id, { kind: 'asset_regen_metadata' });
     await ended(api, space.id, {
       kind: 'translation_translate',
       params: { type: 'translation-translate', sourceLocale: 'en', targetLocale: 'de', overwrite: false },
     });
 
-    // Translate Locale and Regenerate Asset Metadata show only while they run, on Translations and Assets.
+    // Translate Locale shows only while it runs, on Translations.
     await expectKinds(page, space.id, ['Translation Import']);
     const developer = await signInAs(await createUser({ role: 'developer' }));
     await expectKinds(developer, space.id, ['Translation Import']);

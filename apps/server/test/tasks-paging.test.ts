@@ -17,13 +17,12 @@ describe('app API: tasks, one page at a time', () => {
     t = await createTestApp();
     admin = api(t, await userWithAccess(t, 'admin@example.com', { role: 'admin' }));
     for (const id of [SPACE_A, SPACE_B]) await insertSpace(t.db, { id, name: id, locales: [{ id: 'en', name: 'English' }] });
-    // 25 finished or failed tasks (none for the worker to pick up), two per minute (created at ties), three kinds; a
+    // 25 finished or failed tasks (none for the worker to pick up), two per minute (created at ties), two kinds; a
     // file names to search; one task in space B.
-    const kinds = ['translation_import', 'translation_translate', 'asset_regen_metadata'] as const;
     const rows = Array.from({ length: 25 }, (_, i) => ({
       id: newUuid(),
       spaceId: SPACE_A,
-      kind: kinds[i % 3],
+      kind: i % 3 === 1 ? ('translation_translate' as const) : ('translation_import' as const),
       status: i % 4 === 0 ? ('error' as const) : ('finished' as const),
       file: i === 7 ? { name: 'Blog-Backup.json', size: 10 } : i === 12 ? { name: 'the-backup-failed.json', size: 2 } : null,
       createdAt: new Date(Date.UTC(2026, 0, 1, 0, Math.floor(i / 2))),
@@ -71,13 +70,13 @@ describe('app API: tasks, one page at a time', () => {
 
   it('filters by one kind or status, or several (the parameter repeated)', async () => {
     expect((await list('?kind=translation_translate')).total).toBe(8);
-    expect((await list('?kind=translation_translate&kind=asset_regen_metadata')).total).toBe(16);
+    expect((await list('?kind=translation_translate&kind=translation_import')).total).toBe(25);
     expect((await list('?status=error')).total).toBe(7);
     expect((await list('?status=error&status=finished&kind=translation_import')).items.every(it => it.kind === 'translation_import')).toBe(
       true,
     );
     expect((await list('?status=error&kind=translation_import')).items.map(it => [it.kind, it.status])).toEqual(
-      Array.from({ length: 3 }, () => ['translation_import', 'error']),
+      Array.from({ length: 5 }, () => ['translation_import', 'error']),
     );
   });
 

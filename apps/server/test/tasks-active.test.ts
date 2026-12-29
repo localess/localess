@@ -33,7 +33,7 @@ describe('app API: active tasks, for every role', () => {
         createdAt: new Date('2026-01-01'),
         startedAt: new Date('2026-01-01'),
       },
-      { id: queued, spaceId: S1, kind: 'asset_regen_metadata', status: 'queued', createdAt: new Date('2026-01-02') },
+      { id: queued, spaceId: S1, kind: 'translation_translate', status: 'queued', createdAt: new Date('2026-01-02') },
       { id: newUuid(), spaceId: S1, kind: 'translation_import', status: 'finished', createdAt: new Date('2026-01-03') },
       { id: newUuid(), spaceId: S1, kind: 'translation_import', status: 'error', createdAt: new Date('2026-01-04') },
     ]);
@@ -51,8 +51,9 @@ describe('app API: active tasks, for every role', () => {
   });
 
   it('filters by kind', async () => {
-    const response = await editor.get(`${base}?kind=translation_import&kind=translation_translate`);
-    expect(response.json<{ id: string }[]>().map(it => it.id)).toEqual([running]);
+    const ids = async (query: string) => (await editor.get(`${base}${query}`)).json<{ id: string }[]>().map(it => it.id);
+    expect(await ids('?kind=translation_import')).toEqual([running]);
+    expect(await ids('?kind=translation_import&kind=translation_translate')).toEqual([running, queued]);
   });
 
   it('leaves the file out: reading it stays with the roles of its kind', async () => {

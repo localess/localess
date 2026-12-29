@@ -228,7 +228,7 @@ Detailed documentation lives in `docs/`. Read the relevant file when working on 
 | Dashboard | [docs/features/spaces/dashboard.md](docs/features/spaces/dashboard.md) | `features/spaces/dashboard/` |
 | Translations | [docs/features/spaces/translations.md](docs/features/spaces/translations.md) | `features/spaces/translations/` |
 | Contents | [docs/features/spaces/contents.md](docs/features/spaces/contents.md) | `features/spaces/contents/` |
-| Assets | [docs/features/spaces/assets.md](docs/features/spaces/assets.md) | `features/spaces/assets/` |
+| Assets (metadata extraction: raise `ASSET_METADATA_VERSION` when it changes) | [docs/features/spaces/assets.md](docs/features/spaces/assets.md) | `features/spaces/assets/`, `asset-metadata.service.ts` |
 | Schemas | [docs/features/spaces/schemas.md](docs/features/spaces/schemas.md) | `features/spaces/schemas/` |
 | Tasks | [docs/features/spaces/tasks.md](docs/features/spaces/tasks.md) | `features/spaces/tasks/` |
 | Space Settings | [docs/features/spaces/settings.md](docs/features/spaces/settings.md) | `features/spaces/settings/` |

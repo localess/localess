@@ -1,7 +1,6 @@
 import { Injectable } from '@nestjs/common';
 
 import type { TaskEntity } from '../../../shared/entities/task.entity.js';
-import { AssetTransferService } from '../services/asset-transfer.service.js';
 import { TaskLogService } from '../services/task-log.service.js';
 import { TranslationTransferService } from '../services/translation-transfer.service.js';
 import { TranslationTranslateService } from '../services/translation-translate.service.js';
@@ -15,7 +14,6 @@ import type { TaskProgressReporter } from '../utils/task-progress.js';
 @Injectable()
 export class TaskRunner {
   constructor(
-    private readonly assetTransferService: AssetTransferService,
     private readonly translationTransferService: TranslationTransferService,
     private readonly translationTranslateService: TranslationTranslateService,
     private readonly taskLogService: TaskLogService,
@@ -23,8 +21,6 @@ export class TaskRunner {
 
   async run(task: TaskEntity, progress: TaskProgressReporter): Promise<TaskOutcome> {
     switch (task.kind) {
-      case 'asset_regen_metadata':
-        return this.assetTransferService.regenerateMetadata(task, progress);
       case 'translation_import':
         return this.translationTransferService.import(task, progress);
       case 'translation_translate':

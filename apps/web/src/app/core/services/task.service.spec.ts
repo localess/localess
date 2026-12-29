@@ -59,9 +59,8 @@ describe('TaskService', () => {
     expect((await done).id).toBe('new-task');
   }
 
-  it('creators post the kind, and translate locale its params', async () => {
+  it('translate locale posts its kind and params', async () => {
     const service = setup();
-    await expectTask(service.createAssetRegenerateMetadata('space-1'), { kind: 'asset_regen_metadata' });
     const params = { sourceLocale: 'en', targetLocale: 'de', overwrite: false };
     await expectTask(service.createTranslationTranslate('space-1', params), {
       kind: 'translation_translate',

@@ -48,7 +48,6 @@ describe('app API: tasks, each role sees the kinds it may start', () => {
         params: { type: 'translation-translate', sourceLocale: 'en', targetLocale: 'de', overwrite: false },
         createdAt: new Date('2026-01-03'),
       },
-      { id: newUuid(), spaceId: S1, kind: 'asset_regen_metadata', status: 'finished', createdAt: new Date('2026-01-04') },
     ]);
   });
 
@@ -59,16 +58,13 @@ describe('app API: tasks, each role sees the kinds it may start', () => {
 
   it('each role lists only the kinds it may start', async () => {
     expect(await kinds(editor)).toEqual(['translation_translate']);
-    expect(await kinds(developer)).toEqual(['translation_import', 'translation_translate']);
-    for (const user of [spaceAdmin, admin])
-      expect(await kinds(user)).toEqual(['asset_regen_metadata', 'translation_import', 'translation_translate']);
+    for (const user of [developer, spaceAdmin, admin]) expect(await kinds(user)).toEqual(['translation_import', 'translation_translate']);
   });
 
   it('by the role in the space, not the one in all spaces', async () => {
     expect(await kinds(member)).toEqual(['translation_import', 'translation_translate']);
     expect((await member.get(`${base}/${importTask}`)).statusCode).toBe(200);
     expect((await member.get(`${base}/${importTask}/logs`)).statusCode).toBe(200);
-    expect((await member.post(base, { kind: 'asset_regen_metadata' })).statusCode).toBe(403);
   });
 
   it('counts only those kinds', async () => {
@@ -90,13 +86,6 @@ describe('app API: tasks, each role sees the kinds it may start', () => {
 
   it('a viewer reads no tasks', async () => {
     expect((await viewer.get(base)).statusCode).toBe(403);
-  });
-
-  it('records who started a task', async () => {
-    const created = await spaceAdmin.post(base, { kind: 'asset_regen_metadata' });
-    expect(created.statusCode).toBe(201);
-    expect(created.json().createdBy).toMatchObject({ email: 'space-admin@example.com' });
-    expect((await spaceAdmin.get(`${base}/${created.json().id}`)).json().createdBy).toMatchObject({ email: 'space-admin@example.com' });
   });
 
   it('refuses to delete a task that is queued or running (409), so its space never runs two', async () => {

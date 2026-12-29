@@ -6,7 +6,6 @@ import {
   type TaskActiveQuery,
   type TaskCreate,
   type TaskImportCreate,
-  TaskKind,
   taskKindsFor,
   type TaskPageable,
   type TranslationTranslateParams,
@@ -98,11 +97,11 @@ export class TaskService {
     return { filename: task.file.name, size: object.size, stream: object.stream };
   }
 
-  /** The tasks without an upload: Translate Locale and metadata regeneration. */
+  /** The task without an upload: Translate Locale. */
   async create(spaceId: string, input: TaskCreate, role: UserRole, user: UserEntity): Promise<Task> {
     assertCanManage(role, input.kind);
     await this.requireSpace(spaceId);
-    if (input.kind === TaskKind.TRANSLATION_TRANSLATE) await this.checkTranslate(spaceId, input.params);
+    await this.checkTranslate(spaceId, input.params);
     const id = newUuid();
     await this.taskRepository.create(spaceId, { id, ...input, createdById: user.id });
     return this.findOne(spaceId, id, role);

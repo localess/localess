@@ -27,6 +27,8 @@ export interface NewAssetFile {
   alt: string | null;
   source: string | null;
   metadata: Record<string, unknown> | null;
+  /** The extraction that read it (`ASSET_METADATA_VERSION`); null: not read. */
+  metadataVersion: number | null;
 }
 
 interface WriteResult<T> {
@@ -158,7 +160,7 @@ export class AssetRepository {
   setMissingFile(
     spaceId: string,
     id: string,
-    values: Pick<NewAssetFile, 'originalName' | 'extension' | 'type' | 'size' | 'md5' | 'alt' | 'metadata'>,
+    values: Pick<NewAssetFile, 'originalName' | 'extension' | 'type' | 'size' | 'md5' | 'alt' | 'metadata' | 'metadataVersion'>,
     tx?: Transaction,
   ): Promise<'set' | 'gone' | 'hasFile'> {
     return this.write(spaceId, tx, async t => {

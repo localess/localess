@@ -358,6 +358,9 @@ export const assets = pgTable(
     alt: text('alt'),
     source: text('source'),
     metadata: jsonb('metadata').$type<Record<string, unknown>>(),
+    // ASSET_METADATA_VERSION that read the file; null: never read here. An image or video with an older one is read again
+    // in the background (AssetMetadataRefreshService).
+    metadataVersion: integer('metadata_version'),
     ...timestamps,
   },
   t => [

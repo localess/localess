@@ -189,7 +189,7 @@ The CDN endpoint (`/api/cdn/v1/spaces/:spaceId/assets/:assetId`) supports:
 
 ## Task
 
-A **Task** is a background job (translation import, Translate Locale, asset metadata regeneration). The `tasks` table is the queue: the server's `TaskWorker` claims the oldest `queued` task and runs it (see [Tasks](features/spaces/tasks.md)).
+A **Task** is a background job (translation import, Translate Locale). The `tasks` table is the queue: the server's `TaskWorker` claims the oldest `queued` task and runs it (see [Tasks](features/spaces/tasks.md)).
 
 ```
 Postgres: tasks (id), task_logs (task_id)

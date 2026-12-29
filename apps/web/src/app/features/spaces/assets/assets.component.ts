@@ -3,8 +3,6 @@ import { ChangeDetectionStrategy, Component, computed, DestroyRef, inject, Injec
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { AssetService } from '@core/services/asset.service';
 import { NotificationService } from '@core/services/notification.service';
-import { TaskService } from '@core/services/task.service';
-import { TaskNotifierService } from '@core/services/task-notifier.service';
 import { UnsplashService } from '@core/services/unsplash.service';
 import { LocalSettingsStore } from '@core/stores/local-settings.store';
 import { SpaceStore } from '@core/stores/space.store';
@@ -14,7 +12,7 @@ import { assetLocation, breadcrumbs } from '@core/utils/folder-tree';
 import { ObjectUtils } from '@core/utils/object-utils.service';
 import { pagedResource } from '@core/utils/paged-resource';
 import { UploadQueue } from '@core/utils/upload-queue';
-import { Asset, AssetFile, AssetFolder, AssetKind, CONTENT_WRITERS, hasRole, TaskKind } from '@localess/shared';
+import { Asset, AssetFile, AssetFolder, AssetKind, CONTENT_WRITERS, hasRole } from '@localess/shared';
 import { UnsplashPhoto } from '@localess/shared';
 import { provideIcons } from '@ng-icons/core';
 import {
@@ -38,13 +36,11 @@ import {
   lucideLayoutList,
   lucideLoaderCircle,
   lucidePencil,
-  lucideRefreshCcwDot,
   lucideTrash,
   lucideUpload,
   lucideUploadCloud,
 } from '@ng-icons/lucide';
 import { tablerBrandUnsplash } from '@ng-icons/tabler-icons';
-import { ActiveTasksComponent } from '@shared/components/active-tasks';
 import { AssetCardComponent } from '@shared/components/asset-card/asset-card.component';
 import {
   CONFIRMATION_DIALOG_CONTENT_CLASS,
@@ -70,7 +66,6 @@ import {
   filePreview as isPreviewableFileType,
 } from '@shared/models/asset.model';
 import { FormatFileSizePipe } from '@shared/pipes/digital-store.pipe';
-import { HasRolePipe } from '@shared/pipes/has-role.pipe';
 import { TimeDurationPipe } from '@shared/pipes/time-duration.pipe';
 import { HlmBadgeImports } from '@spartan-ng/helm/badge';
 import { HlmBreadcrumbImports } from '@spartan-ng/helm/breadcrumb';
@@ -102,7 +97,6 @@ import { MoveDialogComponent, MoveDialogContext, MoveDialogResult } from './move
   imports: [
     AssetCardComponent,
     CommonModule,
-    HasRolePipe,
     FileDragAndDropDirective,
     LlTableImports,
     LlPaginatorImports,
@@ -117,7 +111,6 @@ import { MoveDialogComponent, MoveDialogContext, MoveDialogResult } from './move
     HlmTooltipImports,
     HlmBreadcrumbImports,
     HlmProgressImports,
-    ActiveTasksComponent,
     UploadQueueComponent,
   ],
   providers: [
@@ -132,7 +125,6 @@ import { MoveDialogComponent, MoveDialogContext, MoveDialogResult } from './move
       lucideEllipsisVertical,
       lucideCloudDownload,
       lucideUploadCloud,
-      lucideRefreshCcwDot,
       lucideLayoutGrid,
       lucideLayoutList,
       lucideFolderRoot,
@@ -152,8 +144,6 @@ import { MoveDialogComponent, MoveDialogContext, MoveDialogResult } from './move
 })
 export class AssetsComponent {
   private readonly assetService = inject(AssetService);
-  private readonly taskService = inject(TaskService);
-  private readonly taskNotifier = inject(TaskNotifierService);
   private readonly dialog = inject(HlmDialogService);
   private readonly notificationService = inject(NotificationService);
   private readonly injector = inject(Injector);
@@ -161,9 +151,6 @@ export class AssetsComponent {
 
   // Input
   spaceId = input.required<string>();
-
-  /** The tasks that change the assets shown: told in the action bar while queued or running. */
-  readonly assetTaskKinds: readonly TaskKind[] = [TaskKind.ASSET_REGEN_METADATA];
 
   spaceStore = inject(SpaceStore);
   /** Whether the user may change the assets: a drop, a paste and every button that writes ask it. */
@@ -473,27 +460,6 @@ export class AssetsComponent {
 
   filePreview(type: string): boolean {
     return isPreviewableFileType(type);
-  }
-
-  openRegenerateMetadataDialog(): void {
-    this.dialog
-      .open<ConfirmationDialogResult, ConfirmationDialogContext>(ConfirmationDialogComponent, {
-        context: {
-          title: 'Regenerate Metadata',
-          content:
-            'Reads the size, format, duration and transparency of every image and video again. An asset without an alt text gets the caption in its file, if there is one. This runs in the background, so you can keep working.',
-        },
-        contentClass: CONFIRMATION_DIALOG_CONTENT_CLASS,
-      })
-      .closed$.pipe(
-        take(1),
-        filter(it => it || false),
-        switchMap(() => this.taskService.createAssetRegenerateMetadata(this.spaceId())),
-      )
-      .subscribe({
-        next: task => this.taskNotifier.watch(this.spaceId(), task),
-        error: (err: unknown) => this.notificationService.error(apiErrorMessage(err, 'Metadata can not be regenerated.')),
-      });
   }
 
   /** The asset `Upload file` was chosen for, until the file picker answers. */

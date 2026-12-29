@@ -158,7 +158,7 @@ over HTTPS every response carries HSTS (`infra/http/response-headers.ts`, see
 | Machine translation | `POST /api/app/spaces/:s/translate` (`content` or `items`); whether it is configured: `GET /api/config` (`translate.enabled`) |
 | Assets | `/api/app/spaces/:s/assets` list (paged: folders first; `?parentId=` (absent: root), `?deep=`, `?kind=`, `?fileType=`, `?search=`), `GET …/folders` and `GET …/files` (every folder, every file, light, for `SpaceStore`), `count?kind=`/get, `GET …/:assetId/usage`, `GET …/:assetId/{thumbnail,preview,original,download}` (the bytes), `POST …/folders`, `POST …/files` (multipart, fields before file; an unknown field is a 400), `PUT …/:assetId/file` (the file of an asset imported without it), `PATCH …/:assetId` (rename and/or move: `parentId`, null is the root, as contents), `DELETE …/:assetId`. Every route checks the space first (404 "Space not found"), then the asset (404 "Asset not found"); ids that aren't UUIDs are 404s |
 | Tokens / webhooks | `/api/app/spaces/:s/tokens` (+ `POST …/:id/regenerate`), `POST /api/app/spaces/:s/temporary-tokens` (the caller's token for Links and the JSON items, for an hour, the same until 15 minutes before: content writers), `/api/app/spaces/:s/webhooks` (+ `PATCH …/:id/status`, `GET …/:id/logs`) |
-| Tasks | `/api/app/spaces/:s/tasks` list/get/`logs`/`download` (each role reads the kinds it may start), `GET …/active` (queued and running, every kind for every role), `POST` (Translate Locale, asset metadata), `POST …/import` (multipart), `DELETE` |
+| Tasks | `/api/app/spaces/:s/tasks` list/get/`logs`/`download` (each role reads the kinds it may start), `GET …/active` (queued and running, every kind for every role), `POST` (Translate Locale), `POST …/import` (multipart), `DELETE` |
 | Integrations (admin) | `/api/app/admin/integrations`: `GET`, `PUT/DELETE …/:id`, `PATCH …/:id/enabled`, `POST …/:id/test`, `PUT …/translate-primary` |
 | Misc | `GET /api/app/spaces/:s/plugins/unsplash/{search,random}` |
 
@@ -167,8 +167,8 @@ are part of the same transaction, and webhooks are sent only after it commits.
 
 ## Background tasks
 
-`src/modules/tasks/`: translation import (a key-value JSON into one locale), Translate Locale, and
-asset metadata regeneration ([docs/features/spaces/tasks.md](../../docs/features/spaces/tasks.md)). The `tasks` row is
+`src/modules/tasks/`: translation import (a key-value JSON into one locale) and Translate Locale
+([docs/features/spaces/tasks.md](../../docs/features/spaces/tasks.md)). The `tasks` row is
 the queue: `TaskWorker` claims the oldest queued task of a space with no task in progress (`FOR UPDATE SKIP LOCKED`,
 and a partial unique index stops two instances racing), is woken by `tasks` change events and polls every 30 s, and
 runs `LOCALESS_TASK_CONCURRENCY` tasks at once (default 1). Jobs publish their progress as change events (at

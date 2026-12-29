@@ -31,7 +31,7 @@ Webhooks is a tab of Settings, documented in [webhooks.md](../../webhooks.md).
 ## Common Patterns
 
 - `SpaceStore` is injected in most modules to access the current `selectedSpace` and `selectedSpaceId`
-- A translation import, Translate Locale and Regenerate Metadata create a **Task** — they don't run inline. The screen's action bar shows them while they run ([Tasks](tasks.md)); exporting a locale is a direct download
+- A translation import and Translate Locale create a **Task** — they don't run inline. The screen's action bar shows them while they run ([Tasks](tasks.md)); exporting a locale is a direct download
 - Publishing content/translations writes snapshot rows to Postgres (`content_snapshots` / `translation_snapshots`), which moves the public API's `cv`; see the [Publish Flow](../../publish-flow.md)
 - Lists stay current without manual refresh: services return `liveQuery` Observables that refetch when a matching change event arrives on the space's SSE stream (`GET /api/app/spaces/:spaceId/events`, `ChangeEventsService`)
 - `isFormDirtyGuard` is applied to routed editor components (contents, schemas) to warn on unsaved changes

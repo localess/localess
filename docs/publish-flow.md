@@ -154,5 +154,5 @@ Do not reintroduce them into a response. `stripStorageIds` uses a rest-destructu
 - `apps/server/src/modules/contents/utils/content-extract.ts` — locale extraction (`buildDocumentStorage`)
 - `apps/server/src/modules/contents/services/content-delivery.service.ts` — published/draft document reads, `/links`, link/reference/asset resolution (queries and the draft and `/links` builds in `repositories/content-delivery.repository.ts`)
 - `apps/server/src/modules/translations/services/translation-delivery.service.ts` — published/draft translation reads and the Management API translation actions (the CLI push); `buildTranslationMap` in `utils/translation.utils.ts`
-- `apps/server/src/modules/tasks/services/*-transfer.service.ts` — the translation import (and the metadata regeneration of assets); `repositories/translation-transfer.repository.ts` writes an import in one transaction and drops the snapshots it makes stale
+- `apps/server/src/modules/tasks/services/translation-transfer.service.ts` — the translation import; `repositories/translation-transfer.repository.ts` writes an import in one transaction and drops the snapshots it makes stale
 - `apps/server/src/modules/translations/controllers/translation.management.controller.ts` — translation actions (create, update, delete: the CLI translation push) on the Management API

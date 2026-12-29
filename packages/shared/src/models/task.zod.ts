@@ -28,10 +28,7 @@ export const zTranslationTranslateParams = z.strictObject({
 }) satisfies z.ZodType<TranslationTranslateParams, unknown>;
 
 /** `POST …/tasks`: the tasks without an upload. */
-export const zTaskCreate = z.discriminatedUnion('kind', [
-  z.strictObject({ kind: z.literal(TaskKind.ASSET_REGEN_METADATA) }),
-  z.strictObject({ kind: z.literal(TaskKind.TRANSLATION_TRANSLATE), params: zTranslationTranslateParams }),
-]);
+export const zTaskCreate = z.strictObject({ kind: z.literal(TaskKind.TRANSLATION_TRANSLATE), params: zTranslationTranslateParams });
 export type TaskCreate = z.infer<typeof zTaskCreate>;
 
 /**

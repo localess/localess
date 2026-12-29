@@ -22,19 +22,19 @@ describe('tasks table', () => {
   afterAll(() => t?.close());
 
   it('the partial index refuses a second running task of a space, not one of another space', async () => {
-    await t.db.insert(tasks).values({ id: newUuid(), spaceId: S1, kind: 'asset_regen_metadata', status: 'in_progress' });
+    await t.db.insert(tasks).values({ id: newUuid(), spaceId: S1, kind: 'translation_import', status: 'in_progress' });
     await expect(
-      t.db.insert(tasks).values({ id: newUuid(), spaceId: S1, kind: 'asset_regen_metadata', status: 'in_progress' }),
+      t.db.insert(tasks).values({ id: newUuid(), spaceId: S1, kind: 'translation_import', status: 'in_progress' }),
     ).rejects.toThrow();
-    await t.db.insert(tasks).values({ id: newUuid(), spaceId: S2, kind: 'asset_regen_metadata', status: 'in_progress' });
-    await t.db.insert(tasks).values({ id: newUuid(), spaceId: S1, kind: 'asset_regen_metadata', status: 'queued' });
+    await t.db.insert(tasks).values({ id: newUuid(), spaceId: S2, kind: 'translation_import', status: 'in_progress' });
+    await t.db.insert(tasks).values({ id: newUuid(), spaceId: S1, kind: 'translation_import', status: 'queued' });
   });
 
   it('a task waiting for the worker is QUEUED; the old INITIATED is refused', async () => {
     await expect(
-      t.db.insert(tasks).values({ id: newUuid(), spaceId: S2, kind: 'asset_regen_metadata', status: 'INITIATED' as 'queued' }),
+      t.db.insert(tasks).values({ id: newUuid(), spaceId: S2, kind: 'translation_import', status: 'INITIATED' as 'queued' }),
     ).rejects.toThrow();
-    await t.db.insert(tasks).values({ id: newUuid(), spaceId: S2, kind: 'asset_regen_metadata', status: 'queued' });
+    await t.db.insert(tasks).values({ id: newUuid(), spaceId: S2, kind: 'translation_import', status: 'queued' });
   });
 
   it('answers its params, file, timing and who started it; never the worker lock, the heartbeat or the space', async () => {
@@ -69,9 +69,9 @@ describe('tasks table', () => {
   });
 
   it('refuses the retired kinds', async () => {
-    for (const kind of ['CONTENT_EXPORT', 'schema_export', 'schema_import', 'translation_export']) {
+    for (const kind of ['CONTENT_EXPORT', 'schema_export', 'schema_import', 'translation_export', 'asset_regen_metadata']) {
       await expect(
-        t.db.insert(tasks).values({ id: newUuid(), spaceId: S2, kind: kind as 'asset_regen_metadata', status: 'queued' }),
+        t.db.insert(tasks).values({ id: newUuid(), spaceId: S2, kind: kind as 'translation_import', status: 'queued' }),
         kind,
       ).rejects.toThrow();
     }
@@ -81,7 +81,7 @@ describe('tasks table', () => {
     const other = newUuid();
     const id = newUuid();
     await t.db.insert(users).values({ id: other, email: 'gone@example.com' });
-    await t.db.insert(tasks).values({ id, spaceId: S2, kind: 'asset_regen_metadata', status: 'finished', createdById: other });
+    await t.db.insert(tasks).values({ id, spaceId: S2, kind: 'translation_import', status: 'finished', createdById: other });
     await t.db.delete(users).where(eq(users.id, other));
     const row = await t.db.query.tasks.findFirst({ where: eq(tasks.id, id), with: { createdBy: true } });
     expect(row?.createdById).toBeNull();

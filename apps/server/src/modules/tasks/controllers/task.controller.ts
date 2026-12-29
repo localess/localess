@@ -76,7 +76,7 @@ export class TaskController {
       .send(stream);
   }
 
-  /** Translate Locale and metadata regeneration: `{ kind, params? }`. */
+  /** Translate Locale: `{ kind, params }`. */
   @Post()
   @RequireRole(CONTENT_WRITERS)
   create(

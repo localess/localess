@@ -60,7 +60,8 @@ Each role does everything the one before it does.
 | Create and delete spaces, user accounts, integrations, Firebase import | | | | | ✓ |
 
 The zip exports and imports of translations and schemas are gone since (2026-12-29, [Import / Export](import-export.md)):
-of the import and export rows, one locale of the translations as JSON stays, for the same roles.
+of the import and export rows, one locale of the translations as JSON stays, for the same roles. Regenerating asset metadata is no longer anyone's: the server
+does it by itself ([Assets](../features/spaces/assets.md#metadata)).
 
 What changes for each role:
 

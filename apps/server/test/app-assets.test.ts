@@ -10,6 +10,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { newUuid } from '../src/infra/database/id.js';
 import { assets, contents, storageDeletions } from '../src/infra/database/schema.js';
 import { STORAGE_DRIVER, type StorageDriver } from '../src/infra/storage/storage.driver.js';
+import { ASSET_METADATA_VERSION } from '../src/shared/services/asset-metadata.service.js';
 import { StorageSweeperService } from '../src/shared/services/storage-sweeper.service.js';
 import { S1, UUID_V7 } from './ids.js';
 import { api, createTestApp, insertSpace, multipart, TestApp, userWithAccess, XHR } from './test-app.js';
@@ -150,6 +151,10 @@ describe('app API: assets', () => {
       });
       // The response is the stored asset: there is no in-progress state. The md5 stays on the server (ETags).
       expect(photo).not.toHaveProperty('inProgress');
+      // Which extraction read it stays on the server too.
+      expect(photo).not.toHaveProperty('metadataVersion');
+      const [row] = await t.db.select().from(assets).where(eq(assets.id, photo.id));
+      expect(row.metadataVersion).toBe(ASSET_METADATA_VERSION);
       expect(photo).not.toHaveProperty('md5');
     });
 

@@ -3,7 +3,7 @@ import type { SpaceSelect } from './space.entity.js';
 import type { TaskLogSelect } from './task-log.entity.js';
 import type { UserSelect } from './user.entity.js';
 
-/** An export, import or metadata task (the queue the task worker claims from). A `tasks` row. */
+/** A background task: a translation import or Translate Locale (the queue the task worker claims from). A `tasks` row. */
 export type TaskEntity = typeof tasks.$inferSelect;
 /** A `tasks` row to insert (defaults left out). */
 export type TaskInsertEntity = typeof tasks.$inferInsert;
