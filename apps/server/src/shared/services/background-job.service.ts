@@ -103,6 +103,7 @@ export class BackgroundJobService implements OnApplicationBootstrap, BeforeAppli
     } finally {
       clearInterval(postpone);
     }
-    await this.backgroundJobRepository.finish(job.name, this.instance, failure);
+    // Stopped in the middle: the next server to start goes on at once. One that runs on request may be up for minutes only.
+    await this.backgroundJobRepository.finish(job.name, this.instance, failure, this.stopping.signal.aborted);
   }
 }

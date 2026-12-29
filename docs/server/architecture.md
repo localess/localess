@@ -174,8 +174,9 @@ stays technical (database connection, storage drivers, events, HTTP plumbing) an
 - **The first one gets it.** The job's row in `background_jobs` holds `next_run_at`. Every instance waits for that moment; the
   first one there moves it an hour ahead, in one statement, and runs the job. The others find the new time and wait for it. A
   server that starts runs only what is due.
-- **A run that takes long** moves `next_run_at` an hour from now every 10 minutes, so no other starts beside it. One that crashed
-  doesn't: the job simply runs again when its hour is over.
+- **A run that takes long** moves `next_run_at` an hour from now every 10 minutes, so no other starts beside it. One cut off by a
+  stopping server makes the job due at once, so the next start goes on (a server that runs on request may be up for minutes only).
+  After a crash the job runs again when its hour is over.
 - **The row tells how it went:** `last_started_at`, `last_finished_at`, `last_error`. Started after it finished: it runs, or was cut
   off.
 - **A container frozen for over an hour in the middle of a run** may wake up beside the next one (its `signal` is aborted then), so a

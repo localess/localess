@@ -33,11 +33,14 @@ export class BackgroundJobRepository {
     return rows.length > 0;
   }
 
-  /** The run is over, with its error when it failed; nothing when another instance has claimed one meanwhile. */
-  async finish(name: string, instance: string, error: string | null): Promise<void> {
+  /**
+   * The run is over, with its error when it failed; `cutOff`: before its work was done, so the job is due again. Nothing when
+   * another instance has claimed a run meanwhile.
+   */
+  async finish(name: string, instance: string, error: string | null, cutOff: boolean): Promise<void> {
     await this.db
       .update(backgroundJobs)
-      .set({ lastFinishedAt: sql`now()`, lastError: error })
+      .set({ lastFinishedAt: sql`now()`, lastError: error, ...(cutOff ? { nextRunAt: sql`now()` } : {}) })
       .where(this.claimedBy(name, instance));
   }
 

@@ -173,7 +173,7 @@ describe('background jobs', () => {
     await vi.waitFor(() => expect(run).toHaveBeenCalledOnce(), { timeout: 3000 });
   });
 
-  it('a stopping server tells its job, waits for it, and starts none', async () => {
+  it('a stopping server tells its job and waits for it; the next server to start goes on at once', async () => {
     const work = held();
     const a = instance('stopping', work.run);
     a.onApplicationBootstrap();
@@ -187,6 +187,16 @@ describe('background jobs', () => {
     work.end();
     await shutdown;
     expect((await row('stopping')).lastFinishedAt).not.toBeNull();
+
+    const rest = vi.fn(() => Promise.resolve());
+    const b = instance('stopping', rest);
+    b.onApplicationBootstrap();
+    await b.whenIdle();
+    expect(rest).toHaveBeenCalledOnce();
+    // That one was not cut off: the job is due in an hour again, also after a stop.
+    b.beforeApplicationShutdown();
+    await b.onApplicationShutdown();
+    expect((await row('stopping')).nextRunAt.getTime()).toBeGreaterThan(Date.now() + HOUR / 2);
   });
 
   it('a name is registered once', () => {
