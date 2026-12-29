@@ -51,7 +51,7 @@ still running 5.0.0, and going back to an older version. Tell your users to relo
 
 ### Upgrade notes
 
-**Next version** (not released yet) changes what each role may do, and adds roles per space. Migration `0002`
+**5.2.0** changes what each role may do, and adds roles per space. Migration `0002`
 applies on boot. Nobody gets access to a space they could not open before; some people can do **less** until you change their role, so
 go through Admin → Users before or right after the upgrade:
 

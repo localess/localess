@@ -9,6 +9,44 @@ import { WhatsNewRelease } from './whats-new.model';
  */
 export const WHATS_NEW: WhatsNewRelease[] = [
   {
+    version: '5.2.0',
+    date: '2026-12-29',
+    description:
+      'You decide who may work in which space, with a role for each one. Some roles can do less than before, so admins should check Admin → Users after the update.',
+    items: [
+      {
+        label: 'new',
+        title: 'Roles for each space',
+        description:
+          'Give someone a role in a single space, in all of them, or both: the higher one applies. People no longer see the spaces they have no role in. Find it in Space Settings → Members and in Admin → Users.',
+      },
+      {
+        label: 'new',
+        title: 'Space Admin',
+        description:
+          'A Space Admin manages the settings, members, locales, tokens and webhooks of a space without being an admin of everything. Developers no longer manage these.',
+      },
+      {
+        label: 'improved',
+        title: 'Clearer roles',
+        description:
+          'The Translator role is gone: translators are now viewers until an admin makes them editors. Importing and exporting translations is for developers, and viewers can open documents, translations and assets without changing them.',
+      },
+      {
+        label: 'improved',
+        title: 'Preview links for editors',
+        description:
+          'Editors can now open Links, Draft JSON and Published JSON. These links stop working within the hour, so open them again from the app instead of saving them.',
+      },
+      {
+        label: 'improved',
+        title: 'Tokens and webhooks',
+        description:
+          'Access Tokens shows who created each token, and webhooks have moved to Space Settings. A new space starts without tokens: create one when you connect a website.',
+      },
+    ],
+  },
+  {
     version: '5.1.0',
     date: '2026-12-28',
     description: 'You decide when to reload after an update, and Localess is easier to run on Google Cloud, AWS and Cloudflare.',

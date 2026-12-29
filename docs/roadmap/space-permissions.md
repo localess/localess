@@ -1,6 +1,6 @@
 # Space permissions: a role per space (done)
 
-> Status: all five [phases](#phases) built, 2026-12-28; not released yet. "Today" below is what it was before phase 1. Decided since: the member list shows everyone with
+> Status: all five [phases](#phases) built, 2026-12-28; released in 5.2.0. "Today" below is what it was before phase 1. Decided since: the member list shows everyone with
 > access, admins and others with a global role included; the two roles are called **global role** and **space role**.
 > Related: [User Roles](../frontend-permissions.md) ·
 > [Admin → Users](../features/admin/admin-users.md) · [Space Settings](../features/spaces/settings.md) ·
