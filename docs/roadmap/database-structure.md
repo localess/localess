@@ -52,7 +52,7 @@ webhook_logs (id PK, webhook_id → webhooks CASCADE): event (CHECK), url, statu
 
 | Column / rule | Decision |
 |---|---|
-| `webhook_logs` retention | **Deleted after `LOCALESS_WEBHOOK_LOG_DAYS`** (30 by default) by `WebhookLogCleanupService`, every hour. |
+| `webhook_logs` retention | **Deleted after `LOCALESS_WEBHOOK_LOG_DAYS`** (30 by default) by `WebhookLogCleanupService`, once a day. |
 | Logs listing | **Paged on the server**, newest first, filtered by `event`, `status` and `search` ([Pagination](../server/pagination.md)). |
 | `webhook_logs.event` | **CHECK** of the known events, like `status` and `error_type`. |
 | `webhook_logs.data` | Typed `WebhookPayloadData` (only the dispatcher writes it). |
@@ -268,7 +268,7 @@ background_jobs (name PK, next_run_at, claimed_by, last_started_at, last_finishe
 ```
 
 One row per job the server starts by itself (clean-ups, reading asset metadata again), written at its first run. The
-first instance to move `next_run_at` an hour ahead runs the job, so it runs once an hour over all instances; the row also says how
+first instance to move `next_run_at` ahead by the job's interval (an hour, a day for the webhook logs) runs the job, so it runs once over all instances; the row also says how
 the last run went ([Background jobs](../server/architecture.md#background-jobs)). Not a queue: what users start is not in it.
 
 ## Storage deletions

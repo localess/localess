@@ -5,10 +5,13 @@ import { BackgroundJobRepository } from '../repositories/background-job.reposito
 import { errorMessage } from '../utils/error-message.js';
 
 const MINUTE = 60 * 1000;
+const HOUR = 60 * MINUTE;
 
 export interface BackgroundJob {
   /** Its row in `background_jobs`. Renamed, it is another job. */
   name: string;
+  /** From the start of one run to the next, over all instances; an hour unless set. */
+  everyMs?: number;
   /**
    * One run. It stops soon after `signal` aborts: the server is stopping, or another instance has claimed a run. What it
    * throws is logged and stored as the job's last error; the next run comes all the same.
@@ -17,9 +20,9 @@ export interface BackgroundJob {
 }
 
 /**
- * The jobs the server starts by itself (docs/server/architecture.md#background-jobs), each once an hour over all instances
- * that share the database. `background_jobs.next_run_at` says when a job is due. Every instance waits for that moment; the
- * first one there claims the run by moving `next_run_at` an hour ahead, and the others wait for the new time.
+ * The jobs the server starts by itself (docs/server/architecture.md#background-jobs), each once an hour (or in its own
+ * interval) over all instances that share the database. `background_jobs.next_run_at` says when a job is due. Every instance waits for that moment; the
+ * first one there claims the run by moving `next_run_at` ahead, and the others wait for the new time.
  */
 @Injectable()
 export class BackgroundJobService implements OnApplicationBootstrap, BeforeApplicationShutdown, OnApplicationShutdown {
@@ -30,9 +33,7 @@ export class BackgroundJobService implements OnApplicationBootstrap, BeforeAppli
   private readonly running = new Map<string, Promise<void>>();
   private readonly timers = new Map<string, NodeJS.Timeout>();
   private readonly stopping = new AbortController();
-  /** Shorter in tests. */
-  everyMs = 60 * MINUTE;
-  /** A run that takes longer moves the next one on this often, so it never starts beside this one. */
+  /** A run that takes longer moves the next one on this often, so it never starts beside this one. Shorter in tests. */
   postponeMs = 10 * MINUTE;
 
   constructor(private readonly backgroundJobRepository: BackgroundJobRepository) {}
@@ -80,14 +81,14 @@ export class BackgroundJobService implements OnApplicationBootstrap, BeforeAppli
 
   /** How long until the job is due again. */
   private async runIfDue(job: BackgroundJob): Promise<number> {
-    if (await this.backgroundJobRepository.claim(job.name, this.instance, this.everyMs)) await this.run(job);
+    if (await this.backgroundJobRepository.claim(job.name, this.instance, everyMs(job))) await this.run(job);
     return this.backgroundJobRepository.findDueIn(job.name);
   }
 
   private async run(job: BackgroundJob): Promise<void> {
     const lost = new AbortController();
     const postpone = setInterval(() => {
-      this.backgroundJobRepository.postpone(job.name, this.instance, this.everyMs).then(
+      this.backgroundJobRepository.postpone(job.name, this.instance, everyMs(job)).then(
         claimed => {
           if (!claimed) lost.abort();
         },
@@ -107,3 +108,5 @@ export class BackgroundJobService implements OnApplicationBootstrap, BeforeAppli
     await this.backgroundJobRepository.finish(job.name, this.instance, failure, this.stopping.signal.aborted);
   }
 }
+
+const everyMs = (job: BackgroundJob): number => job.everyMs ?? HOUR;

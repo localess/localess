@@ -169,25 +169,25 @@ stays technical (database connection, storage drivers, events, HTTP plumbing) an
   }
   ```
 
-  It runs once an hour on every install, without a setting, and **on one instance**, however many there are. The service does the
+  It runs once an hour (or every `everyMs`, when the job sets one) on every install, without a setting, and **on one instance**, however many there are. The service does the
   rest: the time, the claim, the errors, the shutdown. A long run checks `signal.aborted` between two pieces of work and stops.
 - **The first one gets it.** The job's row in `background_jobs` holds `next_run_at`. Every instance waits for that moment; the
-  first one there moves it an hour ahead, in one statement, and runs the job. The others find the new time and wait for it. A
+  first one there moves it ahead by the interval, in one statement, and runs the job. The others find the new time and wait for it. A
   server that starts runs only what is due.
-- **A run that takes long** moves `next_run_at` an hour from now every 10 minutes, so no other starts beside it. One cut off by a
+- **A run that takes long** moves `next_run_at` on every 10 minutes, so no other starts beside it. One cut off by a
   stopping server makes the job due at once, so the next start goes on (a server that runs on request may be up for minutes only).
-  After a crash the job runs again when its hour is over.
+  After a crash the job runs again at its next time.
 - **The row tells how it went:** `last_started_at`, `last_finished_at`, `last_error`. Started after it finished: it runs, or was cut
   off.
-- **A container frozen for over an hour in the middle of a run** may wake up beside the next one (its `signal` is aborted then), so a
+- **A container frozen in the middle of a run until the next one** may wake up beside the next one (its `signal` is aborted then), so a
   run must do no harm in that moment: delete what is older than, lock each row it takes, or write the same result twice.
 
-| Job | What it does |
-|---|---|
-| `auth-cleanup` | Deletes expired sessions, reset links and temporary tokens |
-| `webhook-log-cleanup` | Deletes webhook logs older than `LOCALESS_WEBHOOK_LOG_DAYS` |
-| `storage-sweep` | Deletes the stored files still queued in `storage_deletions` |
-| `asset-metadata-refresh` | Reads images and videos again whose metadata an older version read |
+| Job | Every | What it does |
+|---|---|---|
+| `auth-cleanup` | Hour | Deletes expired sessions, reset links and temporary tokens |
+| `webhook-log-cleanup` | Day | Deletes webhook logs older than `LOCALESS_WEBHOOK_LOG_DAYS` |
+| `storage-sweep` | Hour | Deletes the stored files still queued in `storage_deletions` |
+| `asset-metadata-refresh` | Hour | Reads images and videos again whose metadata an older version read |
 
 - **Work that is a queue of rows** keeps its own table, taken row by row with `FOR UPDATE SKIP LOCKED`, so several instances can share
   it. `StorageSweeperService` does both: a delete sweeps at once, on the instance that served it, without asking for the job;

@@ -397,7 +397,7 @@ export const storageDeletions = pgTable(
 
 /**
  * The jobs the server starts by itself, a row each, written at the first run (shared/services/background-job.service.ts).
- * An instance claims a run by moving `next_run_at` an hour ahead: the first one gets it, the others wait for the new time.
+ * An instance claims a run by moving `next_run_at` ahead by the job's interval: the first one gets it, the others wait for the new time.
  */
 export const backgroundJobs = pgTable('background_jobs', {
   name: text('name').primaryKey(),

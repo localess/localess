@@ -7,8 +7,9 @@ import { type BackgroundJob, BackgroundJobService } from '../src/shared/services
 import { createSecondInstance, createTestApp, type TestApp } from './test-app.js';
 
 const HOUR = 60 * 60 * 1000;
+const DAY = 24 * HOUR;
 
-/** The jobs the server starts by itself run once an hour over all instances (`background_jobs`). */
+/** The jobs the server starts by itself run once in their interval over all instances (`background_jobs`). */
 describe('background jobs', () => {
   let t: TestApp;
   const instances: BackgroundJobService[] = [];
@@ -31,9 +32,9 @@ describe('background jobs', () => {
   afterAll(() => t?.close());
 
   /** Another server on the same database, with this one job; started by `onApplicationBootstrap()`. */
-  function instance(name: string, run: BackgroundJob['run']): BackgroundJobService {
+  function instance(name: string, run: BackgroundJob['run'], everyMs?: number): BackgroundJobService {
     const service = new BackgroundJobService(t.app.get(BackgroundJobRepository));
-    service.register({ name, run });
+    service.register({ name, run, everyMs });
     instances.push(service);
     return service;
   }
@@ -62,14 +63,14 @@ describe('background jobs', () => {
     return { run, started, end, signals };
   }
 
-  it('every job of the server ran at its first start, and is due again in an hour: another server leaves them', async () => {
+  it('every job of the server ran at its first start, and is due again in an hour, the webhook logs in a day: another server leaves them', async () => {
     const jobs = () => t.db.select().from(backgroundJobs).orderBy(backgroundJobs.name);
     const before = await jobs();
     expect(before.map(it => it.name)).toEqual(['asset-metadata-refresh', 'auth-cleanup', 'storage-sweep', 'webhook-log-cleanup']);
     for (const it of before) {
       expect(it.lastError).toBeNull();
       expect(it.lastFinishedAt!.getTime()).toBeGreaterThanOrEqual(it.lastStartedAt.getTime());
-      expect(it.nextRunAt.getTime() - it.lastStartedAt.getTime()).toBe(HOUR);
+      expect(it.nextRunAt.getTime() - it.lastStartedAt.getTime()).toBe(it.name === 'webhook-log-cleanup' ? DAY : HOUR);
     }
 
     const other = await createSecondInstance(t);
@@ -87,11 +88,8 @@ describe('background jobs', () => {
 
   it('when the job is due again, one of the waiting instances runs it', async () => {
     const run = vi.fn(() => Promise.resolve());
-    const all = Array.from({ length: 5 }, () => instance('hourly', run));
-    for (const it of all) {
-      it.everyMs = 1200;
-      it.onApplicationBootstrap();
-    }
+    const all = Array.from({ length: 5 }, () => instance('hourly', run, 1200));
+    for (const it of all) it.onApplicationBootstrap();
     await Promise.all(all.map(it => it.whenIdle()));
     expect(run).toHaveBeenCalledOnce();
     await vi.waitFor(() => expect(run).toHaveBeenCalledTimes(2), { timeout: 3000 });
@@ -118,8 +116,8 @@ describe('background jobs', () => {
 
   it('a run longer than the hour moves the next one on, so no other starts beside it', async () => {
     const work = held();
-    const a = instance('long', work.run);
-    Object.assign(a, { everyMs: 400, postponeMs: 50 });
+    const a = instance('long', work.run, 400);
+    a.postponeMs = 50;
     a.onApplicationBootstrap();
     await work.started;
     const { lastStartedAt } = await row('long');

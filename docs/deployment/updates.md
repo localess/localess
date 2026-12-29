@@ -70,7 +70,7 @@ gone**. Migration `0003` applies on boot.
   bucket, each of those files is downloaded once.
 - **Translate Locale** saves its translations step by step while the tab stays open, and can be cancelled.
 - **`LOCALESS_TASK_WORKER` and `LOCALESS_TASK_CONCURRENCY`** do nothing any more: remove them. The little background work that
-  is left needs no setting: each job runs once an hour, on one instance.
+  is left needs no setting: each job runs on one instance at a time.
 - **Going back** to 5.2.0: restore the backup you took before the upgrade. Without it, 5.2.0 does not start on the upgraded database, unless
   `LOCALESS_TASK_WORKER=false` is set; it then runs without its imports, exports, Tasks page, Regenerate Metadata and
   Translate Locale.

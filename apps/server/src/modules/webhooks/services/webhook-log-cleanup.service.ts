@@ -9,7 +9,7 @@ const DAY = 24 * HOUR;
 
 /**
  * Deletes webhook delivery logs older than `LOCALESS_WEBHOOK_LOG_DAYS` (30 by default): one row is written per
- * delivery, so without this they grow forever. A background job.
+ * delivery, so without this they grow forever. A background job, once a day: the setting counts days.
  */
 @Injectable()
 export class WebhookLogCleanupService implements OnModuleInit {
@@ -20,7 +20,7 @@ export class WebhookLogCleanupService implements OnModuleInit {
   ) {}
 
   onModuleInit(): void {
-    this.backgroundJobService.register({ name: 'webhook-log-cleanup', run: () => this.cleanup() });
+    this.backgroundJobService.register({ name: 'webhook-log-cleanup', everyMs: DAY, run: () => this.cleanup() });
   }
 
   async cleanup(): Promise<void> {
