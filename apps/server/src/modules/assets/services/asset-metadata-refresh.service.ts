@@ -10,10 +10,17 @@ import { errorMessage } from '../../../shared/utils/error-message.js';
 import { type AssetCursor, AssetMetadataRepository } from '../repositories/asset-metadata.repository.js';
 import { originalKey } from '../utils/storage-keys.js';
 
-/** A file that could not be tried is left alone after this many runs, until a restart: each try may download it. */
+/** A file that could not be read this often keeps the metadata it has until the next version: each try may download it. */
 const MAX_TRIES = 3;
-/** So many failures in a row are not the files' fault: the run stops, and the next one starts over. */
+/** So many failures in a row may not be the files' fault: the run stops, and the next one begins with files not tried yet. */
 const MAX_FAILURES_IN_A_ROW = 5;
+
+interface Reading {
+  /** What the file says. Absent when the asset keeps what it has. */
+  metadata?: Record<string, unknown>;
+  /** The file could not be read: `later` for another try, `forGood` when that was the last one. */
+  failed?: 'later' | 'forGood';
+}
 
 /**
  * Whether the file was really read. A damaged one is no error: it comes back as some other format, without dimensions or
@@ -32,7 +39,6 @@ function isRead(metadata: Record<string, unknown>): boolean {
 @Injectable()
 export class AssetMetadataRefreshService implements OnModuleInit {
   private readonly logger = new Logger(AssetMetadataRefreshService.name);
-  private readonly tries = new Map<string, number>();
 
   constructor(
     @Inject(STORAGE_DRIVER) private readonly storage: StorageDriver,
@@ -47,8 +53,10 @@ export class AssetMetadataRefreshService implements OnModuleInit {
 
   /** One run over every outdated image and video. The file being read when `signal` aborts is finished first. */
   async refresh(signal: AbortSignal): Promise<void> {
-    const counts = { updated: 0, unchanged: 0, kept: 0, failed: 0 };
+    const counts = { updated: 0, unchanged: 0, kept: 0, givenUp: 0, failed: 0 };
     let failures = 0;
+    /** Tried in this run: with one more try they come up again behind the cursor. */
+    const failed = new Set<string>();
     /** The space whose assets changed since its last event: told once the run leaves it. */
     let changed: string | undefined;
     let cursor: AssetCursor | undefined;
@@ -59,20 +67,17 @@ export class AssetMetadataRefreshService implements OnModuleInit {
     try {
       while (!signal.aborted && failures < MAX_FAILURES_IN_A_ROW) {
         const asset = await this.assetMetadataRepository.next(ASSET_METADATA_VERSION, cursor, async it => {
-          if ((this.tries.get(it.id) ?? 0) >= MAX_TRIES) return undefined;
-          let metadata: Record<string, unknown> | null;
-          try {
-            metadata = await this.read(it);
-          } catch (error) {
-            this.logger.warn(`Could not read the file of ${label(it)}, tried again later: ${errorMessage(error)}`);
-            this.tries.set(it.id, (this.tries.get(it.id) ?? 0) + 1);
+          if (failed.has(it.id)) return undefined;
+          const reading = await this.read(it);
+          failures = reading.failed ? failures + 1 : 0;
+          if (reading.failed === 'later') {
+            failed.add(it.id);
             counts.failed++;
-            failures++;
             return undefined;
           }
-          this.tries.delete(it.id);
-          failures = 0;
-          if (!metadata) counts.kept++;
+          const { metadata } = reading;
+          if (reading.failed) counts.givenUp++;
+          else if (!metadata) counts.kept++;
           else if (isDeepStrictEqual(metadata, it.metadata)) counts.unchanged++;
           else {
             if (changed !== it.spaceId) await tell();
@@ -82,30 +87,48 @@ export class AssetMetadataRefreshService implements OnModuleInit {
           return metadata ?? it.metadata;
         });
         if (!asset) break;
-        cursor = { spaceId: asset.spaceId, id: asset.id };
+        cursor = { metadataTries: asset.metadataTries, spaceId: asset.spaceId, id: asset.id };
       }
     } finally {
       await tell();
     }
-    if (counts.updated + counts.unchanged + counts.kept + counts.failed === 0) return;
+    if (Object.values(counts).every(it => it === 0)) return;
     this.logger.log(
       `Asset metadata read again (version ${ASSET_METADATA_VERSION}): ${counts.updated} updated, ${counts.unchanged} unchanged, ` +
-        `${counts.kept} kept (file missing or damaged), ${counts.failed} to try again`,
+        `${counts.kept} kept (file missing or damaged), ${counts.givenUp} given up, ${counts.failed} to try again`,
     );
   }
 
-  /** The file's metadata; null when it is missing or damaged, so the asset keeps what it has. Throws when it could not be tried. */
-  private async read(asset: AssetEntity): Promise<Record<string, unknown> | null> {
+  /** Reads the asset's file. A try is counted before the file is, but not while the storage does not even answer. */
+  private async read(asset: AssetEntity): Promise<Reading> {
     const key = asset.originalName && originalKey(asset.spaceId, asset.id, asset.originalName);
-    if (!key || !(await this.storage.stat(key))) {
-      this.logger.warn(`${label(asset)} has no stored file: its metadata stays as it is`);
-      return null;
+    let stored;
+    try {
+      stored = key && (await this.storage.stat(key));
+    } catch (error) {
+      this.logger.warn(`The storage did not answer for ${label(asset)}, tried again later: ${errorMessage(error)}`);
+      return { failed: 'later' };
     }
-    const { metadata, version } = await this.assetMetadataService.extract(key, asset.type ?? '', asset.alt);
-    if (version === undefined) throw new Error('the metadata could not be extracted');
-    if (metadata && isRead(metadata)) return metadata;
-    this.logger.warn(`${label(asset)} is damaged: its metadata stays as it is`);
-    return null;
+    if (!key || !stored) {
+      this.logger.warn(`${label(asset)} has no stored file: its metadata stays as it is`);
+      return {};
+    }
+    // Already so many: the server went down during the last one.
+    if (asset.metadataTries < MAX_TRIES) {
+      await this.assetMetadataRepository.addTry(asset);
+      const { metadata, version } = await this.assetMetadataService.extract(key, asset.type ?? '', asset.alt);
+      if (version !== undefined) {
+        if (metadata && isRead(metadata)) return { metadata };
+        this.logger.warn(`${label(asset)} is damaged: its metadata stays as it is`);
+        return {};
+      }
+      if (asset.metadataTries + 1 < MAX_TRIES) {
+        this.logger.warn(`Could not read ${label(asset)}, tried again later`);
+        return { failed: 'later' };
+      }
+    }
+    this.logger.warn(`Could not read ${label(asset)} in ${MAX_TRIES} tries: its metadata stays as it is`);
+    return { failed: 'forGood' };
   }
 }
 

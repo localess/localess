@@ -157,6 +157,13 @@
           "primaryKey": false,
           "notNull": false
         },
+        "metadata_tries": {
+          "name": "metadata_tries",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",

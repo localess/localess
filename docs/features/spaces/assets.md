@@ -72,11 +72,14 @@ Every install then reads its images and videos of an older version again by itse
 
 - One file at a time over all instances, nothing on screen; the server log has a line with the counts at the end. A
   run cut off goes on at the next one, and people can edit an asset meanwhile.
-- A damaged or missing file keeps the metadata it has, is named in the log, and waits for the next version. A file that
-  could not be tried (storage out of reach) is tried again by the next run, three times at most until a restart; five of them in a
-  row stop the run.
+- A damaged or missing file keeps the metadata it has, is named in the log, and waits for the next version.
+- **A file that could not be read** (its copy does not fit into the temp folder) is tried again by a later run, three times at
+  most; then it is treated like a damaged one. `assets.metadata_tries` counts the tries in the database, each before it
+  begins, so a restart does not forget them, and a file that takes the server down with it is not tried for ever.
+- Files not tried yet go first and five failures in a row stop the run, so every run gets further. When the storage does not
+  answer, no try is counted.
 - Only the metadata changes: a caption in the file does not become the alt text, which someone may have removed.
-- With a bucket, a new version downloads every image and video once: raise it only for a change worth that.
+- With a bucket, a new version downloads every image and video once (one that cannot be read up to three times): raise it only for a change worth that.
 - Assets from Firebase that came with Firebase's own metadata have no version, so they are read once within an hour of the import.
 
 `asset-metadata.service.test.ts` keeps what each version reads from the sample files in `apps/server/test/fixtures/metadata`: a

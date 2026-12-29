@@ -18,6 +18,7 @@ CREATE TABLE "background_jobs" (
 	"last_error" text
 );--> statement-breakpoint
 ALTER TABLE "assets" ADD COLUMN "metadata_version" integer;--> statement-breakpoint
+ALTER TABLE "assets" ADD COLUMN "metadata_tries" integer DEFAULT 0 NOT NULL;--> statement-breakpoint
 -- Extraction has not changed since 5.0.0: what an upload read is version 1. Not marked, so read once in the background:
 -- assets from Firebase (they may keep the metadata Firebase had read) and those without metadata.
 UPDATE "assets" SET "metadata_version" = 1

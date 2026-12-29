@@ -11,6 +11,7 @@ import { STORAGE_DRIVER, type StorageDriver } from '../src/infra/storage/storage
 import { AssetMetadataRepository } from '../src/modules/assets/repositories/asset-metadata.repository.js';
 import { AssetMetadataRefreshService } from '../src/modules/assets/services/asset-metadata-refresh.service.js';
 import { ASSET_METADATA_VERSION, AssetMetadataService } from '../src/shared/services/asset-metadata.service.js';
+import { BackgroundJobService } from '../src/shared/services/background-job.service.js';
 import { SPACE_A, SPACE_B } from './ids.js';
 import { createSecondInstance, createTestApp, insertSpace, type TestApp } from './test-app.js';
 
@@ -102,34 +103,86 @@ describe('asset metadata read again after its extraction changed', () => {
     expect((await row(id)).metadataVersion).toBeNull();
   });
 
-  it('storage out of reach marks nothing: the run stops after 5 files, the next one starts over', async () => {
+  it('storage out of reach counts against no file: the run stops after 5, the next one starts over', async () => {
     const ids: string[] = [];
     for (let i = 0; i < 7; i++) ids.push(await file(`p${i}.png`, 'image/png', await sample('transparent.png'), { metadata: known }));
     const stat = vi.spyOn(storage, 'stat').mockRejectedValue(new Error('connection refused'));
 
-    await run();
+    // More runs than a file has tries.
+    for (let i = 0; i < 4; i++) await run();
 
-    expect(stat).toHaveBeenCalledTimes(5);
-    for (const id of ids) expect(await row(id)).toMatchObject({ metadata: known, metadataVersion: null });
+    expect(stat).toHaveBeenCalledTimes(4 * 5);
+    for (const id of ids) expect(await row(id)).toMatchObject({ metadata: known, metadataVersion: null, metadataTries: 0 });
     stat.mockRestore();
     await run();
     for (const id of ids) expect(await row(id)).toMatchObject({ metadata: { width: 32 }, metadataVersion: ASSET_METADATA_VERSION });
   });
 
-  it('a file that can never be read does not hold up the others, and is left alone after 3 runs', async () => {
-    const bad = await file('bad.png', 'image/png', await sample('transparent.png'));
-    const good = await file('good.png', 'image/png', await sample('transparent.png'));
+  /** `extract` cannot read these files, as when their copy does not fit into the temp folder. */
+  function unreadable(ids: string[]) {
     const service = t.app.get(AssetMetadataService);
-    const original = service.extract.bind(service);
-    const extract = vi
+    const extract = service.extract.bind(service);
+    const spy = vi
       .spyOn(service, 'extract')
-      .mockImplementation((key, ...rest) => (key.includes(bad) ? Promise.resolve({}) : original(key, ...rest)));
+      .mockImplementation((key, ...rest) => (ids.some(id => key.includes(id)) ? Promise.resolve({}) : extract(key, ...rest)));
+    return { reads: (id: string) => spy.mock.calls.filter(([key]) => key.includes(id)).length };
+  }
 
-    for (let i = 0; i < 4; i++) await run();
+  it('files that can never be read do not hold up the others, and keep what is known after 3 tries, whatever restarts', async () => {
+    const bad: string[] = [];
+    for (let i = 0; i < 7; i++) bad.push(await file(`bad${i}.png`, 'image/png', await sample('transparent.png'), { metadata: known }));
+    const good = await file('good.png', 'image/png', await sample('transparent.png'));
+    const files = unreadable(bad);
+    // Only the database remembers: a server that runs on request starts again for each run.
+    const restarted = () =>
+      run(
+        new AssetMetadataRefreshService(
+          storage,
+          t.app.get(AssetMetadataRepository),
+          t.app.get(AssetMetadataService),
+          t.app.get(BackgroundJobService),
+        ),
+      );
 
-    expect(extract.mock.calls.filter(([key]) => key.includes(bad))).toHaveLength(3);
-    expect((await row(good)).metadataVersion).toBe(ASSET_METADATA_VERSION);
-    expect((await row(bad)).metadataVersion).toBeNull();
+    await restarted();
+    expect((await row(good)).metadataVersion).toBeNull();
+    await restarted();
+    expect(await row(good)).toMatchObject({ metadata: { width: 32 }, metadataVersion: ASSET_METADATA_VERSION, metadataTries: 0 });
+
+    for (let i = 0; i < 4; i++) await restarted();
+    for (const id of bad) {
+      expect(files.reads(id)).toBe(3);
+      expect(await row(id)).toMatchObject({
+        metadata: known,
+        metadataVersion: ASSET_METADATA_VERSION,
+        metadataTries: 0,
+        updatedAt: UPDATED,
+      });
+    }
+  });
+
+  it('tries a file once in a run', async () => {
+    const bad = await file('bad.png', 'image/png', await sample('transparent.png'));
+    const files = unreadable([bad]);
+    await run();
+    expect(files.reads(bad)).toBe(1);
+    expect(await row(bad)).toMatchObject({ metadataVersion: null, metadataTries: 1 });
+  });
+
+  it('counts the try before the file is read, and leaves a file that took the server down 3 times', async () => {
+    const id = await file('huge.png', 'image/png', await sample('transparent.png'), { metadata: known });
+    const service = t.app.get(AssetMetadataService);
+    const extract = vi.spyOn(service, 'extract').mockImplementation(async () => {
+      expect((await row(id)).metadataTries).toBe(extract.mock.calls.length);
+      // As far as the database can tell, the server is gone: nothing more is written.
+      throw new Error('killed');
+    });
+
+    for (let i = 0; i < 3; i++) await expect(run()).rejects.toThrow('killed');
+    await run();
+
+    expect(extract).toHaveBeenCalledTimes(3);
+    expect(await row(id)).toMatchObject({ metadata: known, metadataVersion: ASSET_METADATA_VERSION, metadataTries: 0 });
   });
 
   it('tells open screens once per space, and only when something changed', async () => {

@@ -7,8 +7,8 @@ import { type Transaction, transaction } from '../../../infra/database/transacti
 import { EventService } from '../../../infra/events/event.service.js';
 import type { AssetEntity } from '../../../shared/entities/asset.entity.js';
 
-/** Where a run is: the last asset it saw, in the order of the primary key. */
-export type AssetCursor = Pick<AssetEntity, 'spaceId' | 'id'>;
+/** Where a run is: the last asset it saw, in the order of `next`. */
+export type AssetCursor = Pick<AssetEntity, 'metadataTries' | 'spaceId' | 'id'>;
 
 /** The images and videos whose metadata an older version read, and what the refresh writes to them. */
 @Injectable()
@@ -20,7 +20,8 @@ export class AssetMetadataRepository {
 
   /**
    * The next image or video after `after` with a stored file that no extraction, or one older than `version`, has read,
-   * handed to `work`. What it answers is written with `version`; `undefined` leaves the asset for a later run. One asset at a
+   * handed to `work`: those never tried first, so files that fail do not hold up the others. What it answers is written with
+   * `version`; `undefined` leaves the asset for a later run. One asset at a
    * time over all instances: `undefined` while another one holds the lock, and when nothing is left. The row itself is not locked
    * while `work` runs (a large file takes minutes), so people can edit the asset meanwhile.
    */
@@ -39,25 +40,38 @@ export class AssetMetadataRepository {
         .from(assets)
         .where(
           and(
-            after ? sql`(${assets.spaceId}, ${assets.id}) > (${after.spaceId}::uuid, ${after.id}::uuid)` : undefined,
+            after
+              ? sql`(${assets.metadataTries}, ${assets.spaceId}, ${assets.id}) > (${after.metadataTries}::int, ${after.spaceId}::uuid, ${after.id}::uuid)`
+              : undefined,
             eq(assets.kind, 'file'),
             isNotNull(assets.md5),
             or(like(assets.type, 'image/%'), like(assets.type, 'video/%')),
             or(isNull(assets.metadataVersion), lt(assets.metadataVersion, version)),
           ),
         )
-        .orderBy(asc(assets.spaceId), asc(assets.id))
+        .orderBy(asc(assets.metadataTries), asc(assets.spaceId), asc(assets.id))
         .limit(1);
       if (!asset) return undefined;
       const metadata = await work(asset);
       if (metadata !== undefined) {
         await tx
           .update(assets)
-          .set({ metadata, metadataVersion: version, ...keepUpdatedAt(assets) })
+          .set({ metadata, metadataVersion: version, metadataTries: 0, ...keepUpdatedAt(assets) })
           .where(and(eq(assets.spaceId, asset.spaceId), eq(assets.id, asset.id)));
       }
       return asset;
     });
+  }
+
+  /**
+   * Counts a try before it begins, in a transaction of its own: a file that takes the server down with it (a copy that does not
+   * fit into memory) has been tried too.
+   */
+  async addTry(asset: AssetEntity): Promise<void> {
+    await this.db
+      .update(assets)
+      .set({ metadataTries: asset.metadataTries + 1, ...keepUpdatedAt(assets) })
+      .where(and(eq(assets.spaceId, asset.spaceId), eq(assets.id, asset.id)));
   }
 
   /** The metadata of some of the space's assets changed: open screens read them again. */
