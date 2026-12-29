@@ -454,10 +454,15 @@ edited or saved until it ends (`translating`, also for Ctrl+S). Nothing is fille
 step fails, the fields translated so far are filled in and the author is told which it was. A step that can't reach the server is sent again
 (`retryInterrupted`), and three steps in a row in which nothing could be translated end it.
 
+**What is translated:** the text kinds (`text`, `textarea`, `markdown`, `richtext`) of fields marked translatable, in every block. Other
+translatable kinds (number, color, date, boolean, option, link, asset) hold no language: they are set per locale by hand, never touched here, also
+not with Overwrite, and the default locale's value is delivered where a locale has none. When nothing is collected, the message says which it is: every text
+is translated, or the document has no text in the source locale.
+
 [Translate Locale for translation keys](translations.md#translate-locale) shares the name and the steps, but there each step is saved by the
 server. Both open the shared `TranslateLocaleDialogComponent`, whose `mode` says the
-difference before the author starts: `review` here ("…are filled… Nothing is saved: review them, then press Save.", button
-**Translate**), `save` on Translations ("…saved step by step", button **Translate and Save**, and a "cannot be undone" warning
+difference before the author starts: `review` here ("…text fields are filled… only in this editor until you press Save", button
+**Translate**), `save` on Translations ("…saved in the space right away, step by step", button **Translate and Save**, and a "cannot be undone" warning
 when Overwrite is ticked).
 
 ### Styling

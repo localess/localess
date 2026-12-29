@@ -276,6 +276,7 @@ receives). Specs in `tests/contents/`.
 | **Locales** (en / de / ro): translatable per locale, shared read-only elsewhere; CDN per locale with fallback | UI + API + CDN | ✅ `contents/locales` @smoke |
 | Translate one field from its menu (stub) | UI + API | ✅ `contents/locales` |
 | Translate Locale for the whole document, block fields included | UI + API | ✅ `contents/locales` |
+| Translate Locale in a document: texts by hand kept, replaced with overwrite, a number never touched; nothing stored before Save; the message when nothing is missing | UI + API | ✅ `contents/locales` |
 | **Delivery**: CDN `/links` (published, draft, per folder and kind) | API | ✅ `contents/delivery` |
 | `content.published` webhook with id and full slug | UI + webhook receiver | ✅ `contents/delivery` |
 | Live updates in the list | UI + API | ✅ `contents/delivery` |

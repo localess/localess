@@ -1074,7 +1074,7 @@ describe('EditDocumentComponent', () => {
     });
 
     it('does not call the provider when every target is already translated', () => {
-      const { component, open, translateInSteps, success } = setup(
+      const { component, open, translateInSteps, info } = setup(
         documentOf({ _id: 'd1', _schema: 'root1', title: 'Hello', title_i18n_de: 'Hallo' }),
         { schemas: [translatableSchema] },
       );
@@ -1083,7 +1083,22 @@ describe('EditDocumentComponent', () => {
       component.openTranslateLocaleDialog();
 
       expect(translateInSteps).not.toHaveBeenCalled();
-      expect(success).toHaveBeenCalledWith('Nothing to translate: every field already has a translation.');
+      expect(info).toHaveBeenCalledWith('Nothing to translate: every English (Default) text already has a German translation.');
+    });
+
+    // A number or a color per locale is set by hand: "already translated" would be wrong.
+    it('says the document has no text when only other kinds of fields are translatable', () => {
+      const { component, open, translateInSteps, info } = setup(documentOf({ _id: 'd1', _schema: 'root1', price: 5 }), {
+        schemas: [
+          { ...translatableSchema, fields: [{ name: 'price', kind: SchemaFieldKind.NUMBER, translatable: true } as never] } as Schema,
+        ],
+      });
+      answer(open, of(german));
+
+      component.openTranslateLocaleDialog();
+
+      expect(translateInSteps).not.toHaveBeenCalled();
+      expect(info).toHaveBeenCalledWith('Nothing to translate: the document has no English (Default) text.');
     });
 
     it('reports partial failures rather than swallowing them', () => {
@@ -1165,6 +1180,33 @@ describe('EditDocumentComponent', () => {
 
       expect(component.documentData['title_i18n_de']).toBe('Hallo');
       expect(error).toHaveBeenCalledWith('Translated 1 of 2 fields. Locale Translate failed: Machine translation is unavailable.');
+    });
+
+    it.each([
+      [false, 'Translated 1 of 2 fields. Review them and press Save. Run it again for the rest.'],
+      // Again with overwrite would start over, not do the rest.
+      [true, 'Translated 1 of 2 fields. Review them and press Save.'],
+    ])('after Cancel, says what is translated and how to go on (overwrite: %s)', (overwrite, message) => {
+      const { component, open, translateInSteps, info } = setup(
+        documentOf({ _id: 'd1', _schema: 'root1', title: 'Hello', subtitle: 'World' }),
+        {
+          schemas: [
+            {
+              ...translatableSchema,
+              fields: ['title', 'subtitle'].map(name => ({ name, kind: SchemaFieldKind.TEXT, translatable: true }) as never),
+            } as Schema,
+          ],
+        },
+      );
+      const steps = new Subject<TranslateStepsResult>();
+      translateInSteps.mockReturnValue(steps);
+      answer(open, of({ ...german, overwrite }));
+      component.openTranslateLocaleDialog();
+      open.mock.calls[1][1].context.cancel();
+      steps.next({ items: [{ id: translateInSteps.mock.calls[0][1].items[0].id, content: 'Hallo' }], failed: [], done: 1 });
+      steps.complete();
+
+      expect(info).toHaveBeenCalledWith(message);
     });
 
     it('Cancel stops the steps; nothing translated leaves the document as it was', () => {

@@ -793,18 +793,27 @@ export class EditDocumentComponent implements OnInit, DirtyFormGuardComponent {
           overwrite: it.overwrite,
         });
         if (fields.length === 0) {
-          this.notificationService.success('Nothing to translate: every field already has a translation.');
+          this.notificationService.info(this.nothingToTranslate(it));
           return;
         }
-        this.translateFields(fields, it.sourceLocale, it.targetLocale);
+        this.translateFields(fields, it);
       });
+  }
+
+  /** Why no field was collected: the source has no text at all, or all of it has a translation. */
+  private nothingToTranslate({ sourceLocale, targetLocale }: TranslateLocaleDialogResult): string {
+    const name = (id: string) => this.availableLocalesMap().get(id) ?? id;
+    const texts = collectTranslatableFields(this.documentData, this.schemas(), sourceLocale, targetLocale, { overwrite: true });
+    return texts.length
+      ? `Nothing to translate: every ${name(sourceLocale)} text already has a ${name(targetLocale)} translation.`
+      : `Nothing to translate: the document has no ${name(sourceLocale)} text.`;
   }
 
   /**
    * Translates the fields step by step behind a dialog with the progress and Cancel, then fills the form with what was
    * translated, also after Cancel or a failure on the way. Leaving the page drops it: nothing is saved here.
    */
-  private translateFields(fields: TranslatableField[], sourceLocale: string, targetLocale: string): void {
+  private translateFields(fields: TranslatableField[], { sourceLocale, targetLocale, overwrite }: TranslateLocaleDialogResult): void {
     const total = fields.length;
     const done = signal(0);
     const cancelled = signal(false);
@@ -849,7 +858,9 @@ export class EditDocumentComponent implements OnInit, DirtyFormGuardComponent {
           const reason = translateErrorMessage(result.error, 'Locale Translate failed.');
           this.notificationService.error(items.length ? `${translated} ${reason}` : reason);
         } else if (cancelled() && (result?.done ?? 0) < total) {
-          this.notificationService.info(items.length ? `${translated} Review them and press Save.` : 'Translate Locale cancelled.');
+          // With overwrite, running it again would translate every field again, not the rest.
+          const rest = overwrite ? '' : ' Run it again for the rest.';
+          this.notificationService.info(items.length ? `${translated} Review them and press Save.${rest}` : 'Translate Locale cancelled.');
         } else if (items.length < total) {
           this.notificationService.error(`${translated} ${total - items.length} could not be translated.`);
         } else {
