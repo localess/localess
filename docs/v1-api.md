@@ -9,7 +9,7 @@ Two token-authenticated APIs are served by the NestJS server, on the same port a
 
 **Legacy path `/api/v1/**` (deprecated).** Up to 4.x the CDN API lived at `/api/v1/spaces/:spaceId/…`. The same controllers still answer there (`CDN_SPACE_ROUTES`), with the same tokens, bodies, `Cache-Control` and CORS, because asset URLs pasted into sites, emails and rich text and every SDK released before 5.0.0 call it. Redirects (`cv`, a canonical image size, a Firestore asset id) stay on the path that was requested, so the two paths are cached separately. New clients use `/api/cdn/v1`. The Management API has no legacy path: before 5.0.0 its routes were dev-tools routes under `/api/v1` with other tokens, and those answer 404.
 
-Token types, values and checks: [Auth Tokens](auth-tokens.md). Neither API accepts the app's session cookie, and neither needs `X-Requested-With`. JSON request bodies are limited to 5 MB (Fastify `bodyLimit` in `apps/server/src/app.factory.ts`), so a whole space's schemas fit in one push. Responses are gzip/deflate-compressed above 1 KB (`@fastify/compress`).
+Token types, values and checks: [Auth Tokens](auth-tokens.md). Neither API accepts the app's session cookie, and neither needs `X-Requested-With`. JSON request bodies are limited to 5 MB (Fastify `bodyLimit` in `apps/server/src/app.factory.ts`), so a whole space's schemas fit in one push, and to 100,000 values (`REQUEST_MAX_VALUES`: every text, number, list and object counts as one); more is a 413, see [JSON bodies](server/architecture.md#json-bodies). Responses are gzip/deflate-compressed above 1 KB (`@fastify/compress`).
 ---
 
 ## CDN API

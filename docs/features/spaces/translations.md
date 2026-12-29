@@ -139,7 +139,7 @@ group in a nested file, not both: the dialog names the keys a nested file leaves
 - What is wrong in the file (a key that breaks the rule, a value that is no text or longer than 10,000 characters, a key both flat and nested) is
   listed, all of it, and nothing can be imported until a corrected file is chosen.
 - **At most 5 MB** (`REQUEST_MAX_BYTES`, the size of any request). A larger one goes through the CLI (`localess translation push`) or in
-  several files.
+  several files. At most 100,000 keys too (`REQUEST_MAX_VALUES`): more goes in several files.
 - An import can't be undone in the app, and there is no history of imports. Export the locale first to keep its values.
 
 ## Translate Locale

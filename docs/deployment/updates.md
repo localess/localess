@@ -71,6 +71,8 @@ gone**. Migration `0003` applies on boot.
 - **Translate Locale** saves its translations step by step while the tab stays open, and can be cancelled.
 - **`LOCALESS_TASK_WORKER` and `LOCALESS_TASK_CONCURRENCY`** do nothing any more: remove them. The little background work that
   is left needs no setting: each job runs on one instance at a time.
+- **One API request may hold 100,000 values** (every text, number, list and object in its JSON; 5 MB as before); more is refused with 413.
+  Only a very large document, translation import or push reaches it: import or push in several parts.
 - **Going back** to 5.2.0: restore the backup you took before the upgrade. Without it, 5.2.0 does not start on the upgraded database, unless
   `LOCALESS_TASK_WORKER=false` is set; it then runs without its imports, exports, Tasks page, Regenerate Metadata and
   Translate Locale.

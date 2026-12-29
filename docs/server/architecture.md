@@ -89,6 +89,17 @@ modules/translations/
   utils/         translation.utils.ts
 ```
 
+## JSON bodies
+
+`registerJsonBody` (`apps/server/src/infra/http/json-body.ts`) reads every JSON body, before any guard or schema sees it. An empty
+one is none. One over 5 MB (`REQUEST_MAX_BYTES`), or with more than 100,000 values (`REQUEST_MAX_VALUES`: every text, number,
+list and object counts as one), is a 413.
+
+**Why values are counted:** zod keeps an issue for each wrong value, so a 5 MB body of them, millions of values, took all the memory and stopped the server with a single request.
+A `.max()` on a list helps that list only; it can't cover records and blocks nested in blocks. A union keeps the issues of
+each of its options as well, so `zContentValue`, a union of every shape a content value can have, tells a wrong value as
+one plain issue: keep it so, and avoid wide unions in large lists.
+
 ## Models
 
 - **Entities** are the Drizzle rows. The schema stays in one file, `infra/database/schema.ts` (drizzle-kit generates

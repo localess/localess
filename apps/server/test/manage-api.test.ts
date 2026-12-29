@@ -1,4 +1,4 @@
-import { SchemaFieldKind, SchemaType, TokenType, WebhookEvent } from '@localess/shared';
+import { REQUEST_MAX_VALUES, SchemaFieldKind, SchemaType, TokenType, WebhookEvent } from '@localess/shared';
 import { and, eq } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, MockInstance, vi } from 'vitest';
 
@@ -40,6 +40,15 @@ describe('management API', () => {
         .from(translations)
         .where(and(eq(translations.spaceId, S1), eq(translations.key, key)))
     )[0];
+
+  it('refuses a body of more values than a request may hold, and changes nothing', async () => {
+    const before = await t.db.select().from(translations).where(eq(translations.spaceId, S1));
+    // Wrong ones: checking each took all the server's memory (5 MB of them).
+    const response = await post(`${base}/translations/delete`, { keys: Array.from({ length: REQUEST_MAX_VALUES }, () => 1) });
+    expect(response.statusCode).toBe(413);
+    expect(response.json()).toMatchObject({ message: 'The request holds more than 100,000 values' });
+    expect(await t.db.select().from(translations).where(eq(translations.spaceId, S1))).toEqual(before);
+  });
 
   describe('reads', () => {
     it('describes the space', async () => {

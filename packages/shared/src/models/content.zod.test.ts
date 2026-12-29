@@ -59,6 +59,14 @@ describe('zContentData', () => {
     expect(valid({ ...root, deep: [{ _id: 'b1', _schema: 'card', bad: { foo: 1 } }] })).toBe(false);
   });
 
+  it('tells a wrong value once, without what each shape says about it', () => {
+    const error = zContentData.safeParse({ ...root, odd: { foo: 1 }, list: ['a', {}] }).error;
+    expect(error?.issues).toEqual([
+      { code: 'custom', path: ['odd'], message: 'Invalid input' },
+      { code: 'custom', path: ['list'], message: 'Invalid input' },
+    ]);
+  });
+
   it('checks links, references and assets', () => {
     expect(valid({ ...root, cta: { ...link, uri: '' } })).toBe(false);
     expect(valid({ ...root, cta: { ...link, type: 'mail' } })).toBe(false);
