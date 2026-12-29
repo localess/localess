@@ -144,7 +144,7 @@ overwrite, after? }`, `zTranslationTranslate`). The server picks the next keys b
 before), at most 50 (`TRANSLATE_STEP_SIZE`) and no more text than one provider request takes (`TRANSLATE_REQUEST_LENGTH`,
 27,000 characters), translates and **saves** them, and answers `TranslationTranslateResult`: `translated`, `failed`
 (`key` and `reason`), `processed`, `remaining`, and `next`, the `after` of the next step (absent at the end). Without
-overwrite, a value written by someone else meanwhile is kept. A locale the space does not have is a 400, no provider a
+overwrite, a value written by someone else meanwhile is kept. A locale the space does not have is a 400, as is one into itself, no provider a
 412, a provider that can't be used (key, quota, a language it does not know) a 424.
 
 **The run** is `TranslateLocaleService` (`core/services/translate-locale.service.ts`), one per tab:

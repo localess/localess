@@ -63,12 +63,15 @@ export type TranslationLocaleUpdate = z.infer<typeof zTranslationLocaleUpdate>;
  * `POST …/translations/translate`: one step of Translate Locale, over the next `TRANSLATE_STEP_SIZE` keys. `after` is the
  * `next` of the step before; without it, the first step.
  */
-export const zTranslationTranslate = z.strictObject({
-  sourceLocale: z.string().min(1).max(64),
-  targetLocale: z.string().min(1).max(64),
-  overwrite: z.boolean().default(false),
-  after: z.uuid().optional(),
-});
+export const zTranslationTranslate = z
+  .strictObject({
+    sourceLocale: z.string().min(1).max(64),
+    targetLocale: z.string().min(1).max(64),
+    overwrite: z.boolean().default(false),
+    after: z.uuid().optional(),
+  })
+  // With `overwrite` it would replace the texts it translates from.
+  .refine(it => it.sourceLocale !== it.targetLocale, { path: ['targetLocale'], message: 'Choose another locale than the source' });
 export type TranslationTranslate = z.infer<typeof zTranslationTranslate>;
 
 /** `GET …/translations/export/:locale`: `?format=flat` (the default) or `nested` (`nestTranslations`). */

@@ -306,6 +306,10 @@ describe('app API: translations, machine translation, Unsplash', () => {
         expect(response.json().message).toBe('Not in space locales: fr');
       }
       expect((await stored('taken')).locales).not.toHaveProperty('fr');
+      // Into itself it would replace the texts it translates from.
+      const { locales } = await stored('taken');
+      expect((await step({ sourceLocale: 'en', targetLocale: 'en', overwrite: true })).statusCode).toBe(400);
+      expect((await stored('taken')).locales).toEqual(locales);
       expect((await step(en2de, reader)).statusCode).toBe(403);
       expect((await step({ ...en2de, after: 'x' })).statusCode).toBe(400);
       expect((await editor.post(`/api/app/spaces/${newUuid()}/translations/translate`, en2de)).statusCode).toBe(404);
