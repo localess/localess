@@ -1,16 +1,15 @@
 import { isDeepStrictEqual } from 'node:util';
 
-import { Inject, Injectable, Logger, OnApplicationBootstrap, OnApplicationShutdown } from '@nestjs/common';
-import { Interval } from '@nestjs/schedule';
+import { Inject, Injectable, Logger, OnModuleInit } from '@nestjs/common';
 
 import { STORAGE_DRIVER, type StorageDriver } from '../../../infra/storage/storage.driver.js';
 import type { AssetEntity } from '../../../shared/entities/asset.entity.js';
 import { ASSET_METADATA_VERSION, AssetMetadataService } from '../../../shared/services/asset-metadata.service.js';
+import { BackgroundJobService } from '../../../shared/services/background-job.service.js';
 import { errorMessage } from '../../../shared/utils/error-message.js';
 import { type AssetCursor, AssetMetadataRepository } from '../repositories/asset-metadata.repository.js';
 import { originalKey } from '../utils/storage-keys.js';
 
-const HOUR = 60 * 60 * 1000;
 /** A file that could not be tried is left alone after this many runs, until a restart: each try may download it. */
 const MAX_TRIES = 3;
 /** So many failures in a row are not the files' fault: the run stops, and the next one starts over. */
@@ -26,53 +25,28 @@ function isRead(metadata: Record<string, unknown>): boolean {
 
 /**
  * Reads the metadata of images and videos again when this build extracts it differently (`ASSET_METADATA_VERSION`), and
- * once for those Firebase had read. At start, then every hour; it finds nothing unless the version was raised or
+ * once for those Firebase had read. A background job; it finds nothing unless the version was raised or
  * assets were imported. One file at a time, over all instances; a run cut off goes on at the next one. Only the metadata
  * changes: a caption in the file does not come back into an alt text someone removed.
  */
 @Injectable()
-export class AssetMetadataRefreshService implements OnApplicationBootstrap, OnApplicationShutdown {
+export class AssetMetadataRefreshService implements OnModuleInit {
   private readonly logger = new Logger(AssetMetadataRefreshService.name);
   private readonly tries = new Map<string, number>();
-  private running: Promise<void> | undefined;
-  private stopped = false;
 
   constructor(
     @Inject(STORAGE_DRIVER) private readonly storage: StorageDriver,
     private readonly assetMetadataRepository: AssetMetadataRepository,
     private readonly assetMetadataService: AssetMetadataService,
+    private readonly backgroundJobService: BackgroundJobService,
   ) {}
 
-  onApplicationBootstrap(): void {
-    this.kick();
+  onModuleInit(): void {
+    this.backgroundJobService.register({ name: 'asset-metadata-refresh', run: signal => this.refresh(signal) });
   }
 
-  @Interval('asset-metadata-refresh', HOUR)
-  hourly(): void {
-    this.kick();
-  }
-
-  /** Starts a run without waiting for it, unless one is running. */
-  kick(): void {
-    if (this.running || this.stopped) return;
-    this.running = this.refresh()
-      .catch(error => this.logger.error(`Asset metadata refresh failed: ${errorMessage(error)}`))
-      .finally(() => (this.running = undefined));
-  }
-
-  /** Resolves when no run is going (tests, shutdown). */
-  async whenIdle(): Promise<void> {
-    while (this.running) await this.running;
-  }
-
-  /** The file being read is finished first. */
-  async onApplicationShutdown(): Promise<void> {
-    this.stopped = true;
-    await this.whenIdle();
-  }
-
-  /** One run over every outdated image and video. */
-  private async refresh(): Promise<void> {
+  /** One run over every outdated image and video. The file being read when `signal` aborts is finished first. */
+  async refresh(signal: AbortSignal): Promise<void> {
     const counts = { updated: 0, unchanged: 0, kept: 0, failed: 0 };
     let failures = 0;
     /** The space whose assets changed since its last event: told once the run leaves it. */
@@ -83,7 +57,7 @@ export class AssetMetadataRefreshService implements OnApplicationBootstrap, OnAp
       changed = undefined;
     };
     try {
-      while (!this.stopped && failures < MAX_FAILURES_IN_A_ROW) {
+      while (!signal.aborted && failures < MAX_FAILURES_IN_A_ROW) {
         const asset = await this.assetMetadataRepository.next(ASSET_METADATA_VERSION, cursor, async it => {
           if ((this.tries.get(it.id) ?? 0) >= MAX_TRIES) return undefined;
           let metadata: Record<string, unknown> | null;

@@ -12,6 +12,7 @@ import { AssetRepository } from '../src/modules/assets/repositories/asset.reposi
 import { AssetService } from '../src/modules/assets/services/asset.service.js';
 import { SpaceService } from '../src/modules/spaces/services/space.service.js';
 import { StorageDeletionRepository } from '../src/shared/repositories/storage-deletion.repository.js';
+import { BackgroundJobService } from '../src/shared/services/background-job.service.js';
 import { StorageSweeperService } from '../src/shared/services/storage-sweeper.service.js';
 import { S1 } from './ids.js';
 import { createTestApp, insertSpace, TestApp } from './test-app.js';
@@ -168,7 +169,7 @@ describe('storage deletions', () => {
       return real(prefix);
     });
     // A second instance: its own sweeper over the same database.
-    const other = new StorageSweeperService(t.app.get(StorageDeletionRepository), storage);
+    const other = new StorageSweeperService(t.app.get(StorageDeletionRepository), storage, t.app.get(BackgroundJobService));
     await Promise.all([sweeper.sweep(), other.sweep()]);
     expect(deleted.sort()).toEqual(ids.map(id => `spaces/${S1}/assets/${id}/`).sort());
     expect(await queue()).toEqual([]);

@@ -1,9 +1,9 @@
-import { Inject, Injectable, Logger, OnApplicationBootstrap, OnApplicationShutdown } from '@nestjs/common';
-import { Interval } from '@nestjs/schedule';
+import { Inject, Injectable, Logger, OnApplicationShutdown, OnModuleInit } from '@nestjs/common';
 
 import { STORAGE_DRIVER, type StorageDriver } from '../../infra/storage/storage.driver.js';
 import { StorageDeletionRepository } from '../repositories/storage-deletion.repository.js';
 import { errorMessage } from '../utils/error-message.js';
+import { BackgroundJobService } from './background-job.service.js';
 
 const HOUR = 60 * 60 * 1000;
 /** Entries per sweep, one at a time. */
@@ -13,11 +13,12 @@ const RETRY_MS = [60 * 1000, 5 * 60 * 1000, 30 * 60 * 1000, 6 * HOUR];
 
 /**
  * Deletes the stored files queued in `storage_deletions` (shared/data-rules/storage-deletions.ts), one prefix at a
- * time. Runs at start (what a crash or restart left behind), then every hour; a delete also kicks it right after its
- * commit, so files normally go at once. Every instance sweeps; the row lock keeps two from taking the same entry.
+ * time. A delete kicks a sweep on its own instance right after its commit, so files normally go at once; the background job
+ * takes what a crash, a restart or a failure left behind. Both, and several instances, may sweep at the same time: the row lock
+ * keeps two sweeps from taking the same entry.
  */
 @Injectable()
-export class StorageSweeperService implements OnApplicationBootstrap, OnApplicationShutdown {
+export class StorageSweeperService implements OnModuleInit, OnApplicationShutdown {
   private readonly logger = new Logger(StorageSweeperService.name);
   private running: Promise<void> | undefined;
   private again = false;
@@ -25,15 +26,11 @@ export class StorageSweeperService implements OnApplicationBootstrap, OnApplicat
   constructor(
     private readonly storageDeletionRepository: StorageDeletionRepository,
     @Inject(STORAGE_DRIVER) private readonly storage: StorageDriver,
+    private readonly backgroundJobService: BackgroundJobService,
   ) {}
 
-  onApplicationBootstrap(): void {
-    this.kick();
-  }
-
-  @Interval('storage-sweep', HOUR)
-  hourly(): void {
-    this.kick();
+  onModuleInit(): void {
+    this.backgroundJobService.register({ name: 'storage-sweep', run: signal => this.sweep(signal) });
   }
 
   /** Starts a sweep without waiting for it; one already running sweeps once more when it is done. */
@@ -60,9 +57,9 @@ export class StorageSweeperService implements OnApplicationBootstrap, OnApplicat
   }
 
   /** Up to a batch of due entries, one at a time; how many were taken. */
-  async sweep(): Promise<number> {
+  async sweep(signal?: AbortSignal): Promise<number> {
     let taken = 0;
-    while (taken < BATCH) {
+    while (taken < BATCH && !signal?.aborted) {
       let failure: { prefix: string; attempts: number; error: unknown } | undefined;
       const found = await this.storageDeletionRepository
         .next(async (entry, owned) => {

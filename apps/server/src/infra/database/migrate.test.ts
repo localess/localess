@@ -15,6 +15,7 @@ const B = '00000000-0000-7000-8000-00000000000b';
 const EXPECTED_TABLES = [
   'app_settings',
   'assets',
+  'background_jobs',
   'content_link_snapshots',
   'content_snapshots',
   'contents',

@@ -261,6 +261,16 @@ assets PK (space_id, id): parent_id, kind folder|file, name, extension, type, si
 | File vs folder fields | **Enforced by the API**, not a CHECK: a new folder takes `parentId` and `name` only (file fields → 400), a folder takes no alt text, and every uploaded file has a name, a `type` and an `extension` (`''` when the name has none). `size` / `md5` stay nullable: files imported without their bytes have none. |
 | Deleting a used asset | **Allowed, with a warning**: `GET …/assets/:id/usage` counts the contents whose draft data references the file (or any file under the folder); the delete dialog shows it. Refusing is a [To do](#to-do). |
 
+## Background jobs
+
+```
+background_jobs (name PK, locked_by null, locked_until null, last_started_at, last_finished_at, last_error)
+```
+
+One row per job the server starts by itself (clean-ups, reading asset metadata again), written at its first run. The row is a
+lease, so a job runs on one instance at a time, and it says how the last run went
+([Background jobs](../server/architecture.md#background-jobs)). Not a queue: what users start is not in it.
+
 ## Storage deletions
 
 ```
@@ -277,7 +287,7 @@ them, so a crash or a storage failure between the row and the files never leaves
   transaction drops it. A request that dies in between leaves only the guard, which the sweeper clears an hour later.
   A space template's files do the same; the Firebase import does not need it (its space is new, and deleting a failed
   one queues the whole space).
-- **The sweeper** runs at start, then every hour (`@nestjs/schedule`), and a delete kicks it right after its commit,
+- **The sweeper** runs at start, then every hour (the background job `storage-sweep`), and a delete kicks it right after its commit,
   so files normally go at once. It takes one due entry at a time (`FOR UPDATE SKIP LOCKED`: several instances never
   take the same one), deletes the prefix only when nothing owns it any more (no asset row, or no space row; otherwise
   the entry just goes), and on a storage failure keeps the entry with its error, retried after 1 min, 5 min, 30 min,
@@ -386,7 +396,7 @@ error codes (`INVALID_ARGUMENT`, `NOT_FOUND`, …) are not one of these columns 
 - **Assets — deleting what content uses:** refuse to delete a file (or a folder with such a file) while contents
   reference it, instead of the warning; decide how the published snapshots count.
 - **Scheduler for the last timer:** the Firebase import's recovery check still uses
-  `setInterval`; move it to `@nestjs/schedule` like the storage sweeper.
+  `setInterval`, every minute; harmless when several instances do it. Move it if the service learns other intervals than an hour.
 - **Assets — `assets_kind_idx`:** check whether `(space_id, kind, name)` still serves a query next to the parent
   index (the kind count and filter); drop it if not.
 - **Assets — duplicate names in a folder:** allowed today (like a drive); decide whether to keep it.

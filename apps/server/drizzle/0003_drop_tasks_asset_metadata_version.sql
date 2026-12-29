@@ -8,6 +8,15 @@ WHERE "kind" NOT IN ('asset_regen_metadata', 'translation_translate')
 ON CONFLICT ("prefix") DO NOTHING;--> statement-breakpoint
 DROP TABLE "task_logs" CASCADE;--> statement-breakpoint
 DROP TABLE "tasks" CASCADE;--> statement-breakpoint
+-- What the server does by itself: one row per job, so it runs on one instance at a time.
+CREATE TABLE "background_jobs" (
+	"name" text PRIMARY KEY NOT NULL,
+	"locked_by" uuid,
+	"locked_until" timestamp with time zone,
+	"last_started_at" timestamp with time zone,
+	"last_finished_at" timestamp with time zone,
+	"last_error" text
+);--> statement-breakpoint
 ALTER TABLE "assets" ADD COLUMN "metadata_version" integer;--> statement-breakpoint
 -- Extraction has not changed since 5.0.0: what an upload read is version 1. Not marked, so read once in the background:
 -- assets from Firebase (they may keep the metadata Firebase had read) and those without metadata.

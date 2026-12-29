@@ -166,8 +166,8 @@ are part of the same transaction, and webhooks are sent only after it commits.
 
 There is no task queue: what a user starts runs in its request, or in small steps the browser asks for (Translate Locale).
 In the background run the Firebase import (`modules/firebase-import/workers/`), reading asset metadata again after an
-upgrade (`AssetMetadataRefreshService`), webhook deliveries, mail and the hourly clean-ups. All of it runs on every instance; what
-keeps two from doing the same work: [Background jobs](../../docs/server/architecture.md#background-jobs).
+upgrade (`AssetMetadataRefreshService`), webhook deliveries, mail and the hourly clean-ups. The
+clean-ups and the metadata run on one instance at a time, through the table `background_jobs`: [Background jobs](../../docs/server/architecture.md#background-jobs).
 
 ## Migrating from a Firebase install
 

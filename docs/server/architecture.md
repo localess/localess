@@ -138,7 +138,7 @@ update(spaceId: string, id: string, values: TranslationUpdate, tx?: Transaction)
 
 | Folder | What goes there | Today |
 |---|---|---|
-| `shared/services/` | Services every module may inject, provided by `SharedModule` | `MailService`, `WebhookDispatcher`, `IntegrationService` (whether an integration is on and with what values: env, or saved in Admin → Settings), `TranslateService` (machine translation over the connected providers: the translate route, the steps of Translate Locale), `SecretResealService` (after a key rotation, moves every sealed value to the current key at boot), `AssetMetadataService` (size, duration, orientation, embedded alt of a stored file: assets and their background refresh, space templates, the Firebase import; `ASSET_METADATA_VERSION`), `StorageSweeperService` (deletes queued stored files, hourly and when kicked) |
+| `shared/services/` | Services every module may inject, provided by `SharedModule` | `MailService`, `WebhookDispatcher`, `IntegrationService` (whether an integration is on and with what values: env, or saved in Admin → Settings), `TranslateService` (machine translation over the connected providers: the translate route, the steps of Translate Locale), `SecretResealService` (after a key rotation, moves every sealed value to the current key at boot), `AssetMetadataService` (size, duration, orientation, embedded alt of a stored file: assets and their background refresh, space templates, the Firebase import; `ASSET_METADATA_VERSION`), `BackgroundJobService` (the jobs the server starts by itself, [below](#background-jobs)), `StorageSweeperService` (deletes queued stored files, as a job and when a delete kicks it) |
 | `shared/repositories/` | What those services read and write, and the reads every module shares | `WebhookDeliveryRepository`, `StorageDeletionRepository`, `AppSettingRepository`, `IntegrationSettingRepository` (`IntegrationService`'s rows); `SealedValueRepository` (every value sealed with the `SecretBox`, across tables: a new kind of sealed value is added there); `SpaceLookupRepository` (`space-lookup.repository.ts`): whether a space exists, and the space with its default locale and locales (`SpaceWithLocales`), for every module that checks a locale or falls back to the default |
 | `shared/entities/` | The database entity types, one file per table: `<entity>.entity.ts` with `<Entity>Entity` (`$inferSelect`), `<Entity>InsertEntity` (`$inferInsert`) and `<Entity>Select` (with its relations, for `db.query … { with }`); never sent as they are (a transformer maps them to the shared models) | `user.entity.ts`: `UserEntity` (the signed-in user, `CurrentUser`), `asset.entity.ts`, `content-snapshot.entity.ts`, … |
 | `shared/transformers/` | Every transformer | `toUser`, `toSpaceMember` (user.transformer.ts: the shared `User`, auth, users and spaces), `toTranslation`, `translationsByKey`, `toSchema`, `schemasByName`, `toContent`, `toContentMetadata`, `toAssetMetadata` (content.transformer.ts), `toAsset` (asset.transformer.ts), `toSpace`, `toPublicSpace` (space.transformer.ts), `toToken`, `toWebhook`, `toWebhookLog`, `toFirebaseImport` (firebase-import.transformer.ts) |
@@ -160,19 +160,43 @@ stays technical (database connection, storage drivers, events, HTTP plumbing) an
 
 ## Background jobs
 
-- **Rule:** a job that starts by itself (`onApplicationBootstrap`, `@Interval`) runs on **every** instance, without a setting to
-  turn it off. So it is written to be safe when two instances run it at the same moment, in one of three ways:
+- **Rule:** what the server does by itself, without a request, is a background job: its service registers it with
+  `BackgroundJobService` (`shared/services/background-job.service.ts`) in `onModuleInit`, a name and a `run(signal)`:
 
-  | The job | How | Example |
-  |---|---|---|
-  | Must run once at a time | A Postgres advisory lock named for the job, `pg_try_advisory_xact_lock(hashtext('<job>'), 0)`, one short piece of work per transaction; without the lock it stops until its next run | `AssetMetadataRefreshService` |
-  | Works through a queue of rows | `FOR UPDATE SKIP LOCKED` on the row: instances share the queue, never an entry | `StorageSweeperService` |
-  | Is harmless when run twice | Nothing: a plain "delete what is older than" | `AuthCleanupService`, `WebhookLogCleanupService` |
+  ```ts
+  onModuleInit(): void {
+    this.backgroundJobService.register({ name: 'asset-metadata-refresh', run: signal => this.refresh(signal) });
+  }
+  ```
 
-  A run a user starts that must be the only one is a row with a partial unique index and a heartbeat (`firebase_imports`).
-- **Why:** Postgres frees a lock by itself when an instance crashes; a "running" flag in a table stays set.
-- **Don't:** a check in memory only (it holds for one instance), or a variable that says which instance does the work.
-- **Test:** with a second server on the same database (`createSecondInstance` in `test/test-app.ts`).
+  It runs at every start and then every hour, on every install without a setting, and **on one instance at a time**. The service does
+  the rest: the lock, the errors, the shutdown. A long run checks `signal.aborted` between two pieces of work and stops.
+- **The lock** is the job's row in `background_jobs`, a lease: an instance claims it with one statement (only one can win),
+  moves `locked_until` 2 minutes ahead every 30 seconds while it works, and clears it at the end. An instance that crashed
+  stops extending, so the job is free after 2 minutes; whoever was refused asks again then. One that hung and lost its lease
+  gets its `signal` aborted.
+- **The row tells how it went:** `last_started_at`, `last_finished_at`, `last_error`. Started after it finished and not locked: that
+  run was cut off.
+- **Between the end of a lease and the abort two runs can overlap** for a moment (a frozen container that wakes up), so a run must do no
+  harm then: delete what is older than, lock each row it takes, or write the same result twice.
+
+| Job | What it does |
+|---|---|
+| `auth-cleanup` | Deletes expired sessions, reset links and temporary tokens |
+| `webhook-log-cleanup` | Deletes webhook logs older than `LOCALESS_WEBHOOK_LOG_DAYS` |
+| `storage-sweep` | Deletes the stored files still queued in `storage_deletions` |
+| `asset-metadata-refresh` | Reads images and videos again whose metadata an older version read |
+
+- **Work that is a queue of rows** keeps its own table, taken row by row with `FOR UPDATE SKIP LOCKED`, so several instances can share
+  it. `StorageSweeperService` does both: a delete sweeps at once, on the instance that served it, without asking for the job;
+  the job picks up what that left behind.
+- **What a user starts** is no background job: it runs in its request, in steps the browser asks for, or has a table of its own with a
+  heartbeat (`firebase_imports`).
+- **Don't:** `@Interval`, `setInterval` or work in `onApplicationBootstrap` of a service's own; a flag in memory (it holds for one
+  instance); a variable that says which instance does the work. (One is left: the Firebase import looks every minute for a run whose
+  instance stopped.)
+- **Test:** `test/background-jobs.test.ts`; a job's own with `jobs.kick(name)` and `jobs.whenIdle()`, a second server on the same
+  database with `createSecondInstance` (`test/test-app.ts`).
 
 ## Shutdown
 

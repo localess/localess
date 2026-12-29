@@ -67,8 +67,8 @@ orientation, duration, animation frames, transparency. It is read at upload and 
 says which version of the extraction read it.
 
 **When the extraction changes, raise `ASSET_METADATA_VERSION`** (`apps/server/src/shared/services/asset-metadata.service.ts`).
-Every install then reads its images and videos of an older version again by itself (`AssetMetadataRefreshService`), at
-start and every hour:
+Every install then reads its images and videos of an older version again by itself (`AssetMetadataRefreshService`, a
+[background job](../../server/architecture.md#background-jobs)), at start and every hour:
 
 - One file at a time over all instances, nothing on screen; the server log has a line with the counts at the end. A
   run cut off goes on at the next one, and people can edit an asset meanwhile.

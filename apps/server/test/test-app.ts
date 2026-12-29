@@ -18,6 +18,7 @@ import * as schema from '../src/infra/database/schema.js';
 import { TranslationSnapshotRepository } from '../src/modules/translations/repositories/translation-snapshot.repository.js';
 import type { SpaceInsertEntity } from '../src/shared/entities/space.entity.js';
 import type { UserEntity } from '../src/shared/entities/user.entity.js';
+import { BackgroundJobService } from '../src/shared/services/background-job.service.js';
 import { createTestDatabase, TestDatabase } from './database.js';
 
 /** Set, so no test generates secret.key in the repository's .data. */
@@ -51,6 +52,8 @@ export async function createTestApp(env: Record<string, string> = {}, options: {
   const app = await createApp(firstAdmin ? config : { ...config, firstAdmin: undefined });
   await app.init();
   await app.getHttpAdapter().getInstance().ready();
+  // The jobs that run at start are over, so none works on the test's rows meanwhile.
+  await app.get(BackgroundJobService).whenIdle();
   const pool = new pg.Pool({ connectionString: database.url });
   // `pool.end()` resolves once each client is asked to disconnect, not once it has: `close()` then drops the database
   // WITH (FORCE), which can terminate a client still disconnecting (57P01). Nobody listens to that client any more, so
@@ -83,6 +86,7 @@ export async function createSecondInstance(t: TestApp): Promise<NestFastifyAppli
   });
   const app = await createApp({ ...config, firstAdmin: undefined });
   await app.init();
+  await app.get(BackgroundJobService).whenIdle();
   return app;
 }
 
