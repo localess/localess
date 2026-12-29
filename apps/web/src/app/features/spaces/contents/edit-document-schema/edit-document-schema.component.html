@@ -1,5 +1,14 @@
 @if (rootSchema() && !isFormLoading()) {
-  <form [formGroup]="form" #schemaForm class="flex flex-col gap-4 pb-2">
+  <!-- Read-only: the values keep their full color (a disabled control's is faded twice), as they are there to be read. -->
+  <form
+    [formGroup]="form"
+    #schemaForm
+    class="flex flex-col gap-4 pb-2"
+    [class]="
+      readOnly()
+        ? '**:data-[slot=input-group]:opacity-100! **:data-[slot=select-trigger]:opacity-100! **:[input]:opacity-100! **:[textarea]:opacity-100!'
+        : ''
+    ">
     @for (field of rootSchema()!.fields; track field.name) {
       <div (mouseenter)="onFieldHover(field.name)" (mouseleave)="onSchemaLeave()">
         @switch (field.kind) {
@@ -292,7 +301,7 @@
                 @if (booleanDefaultHint(field); as hint) {
                   @if (form.controls[field.name]?.value === null || form.controls[field.name]?.value === undefined) {
                     <span class="text-muted-foreground text-sm">{{ hint }}</span>
-                  } @else {
+                  } @else if (!isLocked(field)) {
                     <button hlmBtn variant="ghost" size="sm" type="button" class="w-fit" (click)="clearValue(field.name)">
                       <ng-icon hlm size="sm" name="lucideRotateCcw" />
                       Use default
@@ -327,7 +336,7 @@
                 [itemToString]="optionItemToStringMap().get(field.source)">
                 <hlm-select-trigger class="w-full" [buttonId]="'schema-field-' + field.name + '-trigger'">
                   <hlm-select-value class="flex-1" [placeholder]="optionPlaceholder(field) || 'Select a value'" />
-                  @if (form.controls[field.name]?.value?.length) {
+                  @if (form.controls[field.name]?.value?.length && !isLocked(field)) {
                     <span
                       role="button"
                       tabindex="0"
@@ -350,7 +359,7 @@
               @if (unlistedOptionsMessage(field); as message) {
                 <div class="flex items-center justify-between gap-2">
                   <p class="text-destructive text-sm">{{ message }}</p>
-                  <button hlmBtn variant="outline" size="sm" [disabled]="isLockedInLocale(field)" (click)="removeUnlistedOptions(field)">
+                  <button hlmBtn variant="outline" size="sm" [disabled]="isLocked(field)" (click)="removeUnlistedOptions(field)">
                     Remove
                   </button>
                 </div>
@@ -382,7 +391,7 @@
                 [itemToString]="optionItemToStringMap().get(field.source)">
                 <hlm-select-trigger class="w-full" [buttonId]="'schema-field-' + field.name + '-trigger'">
                   <hlm-select-value class="flex-1" [placeholder]="optionPlaceholder(field) || 'Select a value'" />
-                  @if (form.controls[field.name]?.value?.length) {
+                  @if (form.controls[field.name]?.value?.length && !isLocked(field)) {
                     <span
                       role="button"
                       tabindex="0"
@@ -405,7 +414,7 @@
               @if (unlistedOptionsMessage(field); as message) {
                 <div class="flex items-center justify-between gap-2">
                   <p class="text-destructive text-sm">{{ message }}</p>
-                  <button hlmBtn variant="outline" size="sm" [disabled]="isLockedInLocale(field)" (click)="removeUnlistedOptions(field)">
+                  <button hlmBtn variant="outline" size="sm" [disabled]="isLocked(field)" (click)="removeUnlistedOptions(field)">
                     Remove
                   </button>
                 </div>
@@ -423,7 +432,8 @@
                 [form]="groupOf(field.name)"
                 [component]="field"
                 [documents]="documents()"
-                [default]="isDefaultLocale() ? undefined : linkValue(field.name)" />
+                [default]="isDefaultLocale() ? undefined : linkValue(field.name)"
+                [locked]="isLocked(field)" />
             }
           }
           <!--REFERENCE-->
@@ -434,7 +444,7 @@
                 [form]="groupOf(field.name)"
                 [component]="field"
                 [space]="sp"
-                [locked]="isLockedInLocale(field)" />
+                [locked]="isLocked(field)" />
             }
           }
           <!--REFERENCE-->
@@ -445,7 +455,7 @@
                 [form]="arrayOf(field.name)"
                 [component]="field"
                 [space]="sp"
-                [locked]="isLockedInLocale(field)" />
+                [locked]="isLocked(field)" />
             }
           }
           <!--ASSET-->
@@ -457,7 +467,7 @@
                 [form]="groupOf(field.name)"
                 [space]="sp"
                 [hover]="hoverSchemaField() === field.name"
-                [locked]="isLockedInLocale(field)" />
+                [locked]="isLocked(field)" />
             }
           }
           <!--ASSETS-->
@@ -468,7 +478,7 @@
                 [component]="field"
                 [form]="arrayOf(field.name)"
                 [space]="sp"
-                [locked]="isLockedInLocale(field)"
+                [locked]="isLocked(field)"
                 (assetsChange)="onAssetsChange()" />
             }
           }
@@ -481,25 +491,27 @@
                   @if (isRequiredHere(field)) {
                     <span class="text-destructive" aria-hidden="true">*</span><span class="sr-only">(required)</span>
                   }
-                  <button
-                    hlmBtn
-                    variant="ghost"
-                    size="sm"
-                    [hlmDropdownMenuTrigger]="menu"
-                    hlmTooltip="Add Schema"
-                    aria-label="Add Schema"
-                    [disabled]="!!data()[field.name]">
-                    <ng-icon hlm size="sm" name="lucideCirclePlus" />
-                  </button>
-                  <ng-template #menu>
-                    <hlm-dropdown-menu class="w-60">
-                      @for (sch of filterSchema(field.schemas || []); track sch.id) {
-                        <button hlmDropdownMenuItem (click)="addSchemaOne(field, sch)" [hlmTooltip]="sch.description || ''">
-                          {{ sch.displayName || sch.name }}
-                        </button>
-                      }
-                    </hlm-dropdown-menu>
-                  </ng-template>
+                  @if (!readOnly()) {
+                    <button
+                      hlmBtn
+                      variant="ghost"
+                      size="sm"
+                      [hlmDropdownMenuTrigger]="menu"
+                      hlmTooltip="Add Schema"
+                      aria-label="Add Schema"
+                      [disabled]="!!data()[field.name]">
+                      <ng-icon hlm size="sm" name="lucideCirclePlus" />
+                    </button>
+                    <ng-template #menu>
+                      <hlm-dropdown-menu class="w-60">
+                        @for (sch of filterSchema(field.schemas || []); track sch.id) {
+                          <button hlmDropdownMenuItem (click)="addSchemaOne(field, sch)" [hlmTooltip]="sch.description || ''">
+                            {{ sch.displayName || sch.name }}
+                          </button>
+                        }
+                      </hlm-dropdown-menu>
+                    </ng-template>
+                  }
                 </legend>
                 @if (field.description) {
                   <p hlmFieldDescription class="line-clamp-2">{{ field.description }}</p>
@@ -537,17 +549,19 @@
                           </p>
                         }
                       </div>
-                      <div role="none" hlmItemActions (click)="$event.preventDefault(); $event.stopImmediatePropagation()">
-                        <button
-                          hlmBtn
-                          size="icon"
-                          variant="outline"
-                          (click)="removeSchemaOne(field)"
-                          hlmTooltip="Delete"
-                          aria-label="Delete">
-                          <ng-icon hlm size="sm" name="lucideTrash" />
-                        </button>
-                      </div>
+                      @if (!readOnly()) {
+                        <div role="none" hlmItemActions (click)="$event.preventDefault(); $event.stopImmediatePropagation()">
+                          <button
+                            hlmBtn
+                            size="icon"
+                            variant="outline"
+                            (click)="removeSchemaOne(field)"
+                            hlmTooltip="Delete"
+                            aria-label="Delete">
+                            <ng-icon hlm size="sm" name="lucideTrash" />
+                          </button>
+                        </div>
+                      }
                     </div>
                   }
                 </div>
@@ -563,24 +577,26 @@
                   @if (isRequiredHere(field)) {
                     <span class="text-destructive" aria-hidden="true">*</span><span class="sr-only">(required)</span>
                   }
-                  <button
-                    hlmBtn
-                    variant="ghost"
-                    size="sm"
-                    [hlmDropdownMenuTrigger]="menu"
-                    hlmTooltip="Add Schema at the end"
-                    aria-label="Add Schema at the end">
-                    <ng-icon hlm size="sm" name="lucideCirclePlus" />
-                  </button>
-                  <ng-template #menu>
-                    <hlm-dropdown-menu class="w-60">
-                      @for (sch of filterSchema(field.schemas || []); track sch.id) {
-                        <button hlmDropdownMenuItem (click)="addSchemaMany(field, sch)" [hlmTooltip]="sch.description || ''">
-                          {{ sch.displayName || sch.name }}
-                        </button>
-                      }
-                    </hlm-dropdown-menu>
-                  </ng-template>
+                  @if (!readOnly()) {
+                    <button
+                      hlmBtn
+                      variant="ghost"
+                      size="sm"
+                      [hlmDropdownMenuTrigger]="menu"
+                      hlmTooltip="Add Schema at the end"
+                      aria-label="Add Schema at the end">
+                      <ng-icon hlm size="sm" name="lucideCirclePlus" />
+                    </button>
+                    <ng-template #menu>
+                      <hlm-dropdown-menu class="w-60">
+                        @for (sch of filterSchema(field.schemas || []); track sch.id) {
+                          <button hlmDropdownMenuItem (click)="addSchemaMany(field, sch)" [hlmTooltip]="sch.description || ''">
+                            {{ sch.displayName || sch.name }}
+                          </button>
+                        }
+                      </hlm-dropdown-menu>
+                    </ng-template>
+                  }
                 </legend>
                 @if (field.description) {
                   <p hlmFieldDescription class="line-clamp-2">{{ field.description }}</p>
@@ -591,6 +607,7 @@
                   role="list"
                   class="gap-2"
                   cdkDropList
+                  [cdkDropListDisabled]="readOnly()"
                   (cdkDropListDropped)="schemaDropDrop($event, blocksValue(field.name))">
                   @for (item of blocksValue(field.name); track item; let index = $index) {
                     <div
@@ -625,75 +642,77 @@
                           </p>
                         }
                       </div>
-                      <div role="none" hlmItemActions (click)="$event.preventDefault(); $event.stopImmediatePropagation()">
-                        <button
-                          hlmBtn
-                          variant="outline"
-                          size="sm"
-                          [hlmDropdownMenuTrigger]="schemasMenuAbove"
-                          hlmTooltip="Add Schema above"
-                          aria-label="Add Schema above">
-                          <ng-icon hlm size="sm" name="tablerRowInsertTop" />
-                        </button>
-                        <ng-template #schemasMenuAbove>
-                          <hlm-dropdown-menu class="w-60">
-                            @for (sch of filterSchema(field.schemas || []); track sch.id) {
-                              <button hlmDropdownMenuItem (click)="addSchemaMany(field, sch, index)" [hlmTooltip]="sch.description || ''">
-                                {{ sch.displayName || sch.name }}
-                              </button>
-                            }
-                          </hlm-dropdown-menu>
-                        </ng-template>
-                        <button
-                          hlmBtn
-                          variant="outline"
-                          size="sm"
-                          [hlmDropdownMenuTrigger]="schemasMenuBelow"
-                          hlmTooltip="Add Schema below"
-                          aria-label="Add Schema below">
-                          <ng-icon hlm size="sm" name="tablerRowInsertBottom" />
-                        </button>
-                        <ng-template #schemasMenuBelow>
-                          <hlm-dropdown-menu class="w-60">
-                            @for (sch of filterSchema(field.schemas || []); track sch.id) {
-                              <button
-                                hlmDropdownMenuItem
-                                (click)="addSchemaMany(field, sch, index + 1)"
-                                [hlmTooltip]="sch.description || ''">
-                                {{ sch.displayName || sch.name }}
-                              </button>
-                            }
-                          </hlm-dropdown-menu>
-                        </ng-template>
-                        <button
-                          hlmBtn
-                          size="icon"
-                          variant="outline"
-                          (click)="duplicateSchemaMany(field, item, index)"
-                          hlmTooltip="Clone the schema"
-                          aria-label="Clone the schema">
-                          <ng-icon hlm size="sm" name="lucideBookCopy" />
-                        </button>
-                        <button
-                          hlmBtn
-                          size="icon"
-                          variant="outline"
-                          (click)="removeSchemaMany(field, item._id)"
-                          hlmTooltip="Delete"
-                          aria-label="Delete">
-                          <ng-icon hlm size="sm" name="lucideTrash" />
-                        </button>
-                        <button
-                          hlmBtn
-                          size="icon"
-                          variant="ghost"
-                          cdkDragHandle
-                          class="cursor-grab active:cursor-grabbing"
-                          hlmTooltip="Move"
-                          aria-label="Move">
-                          <ng-icon hlm size="sm" name="lucideGripVertical" />
-                        </button>
-                      </div>
+                      @if (!readOnly()) {
+                        <div role="none" hlmItemActions (click)="$event.preventDefault(); $event.stopImmediatePropagation()">
+                          <button
+                            hlmBtn
+                            variant="outline"
+                            size="sm"
+                            [hlmDropdownMenuTrigger]="schemasMenuAbove"
+                            hlmTooltip="Add Schema above"
+                            aria-label="Add Schema above">
+                            <ng-icon hlm size="sm" name="tablerRowInsertTop" />
+                          </button>
+                          <ng-template #schemasMenuAbove>
+                            <hlm-dropdown-menu class="w-60">
+                              @for (sch of filterSchema(field.schemas || []); track sch.id) {
+                                <button hlmDropdownMenuItem (click)="addSchemaMany(field, sch, index)" [hlmTooltip]="sch.description || ''">
+                                  {{ sch.displayName || sch.name }}
+                                </button>
+                              }
+                            </hlm-dropdown-menu>
+                          </ng-template>
+                          <button
+                            hlmBtn
+                            variant="outline"
+                            size="sm"
+                            [hlmDropdownMenuTrigger]="schemasMenuBelow"
+                            hlmTooltip="Add Schema below"
+                            aria-label="Add Schema below">
+                            <ng-icon hlm size="sm" name="tablerRowInsertBottom" />
+                          </button>
+                          <ng-template #schemasMenuBelow>
+                            <hlm-dropdown-menu class="w-60">
+                              @for (sch of filterSchema(field.schemas || []); track sch.id) {
+                                <button
+                                  hlmDropdownMenuItem
+                                  (click)="addSchemaMany(field, sch, index + 1)"
+                                  [hlmTooltip]="sch.description || ''">
+                                  {{ sch.displayName || sch.name }}
+                                </button>
+                              }
+                            </hlm-dropdown-menu>
+                          </ng-template>
+                          <button
+                            hlmBtn
+                            size="icon"
+                            variant="outline"
+                            (click)="duplicateSchemaMany(field, item, index)"
+                            hlmTooltip="Clone the schema"
+                            aria-label="Clone the schema">
+                            <ng-icon hlm size="sm" name="lucideBookCopy" />
+                          </button>
+                          <button
+                            hlmBtn
+                            size="icon"
+                            variant="outline"
+                            (click)="removeSchemaMany(field, item._id)"
+                            hlmTooltip="Delete"
+                            aria-label="Delete">
+                            <ng-icon hlm size="sm" name="lucideTrash" />
+                          </button>
+                          <button
+                            hlmBtn
+                            size="icon"
+                            variant="ghost"
+                            cdkDragHandle
+                            class="cursor-grab active:cursor-grabbing"
+                            hlmTooltip="Move"
+                            aria-label="Move">
+                            <ng-icon hlm size="sm" name="lucideGripVertical" />
+                          </button>
+                        </div>
+                      }
                     </div>
                   }
                 </div>

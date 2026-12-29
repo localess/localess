@@ -15,7 +15,6 @@ import {
 } from '@localess/shared';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { SpaceStore } from '@core/stores/space.store';
-import { UserStore } from '@core/stores/user.store';
 
 import { EditDocumentSchemaComponent } from './edit-document-schema.component';
 
@@ -23,20 +22,19 @@ function schema(fields: SchemaComponent['fields'], id = 'root-1'): SchemaCompone
   return { id, name: id, type: SchemaType.ROOT, fields } as SchemaComponent;
 }
 
-function setup(config: { schemas?: Schema[]; data?: ContentData; locale?: Locale } = {}) {
+function setup(config: { schemas?: Schema[]; data?: ContentData; locale?: Locale; readOnly?: boolean } = {}) {
   TestBed.configureTestingModule({
     providers: [
       // TranslateService and LocaleService talk HTTP; nothing here sends a request.
       provideHttpClient(),
       provideHttpClientTesting(),
       { provide: Router, useValue: {} },
-      // On a non-default locale the translate menu renders, and its canUserPerform pipe reads
-      // UserStore, which would otherwise read the session.
-      { provide: UserStore, useValue: { role: signal('admin') } },
-      // The pickers read the documents and files of the space from it.
+      // The pickers read the documents and files of the space from it; on a non-default locale the translate menu
+      // renders, and its hasRole pipe reads the role.
       {
         provide: SpaceStore,
         useValue: {
+          role: signal('admin'),
           contentsLoaded: signal(true),
           contentById: signal(new Map()),
           contentFolders: signal([]),
@@ -53,6 +51,7 @@ function setup(config: { schemas?: Schema[]; data?: ContentData; locale?: Locale
   fixture.componentRef.setInput('selectedLocale', config.locale ?? CONTENT_DEFAULT_LOCALE);
   fixture.componentRef.setInput('availableLocales', [CONTENT_DEFAULT_LOCALE]);
   fixture.componentRef.setInput('data', config.data ?? { _id: '1', _schema: 'root-1' });
+  fixture.componentRef.setInput('readOnly', config.readOnly ?? false);
   TestBed.tick(); // flushes the constructor effect that generates the form — does not render the template
   return { fixture, component };
 }
@@ -334,7 +333,7 @@ describe('EditDocumentSchemaComponent', () => {
 
       expect(data['author_i18n_de']).toBeUndefined();
       expect(data['author']).toEqual(shared);
-      expect(component.isLockedInLocale(leftover.fields![0])).toBe(true);
+      expect(component.isLocked(leftover.fields![0])).toBe(true);
     });
 
     it('still writes a translatable ASSET to the suffixed key on another locale', () => {
@@ -384,11 +383,11 @@ describe('EditDocumentSchemaComponent', () => {
       const field = { name: 'image', kind: SchemaFieldKind.ASSET } as never;
       const translatableAsset = { name: 'image', kind: SchemaFieldKind.ASSET, translatable: true } as never;
 
-      expect(setup({ locale: CONTENT_DEFAULT_LOCALE }).component.isLockedInLocale(field)).toBe(false);
+      expect(setup({ locale: CONTENT_DEFAULT_LOCALE }).component.isLocked(field)).toBe(false);
       TestBed.resetTestingModule();
       const { component } = setup({ locale: { id: 'de', name: 'German' } });
-      expect(component.isLockedInLocale(field)).toBe(true);
-      expect(component.isLockedInLocale(translatableAsset)).toBe(false);
+      expect(component.isLocked(field)).toBe(true);
+      expect(component.isLocked(translatableAsset)).toBe(false);
     });
 
     // Clearing a translation removes the key rather than storing an empty string, so serving falls
@@ -900,6 +899,90 @@ describe('EditDocumentSchemaComponent', () => {
       TestBed.tick();
 
       expect(midCallSnapshot).toBe('true');
+    });
+  });
+
+  describe('read-only', () => {
+    const block = { id: 'block', name: 'block', displayName: 'Block', type: SchemaType.NODE, fields: [] } as unknown as Schema;
+    const enumeration = {
+      id: 'color',
+      name: 'color',
+      type: SchemaType.ENUM,
+      values: [{ name: 'Red', value: 'red' }],
+    } as unknown as Schema;
+    const root = schema([
+      { name: 'title', kind: SchemaFieldKind.TEXT },
+      { name: 'color', kind: SchemaFieldKind.OPTION, source: 'color' },
+      { name: 'link', kind: SchemaFieldKind.LINK },
+      { name: 'image', kind: SchemaFieldKind.ASSET },
+      { name: 'one', kind: SchemaFieldKind.SCHEMA, schemas: ['block'] },
+      { name: 'many', kind: SchemaFieldKind.SCHEMAS, schemas: ['block'] },
+    ] as never);
+    const stored = (): ContentData => ({
+      _id: '1',
+      _schema: 'root-1',
+      title: 'Hello',
+      color: 'red',
+      one: { _id: 'b1', _schema: 'block' },
+      many: [
+        { _id: 'b2', _schema: 'block' },
+        { _id: 'b3', _schema: 'block' },
+      ],
+    });
+
+    function render(readOnly: boolean) {
+      const data = stored();
+      const { fixture, component } = setup({ schemas: [root, block, enumeration], data, readOnly });
+      fixture.componentRef.setInput('space', { id: 'space-1' });
+      const edits: string[] = [];
+      component.formChange.subscribe(it => edits.push(it));
+      component.structureChange.subscribe(it => edits.push(it));
+      fixture.detectChanges();
+      return { fixture, component, data, edits, host: fixture.nativeElement as HTMLElement };
+    }
+
+    const labels = (host: HTMLElement) => [...host.querySelectorAll('button[aria-label]')].map(it => it.getAttribute('aria-label'));
+
+    it('disables every field and offers no button that changes a block', () => {
+      const { component, host } = render(true);
+
+      expect(component.form.disabled).toBe(true);
+      expect(host.querySelector<HTMLInputElement>('#schema-field-title')?.disabled).toBe(true);
+      expect(host.querySelector<HTMLInputElement>('#schema-field-title')?.value).toBe('Hello');
+      expect(labels(host).filter(it => /schema|delete|move/i.test(it ?? ''))).toEqual([]);
+      const enabled = [...host.querySelectorAll('button')].filter(it => !it.disabled).map(it => it.outerHTML);
+      expect(enabled).toEqual([]);
+    });
+
+    it('offers them all when the document can be edited', () => {
+      const { component, host } = render(false);
+
+      expect(component.form.enabled).toBe(true);
+      expect(labels(host).filter(it => it === 'Delete')).toHaveLength(3);
+      expect(labels(host)).toContain('Add Schema at the end');
+    });
+
+    it('opens blocks, and leaves the document as it was', () => {
+      const { component, data, edits, host } = render(true);
+      const opened: unknown[] = [];
+      component.schemaChange.subscribe(it => opened.push(it));
+
+      host.querySelector<HTMLElement>('#b2')?.click();
+
+      expect(opened).toEqual([{ contentId: 'b2', fieldName: 'many', schemaName: 'block' }]);
+      // The link and asset pickers filled in their empty groups: none of it reached the document.
+      expect(data).toEqual(stored());
+      expect(edits).toEqual([]);
+    });
+
+    it('can be edited once the role allows it', () => {
+      const { fixture, component, data } = render(true);
+
+      fixture.componentRef.setInput('readOnly', false);
+      TestBed.tick();
+      component.form.controls['title'].setValue('Changed');
+
+      expect(data['title']).toBe('Changed');
     });
   });
 });

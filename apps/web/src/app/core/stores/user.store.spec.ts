@@ -1,7 +1,8 @@
-import { firstValueFrom } from 'rxjs';
+import { firstValueFrom, Subject } from 'rxjs';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
+import { ChangeEvent, ChangeEventsService, RESYNC_EVENT } from '@core/api/change-events.service';
 import { User } from '@localess/shared';
 import { vi } from 'vitest';
 
@@ -21,9 +22,14 @@ const user: User = {
 
 describe('UserStore', () => {
   let http: HttpTestingController;
+  /** The global change stream. */
+  let events: Subject<ChangeEvent>;
 
   function setup() {
-    TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting()] });
+    TestBed.configureTestingModule({
+      providers: [provideHttpClient(), provideHttpClientTesting(), { provide: ChangeEventsService, useValue: { changes: () => events } }],
+    });
+    events = new Subject<ChangeEvent>();
     http = TestBed.inject(HttpTestingController);
     return TestBed.inject(UserStore);
   }
@@ -97,6 +103,71 @@ describe('UserStore', () => {
 
     it('waits 1 s, 2 s, 4 s, then 10 s between attempts', () => {
       expect([1, 2, 3, 4, 5, 20].map(sessionRetryDelay)).toEqual([1000, 2000, 4000, 10_000, 10_000, 10_000]);
+    });
+  });
+
+  it('activeUserId names the user only once they may use the app', () => {
+    const store = setup();
+    expect(store.activeUserId()).toBeUndefined();
+    http.expectOne('/api/auth/me').flush({ user: { ...user, passwordChangeRequired: true } });
+    expect(store.activeUserId()).toBeUndefined();
+    store.signedIn(user);
+    expect(store.activeUserId()).toBe('u1');
+    store.signedOut();
+    expect(store.activeUserId()).toBeUndefined();
+  });
+
+  describe("a change of the user's account while the app is open", () => {
+    beforeEach(() => vi.useFakeTimers());
+    afterEach(() => vi.useRealTimers());
+
+    async function signedInStore() {
+      const store = setup();
+      http.expectOne('/api/auth/me').flush({ user });
+      TestBed.tick();
+      return store;
+    }
+
+    it('reads the session again: a new role applies without a reload', async () => {
+      const store = await signedInStore();
+
+      events.next({ spaceId: null, entity: 'users', id: 'u1', op: 'updated' });
+      await vi.advanceTimersByTimeAsync(100);
+      http.expectOne('/api/auth/me').flush({ user: { ...user, role: 'developer' } });
+      expect(store.role()).toBe('developer');
+
+      // The role ended the stream; after the reconnect anything may have changed.
+      events.next(RESYNC_EVENT);
+      await vi.advanceTimersByTimeAsync(100);
+      http.expectOne('/api/auth/me').flush({ user: { ...user, role: undefined } });
+      expect(store.role()).toBeUndefined();
+    });
+
+    it("ignores other users' and spaces' events", async () => {
+      await signedInStore();
+      events.next({ spaceId: null, entity: 'users', id: 'u2', op: 'updated' });
+      events.next({ spaceId: null, entity: 'spaces', id: 's1', op: 'updated' });
+      await vi.advanceTimersByTimeAsync(100);
+      http.expectNone('/api/auth/me');
+    });
+
+    it('goes on with what it knows while the server does not answer, without the "unavailable" screen', async () => {
+      const store = await signedInStore();
+      events.next(RESYNC_EVENT);
+      await vi.advanceTimersByTimeAsync(100);
+      http.expectOne('/api/auth/me').flush({}, { status: 503, statusText: 'Service Unavailable' });
+      expect(store.unreachable()).toBe(false);
+      expect(store.role()).toBe('editor');
+      await vi.advanceTimersByTimeAsync(1000);
+      http.expectOne('/api/auth/me').flush({ user });
+    });
+
+    it('stops listening on sign-out', async () => {
+      const store = await signedInStore();
+      expect(events.observed).toBe(true);
+      store.signedOut();
+      TestBed.tick();
+      expect(events.observed).toBe(false);
     });
   });
 

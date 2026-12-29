@@ -52,12 +52,10 @@ All authenticated routes live under `/features` and are protected by `authGuard(
     translations                    → TranslationsModule  [ANY_ROLE]
     contents                        → ContentsModule      [ANY_ROLE]
     assets                          → AssetsModule        [ANY_ROLE]
-    schemas                         → SchemasModule       [ANY_ROLE]
-    tasks                           → TasksModule         [TRANSLATORS]
-    developers/                     → DevelopersModule    [DEVELOPERS]
-      webhooks, webhooks/:webhookId → WebhooksComponent / WebhookDetailComponent
-      open-api                      → OpenApiComponent (nested under developers, not a standalone route)
-    settings                        → SettingsModule      [DEVELOPERS]
+    schemas                         → SchemasModule       [DEVELOPERS]
+    tasks                           → TasksModule         [CONTENT_WRITERS]
+    settings                        → SettingsModule      [SPACE_ADMINS] (a tab per child route; webhooks/:webhookId is a page in its tab)
+    developers/webhooks             → redirects to settings/webhooks
   admin/
     users                           → UsersModule         [ADMINS]
     spaces                          → SpacesModule        [ADMINS]
@@ -80,7 +78,7 @@ The SPA is served by the NestJS server on the same origin as the API, so every c
 - **`TabPresenceService`** (`core/api/tab-presence.service.ts`) — `away$`: true once the tab was hidden for 5 minutes (Page Visibility API) or shown for 30 without mouse, touch or keyboard, false as soon as it is shown or used. The change streams stop meanwhile, so a forgotten tab doesn't keep an on-request container running ([Running in the Cloud](deployment/cloud.md#always-running-or-on-request)). A task the user started (`setBusy`, from `TaskNotifierService`) or any task's progress (`serverActive`) keeps the tab from going away. **Rule:** anything new that calls the server on a timer must stop while the tab is away.
 - **`AppUpdateService`** (`core/services/app-update.service.ts`) — asks the user to reload after an upgrade, and never reloads by itself (unsaved work). Every answer of the server names its build, `X-Localess-Build-Time`; `apiInterceptor` hands the headers over, and the user is asked when that build is newer than the one compiled into this tab (`environments/build-info.ts`). An older one is ignored, so nobody is asked after a rollback. No polling: an upgrade restarts the server, the change streams reconnect and refetch, and the answers tell. "Later" holds until the next update. Both sides get the time from one file, `apps/server/build-info.json`, written by `pnpm version:generate` before the build (the Dockerfile does it; CI gives all platforms of an image the same time). `ng serve` has no build and is left alone. `AppErrorHandler` asks too when a lazy-loaded file of the old UI is gone.
 - **Error toasts** — `apiErrorMessage(error, fallback)` (`core/utils/api-error.ts`) turns a failed request into the action's message plus the server's reason (`{ message }`), e.g. "Document can not be moved: 'blog/home' is already used"; without a reason the plain fallback stays. `uploadErrorMessage` (413 → "the file is too large") and `translateErrorMessage` (412 → translation not configured) build on it.
-- **`liveQuery(scope, fetch)`** (`core/api/live-query.ts`) — the replacement for Firestore's `collectionData`/`docData`: fetches once, then refetches (debounced 100 ms) whenever a matching change event arrives. A fetch failing with a network error, 502, 503 or 504 (a deploy or restart) is retried with backoff (1 s doubling to 30 s) until the server answers, so open pages catch up instead of going stale; other errors (403, 404, 500 …) reach the subscriber, and a newer change event cancels a pending retry. Services return these long-lived Observables, so components did not change.
+- **`liveQuery(scope, fetch)`** (`core/api/live-query.ts`) — the replacement for Firestore's `collectionData`/`docData`: fetches once, then refetches (debounced 100 ms) whenever a matching change event arrives. A fetch failing with a network error, 502, 503 or 504 (a deploy or restart) is retried with backoff (1 s doubling to 30 s) until the server answers, so open pages catch up instead of going stale; other errors (403, 404, 500 …) reach the subscriber, except a 403 to a refetch (the role was lowered: the last answer stays, and the page is left if it has to be), and a newer change event cancels a pending retry. Services return these long-lived Observables, so components did not change.
 - **Auth** — email/password via `POST /api/auth/login`; sign-out is `POST /api/auth/logout`. `UserStore` reads the session from `GET /api/auth/me`. A user whose password someone
   else chose (`User.passwordChangeRequired`: generated on first boot, `LOCALESS_ADMIN_PASSWORD`, Add User) is sent to
   `/auth/password` by the login page and by `authGuard()`; the server refuses every other App API call (403
@@ -140,7 +138,7 @@ if one feature uses it, it lives in that feature.
   service per server controller, named after it: `SpaceController` → `SpaceService`, `SpaceEnvironmentController` →
   `SpaceEnvironmentService`, `SpaceLocaleController` → `SpaceLocaleService` (used by one feature, so it lives in
   `features/spaces/settings/locales/`), `LocaleController` → `LocaleService`, `TaskLogController` → `TaskLogService`,
-  `WebhookLogController` → `WebhookLogService` (one feature too: `features/spaces/developers/webhooks/`). A route moves with its controller (`PUT …/default-locale` is the
+  `WebhookLogController` → `WebhookLogService` (one feature too: `features/spaces/settings/webhooks/`). A route moves with its controller (`PUT …/default-locale` is the
   space's: `SpaceService.setDefaultLocale`).
   **Rule:** the method that calls an endpoint carries the controller's method name, exactly (`AssetController.findAll`
   → `AssetService.findAll`, `findFolders`, `findUsage`, `upload`, `update`, `remove`, …), so a call is found by name on
@@ -148,7 +146,7 @@ if one feature uses it, it lives in that feature.
   (`search`, `move`, `createDocument` / `createFolder` over `create`, `createFile` / `importFile` over `upload`,
   `TaskService.create<Kind>` (`createSchemaExport`, `createTranslationImport`, …) over `create` / `createImport`,
   `FirebaseImportService.poll` over `findOne`, `translate` / `translateBatch` over
-  `translateText`, `isKeyTaken`, `firstValue`), but calls the controller-named method or the same endpoint, never under
+  `translateText`, `isKeyTaken`), but calls the controller-named method or the same endpoint, never under
   another name in its place. URL builders that make no request are named for the URL (`TaskService.downloadUrl`).
 - **`stores/`** — the 3 NgRx Signal stores (see [frontend-state.md](frontend-state.md))
 - **`guards/`** — `roleGuard`, `spaceSelectionGuard`, `guestGuard`, the dirty-form (unsaved changes) guard: `isFormDirtyGuard` on the route, and `confirmLeavingPage(this)` in the component for a reload or a closed tab

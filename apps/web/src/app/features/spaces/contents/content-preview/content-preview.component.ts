@@ -15,7 +15,7 @@ import { DomSanitizer } from '@angular/platform-browser';
 import { LocalSettingsStore } from '@core/stores/local-settings.store';
 import { SpaceStore } from '@core/stores/space.store';
 import { resolvePreviewUrl } from '@core/utils/preview-url';
-import { CONTENT_DEFAULT_LOCALE, ContentDocument, IdNameUrl, Locale } from '@localess/shared';
+import { CONTENT_DEFAULT_LOCALE, ContentDocument, hasRole, IdNameUrl, Locale, SPACE_ADMINS } from '@localess/shared';
 import { provideIcons } from '@ng-icons/core';
 import { lucideChevronDown, lucideCircleCheck, lucideFullscreen, lucideInfo, lucideRefreshCcw, lucideX } from '@ng-icons/lucide';
 import { tablerDeviceDesktop, tablerDeviceLaptop, tablerDeviceMobile, tablerDeviceTablet } from '@ng-icons/tabler-icons';
@@ -91,6 +91,7 @@ export class ContentPreviewComponent {
   readonly preview = viewChild<ElementRef<HTMLIFrameElement>>('preview');
 
   readonly selectedSpace = computed(() => this.spaceStore.selectedSpace());
+  private readonly managesSettings = computed(() => hasRole({ role: this.spaceStore.role() }, SPACE_ADMINS));
   readonly availableEnvironments = computed(() => this.spaceStore.environments());
   readonly selectedEnvironment = linkedSignal<IdNameUrl | undefined>(() => {
     const envs = this.availableEnvironments();
@@ -259,6 +260,11 @@ export class ContentPreviewComponent {
     if (this.iframeStatus() === 'loading') {
       this.iframeStatus.set('loaded');
     }
+  }
+
+  /** Where an environment is set up: Space Settings, which only a Space Admin opens. */
+  environmentSettingsHint(what: string): string {
+    return this.managesSettings() ? `You can ${what} in Settings.` : `Ask a Space Admin to ${what} in Settings.`;
   }
 
   dismissConnectionHint(): void {

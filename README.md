@@ -68,7 +68,7 @@ Compose (Localess + Postgres), no clone needed:
 
 ```bash
 mkdir localess && cd localess
-curl -fsSLO https://raw.githubusercontent.com/localess/localess/v5.1.0/docker-compose.yml
+curl -fsSLO https://raw.githubusercontent.com/localess/localess/v5.2.0/docker-compose.yml
 # set LOCALESS_PUBLIC_URL in docker-compose.yml
 docker compose up -d
 docker compose logs localess                 # the first admin's email and generated password
@@ -77,7 +77,7 @@ docker compose logs localess                 # the first admin's email and gener
 Or as a single container with an embedded database:
 
 ```bash
-docker run -d --name localess -p 3000:3000 -v localess-data:/data ghcr.io/localess/localess:5.1.0
+docker run -d --name localess -p 3000:3000 -v localess-data:/data ghcr.io/localess/localess:5.2.0
 docker logs localess                         # the first admin's email and generated password
 ```
 

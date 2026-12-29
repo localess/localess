@@ -2,7 +2,7 @@ import { NgModule } from '@angular/core';
 import { RouterModule, Routes } from '@angular/router';
 import { roleGuard } from '@core/guards/role.guard';
 import { spaceSelectionGuard } from '@core/guards/space-selection.guard';
-import { ADMINS, ANY_ROLE, DEVELOPERS, TRANSLATORS } from '@localess/shared';
+import { ADMINS, ANY_ROLE, CONTENT_WRITERS, DEVELOPERS, SPACE_ADMINS } from '@localess/shared';
 import { BreadcrumbItem } from '@shared/models/breadcrumb.model';
 
 import { FeaturesComponent } from './features.component';
@@ -50,6 +50,7 @@ const routes: Routes = [
             path: 'dashboard',
             title: 'Dashboard',
             loadChildren: () => import('./spaces/dashboard/dashboard.module').then(m => m.DashboardModule),
+            canActivate: [roleGuard(ANY_ROLE)],
           },
           {
             path: 'translations',
@@ -91,7 +92,7 @@ const routes: Routes = [
             path: 'schemas',
             title: 'Schemas',
             loadChildren: () => import('./spaces/schemas/schemas.module').then(m => m.SchemasModule),
-            canActivate: [roleGuard(ANY_ROLE)],
+            canActivate: [roleGuard(DEVELOPERS)],
             data: {
               breadcrumb: {
                 label: 'Schemas',
@@ -100,32 +101,25 @@ const routes: Routes = [
             },
           },
           {
+            // No sidebar item for now: a task is opened from its pill in the action bar, or from the toast at its end.
             path: 'tasks',
             title: 'Tasks',
             loadChildren: () => import('./spaces/tasks/tasks.module').then(m => m.TasksModule),
-            canActivate: [roleGuard(TRANSLATORS)],
+            canActivate: [roleGuard(CONTENT_WRITERS)],
             data: {
               breadcrumb: {
                 label: 'Tasks',
               } satisfies BreadcrumbItem,
             },
           },
-          {
-            path: 'developers',
-            title: 'Developers',
-            loadChildren: () => import('./spaces/developers/developers.module').then(m => m.DevelopersModule),
-            canActivate: [roleGuard(DEVELOPERS)],
-            data: {
-              breadcrumb: {
-                label: 'Developers',
-              } satisfies BreadcrumbItem,
-            },
-          },
+          // Where Webhooks were until 5.1.0: links to them go on working.
+          { path: 'developers/webhooks', redirectTo: 'settings/webhooks', pathMatch: 'full' },
+          { path: 'developers/webhooks/:webhookId', redirectTo: 'settings/webhooks/:webhookId' },
           {
             path: 'settings',
             title: 'Settings',
             loadChildren: () => import('./spaces/settings/settings.module').then(m => m.SettingsModule),
-            canActivate: [roleGuard(DEVELOPERS)],
+            canActivate: [roleGuard(SPACE_ADMINS)],
             data: {
               breadcrumb: {
                 label: 'Settings',

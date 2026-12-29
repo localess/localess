@@ -3,12 +3,12 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { AuthCleanupService } from '../src/auth/services/auth-cleanup.service.js';
 import { newUuid } from '../src/infra/database/id.js';
-import { passwordResetTokens, sessions, users } from '../src/infra/database/schema.js';
-import { createTestApp, TestApp } from './test-app.js';
+import { passwordResetTokens, sessions, temporaryTokens, users } from '../src/infra/database/schema.js';
+import { createTestApp, insertSpace, TestApp } from './test-app.js';
 
 const HOUR = 60 * 60 * 1000;
 
-/** What sign-in leaves behind: sessions that expired, reset links used or long expired. */
+/** What sign-in leaves behind: sessions that expired, reset links used or long expired, the tokens of links opened into the CDN API. */
 describe('auth cleanup', () => {
   let t: TestApp;
   const userId = newUuid();
@@ -41,5 +41,27 @@ describe('auth cleanup', () => {
     await t.app.get(AuthCleanupService).cleanup();
     const left = await t.db.select().from(passwordResetTokens).where(eq(passwordResetTokens.userId, userId));
     expect(left.map(it => it.tokenHash).sort()).toEqual(['just-expired', 'live']);
+  });
+
+  it('deletes the expired tokens of links into the CDN API and keeps live ones', async () => {
+    const now = Date.now();
+    const spaceId = newUuid();
+    await insertSpace(t.db, {
+      id: spaceId,
+      name: 'S',
+      locales: [{ id: 'en', name: 'English' }],
+      defaultLocale: { id: 'en', name: 'English' },
+    });
+    const row = (name: string, expiresAt: number) => ({
+      id: newUuid(),
+      spaceId,
+      userId,
+      token: name,
+      tokenHash: name,
+      expiresAt: new Date(expiresAt),
+    });
+    await t.db.insert(temporaryTokens).values([row('expired', now - 1000), row('live', now + HOUR)]);
+    await t.app.get(AuthCleanupService).cleanup();
+    expect((await t.db.select().from(temporaryTokens)).map(it => it.tokenHash)).toEqual(['live']);
   });
 });

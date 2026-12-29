@@ -28,3 +28,20 @@ export async function dismissConfirmation(page: Page, title: string): Promise<vo
   await dialog.getByRole('button', { name: 'Cancel' }).click();
   await expect(dialog).toBeHidden();
 }
+
+/** Every toast from now on, also one already gone; until the page is loaded again. Answers the texts so far. */
+export async function recordToasts(page: Page): Promise<() => Promise<string[]>> {
+  const record = await page.evaluateHandle(() => {
+    const texts: string[] = [];
+    const seen = new Set<Element>();
+    new MutationObserver(() => {
+      for (const toast of document.querySelectorAll('[data-sonner-toast]')) {
+        if (seen.has(toast)) continue;
+        seen.add(toast);
+        texts.push(toast.textContent.trim());
+      }
+    }).observe(document.body, { childList: true, subtree: true });
+    return texts;
+  });
+  return () => record.evaluate(texts => [...texts]);
+}

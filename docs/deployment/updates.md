@@ -51,6 +51,35 @@ still running 5.0.0, and going back to an older version. Tell your users to relo
 
 ### Upgrade notes
 
+**5.2.0** changes what each role may do, and adds roles per space. Migration `0002`
+applies on boot. Nobody gets access to a space they could not open before; some people can do **less** until you change their role, so
+go through Admin → Users before or right after the upgrade:
+
+- **Translators become viewers.** The role Translator is gone: until you give them another role, they read and change
+  nothing. Make those who go on translating an Editor, who may also write contents and assets, publish and delete. To list
+  them before the upgrade: `SELECT email FROM users WHERE role = 'translator';`
+- **Editors no longer import or export translations.** Make those who do a Developer.
+- **Developers no longer manage a space:** its settings, locales, Visual Editor environments, API tokens and webhooks, and
+  deleting all translations, are for the new role **Space Admin**. The CLI and your sites go on working: their tokens don't
+  change.
+- **Roles per space.** The role a user has today is their **global role** and applies in every space, as before. Admin →
+  Users and Space Settings → Members now also give a role in a single space; the higher of the two applies. To keep someone
+  to one space, set their global role to None and give them a role there ([User Roles](../frontend-permissions.md)).
+- **Schemas is for developers.** Editors and viewers no longer see the section; content forms work as before.
+- **Editors get the preview links:** Links, Draft JSON and Published JSON. Each opens with a
+  token of the user that ends within the hour (after 15 minutes at the earliest), or once the person who opened it no longer has that access, so a link saved or
+  sent to someone stops working; open it again from the app. To read drafts from a script or a site, use a Preview token. Your existing tokens don't change.
+- **A new space has no tokens.** Create a Public or Preview token for your website in Space Settings → Access Tokens. A script that looked for the *Auto Generated Preview Token* of a new space finds none.
+- **Access Tokens shows who created a token**, from the upgrade on: tokens you already have show `—` until they are
+  regenerated. Taking the Space Admin role from someone now reminds you of the tokens they may still have; no token
+  stops working by itself.
+- **Webhooks moved** to Space Settings → Webhooks; old links redirect. The **Open API** page is gone: the CLI and
+  `GET /api/management/v1/spaces/:spaceId/open-api` still give the document. **Tasks** has no menu item: open a task from
+  its progress bar or its message.
+- **Viewers get read-only screens** for documents, translations and assets, where the server refused their changes before.
+- **Going back** to 5.1.0 takes access away, never gives more: it ignores the roles per space, and Space Admins have no
+  access in it. Former translators stay viewers. Restore the backup to get the old roles back.
+
 **5.1.0** has no migrations and no new required settings. What to know:
 
 - **Reload open tabs once.** A tab still running 5.0.0 doesn't notice the upgrade: tell your users to reload the page.

@@ -2,7 +2,7 @@ import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { TaskService } from '@core/services/task.service';
-import { UserStore } from '@core/stores/user.store';
+import { SpaceStore } from '@core/stores/space.store';
 import { Task, TaskKind, TaskProgress, TaskStatus, UserRole } from '@localess/shared';
 import { BehaviorSubject, Subject } from 'rxjs';
 import { vi } from 'vitest';
@@ -35,7 +35,7 @@ describe('ActiveTasksComponent', () => {
       providers: [
         provideRouter([]),
         { provide: TaskService, useValue: { findActive, spaceProgress: () => progress } },
-        { provide: UserStore, useValue: { role: signal(role) } },
+        { provide: SpaceStore, useValue: { role: signal(role) } },
       ],
     });
     const fixture = TestBed.createComponent(ActiveTasksComponent);
@@ -104,8 +104,8 @@ describe('ActiveTasksComponent', () => {
   });
 
   it('links a task only for a role that may open its kind', () => {
-    expect(setup([task()], 'editor').componentInstance.views()[0].link).toEqual(['/features/spaces', 's1', 'tasks', 't1']);
+    expect(setup([task()], 'developer').componentInstance.views()[0].link).toEqual(['/features/spaces', 's1', 'tasks', 't1']);
     TestBed.resetTestingModule();
-    expect(setup([task()], 'translator').componentInstance.views()[0].link).toBeUndefined();
+    expect(setup([task()], 'editor').componentInstance.views()[0].link).toBeUndefined();
   });
 });

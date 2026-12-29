@@ -94,7 +94,7 @@ describe('RichTextEditorComponent', () => {
 
       component.translate('body', CONTENT_DEFAULT_LOCALE.id, 'de');
 
-      expect(translate).toHaveBeenCalledWith({
+      expect(translate).toHaveBeenCalledWith('space-1', {
         content: '<p>Hello</p>',
         // No default locale supplied here, so the sentinel goes on as-is.
         sourceLocale: CONTENT_DEFAULT_LOCALE.id,
@@ -111,7 +111,7 @@ describe('RichTextEditorComponent', () => {
 
       component.translate('body', CONTENT_DEFAULT_LOCALE.id, 'de');
 
-      expect(translate.mock.calls[0][0]).toMatchObject({ sourceLocale: 'en', targetLocale: 'de' });
+      expect(translate.mock.calls[0][1]).toMatchObject({ sourceLocale: 'en', targetLocale: 'de' });
     });
 
     // The reason HTML is the interchange format: marks have to survive the trip.
@@ -120,7 +120,7 @@ describe('RichTextEditorComponent', () => {
 
       component.translate('body', CONTENT_DEFAULT_LOCALE.id, 'de');
 
-      expect(translate.mock.calls[0][0].content).toBe('<p><strong>Hello</strong></p>');
+      expect(translate.mock.calls[0][1].content).toBe('<p><strong>Hello</strong></p>');
     });
 
     it('uses the locale-suffixed field for a non-default source locale', () => {
@@ -128,7 +128,7 @@ describe('RichTextEditorComponent', () => {
 
       component.translate('body', 'de', 'en');
 
-      expect(translate).toHaveBeenCalledWith({
+      expect(translate).toHaveBeenCalledWith('space-1', {
         content: '<p>Hallo</p>',
         sourceLocale: 'de',
         targetLocale: 'en',
@@ -152,11 +152,11 @@ describe('RichTextEditorComponent', () => {
       const image = { type: 'image', attrs: { asset: { kind: 'asset', uri: 'a1' }, alt: 'A team' } };
       const body = { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Hello ' }, image] }] };
       const { component, control, translate } = setup({ _id: 'c1', _schema: 's1', body });
-      translate.mockImplementation(({ content }: { content: string }) => of(content.replace('Hello', 'Hallo')));
+      translate.mockImplementation((_spaceId: string, { content }: { content: string }) => of(content.replace('Hello', 'Hallo')));
 
       component.translate('body', CONTENT_DEFAULT_LOCALE.id, 'de');
 
-      expect(translate.mock.calls[0][0].content).toBe('<p>Hello <img data-asset="a1" alt="A team"></p>');
+      expect(translate.mock.calls[0][1].content).toBe('<p>Hello <img data-asset="a1" alt="A team"></p>');
       expect(control.value).toMatchObject({ content: [{ content: [{ text: 'Hallo ' }, image] }] });
     });
 
@@ -190,7 +190,7 @@ describe('RichTextEditorComponent', () => {
 
       component.translate('body', CONTENT_DEFAULT_LOCALE.id, 'de');
 
-      expect(translate.mock.calls[0][0].content).toBe('<p>Hello</p>');
+      expect(translate.mock.calls[0][1].content).toBe('<p>Hello</p>');
     });
 
     it('notifies a plain error on failure', () => {

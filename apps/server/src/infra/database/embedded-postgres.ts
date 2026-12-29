@@ -47,8 +47,10 @@ export const INITDB_FLAGS = ['--encoding=UTF8', '--locale=C', '--locale-provider
  *
  * When the cluster is already running — the CLI next to a live server — it attaches to it
  * instead, and leaves it running on stop.
+ *
+ * `postgresFlags` are added to the server's command line (the tests raise `max_connections`).
  */
-export async function startEmbeddedPostgres(dataDir: string, port: number): Promise<EmbeddedPostgresHandle> {
+export async function startEmbeddedPostgres(dataDir: string, port: number, postgresFlags: string[] = []): Promise<EmbeddedPostgresHandle> {
   const logger = new Logger('EmbeddedPostgres');
   const connectionString = `postgres://${USER}:${PASSWORD}@127.0.0.1:${port}/${DATABASE}`;
 
@@ -64,7 +66,7 @@ export async function startEmbeddedPostgres(dataDir: string, port: number): Prom
     password: PASSWORD,
     persistent: true,
     initdbFlags: INITDB_FLAGS,
-    postgresFlags: ['-c', 'listen_addresses=127.0.0.1'],
+    postgresFlags: ['-c', 'listen_addresses=127.0.0.1', ...postgresFlags],
     onLog: message => logger.debug(message.trim()),
     onError: error => logger.error(error),
   });

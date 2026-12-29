@@ -29,8 +29,8 @@ describe('UnsplashService', () => {
 
   it('search() sends the given params as query params', async () => {
     const service = setup();
-    const result = firstValueFrom(service.search({ query: 'cats', page: 2, perPage: 30, orientation: 'portrait' }));
-    const request = http.expectOne(req => req.url === '/api/app/plugins/unsplash/search');
+    const result = firstValueFrom(service.search('s1', { query: 'cats', page: 2, perPage: 30, orientation: 'portrait' }));
+    const request = http.expectOne(req => req.url === '/api/app/spaces/s1/plugins/unsplash/search');
     expect(request.request.method).toBe('GET');
     expect(request.request.params.get('query')).toBe('cats');
     expect(request.request.params.get('page')).toBe('2');
@@ -42,15 +42,17 @@ describe('UnsplashService', () => {
 
   it('search() leaves out params that are not set', async () => {
     const service = setup();
-    const result = firstValueFrom(service.search({ query: 'cats' }));
-    http.expectOne({ method: 'GET', url: '/api/app/plugins/unsplash/search?query=cats' }).flush({ total: 0, total_pages: 0, results: [] });
+    const result = firstValueFrom(service.search('s1', { query: 'cats' }));
+    http
+      .expectOne({ method: 'GET', url: '/api/app/spaces/s1/plugins/unsplash/search?query=cats' })
+      .flush({ total: 0, total_pages: 0, results: [] });
     await result;
   });
 
   it('random() reads random photos', async () => {
     const service = setup();
-    const result = firstValueFrom(service.random());
-    http.expectOne({ method: 'GET', url: '/api/app/plugins/unsplash/random' }).flush({ results: [] });
+    const result = firstValueFrom(service.random('s1'));
+    http.expectOne({ method: 'GET', url: '/api/app/spaces/s1/plugins/unsplash/random' }).flush({ results: [] });
     expect(await result).toEqual({ results: [] });
   });
 });

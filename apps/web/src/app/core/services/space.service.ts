@@ -3,13 +3,13 @@ import { inject, Injectable } from '@angular/core';
 import { ChangeEventsService } from '@core/api/change-events.service';
 import { liveQueryWith } from '@core/api/live-query';
 import {
-  IdName,
   Locale,
   Page,
   Space,
   SpaceCreate,
   SpaceDefaultLocaleUpdate,
   SpaceOverview,
+  SpaceSummary,
   SpaceTemplateId,
   SpaceUpdate,
 } from '@localess/shared';
@@ -26,9 +26,9 @@ export class SpaceService {
   private readonly http = inject(HttpClient);
   private readonly events = inject(ChangeEventsService);
 
-  /** Every space the user can open (not being imported), by name; again whenever a space changes. The sidebar's list. */
-  findAllNames(): Observable<IdName[]> {
-    return liveQueryWith(this.events, { entities: ['spaces'] }, () => this.http.get<IdName[]>(`${BASE}/names`));
+  /** Every space the user can open (not being imported), by name, with their role in it; again whenever a space changes. The sidebar's list. */
+  findAllNames(): Observable<SpaceSummary[]> {
+    return liveQueryWith(this.events, { entities: ['spaces'] }, () => this.http.get<SpaceSummary[]>(`${BASE}/names`));
   }
 
   /** One page (`params`: a `PagedList`'s query); read again whenever a space changes. */

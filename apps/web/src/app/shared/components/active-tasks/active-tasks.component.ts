@@ -3,7 +3,7 @@ import { ChangeDetectionStrategy, Component, computed, inject, input } from '@an
 import { toObservable, toSignal } from '@angular/core/rxjs-interop';
 import { RouterLink } from '@angular/router';
 import { TaskService } from '@core/services/task.service';
-import { UserStore } from '@core/stores/user.store';
+import { SpaceStore } from '@core/stores/space.store';
 import { isTaskExport, Task, TaskKind, taskKindsFor, TaskProgress, TaskStatus } from '@localess/shared';
 import { provideIcons } from '@ng-icons/core';
 import { lucideClock, lucideInfo, lucideTriangleAlert } from '@ng-icons/lucide';
@@ -57,7 +57,7 @@ export interface ActiveTaskView {
 })
 export class ActiveTasksComponent {
   private readonly taskService = inject(TaskService);
-  private readonly userStore = inject(UserStore);
+  private readonly spaceStore = inject(SpaceStore);
 
   readonly spaceId = input.required<string>();
   /** The kinds whose tasks change (or read) the data this screen shows. */
@@ -85,7 +85,7 @@ export class ActiveTasksComponent {
 
   readonly views = computed<ActiveTaskView[]>(() => {
     const spaceId = this.spaceId();
-    const readable = taskKindsFor({ role: this.userStore.role() });
+    const readable = taskKindsFor({ role: this.spaceStore.role() });
     return this.tasks().map(({ task, progress }) => {
       const running = task.status === TaskStatus.IN_PROGRESS;
       return {

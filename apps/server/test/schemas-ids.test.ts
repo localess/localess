@@ -31,8 +31,6 @@ describe('app API: schemas check their space and ids', () => {
     () => admin.put(`${spaceBase}/${id}`, { description: 'x' }),
     () => admin.put(`${spaceBase}/${id}/name`, { name: 'renamed' }),
     () => admin.delete(`${spaceBase}/${id}`),
-    // The space's OpenAPI document, from its schemas.
-    () => admin.post(spaceBase.replace(/schemas$/, 'open-api')),
   ];
 
   it('answers "Space not found" on every route of an unknown space, the list included', async () => {

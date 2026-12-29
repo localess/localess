@@ -1,9 +1,9 @@
-import { ANY_ROLE } from '@localess/shared';
+import { ANY_ROLE, type UserRole } from '@localess/shared';
 import { Controller, MessageEvent, Param, Sse } from '@nestjs/common';
 import { Observable } from 'rxjs';
 
 import { RequireRole } from '../../../auth/decorators.js';
-import { CurrentSessionId, CurrentUser } from '../../../auth/request-context.js';
+import { CurrentRole, CurrentSessionId, CurrentUser } from '../../../auth/request-context.js';
 import type { UserEntity } from '../../../shared/entities/user.entity.js';
 import { SpaceExistsPipe } from '../../../shared/http/space-exists.pipe.js';
 import { EventStreamService } from '../services/event-stream.service.js';
@@ -21,9 +21,10 @@ export class SpaceEventController {
   @RequireRole(ANY_ROLE)
   findAll(
     @CurrentUser() user: UserEntity,
+    @CurrentRole() role: UserRole,
     @CurrentSessionId() sessionId: string,
     @Param('spaceId', SpaceExistsPipe) spaceId: string,
   ): Observable<MessageEvent> {
-    return this.eventStreamService.findSpace(user, sessionId, spaceId);
+    return this.eventStreamService.findSpace(user, role, sessionId, spaceId);
   }
 }

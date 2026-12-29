@@ -50,7 +50,6 @@
             ],
             "styles": ["src/styles.css", "src/styles.scss"],
             "scripts": [],
-            "allowedCommonJsDependencies": ["@stoplight/elements/web-components.min.js"],
             "browser": "src/main.ts",
             "stylePreprocessorOptions": {
               "sass": {

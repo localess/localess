@@ -102,7 +102,7 @@ export class RichTextEditorComponent implements OnDestroy {
     }
 
     this.translateService
-      .translate({
+      .translate(this.space().id, {
         content,
         sourceLocale: toProviderLocale(sourceLocale, this.defaultLocale()?.id),
         targetLocale: toProviderLocale(targetLocale, this.defaultLocale()?.id),

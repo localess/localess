@@ -160,7 +160,7 @@ Other files: `<name>.transformer.ts` with `to<Model>(entity)` functions (`toSpac
   never a computed one).
 - **Why:** what an endpoint answers is visible from what its query loaded; one shape per table on both sides.
 - **Example:** Admin → Spaces answers `Space` with `firebaseImport`; the selected space (`GET /spaces/:spaceId`) with
-  `defaultLocale` and `spaceLocales`; the sidebar `IdName[]` (`GET /spaces/names`); the Visual Editor `IdNameUrl[]`
+  `defaultLocale` and `spaceLocales`; the sidebar `SpaceSummary[]` (`GET /spaces/names`: `{ id, name, role }`, the caller's role there); the Visual Editor `IdNameUrl[]`
   (`GET /spaces/:spaceId/environments/names`).
 - **Don't:** a computed field for the web's convenience (`importStatus`, `legacyId`, a flattened `locales`).
 - **Reworked so far:** spaces, webhooks (`Webhook` answers `hasSecret`, never the secret), users (`User` with `hasPassword`, never the credential), translations, plugins (`UnsplashSearchResult` / `UnsplashRandomResult`: Unsplash's bodies, the rate limit as numbers), tasks (`Task`: `params` typed per kind, `file`, `startedAt` / `finishedAt`, `createdBy` the user who started it; never the worker's lock or heartbeat; progress travels in events, errors in the logs). The other models keep their shapes until their module is reworked.

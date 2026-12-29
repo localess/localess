@@ -51,7 +51,7 @@ export interface TranslateItem {
   format?: TranslateFormat;
 }
 
-/** Result of a single translation (`POST /api/app/translate` with `content`). */
+/** Result of a single translation (`POST /api/app/spaces/:spaceId/translate` with `content`). */
 export interface TranslateTextResult {
   content: string;
 }

@@ -31,7 +31,7 @@ export class FeatureCarouselComponent {
       alt: 'Translation Management',
       title: 'Translation Management Tool',
       description:
-        'Stop managing spreadsheets and email threads. Localess keeps every key and locale in one place — translators get their own role, machine translation fills the gaps, and nothing goes live until you publish — so your team ships multilingual content faster, with less back-and-forth.',
+        'Stop managing spreadsheets and email threads. Localess keeps every key and locale in one place — everyone gets the role they need, machine translation fills the gaps, and nothing goes live until you publish — so your team ships multilingual content faster, with less back-and-forth.',
       loading: 'eager',
     },
     {

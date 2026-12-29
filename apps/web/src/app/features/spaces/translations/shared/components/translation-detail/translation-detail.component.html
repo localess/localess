@@ -12,7 +12,8 @@
       }
       <div class="p-2">
         <fieldset hlmFieldSet>
-          <!-- Two groups, source → and target with Translate: on a narrow editor the second moves under the first. -->
+          <!-- Two groups, source → and target with Translate: on a narrow editor the second moves under the first.
+               A viewer only chooses the locale to read. -->
           <div class="flex flex-wrap items-center gap-2">
             <div class="flex min-w-48 flex-1 items-center gap-2">
               <div class="min-w-0 flex-1">
@@ -37,49 +38,53 @@
                   </hlm-select-content>
                 </hlm-select>
               </div>
-              <!-- Decoration between the two selects: not a button (a hidden button could still take the focus). -->
-              <span class="inline-flex size-9 shrink-0 items-center justify-center" aria-hidden="true">
-                <ng-icon hlm size="sm" name="lucideArrowRight" />
-              </span>
+              @if (canEdit()) {
+                <!-- Decoration between the two selects: not a button (a hidden button could still take the focus). -->
+                <span class="inline-flex size-9 shrink-0 items-center justify-center" aria-hidden="true">
+                  <ng-icon hlm size="sm" name="lucideArrowRight" />
+                </span>
+              }
             </div>
-            <div class="flex min-w-48 flex-1 items-center gap-2">
-              <div class="min-w-0 flex-1">
-                <label class="sr-only" for="translation-target-locale">Target Locale</label>
-                <hlm-select [(value)]="selectedTargetLocale" [isItemEqualToValue]="compareLocale" [itemToString]="localeToString">
-                  <hlm-select-trigger class="w-full" buttonId="translation-target-locale">
-                    <hlm-select-placeholder>Target Locale</hlm-select-placeholder>
-                    <ng-template hlmSelectValueTemplate let-value>
-                      <div class="flex items-center">
-                        <ll-locale-icon class="mr-2" [locale]="value.id" />
-                        {{ value.name }}
-                      </div>
-                    </ng-template>
-                  </hlm-select-trigger>
-                  <hlm-select-content *hlmSelectPortal>
-                    @for (locale of availableLocales(); track locale.id) {
-                      <hlm-select-item [value]="locale">
-                        <ll-locale-icon class="mr-2" [locale]="locale.id" />
-                        {{ locale.name }}
-                      </hlm-select-item>
-                    }
-                  </hlm-select-content>
-                </hlm-select>
-              </div>
-              <button
-                hlmBtn
-                class="shrink-0"
-                size="icon"
-                variant="outline"
-                (click)="translate()"
-                aria-label="Translate"
-                [hlmTooltip]="translateTooltip()"
-                [disabled]="!isLocaleTranslatable(selectedSourceLocale(), selectedTargetLocale())">
-                @if (isTranslateLoading()) {
-                  <hlm-spinner class="size-4" />
-                } @else {
-                  <ng-icon hlm size="sm" name="lucideLanguages" />
-                }
-              </button>
+            <div class="flex items-center gap-2" [class]="canEdit() ? 'min-w-48 flex-1' : ''">
+              @if (canEdit()) {
+                <div class="min-w-0 flex-1">
+                  <label class="sr-only" for="translation-target-locale">Target Locale</label>
+                  <hlm-select [(value)]="selectedTargetLocale" [isItemEqualToValue]="compareLocale" [itemToString]="localeToString">
+                    <hlm-select-trigger class="w-full" buttonId="translation-target-locale">
+                      <hlm-select-placeholder>Target Locale</hlm-select-placeholder>
+                      <ng-template hlmSelectValueTemplate let-value>
+                        <div class="flex items-center">
+                          <ll-locale-icon class="mr-2" [locale]="value.id" />
+                          {{ value.name }}
+                        </div>
+                      </ng-template>
+                    </hlm-select-trigger>
+                    <hlm-select-content *hlmSelectPortal>
+                      @for (locale of availableLocales(); track locale.id) {
+                        <hlm-select-item [value]="locale">
+                          <ll-locale-icon class="mr-2" [locale]="locale.id" />
+                          {{ locale.name }}
+                        </hlm-select-item>
+                      }
+                    </hlm-select-content>
+                  </hlm-select>
+                </div>
+                <button
+                  hlmBtn
+                  class="shrink-0"
+                  size="icon"
+                  variant="outline"
+                  (click)="translate()"
+                  aria-label="Translate"
+                  [hlmTooltip]="translateTooltip()"
+                  [disabled]="!isLocaleTranslatable(selectedSourceLocale(), selectedTargetLocale())">
+                  @if (isTranslateLoading()) {
+                    <hlm-spinner class="size-4" />
+                  } @else {
+                    <ng-icon hlm size="sm" name="lucideLanguages" />
+                  }
+                </button>
+              }
               <button
                 hlmBtn
                 class="shrink-0 @4xl:hidden"
@@ -105,7 +110,7 @@
         <ll-translation-string-view [value]="translation.locales[selectedSourceLocale().id]" />
       </div>
 
-      @if ('TRANSLATORS' | hasRole | async) {
+      @if (canEdit()) {
         <div class="flex items-center">
           <div aria-hidden="true" class="w-full border-t"></div>
           <div class="relative flex justify-center">

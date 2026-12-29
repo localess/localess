@@ -28,8 +28,8 @@ src/
 ## Auth
 
 `auth/` is not a feature but what every feature relies on: the global `AuthGuard`, the `@Public` / `@RequireRole` / `@SignedIn` / `@AllowBeforePasswordChange`
-decorators (`decorators.ts`; who may do what: one role per user, the lists of `@localess/shared` `roles.ts`,
-[User Roles](../frontend-permissions.md)), `CurrentUser` / `CurrentSessionId` (`request-context.ts`), and `ApiTokenModule`
+decorators (`decorators.ts`; who may do what: a global role and space roles, the lists of `@localess/shared` `roles.ts`,
+[User Roles](../frontend-permissions.md)), `CurrentUser` / `CurrentRole` / `CurrentSessionId` (`request-context.ts`), and `ApiTokenModule`
 (`TokenAuthService` and the token guards, which every module with a CDN or Management controller imports). Inside it is layered
 like a module, and it imports no feature module:
 
@@ -39,13 +39,20 @@ auth/
   controllers/   auth.controller.ts  app-config.controller.ts
   guards/        cdn-token.guard.ts  management-token.guard.ts
   services/      auth.service.ts  session.service.ts  password-reset.service.ts  token-auth.service.ts
-                 sign-in-throttle.service.ts  auth-cleanup.service.ts
+                 sign-in-throttle.service.ts  auth-cleanup.service.ts  space-access.service.ts
   repositories/  session.repository.ts  password-reset-token.repository.ts  auth-user.repository.ts  api-token.repository.ts
+                 space-member-lookup.repository.ts
   utils/         password.ts  session-cookie.ts  token-hash.ts  public-url.ts  api-token.ts  attempt-counter.ts
 ```
 
-`AuthModule` exports `AuthService` (re-checking a password), `SessionService` (signing a user out) and
-`PasswordResetService` (reset links) for the users module. Auth reads and writes `users` and `user_credentials`
+**A role in a space is decided in one place:** `SpaceAccessService` (`findRole(user, spaceId)`, `findSpaceRoles(user)`), the
+higher of `users.role` and the user's `space_members` row. The guard asks it on every route with `:spaceId` and leaves the
+answer on the request: a handler takes `@CurrentRole()` and passes it on. `user.role` in a feature module would miss the
+space role; `architecture.test.ts` allows it only where no single space is meant (the names of one's spaces, the streams).
+
+`AuthModule` exports `SpaceAccessService` (from `SpaceAccessModule`, which `ApiTokenModule` uses too, for the temporary
+tokens), `AuthService` (re-checking a password), `SessionService` (signing a user out) and `PasswordResetService` (reset
+links) for the users module. Auth reads and writes `users` and `user_credentials`
 with its own `AuthUserRepository` (sign-in, reset); Admin → Users and the own profile are the
 users module's, with their own `UserRepository`.
 
@@ -134,12 +141,13 @@ update(spaceId: string, id: string, values: TranslationUpdate, tx?: Transaction)
 | `shared/services/` | Services every module may inject, provided by `SharedModule` | `MailService`, `WebhookDispatcher`, `IntegrationService` (whether an integration is on and with what values: env, or saved in Admin → Settings), `TranslateService` (machine translation over the connected providers: the translate route, the Translate Locale task), `SecretResealService` (after a key rotation, moves every sealed value to the current key at boot), `AssetMetadataService` (size, duration, orientation, embedded alt of a stored file: assets, space templates, the metadata task, the Firebase import), `StorageSweeperService` (deletes queued stored files, hourly and when kicked) |
 | `shared/repositories/` | What those services read and write, and the reads every module shares | `WebhookDeliveryRepository`, `StorageDeletionRepository`, `AppSettingRepository`, `IntegrationSettingRepository` (`IntegrationService`'s rows); `SealedValueRepository` (every value sealed with the `SecretBox`, across tables: a new kind of sealed value is added there); `SpaceLookupRepository` (`space-lookup.repository.ts`): whether a space exists, and the space with its default locale and locales (`SpaceWithLocales`), for every module that checks a locale or falls back to the default |
 | `shared/entities/` | The database entity types, one file per table: `<entity>.entity.ts` with `<Entity>Entity` (`$inferSelect`), `<Entity>InsertEntity` (`$inferInsert`) and `<Entity>Select` (with its relations, for `db.query … { with }`); never sent as they are (a transformer maps them to the shared models) | `user.entity.ts`: `UserEntity` (the signed-in user, `CurrentUser`), `asset.entity.ts`, `content-snapshot.entity.ts`, … |
-| `shared/transformers/` | Every transformer | `toUser` (user.transformer.ts: the shared `User`, auth and users), `toTranslation`, `translationsByKey`, `toSchema`, `schemasByName`, `toContent`, `toContentMetadata`, `toAssetMetadata` (content.transformer.ts), `toAsset` (asset.transformer.ts), `toTask`, `toTaskLog` (task.transformer.ts), `toSpace`, `toPublicSpace` (space.transformer.ts), `toToken`, `toWebhook`, `toWebhookLog`, `toFirebaseImport` (firebase-import.transformer.ts) |
-| `shared/data-rules/` | Rules every module that writes a table follows, inside its own transaction | `translation-drafts.ts`: `lockTranslations`, `dropTranslationDrafts`, `dropTranslationLocale`: whoever changes translations, a space's locales or its default locale drops the draft maps under the translations lock (translations, spaces, the task import); `space-tokens.ts`: `createPreviewToken`: whoever inserts a space writes its auto-generated preview token (spaces, the first admin's starter space, the Firebase import); `password-reset-links.ts`: `voidPasswordResetLinks`: whoever changes a user's password or email, or disables them, deletes the user's unused reset links (auth's reset, the users module's profile and Admin → Users) |
+| `shared/transformers/` | Every transformer | `toUser`, `toSpaceMember` (user.transformer.ts: the shared `User`, auth, users and spaces), `toTranslation`, `translationsByKey`, `toSchema`, `schemasByName`, `toContent`, `toContentMetadata`, `toAssetMetadata` (content.transformer.ts), `toAsset` (asset.transformer.ts), `toTask`, `toTaskLog` (task.transformer.ts), `toSpace`, `toPublicSpace` (space.transformer.ts), `toToken`, `toWebhook`, `toWebhookLog`, `toFirebaseImport` (firebase-import.transformer.ts) |
+| `shared/data-rules/` | Rules every module that writes a table follows, inside its own transaction | `translation-drafts.ts`: `lockTranslations`, `dropTranslationDrafts`, `dropTranslationLocale`: whoever changes translations, a space's locales or its default locale drops the draft maps under the translations lock (translations, spaces, the task import); `password-reset-links.ts`: `voidPasswordResetLinks`: whoever changes a user's password or email, or disables them, deletes the user's unused reset links (auth's reset, the users module's profile and Admin → Users) |
 | | | `content-snapshots.ts`: `lockContents`, `dropContentDrafts`, `dropContentLinks`, `dropContentLocale`: whoever writes contents, a space's locales or its default locale drops the snapshots it makes stale under the contents lock (contents, spaces, the Firebase import) |
+| | | `space-members.ts`: `publishSpaceMember`: whoever gives, changes or takes away a role in a space tells the user's streams and the space's members (spaces, users) |
 | | | `storage-deletions.ts`: `scheduleAssetFilesDeletion`, `scheduleSpaceFilesDeletion`, `guardUpload`, `releaseUploadGuards` (every module that deletes rows with stored files, or stores a file before its row) |
 | `shared/queries/` | Queries several modules build on (plain functions taking the database or a transaction) | `content-tree.query.ts`, `asset-tree.query.ts` (the trees' paths and subtrees) |
-| | | `user.query.ts`: `USER_SIGN_IN` (the `with` of every user the App API answers: the credential's key for `hasPassword`), `UserWithSignIn`; for `toUser` in auth and users |
+| | | `user.query.ts`: `USER_SIGN_IN` (the `with` of every user the App API answers: the credential's key for `hasPassword`), `UserWithSignIn`, `USER_ACCESS` (that, with the roles in single spaces); for `toUser` in auth and users |
 | | | `schema.query.ts`: `applySchemaPushPlan`, the write of a schema push plan, its creates and updates (the CLI push in schemas, the schema import task), inside the caller's transaction; `lockSchemaReferences`, which locks the schemas written fields refer to (schemas, the schema import task) |
 | `shared/integrations/` | The external providers behind `IntegrationService` (plain classes, listed in `integration-providers.ts`) | `deepl.integration.ts`, `google-translate.integration.ts`, `unsplash.integration.ts` |
 | `shared/http/` | Request plumbing that knows the domain | `space-id.ts`: resolves a legacy (Firestore) space id and answers 503 while a space imports; `space-exists.pipe.ts`: `@Param('spaceId', SpaceExistsPipe)`, 404 before the handler for an unknown space (the SSE stream of a space: once its handler returns, the 200 is sent). No controllers: every endpoint lives in a module (the SSE change streams are `modules/events/`) |
@@ -179,8 +187,8 @@ Every module is layered.
 **firebase-import is deliberately self-contained.** It writes every table of a space (spaces, space locales and
 environments, tokens, webhooks, translations, schemas, assets and their files, contents, its `firebase_imports` runs)
 with its own repositories, written for the import (bulk inserts, the space created with its run link in one
-transaction), and borrows no other module's repository or service. It still follows the shared data rules (the
-space's preview token, dropping the content drafts and `/links` lists when the import finished) and uses the shared `AssetMetadataService` for imported files:
+transaction), and borrows no other module's repository or service. It still follows the shared data rules
+(dropping the content drafts and `/links` lists when the import finished) and uses the shared `AssetMetadataService` for imported files:
 
 ```
 modules/firebase-import/

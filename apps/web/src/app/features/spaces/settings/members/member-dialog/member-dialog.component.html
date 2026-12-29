@@ -1,0 +1,42 @@
+<hlm-dialog-header>
+  <h2 hlmDialogTitle class="pe-6 break-all">{{ member?.email ?? 'Add Member' }}</h2>
+</hlm-dialog-header>
+<form [formGroup]="form" class="flex max-h-[60vh] flex-col gap-4 overflow-x-hidden overflow-y-auto">
+  @if (!member) {
+    <div hlmField>
+      <label hlmFieldLabel for="email">Email</label>
+      <input
+        hlmInput
+        id="email"
+        type="email"
+        formControlName="email"
+        required
+        autocomplete="off"
+        class="w-full"
+        [forceInvalid]="!!emailError()" />
+      <hlm-field-description>The whole email address of someone who has an account.</hlm-field-description>
+      @if (form.controls.email.errors; as errors) {
+        <hlm-field-error>{{ fe.errors(errors) }}</hlm-field-error>
+      } @else if (emailError()) {
+        <hlm-field-error forceShow>{{ emailError() }}</hlm-field-error>
+      }
+    </div>
+  }
+  <div hlmField>
+    <label hlmFieldLabel for="member-role">Role in this space</label>
+    <ll-role-select [control]="form.controls.role" scope="space" buttonId="member-role" />
+  </div>
+  @if (globalRoleHint; as hint) {
+    <p class="text-muted-foreground flex items-center gap-2 text-sm">
+      <ng-icon hlm size="sm" class="shrink-0" name="lucideInfo" />
+      {{ hint }}
+    </p>
+  }
+  @if (tokensToCheck() && tokenReminder()) {
+    <ll-token-reminder [reminder]="tokenReminder()!" />
+  }
+</form>
+<hlm-dialog-footer>
+  <button hlmBtn variant="outline" hlmDialogClose>Cancel</button>
+  <button hlmBtn [disabled]="!form.valid || saving()" (click)="save()">{{ member ? 'Save' : 'Add' }}</button>
+</hlm-dialog-footer>

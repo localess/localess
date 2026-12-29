@@ -1,10 +1,19 @@
 import { hasRole, type UserRole } from '@localess/shared';
-import { CanActivate, ExecutionContext, ForbiddenException, Injectable, Logger, UnauthorizedException } from '@nestjs/common';
+import {
+  CanActivate,
+  ExecutionContext,
+  ForbiddenException,
+  Injectable,
+  Logger,
+  NotFoundException,
+  UnauthorizedException,
+} from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import type { FastifyRequest } from 'fastify';
 
 import { AUTH_KIND, type AuthKind, BEFORE_PASSWORD_CHANGE, IS_PUBLIC, REQUIRED_ROLES, SIGNED_IN } from './decorators.js';
 import { SessionService } from './services/session.service.js';
+import { SpaceAccessService } from './services/space-access.service.js';
 import { SESSION_COOKIE } from './utils/session-cookie.js';
 
 const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
@@ -16,6 +25,10 @@ export const PASSWORD_CHANGE_REQUIRED = 'PASSWORD_CHANGE_REQUIRED';
  * Global guard: every route needs a session unless marked `@Public()` (or a token route), then the route's
  * `@RequireRole` is checked against the user's role, or `@SignedIn()` lets any session through. A session route that
  * declares neither is refused (403, logged): forgetting the role must not open a route to every signed-in user.
+ *
+ * On a route with `:spaceId` the role is the one in that space (`SpaceAccessService`), elsewhere the global role. A
+ * user without a role in the space gets the 404 of a space that does not exist, so nobody learns of spaces they can't
+ * open; a role that is too low is a 403.
  *
  * A user signing in with a password someone else chose (generated on first boot, LOCALESS_ADMIN_PASSWORD, Add User)
  * reaches only the routes marked `@AllowBeforePasswordChange()` until they set their own: 403 `PASSWORD_CHANGE_REQUIRED`
@@ -32,6 +45,7 @@ export class AuthGuard implements CanActivate {
   constructor(
     private readonly reflector: Reflector,
     private readonly sessionService: SessionService,
+    private readonly spaceAccessService: SpaceAccessService,
   ) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
@@ -58,8 +72,11 @@ export class AuthGuard implements CanActivate {
 
     const roles = this.reflector.getAllAndOverride<UserRole[] | undefined>(REQUIRED_ROLES, targets);
     if (roles) {
-      if (!hasRole(session.user, roles)) throw new ForbiddenException();
-      return true;
+      const spaceId = (request.params as Record<string, string> | undefined)?.['spaceId'];
+      request.role = spaceId === undefined ? session.user.role : await this.spaceAccessService.findRole(session.user, spaceId);
+      if (hasRole({ role: request.role }, roles)) return true;
+      if (spaceId !== undefined && !request.role) throw new NotFoundException('Space not found');
+      throw new ForbiddenException();
     }
     if (this.reflector.getAllAndOverride<boolean>(SIGNED_IN, targets)) return true;
     this.logger.error(`${context.getClass().name}.${context.getHandler().name} declares no access (@RequireRole or @SignedIn): refused`);

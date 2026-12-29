@@ -1,8 +1,8 @@
 import {
   ANY_ROLE,
-  DEVELOPERS,
   type IdNameUrl,
   type Page,
+  SPACE_ADMINS,
   type SpaceEnvironment,
   type SpaceEnvironmentCreate,
   type SpaceEnvironmentMove,
@@ -39,7 +39,7 @@ export class SpaceEnvironmentController {
   }
 
   @Post()
-  @RequireRole(DEVELOPERS)
+  @RequireRole(SPACE_ADMINS)
   create(
     @Param('spaceId', UuidParamPipe) spaceId: string,
     @Body({ schema: zSpaceEnvironmentCreate }) body: SpaceEnvironmentCreate,
@@ -49,7 +49,7 @@ export class SpaceEnvironmentController {
 
   @Post(':environmentId/move')
   @HttpCode(204)
-  @RequireRole(DEVELOPERS)
+  @RequireRole(SPACE_ADMINS)
   async move(
     @Param('spaceId', UuidParamPipe) spaceId: string,
     @Param('environmentId', UuidParamPipe) environmentId: string,
@@ -59,7 +59,7 @@ export class SpaceEnvironmentController {
   }
 
   @Put(':environmentId')
-  @RequireRole(DEVELOPERS)
+  @RequireRole(SPACE_ADMINS)
   update(
     @Param('spaceId', UuidParamPipe) spaceId: string,
     @Param('environmentId', UuidParamPipe) environmentId: string,
@@ -70,7 +70,7 @@ export class SpaceEnvironmentController {
 
   @Delete(':environmentId')
   @HttpCode(204)
-  @RequireRole(DEVELOPERS)
+  @RequireRole(SPACE_ADMINS)
   async remove(
     @Param('spaceId', UuidParamPipe) spaceId: string,
     @Param('environmentId', UuidParamPipe) environmentId: string,

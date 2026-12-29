@@ -351,7 +351,7 @@ describe('MarkdownEditorComponent', () => {
 
       component.translate('body', CONTENT_DEFAULT_LOCALE.id, 'de');
 
-      expect(translate).toHaveBeenCalledWith({ content: 'Hello', sourceLocale: 'en', targetLocale: 'de' });
+      expect(translate).toHaveBeenCalledWith('space-1', { content: 'Hello', sourceLocale: 'en', targetLocale: 'de' });
     });
 
     // A space always has a fallback, so an unresolved sentinel means the space never arrived.
@@ -361,7 +361,7 @@ describe('MarkdownEditorComponent', () => {
 
       component.translate('body', CONTENT_DEFAULT_LOCALE.id, 'de');
 
-      expect(translate).toHaveBeenCalledWith({ content: 'Hello', sourceLocale: CONTENT_DEFAULT_LOCALE.id, targetLocale: 'de' });
+      expect(translate).toHaveBeenCalledWith('space-1', { content: 'Hello', sourceLocale: CONTENT_DEFAULT_LOCALE.id, targetLocale: 'de' });
     });
 
     it('uses the plain field for the default locale and sets the result on the form', () => {
@@ -369,7 +369,7 @@ describe('MarkdownEditorComponent', () => {
 
       component.translate('body', CONTENT_DEFAULT_LOCALE.id, 'de');
 
-      expect(translate).toHaveBeenCalledWith({ content: 'Hello', sourceLocale: CONTENT_DEFAULT_LOCALE.id, targetLocale: 'de' });
+      expect(translate).toHaveBeenCalledWith('space-1', { content: 'Hello', sourceLocale: CONTENT_DEFAULT_LOCALE.id, targetLocale: 'de' });
       expect(control.value).toBe('translated');
       expect(success).toHaveBeenCalledWith('Translated');
     });
@@ -379,7 +379,7 @@ describe('MarkdownEditorComponent', () => {
 
       component.translate('body', 'de', 'en');
 
-      expect(translate).toHaveBeenCalledWith({ content: 'Hallo', sourceLocale: 'de', targetLocale: 'en' });
+      expect(translate).toHaveBeenCalledWith('space-1', { content: 'Hallo', sourceLocale: 'de', targetLocale: 'en' });
     });
 
     it('pushes the translation into the editor when wysiwyg mode is open', () => {

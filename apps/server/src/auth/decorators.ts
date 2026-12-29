@@ -22,7 +22,7 @@ export interface CdnTokenRule {
 export const Public = () => SetMetadata(IS_PUBLIC, true);
 
 /**
- * The signed-in user's role must be `roles`, or one of the list: `@RequireRole('admin')`, `@RequireRole(CONTENT_WRITERS)`
+ * The signed-in user's role (in the space of a route with `:spaceId`, else the global one) must be `roles`, or one of the list: `@RequireRole('admin')`, `@RequireRole(CONTENT_WRITERS)`
  * (the lists of `@localess/shared` `roles.ts`, which the web's guards read too). `admin` passes only where it is named.
  * On a method it replaces the controller's. Every session route declares this or `@SignedIn()`: one with neither is refused.
  */
@@ -30,8 +30,9 @@ export const RequireRole = (roles: UserRole | readonly UserRole[]) =>
   SetMetadata(REQUIRED_ROLES, typeof roles === 'string' ? [roles] : [...roles]);
 
 /**
- * Any signed-in session, with a role or without one (an invited user with no access yet): the own profile and who is
- * signed in. Declared on purpose, so a route that forgot its `@RequireRole` is refused instead of open to every session.
+ * Any signed-in session, with a role or without one (an invited user with no access yet): the own profile, who is signed
+ * in, and what answers each user only what they may see (their spaces, the global change stream). Never on a route with
+ * `:spaceId`: it would let in users without a role there. Declared on purpose, so a route that forgot its `@RequireRole` is refused instead of open to every session.
  */
 export const SignedIn = () => SetMetadata(SIGNED_IN, true);
 

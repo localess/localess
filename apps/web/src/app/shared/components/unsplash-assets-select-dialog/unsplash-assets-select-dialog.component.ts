@@ -79,7 +79,7 @@ export class UnsplashAssetsSelectDialogComponent implements OnInit {
 
   ngOnInit(): void {
     this.unsplashService
-      .random()
+      .random(this.context.spaceId)
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: data => {
@@ -95,7 +95,7 @@ export class UnsplashAssetsSelectDialogComponent implements OnInit {
     if (searchTerm.length < 1) return;
     this.isLoading.set(true);
     this.unsplashService
-      .search({ query: searchTerm, orientation: this.orientation(), page: page })
+      .search(this.context.spaceId, { query: searchTerm, orientation: this.orientation(), page: page })
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: data => {

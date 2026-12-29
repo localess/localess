@@ -1,18 +1,23 @@
 import { z } from 'zod';
 
 import { zPageable, zSearch } from './page.zod.js';
-import { PASSWORD_MIN_LENGTH, USER_ROLES, USER_SORT_FIELDS } from './user.model.js';
+import { PASSWORD_MIN_LENGTH, SPACE_ROLES, USER_ROLES, USER_SORT_FIELDS } from './user.model.js';
 
 // App API requests of Admin → Users and of the own profile (`/api/app/me`).
 
 /** An email address, trimmed first (zod 4's `z.email()` checks the format, not trimmed text). */
 export const zEmail = z.string().trim().pipe(z.email());
 
-/** A user's one role; `null` takes every access away (an invited user without access, or one whose role is removed). */
+/** A user's role in every space; `null`: none, only the spaces of `spaceMembers`. */
 const zRole = z.enum(USER_ROLES).nullable();
 
+/** The user's roles in single spaces, each space once. */
+const zSpaceMembers = z
+  .array(z.strictObject({ spaceId: z.uuid(), role: z.enum(SPACE_ROLES) }))
+  .refine(members => new Set(members.map(it => it.spaceId.toLowerCase())).size === members.length, 'A space is named twice');
+
 /**
- * `POST /api/app/users`: no role given, no access yet. No `password`: the user sets one with a password reset link.
+ * `POST /api/app/users`: no role given and no `spaceMembers`, no access yet. No `password`: the user sets one with a password reset link.
  * `passwordChangeRequired` left out: the user must choose their own password at first sign-in. Strict: an old client's
  * `permissions` is a 400, not dropped.
  */
@@ -22,11 +27,12 @@ export const zUserAdd = z.strictObject({
   passwordChangeRequired: z.boolean().optional(),
   displayName: z.string().trim().max(200).optional(),
   role: zRole.optional(),
+  spaceMembers: zSpaceMembers.optional(),
 });
 export type UserAdd = z.infer<typeof zUserAdd>;
 
-/** `PATCH /api/app/users/:id`: the role. */
-export const zUserUpdate = z.strictObject({ role: zRole });
+/** `PATCH /api/app/users/:id`: the role in every space; `spaceMembers` replaces the whole list, left out it is kept. */
+export const zUserUpdate = z.strictObject({ role: zRole, spaceMembers: zSpaceMembers.optional() });
 export type UserUpdate = z.infer<typeof zUserUpdate>;
 
 /** `PATCH /api/app/users/:id/status`. */

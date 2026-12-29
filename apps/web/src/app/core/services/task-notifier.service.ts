@@ -47,6 +47,8 @@ export class TaskNotifierService {
   /** The latest progress the worker published for those tasks. */
   private readonly progress = signal<ReadonlyMap<string, TaskProgress>>(new Map());
   private readonly spaceIds = computed(() => {
+    // Signed out, the streams answer 401 and stay closed: let go of them, to open new ones for whoever is signed in next.
+    if (this.userStore.activeUserId() === undefined) return new Set<string>();
     const selected = this.spaceStore.selectedSpaceId();
     return new Set([...(selected ? [selected] : []), ...[...this.running().values()].map(it => it.spaceId)]);
   });

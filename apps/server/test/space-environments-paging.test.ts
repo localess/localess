@@ -24,9 +24,9 @@ describe('app API: space environments, one page at a time', () => {
 
   beforeAll(async () => {
     t = await createTestApp();
-    // Creating a space is an admin's; its settings are a developer's.
+    // Creating a space is an admin's; its settings are a space admin's.
     const admin = api(t, await userWithAccess(t, 'admin@example.com', { role: 'admin' }));
-    manager = api(t, await userWithAccess(t, 'manager@example.com', { role: 'developer' }));
+    manager = api(t, await userWithAccess(t, 'manager@example.com', { role: 'space_admin' }));
     reader = api(t, await userWithAccess(t, 'reader@example.com', { role: 'viewer' }));
     noRole = api(t, await userWithAccess(t, 'new@example.com', { role: null }));
     const spaceId = (await admin.post('/api/app/spaces', { name: 'Environments' })).json().id;
@@ -89,10 +89,10 @@ describe('app API: space environments, one page at a time', () => {
     expect((await reader.get(`${base}/names`)).json()).toEqual(ADDED.map((it, index) => ({ id: ids[index], name: it.name, url: it.url })));
   });
 
-  it('answers 404 for a space that is not there, 403 without a role', async () => {
+  it('answers 404 for a space that is not there, and the same without a role in it', async () => {
     expect((await reader.get(`/api/app/spaces/${newUuid()}/environments`)).statusCode).toBe(404);
     expect((await reader.get(`/api/app/spaces/${newUuid()}/environments/names`)).statusCode).toBe(404);
-    expect((await noRole.get(base)).statusCode).toBe(403);
-    expect((await noRole.get(`${base}/names`)).statusCode).toBe(403);
+    expect((await noRole.get(base)).statusCode).toBe(404);
+    expect((await noRole.get(`${base}/names`)).statusCode).toBe(404);
   });
 });

@@ -57,36 +57,36 @@ describe('SpaceTokenService', () => {
     subscription.unsubscribe();
   });
 
-  it('firstValue() returns the value of the newest token of the first type', async () => {
-    const service = setup();
-    const result = firstValueFrom(service.firstValue('space-1', [TokenType.PUBLIC, TokenType.PREVIEW]));
-    http.expectOne(`${BASE}?type=public&size=1`).flush(pageOf([{ id: 't1', token: 'pub_x' }]));
-    expect(await result).toBe('pub_x');
+  it('findAll() refetches when a member changes: who created a token may be no Space Admin any more', async () => {
+    vi.useFakeTimers();
+    const subscription = setup().findAll('space-1', new HttpParams()).subscribe();
+    http.expectOne(BASE).flush(pageOf([]));
+
+    events.next({ spaceId: 'space-1', entity: 'space_members', id: 'u1', op: 'updated' });
+    await vi.advanceTimersByTimeAsync(200);
+    http.expectOne(BASE).flush(pageOf([]));
+    subscription.unsubscribe();
   });
 
-  it('firstValue() falls back to the next type when the space has none of the first', async () => {
-    const service = setup();
-    const result = firstValueFrom(service.firstValue('space-1', [TokenType.PUBLIC, TokenType.PREVIEW]));
-    http.expectOne(`${BASE}?type=public&size=1`).flush(pageOf([]));
-    http.expectOne(`${BASE}?type=preview&size=1`).flush(pageOf([{ id: 't2', token: 'prv_x' }]));
-    expect(await result).toBe('prv_x');
+  it('findManagementOf() asks for the management tokens one user created', async () => {
+    const result = firstValueFrom(setup().findManagementOf('space-1', 'u1', 5));
+    const request = http.expectOne(it => it.method === 'GET' && it.url === BASE);
+    expect(request.request.params.get('createdById')).toBe('u1');
+    expect(request.request.params.get('type')).toBe('management');
+    expect(request.request.params.get('size')).toBe('5');
+    request.flush(pageOf([{ id: 't1' }]));
+    expect((await result).items).toHaveLength(1);
   });
 
-  it('firstValue() returns undefined when the space has none of the types', async () => {
+  it('temporaryToken() asks the server every time (no cache): it says when a new one is due', async () => {
     const service = setup();
-    const result = firstValueFrom(service.firstValue('space-1', [TokenType.PREVIEW]));
-    http.expectOne(`${BASE}?type=preview&size=1`).flush(pageOf([]));
-    expect(await result).toBeUndefined();
-  });
-
-  it('firstValue() asks the server every time (no cache), so a regenerated token is picked up', async () => {
-    const service = setup();
-    const first = firstValueFrom(service.firstValue('space-1', [TokenType.PUBLIC]));
-    http.expectOne(`${BASE}?type=public&size=1`).flush(pageOf([{ id: 't1', token: 'pub_old' }]));
-    expect(await first).toBe('pub_old');
-    const second = firstValueFrom(service.firstValue('space-1', [TokenType.PUBLIC]));
-    http.expectOne(`${BASE}?type=public&size=1`).flush(pageOf([{ id: 't1', token: 'pub_new' }]));
-    expect(await second).toBe('pub_new');
+    for (const value of ['tmp_one', 'tmp_two']) {
+      const result = firstValueFrom(service.temporaryToken('space-1'));
+      http
+        .expectOne({ method: 'POST', url: '/api/app/spaces/space-1/temporary-tokens' })
+        .flush({ token: value, expiresAt: '2026-01-01T00:00:00.000Z' });
+      expect(await result).toBe(value);
+    }
   });
 
   it('create() posts name, type and cacheTtl (null when unset), returning the token', async () => {

@@ -1,5 +1,5 @@
 import { TestBed } from '@angular/core/testing';
-import { ContentDocument, ContentKind, IdNameUrl, Locale, Space } from '@localess/shared';
+import { ContentDocument, ContentKind, IdNameUrl, Locale, Space, UserRole } from '@localess/shared';
 import { SpaceStore } from '@core/stores/space.store';
 import { signal } from '@angular/core';
 import { vi } from 'vitest';
@@ -30,7 +30,7 @@ function messageEvent(data: unknown, options: { isTrusted?: boolean; origin?: st
 }
 
 describe('ContentPreviewComponent', () => {
-  function setup(options: { selectedSpace?: Space; environment?: IdNameUrl } = {}) {
+  function setup(options: { selectedSpace?: Space; environment?: IdNameUrl; role?: UserRole } = {}) {
     const selectedSpace = options.selectedSpace ?? space();
     const changeEnvironment = vi.fn();
 
@@ -40,6 +40,7 @@ describe('ContentPreviewComponent', () => {
         {
           provide: SpaceStore,
           useValue: {
+            role: signal<UserRole>(options.role ?? 'editor'),
             selectedSpace: signal(selectedSpace),
             environments: signal(selectedSpace.environments ?? []),
             environment: signal(options.environment),
@@ -55,6 +56,12 @@ describe('ContentPreviewComponent', () => {
     const frameWindow = fixture.componentInstance.preview()?.nativeElement.contentWindow;
     return { fixture, component: fixture.componentInstance, changeEnvironment, frameWindow };
   }
+
+  it('says who sets up an environment to a user who cannot open Space Settings', () => {
+    expect(setup({ role: 'space_admin' }).component.environmentSettingsHint('fix it')).toBe('You can fix it in Settings.');
+    TestBed.resetTestingModule();
+    expect(setup({ role: 'developer' }).component.environmentSettingsHint('fix it')).toBe('Ask a Space Admin to fix it in Settings.');
+  });
 
   it('restores the previously stored environment when available', () => {
     const prod: IdNameUrl = env('e-prod', 'prod', 'https://prod');

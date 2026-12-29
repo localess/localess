@@ -3,18 +3,13 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { UserRole } from '@localess/shared';
 import { SpaceStore } from '@core/stores/space.store';
-import { UserStore } from '@core/stores/user.store';
 
 import { WelcomeComponent } from './welcome.component';
 
 async function setup(hasNoSpaces: boolean, role: UserRole | undefined = 'admin') {
   await TestBed.configureTestingModule({
     imports: [WelcomeComponent],
-    providers: [
-      provideRouter([]),
-      { provide: SpaceStore, useValue: { hasNoSpaces: signal(hasNoSpaces) } },
-      { provide: UserStore, useValue: { role: signal(role) } },
-    ],
+    providers: [provideRouter([]), { provide: SpaceStore, useValue: { hasNoSpaces: signal(hasNoSpaces), role: signal(role) } }],
   }).compileComponents();
   const fixture: ComponentFixture<WelcomeComponent> = TestBed.createComponent(WelcomeComponent);
   fixture.detectChanges();

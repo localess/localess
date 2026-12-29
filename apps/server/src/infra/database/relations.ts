@@ -13,9 +13,11 @@ import {
   sessions,
   spaceEnvironments,
   spaceLocales,
+  spaceMembers,
   spaces,
   taskLogs,
   tasks,
+  temporaryTokens,
   tokens,
   translations,
   translationSnapshots,
@@ -34,7 +36,10 @@ export const usersRelations = relations(users, ({ one, many }) => ({
   credential: one(userCredentials),
   sessions: many(sessions),
   passwordResetTokens: many(passwordResetTokens),
+  spaceMembers: many(spaceMembers),
   tasks: many(tasks),
+  tokens: many(tokens),
+  temporaryTokens: many(temporaryTokens),
 }));
 
 export const userCredentialsRelations = relations(userCredentials, ({ one }) => ({
@@ -57,6 +62,7 @@ export const spacesRelations = relations(spaces, ({ one, many }) => ({
   defaultLocale: one(locales, { fields: [spaces.defaultLocaleId], references: [locales.id] }),
   spaceLocales: many(spaceLocales),
   environments: many(spaceEnvironments),
+  spaceMembers: many(spaceMembers),
   contents: many(contents),
   contentLinkSnapshots: many(contentLinkSnapshots),
   assets: many(assets),
@@ -65,8 +71,14 @@ export const spacesRelations = relations(spaces, ({ one, many }) => ({
   translationSnapshots: many(translationSnapshots),
   tasks: many(tasks),
   tokens: many(tokens),
+  temporaryTokens: many(temporaryTokens),
   webhooks: many(webhooks),
   firebaseImport: one(firebaseImports),
+}));
+
+export const spaceMembersRelations = relations(spaceMembers, ({ one }) => ({
+  space: one(spaces, { fields: [spaceMembers.spaceId], references: [spaces.id] }),
+  user: one(users, { fields: [spaceMembers.userId], references: [users.id] }),
 }));
 
 export const spaceEnvironmentsRelations = relations(spaceEnvironments, ({ one }) => ({
@@ -134,6 +146,12 @@ export const taskLogsRelations = relations(taskLogs, ({ one }) => ({
 
 export const tokensRelations = relations(tokens, ({ one }) => ({
   space: one(spaces, { fields: [tokens.spaceId], references: [spaces.id] }),
+  createdBy: one(users, { fields: [tokens.createdById], references: [users.id] }),
+}));
+
+export const temporaryTokensRelations = relations(temporaryTokens, ({ one }) => ({
+  space: one(spaces, { fields: [temporaryTokens.spaceId], references: [spaces.id] }),
+  user: one(users, { fields: [temporaryTokens.userId], references: [users.id] }),
 }));
 
 export const webhooksRelations = relations(webhooks, ({ one, many }) => ({

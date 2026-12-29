@@ -157,9 +157,7 @@
               Translate Locale
             </button>
           </hlm-dropdown-menu-group>
-        }
-        <!-- The JSON items look up an API token: Developers only, as the tokens endpoint. -->
-        @if ('DEVELOPERS' | hasRole | async) {
+          <!-- Opened with a temporary token, which a viewer does not get. -->
           <hlm-dropdown-menu-separator />
           <hlm-dropdown-menu-group>
             <hlm-dropdown-menu-label class="flex items-center gap-2">
@@ -260,7 +258,7 @@
             @if (isSchemaDeleted(selectedDocumentData._schema)) {
               <ll-deleted-schema-block
                 [data]="selectedDocumentData"
-                [removable]="schemaPath().length > 1"
+                [removable]="schemaPath().length > 1 && !readOnly()"
                 (open)="onSchemaChange($event)"
                 (remove)="removeSelectedBlock()" />
             } @else {
@@ -268,6 +266,7 @@
                 [data]="selectedDocumentData"
                 [schemas]="schemas()"
                 [refresh]="formRefresh()"
+                [readOnly]="readOnly()"
                 [selectedLocale]="selectedLocale()"
                 [availableLocales]="availableLocales()"
                 [hoverSchemaPath]="hoverSchemaPath()"

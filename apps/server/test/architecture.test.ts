@@ -177,6 +177,60 @@ describe('server rules: access', () => {
       ),
     ).toEqual([]);
   });
+
+  /** Every App API route behind a session: its full path and the access it declares (the method's, else the controller's). */
+  const sessionRoutes = files
+    .filter(it => layerOf(it) === 'controller')
+    .flatMap(file =>
+      classes(file).flatMap(controller => {
+        const calls = (node: ts.HasDecorators) =>
+          (ts.getDecorators(node) ?? []).flatMap(it => {
+            if (!ts.isCallExpression(it.expression)) return [];
+            const { expression, arguments: args } = it.expression;
+            const first = args.at(0);
+            return [
+              { name: expression.getText(file.source), arg: first && ts.isStringLiteral(first) ? first.text : first?.getText(file.source) },
+            ];
+          });
+        const prefix = calls(controller).find(it => it.name === 'Controller')?.arg;
+        if (prefix === undefined) return [];
+        const accessOf = (node: ts.HasDecorators) =>
+          calls(node).find(it => ['Public', 'CdnToken', 'ManagementToken', 'RequireRole', 'SignedIn'].includes(it.name));
+        return controller.members.filter(ts.isMethodDeclaration).flatMap(method => {
+          const verb = calls(method).find(it => ['Get', 'Post', 'Put', 'Patch', 'Delete', 'All', 'Sse'].includes(it.name));
+          const access = accessOf(method) ?? accessOf(controller);
+          if (!verb || !access || !['RequireRole', 'SignedIn'].includes(access.name)) return [];
+          const path = [prefix, verb.arg].filter(Boolean).join('/');
+          return [{ name: `${file.name}: ${method.name.getText(file.source)} (${path})`, path, access }];
+        });
+      }),
+    );
+
+  it('a session route without :spaceId is for ADMINS or @SignedIn: a role in one space says nothing about it', () => {
+    expect(sessionRoutes.length).toBeGreaterThan(50);
+    expect(
+      sessionRoutes
+        .filter(it => !it.path.includes(':spaceId') && it.access.name !== 'SignedIn' && it.access.arg !== 'ADMINS')
+        .map(it => `${it.name} requires ${it.access.arg}`),
+    ).toEqual([]);
+  });
+
+  it('a session route with :spaceId is never @SignedIn, and names the parameter so: AuthGuard reads the role by it', () => {
+    expect(sessionRoutes.filter(it => it.path.includes(':spaceId') && it.access.name === 'SignedIn').map(it => it.name)).toEqual([]);
+    expect(sessionRoutes.filter(it => /\/spaces\/:(?!spaceId\b)/.test(it.path)).map(it => it.name)).toEqual([]);
+  });
+
+  it('code that serves a space takes the role from @CurrentRole, never from the user', () => {
+    expect(
+      breaks(
+        file => (/\buser\.role\b/.test(file.source.text) ? ['reads user.role, the role in all spaces: take @CurrentRole()'] : []),
+        // Where the two are put together: the list of the user's spaces, and the global change stream.
+        file =>
+          isFeatureCode(file) &&
+          !['modules/spaces/services/space.service.ts', 'modules/events/services/event-stream.service.ts'].includes(file.name),
+      ),
+    ).toEqual([]);
+  });
 });
 
 describe('server rules: queries', () => {

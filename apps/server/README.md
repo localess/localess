@@ -105,10 +105,11 @@ is read with its own query); infrastructure modules (database, storage, events) 
 ## Authentication
 
 - Session cookie `localess_session` (HttpOnly, SameSite=Lax, Secure on https); only its SHA-256 is
-  stored. 30-day sliding expiry. The role is read from `users` on every request.
+  stored. 30-day sliding expiry. The role (`users`, and `space_members` on a route of a space) is read on every request.
 - Every non-GET request authenticated by the cookie must send `X-Requested-With` (CSRF).
 - Routes need a session unless `@Public()`; `@RequireRole(role | list)` from `src/auth/decorators.ts` names who gets
   in, with the lists of `packages/shared/src/roles.ts`, which the web's guards read too (docs/frontend-permissions.md).
+  On a route of a space the role in that space counts; without any, it answers 404.
 
 | Endpoint | |
 |---|---|
@@ -149,17 +150,17 @@ over HTTPS every response carries HSTS (`infra/http/response-headers.ts`, see
 | Area | Endpoints |
 |---|---|
 | Change events | `GET /api/app/events` (spaces, users) and `GET /api/app/spaces/:spaceId/events` (everything in the space, the space itself included; 404 for an unknown space) — SSE, `event: change`, `{ spaceId, entity, id, op }`; each user gets only events for entities they may read (`modules/events/utils/event-access.ts`, admins get all, an entity missing from its map reaches admins only) |
-| Spaces | `/api/app/spaces` CRUD, `GET …/names` (every space that can be opened, `IdName[]`, for the sidebar), `GET …/templates` (admins), `GET …/:id/overview` (computed on request), `GET …/:id/locales` (paged), `GET …/:id/locales/names`, `POST/DELETE …/:id/locales[/:localeId]`, `POST …/:id/locales/:localeId/move`, `PUT …/:id/default-locale`, `GET …/:id/environments` (paged), `GET …/:id/environments/names`, `POST …/:id/environments`, `PUT/DELETE …/:id/environments/:environmentId`, `POST …/:id/environments/:environmentId/move`; `GET /api/app/locales` (read-only) |
+| Spaces | `/api/app/spaces` CRUD, `GET …/names` (every space the user has a role in, `SpaceSummary[]`, for the sidebar), `GET/POST …/:id/members`, `PUT/DELETE …/:id/members/:userId` (space admins), `GET …/templates` (admins), `GET …/:id/overview` (computed on request), `GET …/:id/locales` (paged), `GET …/:id/locales/names`, `POST/DELETE …/:id/locales[/:localeId]`, `POST …/:id/locales/:localeId/move`, `PUT …/:id/default-locale`, `GET …/:id/environments` (paged), `GET …/:id/environments/names`, `POST …/:id/environments`, `PUT/DELETE …/:id/environments/:environmentId`, `POST …/:id/environments/:environmentId/move`; `GET /api/app/locales` (read-only) |
 | Import from Firebase (admin) | `POST /api/app/admin/firebase-import/spaces` (list a Firebase environment's spaces), `POST /api/app/admin/firebase-import` (start, 202), `GET …` (runs), `GET …/:id` (stages), `POST …/:id/cancel` |
 | Schemas | `/api/app/spaces/:s/schemas` CRUD (`?type=`; `:schemaId` = UUID), `GET …/:schemaId/usage`, `PUT …/:schemaId/name` (rename); every route checks the space first |
 | Contents | `/api/app/spaces/:s/contents` list (paged: folders first; `?parentId=` (absent: root), `?deep=`, `?kind=`, `?search=`; no `data`), `GET …/folders` and `GET …/documents` (every folder, every document, light, for `SpaceStore`), `GET …/count?kind=`, get/create, `POST …/resolve` (the links, references and assets a live edit points to, as a CDN draft has them; every role), `PATCH …/:contentId` (rename/move), `PUT …/:contentId/data`, `POST …/:contentId/clone`, `POST …/:contentId/publish`, `POST …/:contentId/unpublish`, `DELETE` (`:contentId` = UUID); every route checks the space first |
 | Translations | `/api/app/spaces/:s/translations` CRUD (`GET` paged and filtered), `GET …/nodes` (one level of the key tree), `GET …/labels`, `PUT …/:translationId/locales/:localeId`, `PUT …/:translationId/key` (rename; `:translationId` = UUID), `POST …/publish`, `GET …/export/:locale` (one locale as a key-value JSON download), `DELETE` (all; Translate locale is a task: `translation_translate`); every route checks the space first |
-| Machine translation | `POST /api/app/translate` (`content` or `items`); whether it is configured: `GET /api/config` (`translate.enabled`) |
+| Machine translation | `POST /api/app/spaces/:s/translate` (`content` or `items`); whether it is configured: `GET /api/config` (`translate.enabled`) |
 | Assets | `/api/app/spaces/:s/assets` list (paged: folders first; `?parentId=` (absent: root), `?deep=`, `?kind=`, `?fileType=`, `?search=`), `GET …/folders` and `GET …/files` (every folder, every file, light, for `SpaceStore`), `count?kind=`/get, `GET …/:assetId/usage`, `GET …/:assetId/{thumbnail,preview,original,download}` (the bytes), `POST …/folders`, `POST …/files` (multipart, fields before file; an unknown field is a 400), `PUT …/:assetId/file` (the file of an asset imported without it), `PATCH …/:assetId` (rename and/or move: `parentId`, null is the root, as contents), `DELETE …/:assetId`. Every route checks the space first (404 "Space not found"), then the asset (404 "Asset not found"); ids that aren't UUIDs are 404s |
-| Tokens / webhooks | `/api/app/spaces/:s/tokens` (+ `POST …/:id/regenerate`), `/api/app/spaces/:s/webhooks` (+ `PATCH …/:id/status`, `GET …/:id/logs`) |
+| Tokens / webhooks | `/api/app/spaces/:s/tokens` (+ `POST …/:id/regenerate`), `POST /api/app/spaces/:s/temporary-tokens` (the caller's token for Links and the JSON items, for an hour, the same until 15 minutes before: content writers), `/api/app/spaces/:s/webhooks` (+ `PATCH …/:id/status`, `GET …/:id/logs`) |
 | Tasks | `/api/app/spaces/:s/tasks` list/get/`logs`/`download` (each role reads the kinds it may start), `GET …/active` (queued and running, every kind for every role), `POST` (exports, Translate Locale), `POST …/import` (multipart), `DELETE` |
 | Integrations (admin) | `/api/app/admin/integrations`: `GET`, `PUT/DELETE …/:id`, `PATCH …/:id/enabled`, `POST …/:id/test`, `PUT …/translate-primary` |
-| Misc | `POST /api/app/spaces/:s/open-api`, `GET /api/app/plugins/unsplash/{search,random}` |
+| Misc | `GET /api/app/spaces/:s/plugins/unsplash/{search,random}` |
 
 Writes are transactional; change events, and dropping the snapshots a write makes stale (the next ones get a new `cv`),
 are part of the same transaction, and webhooks are sent only after it commits.

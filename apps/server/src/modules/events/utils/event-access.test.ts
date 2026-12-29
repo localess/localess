@@ -1,4 +1,4 @@
-import type { UserRole } from '@localess/shared';
+import type { SpaceRole, UserRole } from '@localess/shared';
 import { describe, expect, it } from 'vitest';
 
 import type { ChangeEvent } from '../../../infra/events/event.service.js';
@@ -6,7 +6,11 @@ import { canReceive, isGlobal, isInSpace } from './event-access.js';
 
 const S = '00000000-0000-7000-8000-000000000001';
 const event = (entity: string, spaceId: string | null = S, id?: string): ChangeEvent => ({ spaceId, entity, id, op: 'updated' });
-const as = (role: UserRole | null) => ({ id: 'me', role });
+const as = (role: UserRole | null, spaceRoles: Record<string, SpaceRole> = {}) => ({
+  id: 'me',
+  role,
+  spaceRoles: new Map(Object.entries(spaceRoles)),
+});
 
 describe('canReceive', () => {
   it('lets admins receive every event, unknown entities included', () => {
@@ -17,14 +21,14 @@ describe('canReceive', () => {
 
   it('gives each role the entities its read endpoints allow', () => {
     const cases: [entity: string, allowed: UserRole[], denied: UserRole[]][] = [
-      ['spaces', ['viewer', 'translator'], []],
       ['contents', ['viewer'], []],
       ['schemas', ['viewer'], []],
       ['assets', ['viewer'], []],
       ['translations', ['viewer'], []],
-      ['tokens', ['developer'], ['editor']],
-      ['webhooks', ['developer'], ['editor']],
-      ['webhook_logs', ['developer'], ['editor']],
+      ['tokens', ['space_admin'], ['developer']],
+      ['webhooks', ['space_admin'], ['developer']],
+      ['webhook_logs', ['space_admin'], ['developer']],
+      ['space_members', ['space_admin'], ['developer']],
     ];
     for (const [entity, allowed, denied] of cases) {
       for (const role of allowed) expect(canReceive(as(role), event(entity)), `${entity} for ${role}`).toBe(true);
@@ -36,9 +40,9 @@ describe('canReceive', () => {
     const logs = (kind?: string): ChangeEvent => ({ spaceId: S, entity: 'task_logs', id: 't', op: 'created', kind });
     expect(canReceive(as('developer'), logs('schema_import'))).toBe(true);
     expect(canReceive(as('editor'), logs('schema_import'))).toBe(false);
-    expect(canReceive(as('translator'), logs('schema_import'))).toBe(false);
-    expect(canReceive(as('translator'), logs('translation_translate'))).toBe(true);
-    expect(canReceive(as('editor'), logs('translation_export'))).toBe(true);
+    expect(canReceive(as('editor'), logs('translation_translate'))).toBe(true);
+    expect(canReceive(as('editor'), logs('translation_export'))).toBe(false);
+    expect(canReceive(as('space_admin'), logs('asset_regen_metadata'))).toBe(true);
     expect(canReceive(as('viewer'), logs('translation_translate'))).toBe(false);
     // Without its kind: admins only.
     expect(canReceive(as('developer'), logs())).toBe(false);
@@ -48,7 +52,7 @@ describe('canReceive', () => {
   it("gives a task's own events (its row, its progress) to every role, so every screen can tell it runs", () => {
     for (const op of ['updated', 'progress'] as const) {
       const task: ChangeEvent = { spaceId: S, entity: 'tasks', id: 't', op, kind: 'translation_import' };
-      for (const role of ['viewer', 'translator', 'editor'] as const) expect(canReceive(as(role), task), `${op} for ${role}`).toBe(true);
+      for (const role of ['viewer', 'editor'] as const) expect(canReceive(as(role), task), `${op} for ${role}`).toBe(true);
     }
     expect(canReceive(as(null), { spaceId: S, entity: 'tasks', id: 't', op: 'updated' })).toBe(false);
   });
@@ -59,7 +63,7 @@ describe('canReceive', () => {
   });
 
   it('tells every role about integrations, on the global stream', () => {
-    for (const role of ['viewer', 'translator', 'editor', 'developer'] as const) {
+    for (const role of ['viewer', 'editor', 'developer', 'space_admin'] as const) {
       expect(canReceive(as(role), event('integrations', null, 'unsplash')), role).toBe(true);
     }
     expect(isGlobal(event('integrations', null, 'unsplash'))).toBe(true);
@@ -69,9 +73,33 @@ describe('canReceive', () => {
     expect(canReceive(as('developer'), event('something-new'))).toBe(false);
   });
 
-  it('gives nothing to a user without a role', () => {
-    expect(canReceive(as(null), event('spaces', null))).toBe(false);
-    expect(canReceive(as(null), event('users', null, 'me'))).toBe(false);
+  it('tells a user without any role of their own account only', () => {
+    expect(canReceive(as(null), event('users', null, 'me'))).toBe(true);
+    expect(canReceive(as(null), event('users', null, 'other'))).toBe(false);
+    expect(canReceive(as(null), event('spaces', null, S))).toBe(false);
+    expect(canReceive(as(null), event('contents'))).toBe(false);
+    expect(canReceive(as(null), event('integrations', null, 'unsplash'))).toBe(false);
+  });
+
+  it('checks an event of a space against the role in that space, the higher of the two', () => {
+    const OTHER = '00000000-0000-7000-8000-000000000002';
+    const member = as(null, { [S]: 'space_admin' });
+    expect(canReceive(member, event('contents', S))).toBe(true);
+    expect(canReceive(member, event('tokens', S))).toBe(true);
+    expect(canReceive(member, event('contents', OTHER))).toBe(false);
+    expect(canReceive(member, event('something-new', S))).toBe(false);
+    expect(canReceive(as('viewer', { [S]: 'space_admin' }), event('tokens', S))).toBe(true);
+    expect(canReceive(as('viewer', { [S]: 'space_admin' }), event('tokens', OTHER))).toBe(false);
+    expect(canReceive(as('space_admin', { [S]: 'viewer' }), event('tokens', S))).toBe(true);
+  });
+
+  it('tells of a space itself only who may open it', () => {
+    const OTHER = '00000000-0000-7000-8000-000000000002';
+    expect(canReceive(as('viewer'), event('spaces', null, S))).toBe(true);
+    expect(canReceive(as(null, { [S]: 'viewer' }), event('spaces', null, S))).toBe(true);
+    expect(canReceive(as(null, { [S]: 'viewer' }), event('spaces', null, OTHER))).toBe(false);
+    expect(canReceive(as(null, { [S]: 'viewer' }), event('integrations', null, 'unsplash'))).toBe(true);
+    expect(canReceive(as('space_admin'), event('users', null, 'other'))).toBe(false);
   });
 });
 

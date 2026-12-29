@@ -12,9 +12,14 @@ export class MePage {
     await expect(this.field('Email')).toContainText(email);
   }
 
-  /** A line of the profile card, e.g. field('Role') → "Role: Editor". */
-  field(label: 'Email' | 'Email Verified' | 'Role'): Locator {
+  /** A line of the profile card, e.g. field('Global role') → "Global role: Editor". */
+  field(label: 'Email' | 'Email Verified' | 'Global role'): Locator {
     return this.page.locator('[hlmCardContent] > div').filter({ hasText: new RegExp(`^${label}:`) });
+  }
+
+  /** A space of "Your spaces", with the role there and where it comes from. */
+  space(name: string): Locator {
+    return this.page.getByRole('list', { name: 'Your spaces' }).getByRole('listitem').filter({ hasText: name });
   }
 
   get heading(): Locator {

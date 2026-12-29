@@ -3,7 +3,7 @@ import { ChangeDetectionStrategy, Component, effect, inject, Injector, input, si
 import { Router } from '@angular/router';
 import { NotificationService } from '@core/services/notification.service';
 import { TaskService } from '@core/services/task.service';
-import { UserStore } from '@core/stores/user.store';
+import { SpaceStore } from '@core/stores/space.store';
 import { PagedList } from '@core/utils/paged-list';
 import { pagedResource } from '@core/utils/paged-resource';
 import { isTaskExport, Task, TaskKind, taskKindsFor, TaskProgress, TaskStatus } from '@localess/shared';
@@ -79,7 +79,7 @@ export class TasksComponent {
   private readonly notificationService = inject(NotificationService);
   private readonly injector = inject(Injector);
   private readonly router = inject(Router);
-  private readonly userStore = inject(UserStore);
+  private readonly spaceStore = inject(SpaceStore);
 
   // Input
   spaceId = input.required<string>();
@@ -87,7 +87,7 @@ export class TasksComponent {
   displayedColumns: string[] = ['id', 'kind', 'status', 'file', 'description', 'createdBy', 'createdAt', 'actions'];
 
   /** The kinds listed: the imports and exports the user's role may start (the only ones the server lists for them). */
-  private readonly kinds = taskKindsFor({ role: this.userStore.role() }).filter(kind => TASKS_PAGE_KINDS.includes(kind));
+  private readonly kinds = taskKindsFor({ role: this.spaceStore.role() }).filter(kind => TASKS_PAGE_KINDS.includes(kind));
 
   /** The query: paged and filtered on the server, newest first unless sorted otherwise; always of the listed kinds. */
   readonly list = new PagedList(20);

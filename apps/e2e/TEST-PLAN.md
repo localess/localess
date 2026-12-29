@@ -71,23 +71,34 @@ the UI, then the table (also after a reload), the API, and what the user can now
 |---|---|---|
 | Add with **Change password at first sign-in** left ticked (the default): the user signs in but may do nothing until they choose their own | UI + API + the user's session | ✅ `admin/users` |
 | Add as **Admin**: full access, admin area visible | UI + API + the user's session | ✅ `admin/users` |
-| Add as **Translator**: edits translations, no admin area | UI + API + the user's session | ✅ `admin/users` |
-| The role cards offer None and the five roles, each with what it lets the user do; None chosen at first | UI | ✅ `admin/users` |
+| Add as **Space Admin**: opens the space settings, no admin area | UI + API + the user's session | ✅ `admin/users` |
+| The global role is a list of None and the five roles, each with what it lets the user do; None chosen at first; also with the keyboard | UI | ✅ `admin/users` |
 | Add as **None**: signs in, no access, asked to contact an administrator | UI + API + the user's session | ✅ `admin/users` |
 | Adding with a taken email is refused; the existing user is unchanged | UI + API | ✅ `admin/users` |
 | Change role Viewer → Admin → None → Editor; access follows each change | UI + API + the user's session | ✅ `admin/users` |
+| Add with a space role and no global role: the user opens that space only, another one is a 404 | UI + API + the user's session | ✅ `admin/users` |
+| Space roles of a user: add, change, remove; a space is offered once; one no higher than the global role says it has no effect, and is saved | UI + API | ✅ `admin/users` |
+| → Admin: the space roles are not shown but kept, and apply again → None | UI + API | ✅ `admin/users` |
 | Disable (sign-in refused) / enable | UI + API + the user's session | ✅ `admin/users` |
 | Disabling signs out a user who is signed in | UI + the user's open session | ✅ `admin/users` |
 | The admin can not disable themself | UI | ✅ `admin/users` |
 | Copy password reset link; the user sets a new password with it | UI (clipboard) + the user's browser | ✅ `admin/users` |
 | Delete a user (sign-in refused); cancelling keeps them | UI + API | ✅ `admin/users` @smoke |
+| Lowering, disabling or deleting a Space Admin reminds of the tokens of their spaces; a developer has none | UI + API | ✅ `admin/users` |
 | Email, display name and password of another user | Not a feature: the admin sets them when inviting; later only a reset link (the user changes their own in Me) | ➖ |
 | Users are for admins only: a developer has no Users link and the route sends them back; every other role gets 403 on every user route, nothing changed | UI + API | ✅ `admin/users`, `api/user-management` |
-| Translator sees translations only; guards redirect elsewhere | UI | ✅ `auth/permissions` |
-| Draft / Published JSON and Links (they need an API token) for developers only; a More menu left empty is hidden (viewer, translator, editor, developer) | UI | ✅ `auth/permissions` |
+| A viewer reads the space without settings, writing actions or admin area; guards redirect elsewhere | UI | ✅ `auth/permissions` |
+| Schemas for developers and up; Settings with its Webhooks for space admins; the old webhook addresses redirect | UI | ✅ `auth/permissions` |
+| Links and Draft / Published JSON for editors and up: each opens the CDN API, which answers; a More menu left empty is hidden (viewer) | UI + CDN | ✅ `auth/permissions` |
+| A viewer reads a document (fields, blocks, locales; Ctrl/Cmd + S and leaving send and ask nothing), a translation in any locale, the assets (a dropped file is not taken, Download only) | UI + requests + API | ✅ `auth/read-only` |
+| A role in one space: only that space is listed, with what the role may do; another space's link answers "Space not found" | UI | ✅ `auth/space-roles` |
+| Menus, buttons and guards follow the open space's role: switching spaces, a link into a space with another role than the remembered one | UI | ✅ `auth/space-roles` |
+| Access given, changed and taken away shows on the open page without a reload; the page of a space that can't be opened any more is left | UI + API | ✅ `auth/space-roles` |
+| A role lowered on the open page: Schemas is left for the dashboard (an open dialog closes), an admin page for the start page, told why | UI + API | ✅ `auth/space-roles` |
+| Who signs in next in the same tab gets their own spaces and role, live updates included | UI + API | ✅ `auth/space-roles` |
 | User without a role is asked to contact an administrator | UI | ✅ `auth/permissions` |
 | A viewer reads, and the API refuses their writes | API | ✅ `api/permissions` |
-| Role matrix: every App API route × each role, no role, no session (401 / 403 / let through, never a 5xx) | API, routes and their lists read from the server's `@RequireRole` | ✅ `api/role-matrix` |
+| Role matrix: every App API route × each role, no role, no session (401 / 403 / 404 without a role in the space / let through, never a 5xx); a role in one space passes there only | API, routes and their lists read from the server's `@RequireRole` | ✅ `api/role-matrix` |
 
 ### 4. Me (profile)
 
@@ -96,8 +107,9 @@ whether the account can sign in).
 
 | Scenario | How | Status |
 |---|---|---|
-| Opens from the user menu; shows email, verification, the role and what it may do | UI | ✅ `me/profile` |
+| Opens from the user menu; shows email, verification, the global role and what it may do | UI | ✅ `me/profile` |
 | An admin is shown as Admin, who may do everything | UI | ✅ `me/profile` |
+| Your spaces: every space the user may open, the role in it and whether it is the global or a space role | UI | ✅ `me/profile` |
 | Display name: page, user menu, API, after a reload | UI + API | ✅ `me/profile` @smoke |
 | Avatar URL is used; an invalid URL is refused | UI + API | ✅ `me/profile` |
 | Cancelling the profile dialog keeps everything | UI + API | ✅ `me/profile` |
@@ -134,6 +146,7 @@ the CDN where a setting changes what it serves).
 | Environments: reorder with Move Up / Move Down; `(default)` follows the first; search (name, URL) and sort by name on the server, the default staying the space's first | UI + API | ✅ `space/environments` |
 | Access tokens: public token works on the CDN API | UI + API | ✅ `space/tokens` @smoke |
 | Management token shown once, must be acknowledged | UI | ✅ `space/tokens` |
+| Created By: names who created a token, says live when they are no Space Admin any more, and changes to who regenerated it | UI (two users) + API | ✅ `space/tokens` |
 | Regenerate cuts off the old value; delete removes access | UI + API | ✅ `space/tokens` |
 | Edit a token's name and Cache TTL (300 s, then No Cache); the value is kept | UI + CDN redirect `Cache-Control` | ✅ `space/tokens` |
 | Token Form: a name under 3 characters is refused (Save stays disabled); a valid name saves | UI + API | ✅ `space/token-validation` |
@@ -173,14 +186,14 @@ stub provider, so translated values are exact (`Hello : en -> de`). Specs in `te
 | Import a key-value JSON into one locale (`ro.json` picks Romanian): updated and missing keys added; other locales and keys untouched | UI + API | ✅ `translations/import-export` |
 | An import with an invalid key fails ("failed" toast, View): the task page says why, by line; nothing written, also not the valid keys | UI + API | ✅ `translations/import-export` |
 | Import dialog: a file of another type refused (Import disabled); a key-value JSON needs its locale; Cancel starts nothing | UI + API | ✅ `translations/import-export` |
-| Import and Export for editors and up: a translator's More menu has Translate Locale only | UI | ✅ `translations/import-export` |
+| Import and Export for developers and up: an editor's More menu has Translate Locale only | UI | ✅ `translations/import-export` |
 
 **At scale** (`translations/large-space`): a prepared space from the test template "Translations (large)": English,
 German, French, 10,000 generated keys, nothing published (`support/large-translations.ts`).
 
 | Scenario | How | Status |
 |---|---|---|
-| A new space: published refused in every locale (404), the draft (Auto Generated Preview Token) has the generated values | CDN + API | ✅ `translations/large-space` |
+| A new space: published refused in every locale (404), the draft (a temporary token) has the generated values | CDN + API | ✅ `translations/large-space` |
 | Search a German value in German finds its page's 10 keys; in English, none | UI | ✅ `translations/large-space` |
 | Filter by label (`cta`), by status (Untranslated, Partially Translated, Translated) over the template's gaps | UI | ✅ `translations/large-space` |
 | Tree of 10,000 keys: 20 sections at the top; a search opens section → page → its 10 keys; collapse | UI | ✅ `translations/large-space` |
@@ -222,7 +235,7 @@ schema's effect shows). Specs in `tests/schemas/`.
 | Field kind settings (min/max length and value, min/max values) and their content validation | UI + content editor | ✅ `contents/validation` |
 | **Export / import** (tasks): every schema to a `.localess.zip`, downloaded from the toast, imported into another space: the same schemas, a Schemas field's allowed schema kept by name | UI + download + API | ✅ `schemas/import-export` |
 | An import updates the schemas it names in place (same id) and keeps the others | UI + API | ✅ `schemas/import-export` |
-| Import and Export for developers and up: an editor reads the list without the More menu | UI | ✅ `schemas/import-export` |
+| Import and Export for developers and up: an editor does not get the Schemas screen | UI | ✅ `schemas/import-export` |
 | Schema (One) field, Reference / Link / Asset fields in the content editor | UI + content editor | ✅ `contents/blocks`, `contents/fields-relations` |
 
 ### 8. Contents
@@ -268,11 +281,14 @@ receives). Specs in `tests/contents/`.
 | **Delivery**: CDN `/links` (published, draft, per folder and kind) | API | ✅ `contents/delivery` |
 | `content.published` webhook with id and full slug | UI + webhook receiver | ✅ `contents/delivery` |
 | Live updates in the list | UI + API | ✅ `contents/delivery` |
-| Draft / Published JSON open the CDN with a preview / public token | UI (popup) | ✅ `contents/delivery` |
+| Draft / Published JSON open the CDN with the user's temporary token (`tmp_…`), the same for both, `no-store`, never listed under Access Tokens (expiry and renewal: the server's tests) | UI (popup) + CDN + API | ✅ `contents/delivery` |
+| A link opened by an editor needs no session, is refused by the Management API, and ends when the editor's account is deleted | UI (popup) + CDN | ✅ `contents/delivery` |
 | **Visual Editor**: the environment URL per document and locale | UI + a local site | ✅ `contents/visual-editor` |
 | A synced page follows typing live; a click on it focuses the field | UI + a local site with `sync-v1.js` | ✅ `contents/visual-editor` @smoke |
 | A link, a reference and an image picked in the form resolve on the page before a save; one request per pick, none for typing | UI + a local site showing the lists sent with each edit | ✅ `contents/visual-editor` |
 | Visual Editor: block toolbar on the page (move, duplicate, delete with a second click), hover highlight both ways | UI + a local site rendering the blocks | ✅ `contents/visual-editor` |
+| Visual Editor for a viewer: a block selected on the page opens to read, with no toolbar on it | UI + a local site rendering the blocks | ✅ `contents/visual-editor` |
+| Visual Editor without an environment: who cannot open Settings is told to ask a Space Admin | UI | ✅ `contents/visual-editor` |
 | Asset / Assets file type: set in the schema editor, the picker offers only those files | UI (schema editor → content editor picker), API | ✅ `contents/fields-relations` |
 | Reference / References Path filter | UI | ⬜ to write (unit tests cover the dialog: [reference-path-filter.md](../../docs/roadmap/reference-path-filter.md)) |
 | Stale values: a reference, link or asset to something deleted, a block of an unlisted or deleted schema, a removed option value — flagged with Remove, kept on Save with a warning, a required one blocks Save; a deleted schema's block opens read-only | UI + API + CDN | ✅ `contents/stale-values` |
@@ -355,26 +371,25 @@ text file N is N bytes), `Nested/Deep`, `Empty`, a `Gallery` document (`support/
 | The picker at 1,000 files: an image-only field offers the 100 images (5 pages), an any-file field all 1,000; picking two saves them | UI + API | ✅ `assets/template-large` |
 | Uploading into the big folder: 1,001 files, the new one first by name | UI + API | ✅ `assets/template-large` |
 
-### 10. Dashboard, navigation, developers
+### 10. Dashboard, navigation, webhooks
 
 | Scenario | How | Status |
 |---|---|---|
 | Dashboard counts and per-locale progress | UI | ✅ `space/dashboard` @smoke |
 | Every page of a space opens without errors | UI | ✅ `space/navigation` @smoke |
-| Open API page renders | UI | ✅ `space/navigation` |
-| Webhooks: create in the UI; it receives its event | UI + API + receiver | ✅ `developers/webhooks` |
-| Webhooks: edit name, URL and events; deliveries go to the new URL only | UI + API + receiver | ✅ `developers/webhooks` |
-| Webhooks: disable (no delivery), enable again; delete (no delivery) | UI + API + receiver | ✅ `developers/webhooks` |
-| Webhooks: a failed delivery is logged with status code, error type and URL | UI + receiver answering 500 | ✅ `developers/webhooks` |
-| Webhooks: signed delivery on publish (verified with the `standardwebhooks` library), logged | API + local receiver + UI | ✅ `developers/webhooks` @smoke |
-| Webhooks: added signed, the secret shown once; regenerated (the old one stops); signing turned off (no signature) | UI + API + receiver | ✅ `developers/webhooks` |
-| Webhooks: a custom header (Authorization) sent with every delivery, its value never answered nor in the form; kept on edit, removed | UI + API + receiver | ✅ `developers/webhooks` |
-| Webhooks: the URL's query (`?key=`) delivered, but masked in the list, the webhook page, the log and the form; kept on edit | UI + API + receiver | ✅ `developers/webhooks` |
-| Webhooks: the list a page at a time (22 webhooks), the Status filter and the URL search on the server | UI + API | ✅ `developers/webhooks` |
-| Webhooks: a webhook's logs a page at a time (25 deliveries), the Status filter and the id search on the server | UI + receiver | ✅ `developers/webhooks` |
+| Webhooks: create in the UI; it receives its event | UI + API + receiver | ✅ `space/webhooks` |
+| Webhooks: edit name, URL and events; deliveries go to the new URL only | UI + API + receiver | ✅ `space/webhooks` |
+| Webhooks: disable (no delivery), enable again; delete (no delivery) | UI + API + receiver | ✅ `space/webhooks` |
+| Webhooks: a failed delivery is logged with status code, error type and URL | UI + receiver answering 500 | ✅ `space/webhooks` |
+| Webhooks: signed delivery on publish (verified with the `standardwebhooks` library), logged | API + local receiver + UI | ✅ `space/webhooks` @smoke |
+| Webhooks: added signed, the secret shown once; regenerated (the old one stops); signing turned off (no signature) | UI + API + receiver | ✅ `space/webhooks` |
+| Webhooks: a custom header (Authorization) sent with every delivery, its value never answered nor in the form; kept on edit, removed | UI + API + receiver | ✅ `space/webhooks` |
+| Webhooks: the URL's query (`?key=`) delivered, but masked in the list, the webhook page, the log and the form; kept on edit | UI + API + receiver | ✅ `space/webhooks` |
+| Webhooks: the list a page at a time (22 webhooks), the Status filter and the URL search on the server | UI + API | ✅ `space/webhooks` |
+| Webhooks: a webhook's logs a page at a time (25 deliveries), the Status filter and the id search on the server | UI + receiver | ✅ `space/webhooks` |
 | Webhooks: content events carry id and full slug | API + receiver | ✅ `contents/delivery` |
 | **Tasks page**: a finished export listed (kind, status by name, file), downloaded again from its row (the same file), its page with the logs; deleted (also after a reload, 404 in the API) | UI + download + API | ✅ `tasks/tasks` |
-| Tasks page: each role lists the exports it may start (admin and developer both, editor Translation Export); a translator and a viewer have no Tasks link, and the route sends a viewer away | UI (five sessions) | ✅ `tasks/tasks` |
+| Tasks page: each role lists the exports it may start (admin and developer both); an editor and a viewer have no Tasks link, and the route sends a viewer away | UI (five sessions) | ✅ `tasks/tasks` |
 | **Active tasks** in the action bar: another user's running Translate Locale (10,000 keys, `translations_large`) shows on a viewer's Translations page without a reload, with its input and the "may overwrite" warning; View task only for who may open it; gone when it ends | UI (two sessions) + API | ✅ `tasks/tasks` |
 | Active tasks: a second task of the same space waits ("+1 queued"); the running one shows its step and progress ("Writing 0 / 9,980"); the popover lists both, running first, each with its warning; the second starts only after the first finished | UI + API (`translations_large`) | ✅ `tasks/tasks` |
 | Tasks page: search (part of a file name in any letter case, an id), Kind (one, then two), Reset, Status, Status and Kind together (no match) | UI + API | ✅ `tasks/tasks` |
@@ -390,6 +405,13 @@ text file N is N bytes), `Nested/Deep`, `Empty`, a `Gallery` document (`support/
 | Contents draft only for preview tokens | API | ✅ `api/cdn-contents` |
 | Assets: an uploaded file's original bytes, as a download, and a transformed image; an unknown asset 404 | API | ✅ `api/cdn-assets` @smoke |
 | `cv` redirect and cache headers (per-token TTL) | API (`maxRedirects: 0`) | ✅ `space/tokens` |
+| Members, as a space admin of this space only: add by email, change the role, remove; the user's access follows at once | UI + API + the user's session | ✅ `space/members` @smoke |
+| Members: an email nobody has, and a user who has a space role already, are refused in the dialog | UI + API | ✅ `space/members` |
+| Members: a global role is listed and stays; a higher space role is given on top and taken away; no buttons for a global Space Admin | UI + API | ✅ `space/members` |
+| Members: a user an admin deletes goes from the open list without a reload | UI + API | ✅ `space/members` |
+| Members: a space admin who removes themself leaves the space | UI | ✅ `space/members` |
+| Members: a space admin who lowers their own role leaves the settings for the dashboard, with no error from the list that reloads | UI + API | ✅ `space/members` |
+| Members: removing or lowering a Space Admin names the management tokens they created, the toast leads to Access Tokens; nothing for an editor | UI + API | ✅ `space/members` |
 | A publish moves `cv` (translations, contents by id and slug); an edit alone doesn't; the old `cv` is redirected, never served; the versioned 200 is cached a week, without ETag | API (`maxRedirects: 0`) | ✅ `api/cdn-caching` @smoke |
 | Drafts: an edit moves the draft `cv` only; drafts are cached like published versions; a TTL-0 token's redirects are `no-cache`, drafts too | API | ✅ `api/cdn-caching` |
 | 404 caching: an unpublished document 10 minutes; translations never published: no `Cache-Control` | API | ✅ `api/cdn-caching` |
@@ -406,7 +428,7 @@ text file N is N bytes), `Nested/Deep`, `Empty`, a `Gallery` document (`support/
 |---|---|---|
 | No uncaught or reported errors on any page under test | `page` fixture | ✅ |
 | Accessibility scan of the sign-in page, a space's pages, admin and profile | `@axe-core/playwright`, WCAG 2 A / AA, fails on serious / critical | ✅ `a11y/pages` |
-| Accessibility scan of dialogs (each has a name, then scanned on its own): Add Translation, Add Document / Folder, Create new Schema, asset folder and file dialogs, image preview, Token Form and the token secret, Add Locale, a confirmation, Edit Environment, Edit Webhook, the webhook signing secret, User Invite / Edit, Create / Edit Space, the Me dialogs | `a11y/pages`, axe `include('[role="dialog"]')` | ✅ `a11y/pages` |
+| Accessibility scan of dialogs (each has a name, then scanned on its own): Add Translation, Add Document / Folder, Create new Schema, asset folder and file dialogs, image preview, Token Form and the token secret, Add Locale, Add Member, Remove Member with the token reminder, a confirmation, Edit Environment, Edit Webhook, the webhook signing secret, User Invite / Edit (with a space role), Create / Edit Space, the Me dialogs | `a11y/pages`, axe `include('[role="dialog"]')` | ✅ `a11y/pages` |
 | Accessibility scan of the Visual Editor (not the customer site in it), a webhook's page, Danger Zone, Forgot password and the reset-link page | `a11y/pages` | ✅ `a11y/pages` |
 | Cancelling a destructive confirmation changes nothing: Delete All Translations, Regenerate / Delete Token, Delete Locale, Change Default Locale, Delete Environment, Delete Webhook, Disable User, Delete Folder (contents, assets), Unpublish Document | UI (Cancel) → reload, API equal to the pre-check (and the CDN) | ✅ `confirmations/cancel` |
 | Cancelling a form dialog saves nothing: Token Edit, Webhook Edit, Edit Environment, Add Locale, User Edit, Update Email, Edit Translation | UI → reload, API | ✅ `confirmations/cancel` |
@@ -484,7 +506,7 @@ including for a user without a role (`b2e0382d`), and "NaN characters left" in t
 | Key uniqueness: the UI refuses a key in any letter case, the server only the exact key (via the API `Home.Title` and `home.title` can both exist) | Not asserted |
 | Content rules (required, lengths, limits) are checked in the browser only: the API stores content that breaks them | `contents/validation` pins today's behaviour |
 | The Errors list on Save doesn't jump to the field | Not asserted (a Schemas field's blocks are validated: `content-helper.service.spec.ts`) |
-| Color contrast: keyboard hints (`kbd`: the theme's muted text on muted, 4.34:1), the inactive Danger Zone tab (destructive at 60 %, 3.06:1), a choice card's description on the selected card (token type, space template, user role: 4.27:1) and destructive buttons (a confirmation's OK) are under WCAG AA's 4.5:1 | Theme decision; `a11y/pages` skips only their contrast |
+| Color contrast: keyboard hints (`kbd`: the theme's muted text on muted, 4.34:1), the inactive Danger Zone tab (destructive at 60 %, 3.06:1), a choice card's description on the selected card (token type, space template: 4.27:1) and destructive buttons (a confirmation's OK) are under WCAG AA's 4.5:1 | Theme decision; `a11y/pages` skips only their contrast |
 | Admin → Users: an admin's own row offers Delete but not Disable. The server deletes them while another active admin remains, and refuses the last one (409) | Product decision; `apps/server/test/users.test.ts` ("the last active admin") pins the refusal, `admin/users` asserts only that Disable is not offered |
 | Deleting a locale keeps its stored values (translations, content): the CDN no longer serves them, but adding the locale again brings the old values back | Product decision; `space/locales` pins today's behaviour |
 | Asset names: a short file name blocks Edit; duplicates allowed on upload and move but refused (more broadly) in the dialogs; Edit Folder stops at 100 characters | Roadmap to-do [asset-names.md](../../docs/roadmap/asset-names.md); "roadmap check" tests pin today's behaviour |

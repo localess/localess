@@ -1,7 +1,7 @@
 import { HttpErrorResponse, HttpParams } from '@angular/common/http';
 import { TestBed } from '@angular/core/testing';
 import { HlmDialogService } from '@spartan-ng/helm/dialog';
-import { Asset, AssetFile, AssetFolder, AssetKind } from '@localess/shared';
+import { Asset, AssetFile, AssetFolder, AssetKind, UserRole } from '@localess/shared';
 import { AssetService } from '@core/services/asset.service';
 import { NotificationService } from '@core/services/notification.service';
 import { TaskService } from '@core/services/task.service';
@@ -35,7 +35,7 @@ describe('AssetsComponent', () => {
     vi.unstubAllGlobals();
   });
 
-  function setup(folderId: string | null = null) {
+  function setup(folderId: string | null = null, role: UserRole = 'editor') {
     const findAll = vi.fn().mockReturnValue(of({ items: [], page: 0, size: 20, total: 0 }));
     const createFile = vi.fn().mockReturnValue(of({ id: 'new-file' }));
     const importFile = vi.fn().mockReturnValue(of({ id: 'new-file' }));
@@ -80,7 +80,7 @@ describe('AssetsComponent', () => {
         { provide: HlmDialogService, useValue: { open } },
         { provide: TaskNotifierService, useValue: { watch } },
         { provide: UnsplashService, useValue: { enabled: () => false } },
-        { provide: SpaceStore, useValue: { assetFolderId, changeAssetFolder, assetFolders } },
+        { provide: SpaceStore, useValue: { role: signal(role), assetFolderId, changeAssetFolder, assetFolders } },
       ],
     });
     const fixture = TestBed.createComponent(AssetsComponent);
@@ -410,6 +410,16 @@ describe('AssetsComponent', () => {
       expect(warning).toHaveBeenCalledWith("'photo' has no file", expect.anything());
     });
 
+    it('tells a viewer, who cannot upload one, who can', () => {
+      const { component, warning } = setup(null, 'viewer');
+
+      component.onAssetSelect(file({ missingFile: true }));
+
+      expect(warning).toHaveBeenCalledWith("'photo' has no file", {
+        description: 'It was imported from Firebase without it. An editor of this space can upload one.',
+      });
+    });
+
     it('does nothing for a non-previewable file', () => {
       const { component, open } = setup();
 
@@ -531,6 +541,16 @@ describe('AssetsComponent', () => {
     });
   });
 
+  it('hasActions(): everything for an editor, only a file to download for a viewer', () => {
+    const rows = [file(), file({ missingFile: true }), folder()];
+    const editor = setup().component;
+    expect(rows.map(it => editor.hasActions(it))).toEqual([true, true, true]);
+    TestBed.resetTestingModule();
+
+    const viewer = setup(null, 'viewer').component;
+    expect(rows.map(it => viewer.hasActions(it))).toEqual([true, false, false]);
+  });
+
   describe('onPaste', () => {
     function clipboardEvent(items: Array<{ kind: string; file: File | null }>): ClipboardEvent {
       return {
@@ -550,6 +570,15 @@ describe('AssetsComponent', () => {
 
       expect(event.preventDefault).toHaveBeenCalled();
       expect(createFile).toHaveBeenCalledWith('space-1', undefined, pastedFile, expect.any(Function));
+    });
+
+    it('uploads nothing for a viewer', () => {
+      const { component, createFile } = setup(null, 'viewer');
+      const event = clipboardEvent([{ kind: 'file', file: new File(['data'], 'clip.png', { type: 'image/png' }) }]);
+
+      component.onPaste(event);
+
+      expect(createFile).not.toHaveBeenCalled();
     });
 
     it('generates a filename for a nameless pasted screenshot', () => {

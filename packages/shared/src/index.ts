@@ -11,7 +11,6 @@ export * from './models/id-name.model.js';
 export * from './models/integration.model.js';
 export * from './models/locale.model.js';
 export * from './models/localess-file.model.js';
-export * from './models/open-api.model.js';
 export * from './models/page.model.js';
 export * from './models/schema.model.js';
 export * from './models/space.model.js';
@@ -53,6 +52,9 @@ export type {
   SpaceLocaleCreate,
   SpaceLocaleMove,
   SpaceLocalePageable,
+  SpaceMemberCreate,
+  SpaceMemberPageable,
+  SpaceMemberUpdate,
   SpacePageable,
   SpaceTokenCreate,
   SpaceTokenPageable,

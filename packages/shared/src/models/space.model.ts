@@ -1,6 +1,7 @@
 import type { FirebaseImport } from './firebase-import.model.js';
 import type { Locale } from './locale.model.js';
 import type { Timestamp } from './timestamp.js';
+import type { SpaceRole, User, UserRole } from './user.model.js';
 
 /**
  * A space: the columns of `spaces`, and its relations, each present when the endpoint loaded it (Admin → Spaces:
@@ -23,6 +24,25 @@ export interface Space {
   environments?: SpaceEnvironment[];
   /** The space's import from Firebase (one at most): its status and the Firestore id (`sourceSpaceId`). */
   firebaseImport?: FirebaseImport;
+}
+
+/** A space the caller may open (`GET /api/app/spaces/names`): the sidebar's list, with the caller's role in it. */
+export interface SpaceSummary {
+  id: string;
+  name: string;
+  /** The higher of the caller's global role and their role in this space. */
+  role: UserRole;
+}
+
+/** A user's role in one space, on top of their role in every space (`User.role`): the higher one applies. */
+export interface SpaceMember {
+  spaceId: string;
+  userId: string;
+  role: SpaceRole;
+  createdAt: Timestamp;
+  updatedAt: Timestamp;
+  space?: Space;
+  user?: User;
 }
 
 /** A locale of a space, in its position. */
@@ -80,6 +100,10 @@ export type SpaceEnvironmentSortField = (typeof SPACE_ENVIRONMENT_SORT_FIELDS)[n
 /** The fields Space Settings → Tokens may sort by (`createdAt` newest first unless sorted otherwise). */
 export const SPACE_TOKEN_SORT_FIELDS = ['createdAt', 'updatedAt', 'name', 'type'] as const;
 export type SpaceTokenSortField = (typeof SPACE_TOKEN_SORT_FIELDS)[number];
+
+/** The fields Space Settings → Members may sort by (`name`: the display name). */
+export const SPACE_MEMBER_SORT_FIELDS = ['email', 'name'] as const;
+export type SpaceMemberSortField = (typeof SPACE_MEMBER_SORT_FIELDS)[number];
 
 /** Dashboard numbers, computed on request (`GET /api/app/spaces/:id/overview`). */
 export interface SpaceOverview {

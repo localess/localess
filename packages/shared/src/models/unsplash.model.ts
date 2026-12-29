@@ -1,4 +1,4 @@
-// App API responses of the Unsplash plugin (`/api/app/plugins/unsplash`): Unsplash's own bodies, with the rate limit
+// App API responses of the Unsplash plugin (`/api/app/spaces/:spaceId/plugins/unsplash`): Unsplash's own bodies, with the rate limit
 // of the operator's key (`X-RateLimit-Limit` / `X-RateLimit-Remaining`, absent when Unsplash sent none).
 
 /** `GET …/search`: one page of photos. */

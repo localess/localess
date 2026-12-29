@@ -22,7 +22,7 @@
             hlmTooltip="Change link type"
             aria-label="Change link type"
             [hlmDropdownMenuTrigger]="linkTypeMenu"
-            [disabled]="default() && !component().translatable">
+            [disabled]="locked()">
             <ng-icon [name]="linkType() === 'content' ? 'lucideFileSymlink' : 'lucideLink'" />
           </button>
           <ng-template #linkTypeMenu>
@@ -60,6 +60,7 @@
               } @else {
                 <hlm-combobox
                   class="w-full"
+                  [disabled]="locked()"
                   [value]="selectedDocument()"
                   (valueChange)="onDocumentSelect($event)"
                   [(search)]="search"
@@ -89,7 +90,7 @@
                 hlmBtn
                 size="icon"
                 variant="outline"
-                [disabled]="default() && !component().translatable"
+                [disabled]="locked()"
                 (click)="onDocumentSelect(null)"
                 hlmTooltip="Remove"
                 aria-label="Remove">
@@ -107,6 +108,7 @@
         <hlm-switch
           [inputId]="'schema-field-' + component().name + '-target'"
           [checked]="form().value.target === '_blank'"
+          [disabled]="locked()"
           (checkedChange)="targetChange($event)" />
         <label hlmFieldLabel [for]="'schema-field-' + component().name + '-target'">Open in a new tab</label>
       </div>

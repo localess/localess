@@ -67,7 +67,7 @@ describe('app API: schemas', () => {
     expect((await contentReader.get(`${base}/${ids['page']}`)).json().name).toBe('page');
     // Routes take the UUID only, not the name.
     expect((await contentReader.get(`${base}/page`)).statusCode).toBe(404);
-    expect((await other.get(base)).statusCode).toBe(403);
+    expect((await other.get(base)).statusCode).toBe(404);
     expect((await contentReader.post(base, { name: 'x', type: 'node' })).statusCode).toBe(403);
   });
 
@@ -268,7 +268,7 @@ describe('app API: schemas', () => {
         contents: { count: 6, first: ['a', 'b', 'c', 'd', 'e'].map(name => ({ name, fullSlug: `docs/${name}` })) },
       });
       expect((await contentReader.get(`${base}/${newUuid()}/usage`)).statusCode).toBe(404);
-      expect((await other.get(`${base}/${card}/usage`)).statusCode).toBe(403);
+      expect((await other.get(`${base}/${card}/usage`)).statusCode).toBe(404);
     });
 
     it('refuses to rename or delete a schema in use, saying where it is used', async () => {

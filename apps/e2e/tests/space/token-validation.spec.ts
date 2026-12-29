@@ -5,7 +5,7 @@ import type { AppApi } from '../support/app-api';
 import { expect, test, uniqueName } from '../support/fixtures';
 
 async function tokenNames(api: AppApi, spaceId: string): Promise<string[]> {
-  return (await tokensOf(api, spaceId)).map(it => it.name).sort();
+  return (await tokensOf(api, spaceId)).map(it => it.name);
 }
 
 test.describe('Space settings → Access Tokens', () => {
@@ -14,9 +14,9 @@ test.describe('Space settings → Access Tokens', () => {
     const tokens = new TokensPage(page);
     const row = (text: string) => tokens.row(text);
 
-    // Pre-check: the space has only its auto-generated preview token, in the UI and the API.
+    // Pre-check: the space has no tokens, in the UI and the API.
     await tokens.goto(space.id);
-    expect(await tokenNames(api, space.id)).toEqual(['Auto Generated Preview Token']);
+    expect(await tokenNames(api, space.id)).toEqual([]);
 
     await page.getByRole('button', { name: 'Add Token' }).click();
     const form = await dialog(page, 'Token Form');
@@ -32,7 +32,7 @@ test.describe('Space settings → Access Tokens', () => {
     // Post-check: an error, no way to save, nothing stored.
     await expect(form.getByText('Minimum length is 3.')).toBeVisible();
     await expect(save).toBeDisabled();
-    expect(await tokenNames(api, space.id)).toEqual(['Auto Generated Preview Token']);
+    expect(await tokenNames(api, space.id)).toEqual([]);
 
     // Action: a valid name.
     await nameInput.fill(name);
@@ -46,6 +46,6 @@ test.describe('Space settings → Access Tokens', () => {
     await expect(row(name)).toContainText('Public');
     await page.reload();
     await expect(row(name)).toContainText('Public');
-    expect(await tokenNames(api, space.id)).toEqual(['Auto Generated Preview Token', name].sort());
+    expect(await tokenNames(api, space.id)).toEqual([name]);
   });
 });

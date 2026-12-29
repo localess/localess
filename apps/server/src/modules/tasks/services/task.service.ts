@@ -12,6 +12,7 @@ import {
   type TaskPageable,
   type TranslationImportParams,
   type TranslationTranslateParams,
+  type UserRole,
 } from '@localess/shared';
 import { BadRequestException, ConflictException, Inject, Injectable, NotFoundException, PayloadTooLargeException } from '@nestjs/common';
 
@@ -59,7 +60,8 @@ function importParams(upload: TaskImportCreate): TranslationImportParams | null 
 
 /**
  * Export/import tasks (was `spaces/{s}/tasks`, created by the browser and run by `task-oncreate`).
- * Rows are created QUEUED; the task worker picks them up.
+ * Rows are created QUEUED; the task worker picks them up. `role` is the caller's in the space (`@CurrentRole()`): it
+ * decides the kinds of tasks they see and may start.
  */
 @Injectable()
 export class TaskService {
@@ -71,10 +73,10 @@ export class TaskService {
     private readonly taskProgressService: TaskProgressService,
   ) {}
 
-  /** The space's tasks of the kinds `user` may start (a filter on another kind finds none). */
-  async findAll(spaceId: string, query: TaskPageable, user: UserEntity): Promise<Page<Task>> {
+  /** The space's tasks of the kinds `role` may start (a filter on another kind finds none). */
+  async findAll(spaceId: string, query: TaskPageable, role: UserRole): Promise<Page<Task>> {
     await this.requireSpace(spaceId);
-    const kinds = taskKindsFor(user);
+    const kinds = taskKindsFor({ role });
     const [rows, total] = await Promise.all([
       this.taskRepository.findAll(spaceId, kinds, query),
       this.taskRepository.findAllCount(spaceId, kinds, query),
@@ -98,14 +100,14 @@ export class TaskService {
     });
   }
 
-  /** 404 for a task of a kind `user` may not start, as for an unknown one. */
-  async findOne(spaceId: string, id: string, user: UserEntity): Promise<Task> {
-    return toTask(await this.requireTask(spaceId, id, user));
+  /** 404 for a task of a kind `role` may not start, as for an unknown one. */
+  async findOne(spaceId: string, id: string, role: UserRole): Promise<Task> {
+    return toTask(await this.requireTask(spaceId, id, role));
   }
 
   /** The task's file (export result or uploaded import). */
-  async download(spaceId: string, id: string, user: UserEntity): Promise<TaskDownload> {
-    const task = await this.requireTask(spaceId, id, user);
+  async download(spaceId: string, id: string, role: UserRole): Promise<TaskDownload> {
+    const task = await this.requireTask(spaceId, id, role);
     if (!task.file) throw new NotFoundException('This task has no file');
     const object = await this.storage.open(taskFileKey(task, task.file.name));
     if (!object) throw new NotFoundException('This task has no file');
@@ -113,13 +115,13 @@ export class TaskService {
   }
 
   /** Exports and metadata regeneration. */
-  async create(spaceId: string, input: TaskCreate, user: UserEntity): Promise<Task> {
-    assertCanManage(user, input.kind);
+  async create(spaceId: string, input: TaskCreate, role: UserRole, user: UserEntity): Promise<Task> {
+    assertCanManage(role, input.kind);
     await this.requireSpace(spaceId);
     if (input.kind === TaskKind.TRANSLATION_TRANSLATE) await this.checkTranslate(spaceId, input.params);
     const id = newUuid();
     await this.taskRepository.create(spaceId, { id, ...input, createdById: user.id });
-    return this.findOne(spaceId, id, user);
+    return this.findOne(spaceId, id, role);
   }
 
   /**
@@ -127,7 +129,7 @@ export class TaskService {
    * import's format and locale). Its files are dropped again when that fails. The caller checked `assertCanManage` (it
    * must drain the upload when that fails).
    */
-  async createImport(spaceId: string, upload: ImportUpload, user: UserEntity): Promise<Task> {
+  async createImport(spaceId: string, upload: ImportUpload, role: UserRole, user: UserEntity): Promise<Task> {
     const name = sanitizeFileName(upload.filename);
     const extensions = importExtensions(upload);
     if (!extensions.some(it => name.toLowerCase().endsWith(it))) {
@@ -153,7 +155,7 @@ export class TaskService {
       }
       throw error;
     }
-    return this.findOne(spaceId, id, user);
+    return this.findOne(spaceId, id, role);
   }
 
   /**
@@ -165,16 +167,16 @@ export class TaskService {
   }
 
   /** Logs cascade; the task's files go too. A queued or running task is refused (409). */
-  async remove(spaceId: string, id: string, user: UserEntity): Promise<void> {
-    const task = await this.requireTask(spaceId, id, user);
-    assertCanManage(user, task.kind);
+  async remove(spaceId: string, id: string, role: UserRole): Promise<void> {
+    const task = await this.requireTask(spaceId, id, role);
+    assertCanManage(role, task.kind);
     if (!(await this.taskRepository.delete(spaceId, id)))
       throw new ConflictException('The task is queued or running: it can be deleted once it ends');
     await this.storage.deletePrefix(taskFilesPrefix(spaceId, id));
   }
 
-  private async requireTask(spaceId: string, id: string, user: UserEntity): Promise<TaskSelect> {
-    const task = await this.taskRepository.findOne(spaceId, id, taskKindsFor(user));
+  private async requireTask(spaceId: string, id: string, role: UserRole): Promise<TaskSelect> {
+    const task = await this.taskRepository.findOne(spaceId, id, taskKindsFor({ role }));
     if (!task) throw new NotFoundException('Task not found');
     return task;
   }

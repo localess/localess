@@ -1,6 +1,7 @@
 import { DIALOG_DATA } from '@angular/cdk/dialog';
 import { TestBed } from '@angular/core/testing';
 import { BrnDialogRef } from '@spartan-ng/brain/dialog';
+import { of } from 'rxjs';
 import { vi } from 'vitest';
 
 import { ConfirmationDialogContext } from './confirmation-dialog.model';
@@ -56,6 +57,15 @@ describe('ConfirmationDialogComponent', () => {
     );
 
     expect(buttons).toEqual(['Close']);
+  });
+
+  it('shows a token reminder when the action takes token access away', () => {
+    expect(setup(base).nativeElement.querySelector('ll-token-reminder')).toBeNull();
+    TestBed.resetTestingModule();
+
+    const { nativeElement } = setup({ ...base, tokenReminder: of({ title: 'Tokens keep working.', text: 'Check them.' }) });
+
+    expect(nativeElement.querySelector('ll-token-reminder')?.textContent).toContain('Tokens keep working. Check them.');
   });
 
   describe('confirming button variant', () => {

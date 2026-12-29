@@ -56,9 +56,39 @@
         </td>
       </ng-container>
       <ng-container llColumnDef="role">
-        <th llHeaderCell *llHeaderCellDef llTableSortHeader="role">Role</th>
+        <th llHeaderCell *llHeaderCellDef llTableSortHeader="role">Global Role</th>
         <td llCell *llCellDef="let element">
-          {{ roleLabel(element.role) }}
+          @if (element.role) {
+            <ll-role-label [role]="element.role" />
+          } @else {
+            <span class="text-muted-foreground">None</span>
+          }
+        </td>
+      </ng-container>
+      <ng-container llColumnDef="spaceRoles">
+        <th llHeaderCell *llHeaderCellDef>Space Roles</th>
+        <td llCell *llCellDef="let element">
+          @let spaceRoles = spaceRolesOf(element);
+          @if (element.role !== 'admin' && spaceRoles.shown.length) {
+            <div class="flex flex-wrap items-center gap-1.5">
+              @for (item of spaceRoles.shown; track item.spaceId) {
+                <span
+                  hlmBadge
+                  variant="outline"
+                  [class]="item.noEffect ? 'text-muted-foreground border-dashed' : ''"
+                  [hlmTooltip]="item.noEffect ? 'No effect: the global role gives as much' : null">
+                  {{ item.text }}
+                </span>
+              }
+              @if (spaceRoles.more; as more) {
+                <button type="button" class="text-muted-foreground text-sm" [hlmTooltip]="more.names" [attr.aria-label]="more.names">
+                  +{{ more.count }}
+                </button>
+              }
+            </div>
+          } @else {
+            <span class="text-muted-foreground">{{ element.role ? '—' : 'No access yet' }}</span>
+          }
         </td>
       </ng-container>
       <ng-container llColumnDef="createdAt">
@@ -67,7 +97,7 @@
           {{ element.createdAt | date: 'mediumDate' }}
         </td>
       </ng-container>
-      <ng-container llColumnDef="updatedAt">
+      <ng-container llColumnDef="updatedAt" llColumnDefClass="hidden @6xl/table:table-cell">
         <th llHeaderCell *llHeaderCellDef llTableSortHeader="updatedAt">Updated At</th>
         <td llCell *llCellDef="let element" [hlmTooltip]="element.updatedAt | date: 'medium'">
           {{ element.updatedAt | date: 'mediumDate' }}

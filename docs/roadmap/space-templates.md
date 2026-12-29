@@ -41,9 +41,8 @@ creates a space, in the same transaction.
 - **Permissions.** Tests run as the admin seeded from `LOCALESS_ADMIN_EMAIL` / `LOCALESS_ADMIN_PASSWORD`, which can do
   everything. User permissions will be reworked separately; per-permission rules for templates, and tests for users
   with different permissions, come with that work.
-- New tokens: every space already gets the "Auto Generated Preview Token" in the creating transaction
-  (`createPreviewToken`, `apps/server/src/shared/data-rules/space-tokens.ts`), which reads published and draft
-  versions. Templates create none.
+- New tokens: templates create none. The app's own links need none ([temporary tokens](../auth-tokens.md#temporary-tokens));
+  a test that reads the CDN creates its own.
 
 ## Anti-goals (it fails even if it works)
 

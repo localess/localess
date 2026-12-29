@@ -39,6 +39,8 @@ export function registerResponseHeaders(fastify: FastifyInstance, buildTime = BU
     // The Management API is live data: nothing under it may be cached, errors answered before its guard (bad JSON, an
     // unsupported content type, an oversized body, an unknown route) included. The guard sets the same header.
     if (isManagementApiUrl(request.url)) void reply.header('cache-control', 'no-store');
+    // What a link of the app reads on the CDN API must end with the link: a copy in a cache would outlive it.
+    else if (request.apiToken?.temporary) void reply.header('cache-control', 'no-store');
     // A route that chose its own (asset files and thumbnails: private, immutable) keeps it.
     else if (isPrivateApiUrl(request.url) && !reply.hasHeader('cache-control')) void reply.header('cache-control', 'no-store');
   });

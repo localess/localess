@@ -8,7 +8,7 @@ import {
   test as base,
 } from '@playwright/test';
 
-import { AppApi, CSRF, type Role } from './app-api';
+import { AppApi, CSRF, type Role, type SpaceMemberInput } from './app-api';
 
 export type { Role };
 import { AUTH_STATE } from './env';
@@ -28,8 +28,10 @@ export interface TestUser {
 }
 
 export interface UserOptions {
-  /** A viewer unless given. */
+  /** The role in every space: a viewer unless given. */
   role?: Role | null;
+  /** A role in single spaces (with `role: null`: nothing but these). */
+  spaceMembers?: SpaceMemberInput[];
   displayName?: string;
   /** The user must choose their own password at first sign-in (off unless asked for). */
   passwordChangeRequired?: boolean;

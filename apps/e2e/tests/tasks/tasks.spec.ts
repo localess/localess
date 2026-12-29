@@ -70,7 +70,7 @@ test.describe('Space → Tasks', () => {
     expect(await api.statusOf(`/api/app/spaces/${space.id}/tasks/${task.id}`)).toBe(404);
   });
 
-  test('each role sees the imports and exports it may start; a translator and a viewer have no Tasks link', async ({
+  test('each role sees the imports and exports it may start; an editor and a viewer have no Tasks link', async ({
     page,
     api,
     space,
@@ -91,12 +91,11 @@ test.describe('Space → Tasks', () => {
     await expectKinds(page, space.id, ['Schema Export', 'Translation Export']);
     const developer = await signInAs(await createUser({ role: 'developer' }));
     await expectKinds(developer, space.id, ['Schema Export', 'Translation Export']);
+    // An editor starts neither an import nor an export.
     const editor = await signInAs(await createUser({ role: 'editor' }));
-    await expectKinds(editor, space.id, ['Translation Export']);
-    const translator = await signInAs(await createUser({ role: 'translator' }));
-    await translator.goto(`/features/spaces/${space.id}/dashboard`);
-    await expect(new Shell(translator).navLink('Translations')).toBeVisible();
-    await expect(new Shell(translator).navLink('Tasks')).toHaveCount(0);
+    await editor.goto(`/features/spaces/${space.id}/dashboard`);
+    await expect(new Shell(editor).navLink('Translations')).toBeVisible();
+    await expect(new Shell(editor).navLink('Tasks')).toHaveCount(0);
 
     // A viewer: no Tasks link, and the route sends them away.
     const viewer = await signInAs(await createUser({ role: 'viewer' }));

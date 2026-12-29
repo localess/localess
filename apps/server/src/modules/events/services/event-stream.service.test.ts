@@ -2,6 +2,7 @@ import { Subject } from 'rxjs';
 import { describe, expect, it } from 'vitest';
 
 import type { SessionService } from '../../../auth/services/session.service.js';
+import type { SpaceAccessService } from '../../../auth/services/space-access.service.js';
 import type { ChangeEvent, EventService } from '../../../infra/events/event.service.js';
 import type { UserEntity } from '../../../shared/entities/user.entity.js';
 import { EventStreamService } from './event-stream.service.js';
@@ -16,16 +17,20 @@ function pendingLookups() {
   return { calls, sessionService: { findUser } as unknown as SessionService };
 }
 
+/** Space roles as a test says: `roles` is read on every call. */
+const access = (roles: Record<string, string> = {}) =>
+  ({ findSpaceRoles: async () => new Map(Object.entries(roles)) }) as unknown as SpaceAccessService;
+
 const settle = () => new Promise(resolve => setImmediate(resolve));
 
 describe('EventStreamService', () => {
   it('ends the stream on a role change that arrives while an earlier session check is still running', async () => {
     const events = new Subject<ChangeEvent>();
     const { calls, sessionService } = pendingLookups();
-    const streams = new EventStreamService({ stream: () => events } as unknown as EventService, sessionService);
+    const streams = new EventStreamService({ stream: () => events } as unknown as EventService, sessionService, access());
     streams.heartbeatMs = 60_000;
     let ended = false;
-    const subscription = streams.findGlobal(user('developer'), 'session').subscribe({ complete: () => (ended = true) });
+    const subscription = (await streams.findGlobal(user('developer'), 'session')).subscribe({ complete: () => (ended = true) });
 
     // A check starts (an event about the user), and reads the session before the role change is committed.
     events.next({ spaceId: null, entity: 'users', id: USER_ID, op: 'updated' });
@@ -42,11 +47,11 @@ describe('EventStreamService', () => {
     subscription.unsubscribe();
   });
 
-  it('ends the stream when the events end (the server shuts down), whatever the heartbeat does', () => {
+  it('ends the stream when the events end (the server shuts down), whatever the heartbeat does', async () => {
     const events = new Subject<ChangeEvent>();
-    const streams = new EventStreamService({ stream: () => events } as unknown as EventService, pendingLookups().sessionService);
+    const streams = new EventStreamService({ stream: () => events } as unknown as EventService, pendingLookups().sessionService, access());
     let ended = false;
-    streams.findGlobal(user('developer'), 'session').subscribe({ complete: () => (ended = true) });
+    (await streams.findGlobal(user('developer'), 'session')).subscribe({ complete: () => (ended = true) });
     expect(ended).toBe(false);
     events.complete();
     expect(ended).toBe(true);
@@ -55,10 +60,10 @@ describe('EventStreamService', () => {
   it('keeps the stream while every check finds the role it was opened with', async () => {
     const events = new Subject<ChangeEvent>();
     const { calls, sessionService } = pendingLookups();
-    const streams = new EventStreamService({ stream: () => events } as unknown as EventService, sessionService);
+    const streams = new EventStreamService({ stream: () => events } as unknown as EventService, sessionService, access());
     streams.heartbeatMs = 60_000;
     let ended = false;
-    const subscription = streams.findGlobal(user('developer'), 'session').subscribe({ complete: () => (ended = true) });
+    const subscription = (await streams.findGlobal(user('developer'), 'session')).subscribe({ complete: () => (ended = true) });
 
     events.next({ spaceId: null, entity: 'users', id: USER_ID, op: 'updated' });
     events.next({ spaceId: null, entity: 'users', id: USER_ID, op: 'updated' });
@@ -67,5 +72,29 @@ describe('EventStreamService', () => {
 
     expect(ended).toBe(false);
     subscription.unsubscribe();
+  });
+
+  it('ends the global stream when a role in a space is given, changed or taken away', async () => {
+    for (const change of [{ a: 'viewer', b: 'viewer' }, { a: 'editor' }, {}] as Record<string, string>[]) {
+      const events = new Subject<ChangeEvent>();
+      const { calls, sessionService } = pendingLookups();
+      const roles: Record<string, string> = { a: 'viewer' };
+      const streams = new EventStreamService({ stream: () => events } as unknown as EventService, sessionService, access(roles));
+      let ended = false;
+      const subscription = (await streams.findGlobal(user(null), 'session')).subscribe({ complete: () => (ended = true) });
+
+      events.next({ spaceId: null, entity: 'users', id: USER_ID, op: 'updated' });
+      calls[0].resolve(user(null));
+      await settle();
+      expect(ended).toBe(false);
+
+      delete roles['a'];
+      Object.assign(roles, change);
+      events.next({ spaceId: null, entity: 'users', id: USER_ID, op: 'updated' });
+      calls[1].resolve(user(null));
+      await settle();
+      expect(ended).toBe(true);
+      subscription.unsubscribe();
+    }
   });
 });

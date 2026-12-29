@@ -1,14 +1,15 @@
-import { Component, ChangeDetectionStrategy } from '@angular/core';
+import { ChangeDetectionStrategy, Component, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 
 import { FileDragAndDropDirective } from './file-drag-and-drop.directive';
 
 @Component({
-  template: `<div llFileDragDrop (filesChanges)="onFilesChanges($event)"></div>`,
+  template: `<div llFileDragDrop [llFileDragDropDisabled]="disabled()" (filesChanges)="onFilesChanges($event)"></div>`,
   changeDetection: ChangeDetectionStrategy.Eager,
   imports: [FileDragAndDropDirective],
 })
 class HostComponent {
+  readonly disabled = signal(false);
   received?: File[];
   onFilesChanges(files: File[]): void {
     this.received = files;
@@ -63,6 +64,24 @@ describe('FileDragAndDropDirective', () => {
 
     expect(fixture.componentInstance.received).toEqual([fileA, fileB]);
     expect(div.classList.contains('file-drag-and-drop-wrapper')).toBe(false);
+  });
+
+  it('takes no file while disabled, and still keeps the browser from opening it', () => {
+    const { fixture, div } = setup();
+    fixture.componentInstance.disabled.set(true);
+    fixture.detectChanges();
+    const over = new DragEvent('dragover', { cancelable: true });
+    const dataTransfer = { dropEffect: 'copy' };
+    Object.defineProperty(over, 'dataTransfer', { value: dataTransfer });
+
+    div.dispatchEvent(over);
+    div.dispatchEvent(dropEventWithFiles([new File(['a'], 'a.png')]));
+    fixture.detectChanges();
+
+    expect(over.defaultPrevented).toBe(true);
+    expect(dataTransfer.dropEffect).toBe('none');
+    expect(div.classList.contains('file-drag-and-drop-wrapper')).toBe(false);
+    expect(fixture.componentInstance.received).toBeUndefined();
   });
 
   it('emits an empty array when dropping without a dataTransfer', () => {
