@@ -4,9 +4,9 @@ import { toObservable, toSignal } from '@angular/core/rxjs-interop';
 import { RouterLink } from '@angular/router';
 import { TaskService } from '@core/services/task.service';
 import { SpaceStore } from '@core/stores/space.store';
-import { isTaskExport, Task, TaskKind, taskKindsFor, TaskProgress, TaskStatus } from '@localess/shared';
+import { Task, TaskKind, taskKindsFor, TaskProgress, TaskStatus } from '@localess/shared';
 import { provideIcons } from '@ng-icons/core';
-import { lucideClock, lucideInfo, lucideTriangleAlert } from '@ng-icons/lucide';
+import { lucideClock, lucideTriangleAlert } from '@ng-icons/lucide';
 import { formatTaskParams, formatTaskProgress, TASK_KIND_LABELS, TASK_KIND_WARNINGS } from '@shared/models/task.model';
 import { HlmBadgeImports } from '@spartan-ng/helm/badge';
 import { HlmButtonImports } from '@spartan-ng/helm/button';
@@ -20,7 +20,7 @@ import { combineLatest, map, of, scan, startWith, switchMap } from 'rxjs';
 export interface ActiveTaskView {
   task: Task;
   label: string;
-  /** "en → de", "Localess file (all locales)". */
+  /** "en → de", "Locale de (key-value JSON)". */
   details?: string;
   progress?: TaskProgress;
   progressText?: string;
@@ -28,8 +28,6 @@ export interface ActiveTaskView {
   percent?: number;
   startedBy?: string;
   warning: string;
-  /** An export only reads: told softly, not as a warning. */
-  readsOnly: boolean;
   /** The user may open the task (its kind is one they may start). */
   link?: string[];
 }
@@ -53,14 +51,14 @@ export interface ActiveTaskView {
     HlmProgressImports,
     HlmSpinnerImports,
   ],
-  providers: [provideIcons({ lucideClock, lucideInfo, lucideTriangleAlert })],
+  providers: [provideIcons({ lucideClock, lucideTriangleAlert })],
 })
 export class ActiveTasksComponent {
   private readonly taskService = inject(TaskService);
   private readonly spaceStore = inject(SpaceStore);
 
   readonly spaceId = input.required<string>();
-  /** The kinds whose tasks change (or read) the data this screen shows. */
+  /** The kinds whose tasks change the data this screen shows. */
   readonly kinds = input.required<readonly TaskKind[]>();
 
   private readonly source = computed(() => ({ spaceId: this.spaceId(), kinds: this.kinds() }));
@@ -97,7 +95,6 @@ export class ActiveTasksComponent {
         percent: running && progress?.total ? Math.round((progress.done / progress.total) * 100) : undefined,
         startedBy: task.createdBy ? (task.createdBy.displayName ?? task.createdBy.email) : undefined,
         warning: TASK_KIND_WARNINGS[task.kind],
-        readsOnly: isTaskExport(task),
         link: readable.includes(task.kind) ? ['/features/spaces', spaceId, 'tasks', task.id] : undefined,
       };
     });

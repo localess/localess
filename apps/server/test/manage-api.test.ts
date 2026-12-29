@@ -8,7 +8,6 @@ import { schemas, tokens, translations } from '../src/infra/database/schema.js';
 import { EventService } from '../src/infra/events/event.service.js';
 import { SchemaRepository } from '../src/modules/schemas/repositories/schema.repository.js';
 import { SchemaService } from '../src/modules/schemas/services/schema.service.js';
-import { SchemaTransferRepository } from '../src/modules/tasks/repositories/schema-transfer.repository.js';
 import { WebhookDispatcher } from '../src/shared/services/webhook-dispatcher.service.js';
 import { newApiToken } from '../src/shared/utils/api-token-format.js';
 import type { SchemaPushPlan } from '../src/shared/utils/schema.utils.js';
@@ -450,7 +449,6 @@ describe('management API', () => {
         "Schema 'color' was created meanwhile",
       ];
       expect(await t.app.get(SchemaRepository).applyPushPlan(S1, plan)).toEqual(errors);
-      expect(await t.app.get(SchemaTransferRepository).applyImport(S1, plan)).toEqual(errors);
       expect(await names()).toEqual(['card', 'color', 'page']);
       expect(events()).toEqual([]);
     });

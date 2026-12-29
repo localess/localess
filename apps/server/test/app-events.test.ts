@@ -117,7 +117,7 @@ describe('app API: change events (SSE over LISTEN/NOTIFY)', () => {
     const events = t.app.get(EventService);
     const received = await readEvents(`${origin}/api/app/events`, cookie, 2, async () => {
       await events.publish({ spaceId: S1, entity: 'contents', id: 'c', op: 'updated' });
-      await events.publish({ spaceId: S1, entity: 'tasks', id: 't', op: 'updated', kind: 'schema_export' });
+      await events.publish({ spaceId: S1, entity: 'tasks', id: 't', op: 'updated', kind: 'translation_import' });
       await events.publish({ spaceId: null, entity: 'spaces', id: S2, op: 'created' });
       await events.publish({ spaceId: null, entity: 'users', id: 'someone', op: 'updated' });
     });

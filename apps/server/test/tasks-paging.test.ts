@@ -19,17 +19,17 @@ describe('app API: tasks, one page at a time', () => {
     for (const id of [SPACE_A, SPACE_B]) await insertSpace(t.db, { id, name: id, locales: [{ id: 'en', name: 'English' }] });
     // 25 finished or failed tasks (none for the worker to pick up), two per minute (created at ties), three kinds; a
     // file names to search; one task in space B.
-    const kinds = ['translation_export', 'schema_export', 'schema_import'] as const;
+    const kinds = ['translation_import', 'translation_translate', 'asset_regen_metadata'] as const;
     const rows = Array.from({ length: 25 }, (_, i) => ({
       id: newUuid(),
       spaceId: SPACE_A,
       kind: kinds[i % 3],
       status: i % 4 === 0 ? ('error' as const) : ('finished' as const),
-      file: i === 7 ? { name: 'Blog-Backup.zip', size: 10 } : i === 12 ? { name: 'the-backup-failed.json', size: 2 } : null,
+      file: i === 7 ? { name: 'Blog-Backup.json', size: 10 } : i === 12 ? { name: 'the-backup-failed.json', size: 2 } : null,
       createdAt: new Date(Date.UTC(2026, 0, 1, 0, Math.floor(i / 2))),
     }));
     await t.db.insert(tasks).values(rows);
-    await t.db.insert(tasks).values({ id: newUuid(), spaceId: SPACE_B, kind: 'translation_export', status: 'finished' });
+    await t.db.insert(tasks).values({ id: newUuid(), spaceId: SPACE_B, kind: 'translation_import', status: 'finished' });
     newestFirst = [...rows].sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime() || (a.id < b.id ? 1 : -1)).map(it => it.id);
   });
 
@@ -70,14 +70,14 @@ describe('app API: tasks, one page at a time', () => {
   });
 
   it('filters by one kind or status, or several (the parameter repeated)', async () => {
-    expect((await list('?kind=schema_export')).total).toBe(8);
-    expect((await list('?kind=schema_export&kind=schema_import')).total).toBe(16);
+    expect((await list('?kind=translation_translate')).total).toBe(8);
+    expect((await list('?kind=translation_translate&kind=asset_regen_metadata')).total).toBe(16);
     expect((await list('?status=error')).total).toBe(7);
-    expect((await list('?status=error&status=finished&kind=translation_export')).items.every(it => it.kind === 'translation_export')).toBe(
+    expect((await list('?status=error&status=finished&kind=translation_import')).items.every(it => it.kind === 'translation_import')).toBe(
       true,
     );
-    expect((await list('?status=error&kind=translation_export')).items.map(it => [it.kind, it.status])).toEqual(
-      Array.from({ length: 3 }, () => ['translation_export', 'error']),
+    expect((await list('?status=error&kind=translation_import')).items.map(it => [it.kind, it.status])).toEqual(
+      Array.from({ length: 3 }, () => ['translation_import', 'error']),
     );
   });
 

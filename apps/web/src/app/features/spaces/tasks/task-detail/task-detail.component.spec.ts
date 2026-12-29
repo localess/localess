@@ -50,11 +50,10 @@ describe('TaskDetailComponent', () => {
     expect(component.isLogsLoading()).toBe(false);
   });
 
-  it('tells how long it waited and ran, and offers no download for a failed task', () => {
+  it('tells how long it waited and ran', () => {
     const { component } = setup();
 
     expect(component.durations()).toEqual({ waited: '40 s', ran: '2 min 10 s' });
-    expect(component.canDownload()).toBe(false);
   });
 
   it('toggleLogExpanded adds and removes a log id from the expanded set', () => {

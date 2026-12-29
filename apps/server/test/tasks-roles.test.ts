@@ -18,7 +18,7 @@ describe('app API: tasks, each role sees the kinds it may start', () => {
   /** A viewer in all spaces, a developer in this one. */
   let member: ReturnType<typeof api>;
   let viewer: ReturnType<typeof api>;
-  const schemaTask = newUuid();
+  const importTask = newUuid();
 
   beforeAll(async () => {
     // The worker is off: the tasks stay as inserted.
@@ -32,8 +32,14 @@ describe('app API: tasks, each role sees the kinds it may start', () => {
     member = api(t, await userWithAccess(t, 'member@example.com', { role: 'viewer', spaceMembers }));
     viewer = api(t, await userWithAccess(t, 'viewer@example.com', { role: 'viewer' }));
     await t.db.insert(tasks).values([
-      { id: schemaTask, spaceId: S1, kind: 'schema_export', status: 'finished', createdAt: new Date('2026-01-01') },
-      { id: newUuid(), spaceId: S1, kind: 'translation_export', status: 'finished', createdAt: new Date('2026-01-02') },
+      {
+        id: importTask,
+        spaceId: S1,
+        kind: 'translation_import',
+        status: 'finished',
+        params: { type: 'translation-json-flat', locale: 'de' },
+        createdAt: new Date('2026-01-01'),
+      },
       {
         id: newUuid(),
         spaceId: S1,
@@ -53,33 +59,33 @@ describe('app API: tasks, each role sees the kinds it may start', () => {
 
   it('each role lists only the kinds it may start', async () => {
     expect(await kinds(editor)).toEqual(['translation_translate']);
-    expect(await kinds(developer)).toEqual(['schema_export', 'translation_export', 'translation_translate']);
+    expect(await kinds(developer)).toEqual(['translation_import', 'translation_translate']);
     for (const user of [spaceAdmin, admin])
-      expect(await kinds(user)).toEqual(['asset_regen_metadata', 'schema_export', 'translation_export', 'translation_translate']);
+      expect(await kinds(user)).toEqual(['asset_regen_metadata', 'translation_import', 'translation_translate']);
   });
 
   it('by the role in the space, not the one in all spaces', async () => {
-    expect(await kinds(member)).toEqual(['schema_export', 'translation_export', 'translation_translate']);
-    expect((await member.get(`${base}/${schemaTask}`)).statusCode).toBe(200);
-    expect((await member.get(`${base}/${schemaTask}/logs`)).statusCode).toBe(200);
+    expect(await kinds(member)).toEqual(['translation_import', 'translation_translate']);
+    expect((await member.get(`${base}/${importTask}`)).statusCode).toBe(200);
+    expect((await member.get(`${base}/${importTask}/logs`)).statusCode).toBe(200);
     expect((await member.post(base, { kind: 'asset_regen_metadata' })).statusCode).toBe(403);
   });
 
   it('counts only those kinds', async () => {
-    expect((await developer.get(base)).json().total).toBe(3);
+    expect((await developer.get(base)).json().total).toBe(2);
     expect((await editor.get(base)).json().total).toBe(1);
   });
 
   it('another kind is 404: the task, its logs, its file', async () => {
     for (const path of ['', '/logs', '/download']) {
-      expect((await editor.get(`${base}/${schemaTask}${path}`)).statusCode).toBe(404);
+      expect((await editor.get(`${base}/${importTask}${path}`)).statusCode).toBe(404);
     }
-    expect((await developer.get(`${base}/${schemaTask}`)).statusCode).toBe(200);
+    expect((await developer.get(`${base}/${importTask}`)).statusCode).toBe(200);
   });
 
   it('a kind filter outside the role answers an empty page', async () => {
-    expect((await editor.get(`${base}?kind=schema_export`)).json()).toMatchObject({ items: [], total: 0 });
-    expect(await kinds(editor, '?kind=schema_export&kind=translation_translate')).toEqual(['translation_translate']);
+    expect((await editor.get(`${base}?kind=translation_import`)).json()).toMatchObject({ items: [], total: 0 });
+    expect(await kinds(editor, '?kind=translation_import&kind=translation_translate')).toEqual(['translation_translate']);
   });
 
   it('a viewer reads no tasks', async () => {
@@ -87,16 +93,16 @@ describe('app API: tasks, each role sees the kinds it may start', () => {
   });
 
   it('records who started a task', async () => {
-    const created = await developer.post(base, { kind: 'translation_export' });
+    const created = await spaceAdmin.post(base, { kind: 'asset_regen_metadata' });
     expect(created.statusCode).toBe(201);
-    expect(created.json().createdBy).toMatchObject({ email: 'developer@example.com' });
-    expect((await developer.get(`${base}/${created.json().id}`)).json().createdBy).toMatchObject({ email: 'developer@example.com' });
+    expect(created.json().createdBy).toMatchObject({ email: 'space-admin@example.com' });
+    expect((await spaceAdmin.get(`${base}/${created.json().id}`)).json().createdBy).toMatchObject({ email: 'space-admin@example.com' });
   });
 
   it('refuses to delete a task that is queued or running (409), so its space never runs two', async () => {
     for (const status of ['queued', 'in_progress'] as const) {
       const id = newUuid();
-      await t.db.insert(tasks).values({ id, spaceId: S1, kind: 'translation_export', status });
+      await t.db.insert(tasks).values({ id, spaceId: S1, kind: 'translation_import', status });
       const response = await developer.delete(`${base}/${id}`);
       expect(response.statusCode).toBe(409);
       expect((await developer.get(`${base}/${id}`)).statusCode).toBe(200);

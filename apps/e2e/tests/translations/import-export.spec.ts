@@ -1,65 +1,16 @@
 import { choose } from '../pages/dialogs';
-import { chooseFile, clickToastAction, downloadOf, endedTask, expectTaskToast, type FilePayload, tasksOf } from '../pages/tasks';
+import { chooseFile, clickToastAction, downloadOf, endedTask, expectTaskToast, keyValueFile, type TaskDto, tasksOf } from '../pages/tasks';
 import { TasksPage } from '../pages/tasks.page';
 import { TranslationsPage } from '../pages/translations.page';
-import { expect, test, uniqueName } from '../support/fixtures';
+import { expect, test } from '../support/fixtures';
 import { translationsByKey, withThreeLocales } from '../support/translations';
 
-/** A key-value JSON file (one locale's values), named as a user would save it. */
-function keyValueFile(name: string, values: Record<string, string>): FilePayload {
-  return { name, mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(values)) };
-}
-
-// Export and import run as tasks: starting one says so, its end is a toast with Download (an export) or View. Every
-// test follows pre-check (API) → action (UI) → post-check (the list, after a reload, the API). Space: English (default),
+// An export downloads at once; an import runs as a task: starting it says so, its end is a toast with View. Every test
+// follows pre-check (API) → action (UI) → post-check (the list, after a reload, the API). Space: English (default),
 // German, Romanian.
 test.describe('Translations → import and export', () => {
   test.beforeEach(async ({ api, space }) => {
     await withThreeLocales(api, space);
-  });
-
-  test('all translations export to a Localess file, which imports into another space', async ({ page, api, space, cleanup }) => {
-    await api.createTranslation(space.id, {
-      key: 'home.title',
-      locales: { en: 'Home', de: 'Startseite', ro: 'Acasă' },
-      description: 'The title of the home page',
-      labels: ['home'],
-    });
-    await api.createTranslation(space.id, { key: 'home.subtitle', locales: { en: 'Welcome' } });
-    const targetName = uniqueName('E2E target');
-    cleanup.space(targetName);
-    const target = await api.createSpace(targetName);
-    await withThreeLocales(api, target);
-    const translations = new TranslationsPage(page);
-
-    // Pre-check: the other space has no translations.
-    expect((await translationsByKey(api, target.id)).size).toBe(0);
-
-    // Action 1: export, then Download from the toast.
-    await translations.goto(space.id);
-    await translations.exportAll();
-    const file = await downloadOf(page, () => clickToastAction(page, 'Translation Export finished', 'Download'));
-    expect(file.name).toMatch(/\.localess\.zip$/);
-
-    // Action 2: import the file into the other space.
-    await translations.goto(target.id);
-    const form = await translations.openImport();
-    await chooseFile(page, form, file);
-    await translations.startImport(form);
-    await expectTaskToast(page, 'Translation Import finished');
-
-    // Post-check: the list (live), after a reload, the API: keys, every locale, description and labels.
-    await expect(translations.item('home.title')).toBeVisible();
-    await page.reload();
-    await expect(translations.item('home.subtitle')).toBeVisible();
-    const imported = await translationsByKey(api, target.id);
-    expect(imported.size).toBe(2);
-    expect(imported.get('home.title')).toMatchObject({
-      locales: { en: 'Home', de: 'Startseite', ro: 'Acasă' },
-      description: 'The title of the home page',
-      labels: ['home'],
-    });
-    expect(imported.get('home.subtitle')?.locales).toEqual({ en: 'Welcome' });
   });
 
   test('one locale downloads at once as key-value JSON, its draft values only', async ({ page, api, space }) => {
@@ -74,7 +25,7 @@ test.describe('Translations → import and export', () => {
     // A key without a German value is left out; no task is started for it.
     expect(file.name).toMatch(/\.json$/);
     expect(JSON.parse(file.buffer.toString('utf8'))).toEqual({ greeting: 'Hallo' });
-    expect(await tasksOf(api, space.id, 'translation_export')).toEqual([]);
+    expect((await api.get<{ items: TaskDto[] }>(`/api/app/spaces/${space.id}/tasks`)).items).toEqual([]);
   });
 
   test('a key-value JSON fills one locale: missing keys added, others untouched', async ({ page, api, space }) => {
@@ -128,16 +79,15 @@ test.describe('Translations → import and export', () => {
     expect(await translationsByKey(api, space.id)).toEqual(before);
   });
 
-  test('the dialog refuses a file of another type, and a key-value JSON until its locale is chosen', async ({ page, api, space }) => {
+  test('the dialog refuses a file of another type, and one until its locale is chosen', async ({ page, api, space }) => {
     const translations = new TranslationsPage(page);
     await translations.goto(space.id);
     const form = await translations.openImport();
     const importButton = form.getByRole('button', { name: 'Import' });
 
-    await chooseFile(page, form, { name: 'notes.txt', mimeType: 'text/plain', buffer: Buffer.from('hello') });
-    await expect(
-      form.getByText('Expected a Localess file (*.localess.zip, *.llt.zip) or a key-value JSON (*.json).', { exact: true }),
-    ).toBeVisible();
+    // A zip too: the exports of earlier versions are no longer read.
+    await chooseFile(page, form, { name: 'site.localess.zip', mimeType: 'application/zip', buffer: Buffer.from('PK') });
+    await expect(form.getByText('Expected a key-value JSON file (*.json).', { exact: true })).toBeVisible();
     await expect(importButton).toBeDisabled();
 
     // A JSON whose name is no locale of the space: the user chooses one.

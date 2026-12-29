@@ -34,53 +34,49 @@ describe('ImportDialogComponent', () => {
     return { target: input } as unknown as Event;
   }
 
-  it('asks for the file only, and accepts a Localess file, an old one or a key-value JSON', () => {
-    const { component } = setup({ locales });
+  it('needs the file and its locale', () => {
+    const { component, close } = setup({ locales });
 
-    expect(component.fileAccept).toBe('.localess.zip,.llt.zip,.json');
-    expect(component.isJson()).toBe(false);
     expect(component.form.valid).toBe(false);
-  });
-
-  it('a Localess file needs no locale', async () => {
-    const { component, close } = setup({ locales });
-
-    await component.onFileChange(fileChangeEvent(new File(['PK'], 'site-translations.localess.zip')));
-
-    expect(component.isJson()).toBe(false);
-    expect(component.fileWrong).toBe(false);
-    expect(component.form.valid).toBe(true);
     component.save();
-    expect(close).toHaveBeenCalledWith({ file: expect.any(File) });
+    expect(close).not.toHaveBeenCalled();
   });
 
-  it('a key-value JSON asks for its locale, preselected from the file name', async () => {
+  it('preselects the locale from the file name', () => {
     const { component, close } = setup({ locales });
 
-    await component.onFileChange(fileChangeEvent(new File(['{}'], 'de.json')));
+    component.onFileChange(fileChangeEvent(new File(['{}'], 'de.json')));
 
-    expect(component.isJson()).toBe(true);
     expect(component.form.value.locale).toBe('de');
+    expect(component.form.valid).toBe(true);
     component.save();
     expect(close).toHaveBeenCalledWith({ file: expect.any(File), locale: 'de' });
   });
 
-  it('a key-value JSON whose name is no locale of the space needs one chosen', async () => {
+  it('a file whose name is no locale of the space needs one chosen, and keeps the one chosen before', () => {
     const { component } = setup({ locales });
 
-    await component.onFileChange(fileChangeEvent(new File(['{}'], 'messages.json')));
-
+    component.onFileChange(fileChangeEvent(new File(['{}'], 'messages.json')));
     expect(component.form.value.locale).toBeNull();
     expect(component.form.valid).toBe(false);
+
+    component.form.patchValue({ locale: 'en' });
+    component.onFileChange(fileChangeEvent(new File(['{}'], 'other.json')));
+    expect(component.form.value.locale).toBe('en');
+    expect(component.form.valid).toBe(true);
   });
 
-  it('flags a file of another type', async () => {
+  it('flags a file of another type, until another one is chosen', () => {
     const { component } = setup({ locales });
+    component.form.patchValue({ locale: 'de' });
 
-    await component.onFileChange(fileChangeEvent(new File(['x'], 'notes.txt')));
-
+    component.onFileChange(fileChangeEvent(new File(['PK'], 'site-translations.localess.zip')));
     expect(component.fileWrong).toBe(true);
     expect(component.form.valid).toBe(false);
+
+    component.onFileChange(fileChangeEvent(new File(['{}'], 'de.json')));
+    expect(component.fileWrong).toBe(false);
+    expect(component.form.valid).toBe(true);
   });
 
   it('localeItemToString() shows the locale name, or falls back to the raw value', () => {
@@ -98,7 +94,6 @@ describe('ImportDialogComponent', () => {
       ],
     });
     const fixture = TestBed.createComponent(ImportDialogComponent);
-    fixture.componentInstance.isJson.set(true);
     fixture.detectChanges();
 
     const element: HTMLElement = fixture.nativeElement;

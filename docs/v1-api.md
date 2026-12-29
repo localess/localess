@@ -127,7 +127,7 @@ Planned (not built yet): publishing translations from the API, see [Management A
 
 These were the dev-tools (`?token=` with `DEV_TOOLS`) and manage (`X-API-KEY`) routes under `/api/v1`; the old URLs now answer 404. `GET …/translations/:locale/values` lost its `/values` suffix. A space that is being imported (or whose import failed) answers `503` here too, but only after the token is checked: a caller without the space's management token gets the usual 401 and learns nothing about the import. (On the CDN API the 503 comes first, from the `space-id.ts` hook.)
 
-> **Breaking change (v3.3):** `GET /schemas` previously returned `Record<schemaId, Schema>` with raw Firestore timestamps. It now returns a `SchemaExport[]` array — the same shape the push endpoint accepts and the export zip contains.
+> **Breaking change (v3.3):** `GET /schemas` previously returned `Record<schemaId, Schema>` with raw Firestore timestamps. It now returns a `SchemaExport[]` array — the same shape the push endpoint accepts.
 
 ### Versions: `X-Localess-Version` and `426`
 
@@ -223,19 +223,18 @@ against `GET …/schemas` and sends nothing with `--dry-run`.
 
 ```typescript
 {
-  schemas: SchemaExport[]; // same shape as the schema export/import zip format; [] is a no-op
+  schemas: SchemaExport[]; // the shape `GET …/schemas` answers; [] is a no-op
 }
 ```
 
 A body that breaks a rule is refused with `400 invalid-argument "Bad request body"` and `details: { issues: { path,
 message }[] }`, one per problem (`path`: `['schemas', 0, 'fields', 2, 'source']`). So is any other key, the pre-5.0.0 `type` (`upsert` / `sync`) and
-`dryRun` included, so an older CLI's dry run never writes. Unlike the import Task, push also rejects (400
+`dryRun` included, so an older CLI's dry run never writes. Push also rejects (400
 `invalid-argument`) a `schema`/`schemas` field whose `schemas` list is missing or empty — the editor could add no block
 to it, a label with spaces, a range no value can satisfy (`Field minValues (3) is greater than maxValues (1): no value can
-satisfy both`; a negative or fractional length or count), and an enum value that is not valid or is used twice. Imports
-still accept these, since existing spaces and their exports may hold them. A schema name that breaks the
+satisfy both`; a negative or fractional length or count), and an enum value that is not valid or is used twice. A schema name that breaks the
 [name rule](features/spaces/schemas.md#dialogs), a name whose type name starts with `Localess` included (`Schema names
-starting with Localess are reserved`), is refused by both. Returns `404 not-found` when the space does not exist.
+starting with Localess are reserved`), is refused too. Returns `404 not-found` when the space does not exist.
 
 **Checks** (before any write; any error answers `400 failed-precondition "Referential integrity check failed"` with
 `details: { errors: string[] }` and writes nothing):
@@ -262,11 +261,11 @@ starting with Localess are reserved`), is refused by both. Returns `404 not-foun
 }
 ```
 
-Upserts reuse the import Task's change detection (`isSchemaChanged`, key-order-insensitive), preserve `createdAt`, and
+Upserts write only what changed (`isSchemaChanged`, key-order-insensitive), preserve `createdAt`, and
 clear absent optionals. Each push is one Postgres transaction, written through `applySchemaPushPlan()`
-(`apps/server/src/shared/queries/schema.query.ts`, shared with the schema import task) in
+(`apps/server/src/shared/queries/schema.query.ts`) in
 `SchemaRepository.applyPushPlan`. When it created or updated any schema it publishes **one** `schemas` change event
-without an id (as the import does), so every open schema view refetches: the space's schema list (`SpaceStore`), the
+without an id, so every open schema view refetches: the space's schema list (`SpaceStore`), the
 Schemas page and any open schema editor. A push that changes nothing writes nothing and publishes nothing. There is no
 schema webhook. It moves no content `cv` (a content draft keeps the schemas it was built with until its document
 changes). It answers `200` (not Nest's POST default of `201`), as the Express app did.

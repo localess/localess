@@ -279,26 +279,13 @@ export class TranslationsPage {
     return names;
   }
 
-  /** More → Export → "All translations": starts the export task (it says so). */
-  async exportAll(): Promise<void> {
-    const form = await this.openExport();
-    await form.getByRole('button', { name: 'Export' }).click();
-    await expect(form).toBeHidden();
-    await expectToast(this.page, 'Translation Export started');
-  }
-
-  /** More → Export → "One locale": the dialog, with the locale chosen (Export downloads at once). */
+  /** More → Export: the dialog, with the locale chosen (Export downloads at once). */
   async openExportLocale(name: string): Promise<Locator> {
-    const form = await this.openExport();
-    await choose(this.page, form.getByLabel('Type'), 'One locale (key-value JSON)');
-    await choose(this.page, form.getByLabel('Locale'), localeOption(name));
-    return form;
-  }
-
-  private async openExport(): Promise<Locator> {
     await this.page.getByRole('button', { name: 'More' }).click();
     await this.page.getByRole('menuitem', { name: 'Export' }).click();
-    return dialog(this.page, 'Translations Export');
+    const form = await dialog(this.page, 'Translations Export');
+    await choose(this.page, form.getByLabel('Locale'), localeOption(name));
+    return form;
   }
 
   /** More → Import: the dialog, nothing chosen yet. */

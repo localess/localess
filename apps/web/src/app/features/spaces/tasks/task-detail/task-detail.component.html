@@ -15,10 +15,10 @@
         <h2 class="text-lg font-semibold">{{ taskKindLabels[t.kind] }}</h2>
         <p class="text-muted-foreground font-mono text-sm">{{ t.id }}</p>
       </div>
-      @if (canDownload()) {
+      @if (t.file) {
         <button hlmBtn variant="outline" size="sm" (click)="onDownload()">
           <ng-icon hlm name="lucideDownload" />
-          {{ downloadLabel() }}
+          Download uploaded file
         </button>
       }
     </div>

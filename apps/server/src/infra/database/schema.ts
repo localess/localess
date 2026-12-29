@@ -57,7 +57,7 @@ import {
  * password hash algorithm, file formats) and values the public API spells lowercase (translation snapshot
  * versions, as in `?version=draft`). Adding a value is a generated migration.
  *
- * Content and asset keys are (space_id, id): the export/import tasks reuse the ids of an export in another space.
+ * Content and asset keys are (space_id, id), so another space may hold the same ids (a copy of it).
  */
 
 /** The values of a string enum (or a value list), as `text({ enum })` takes them. */
@@ -276,7 +276,7 @@ export const contents = pgTable(
   },
   t => [
     oneOf('contents_kind_check', t.kind, values(ContentKind)),
-    // Kept per space: the content import task reuses the ids of an export in another space.
+    // Per space: another one may hold the same ids.
     primaryKey({ columns: [t.spaceId, t.id] }),
     // A child always has its parent: deleting a folder deletes everything under it.
     foreignKey({ name: 'contents_parent_fk', columns: [t.spaceId, t.parentId], foreignColumns: [t.spaceId, t.id] }).onDelete('cascade'),
@@ -361,7 +361,7 @@ export const assets = pgTable(
     ...timestamps,
   },
   t => [
-    // Kept per space: the asset import task reuses the ids of an export in another space.
+    // Per space: another one may hold the same ids.
     primaryKey({ columns: [t.spaceId, t.id] }),
     uniqueIndex('assets_legacy_idx').on(t.spaceId, t.legacyId),
     // A child always has its parent: deleting a folder deletes everything under it (their files are queued first).
@@ -384,6 +384,7 @@ export const storageDeletions = pgTable(
   'storage_deletions',
   {
     // `spaces/{s}/assets/{a}/` (one asset) or `spaces/{s}/` (a whole space).
+    // Migration 0003 also queues `spaces/{s}/tasks/{t}/`, the task's id as `asset_id` (no asset has it).
     prefix: text('prefix').primaryKey(),
     spaceId: uuid('space_id').notNull(),
     // Null: the entry is for the whole space.
@@ -482,9 +483,9 @@ export const tasks = pgTable(
     spaceId: spaceId(),
     kind: text('kind', { enum: values(TaskKind) }).notNull(),
     status: text('status', { enum: values(TaskStatus) }).notNull(),
-    // The kind's input (a translation import's format and locale, translate locale's locales); null for the others.
+    // The kind's input (a translation import's locale, translate locale's locales); null for the others.
     params: jsonb('params').$type<TaskParams>(),
-    // The upload of an import, or what an export produced; stored at spaces/{space}/tasks/{id}/{name}.
+    // The upload of an import, stored at spaces/{space}/tasks/{id}/{name}.
     file: jsonb('file').$type<TaskFile>(),
     // Who started it; kept as null when that user is deleted.
     createdById: uuid('created_by_id').references(() => users.id, { onDelete: 'set null' }),

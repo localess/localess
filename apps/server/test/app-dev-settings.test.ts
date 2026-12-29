@@ -430,28 +430,23 @@ describe('app API: tokens, webhooks, tasks', () => {
   describe('tasks', () => {
     const base = `/api/app/spaces/${S1}/tasks`;
 
-    it('creates exports for the role the kind names', async () => {
-      const response = await exporter.post(base, { kind: 'translation_export' });
+    it('starts metadata regeneration for space admins only', async () => {
+      const response = await admin.post(base, { kind: 'asset_regen_metadata' });
       expect(response.statusCode).toBe(201);
-      expect(response.json()).toMatchObject({ kind: 'translation_export' });
+      expect(response.json()).toMatchObject({ kind: 'asset_regen_metadata' });
       expect(response.json()).not.toHaveProperty('lockedBy');
-      expect((await editor.post(base, { kind: 'translation_export' })).statusCode).toBe(403);
-      expect((await editor.post(base, { kind: 'schema_export' })).statusCode).toBe(403);
-      expect((await nobody.post(base, { kind: 'translation_export' })).statusCode).toBe(403);
-      expect((await exporter.post(base, { kind: 'CONTENT_EXPORT', path: 'blog' })).statusCode).toBe(400);
-      expect((await exporter.post(base, { kind: 'translation_export', extra: true })).statusCode).toBe(400);
-    });
-
-    it('keeps metadata regeneration for space admins', async () => {
       expect((await exporter.post(base, { kind: 'asset_regen_metadata' })).statusCode).toBe(403);
-      expect((await admin.post(base, { kind: 'asset_regen_metadata' })).statusCode).toBe(201);
+      expect((await editor.post(base, { kind: 'asset_regen_metadata' })).statusCode).toBe(403);
+      expect((await nobody.post(base, { kind: 'asset_regen_metadata' })).statusCode).toBe(403);
+      expect((await admin.post(base, { kind: 'CONTENT_EXPORT', path: 'blog' })).statusCode).toBe(400);
+      expect((await admin.post(base, { kind: 'asset_regen_metadata', extra: true })).statusCode).toBe(400);
     });
 
     it('stores an import upload as the task file, downloadable with the session', async () => {
-      const zip = Buffer.from('PK\u0003\u0004 fake zip');
+      const json = Buffer.from('{"greeting":"Hallo"}');
       const body = multipart(
-        { kind: 'translation_import', type: 'translation-full' },
-        { filename: 'translations.localess.zip', bytes: zip },
+        { kind: 'translation_import', type: 'translation-json-flat', locale: 'de' },
+        { filename: 'de.json', bytes: json },
       );
       const response = await t.request({
         method: 'POST',
@@ -461,21 +456,21 @@ describe('app API: tokens, webhooks, tasks', () => {
       });
       expect(response.statusCode, response.body).toBe(201);
       const task = response.json();
-      expect(task).toMatchObject({ kind: 'translation_import', file: { name: 'translations.localess.zip', size: zip.length } });
+      expect(task).toMatchObject({ kind: 'translation_import', file: { name: 'de.json', size: json.length } });
 
       const download = await exporter.get(`${base}/${task.id}/download`);
       expect(download.statusCode).toBe(200);
       expect(download.headers['content-disposition']).toContain('attachment');
-      expect(download.rawPayload.equals(zip)).toBe(true);
+      expect(download.headers['content-type']).toContain('application/json');
+      expect(download.rawPayload.equals(json)).toBe(true);
 
-      const forbidden = multipart({ kind: 'schema_import' }, { filename: 's.zip', bytes: zip });
       expect(
         (
           await t.request({
             method: 'POST',
             url: `${base}/import`,
-            headers: { ...XHR, cookie: await login(t, 'editor@example.com', 'secret1'), 'content-type': forbidden.contentType },
-            payload: forbidden.payload,
+            headers: { ...XHR, cookie: await login(t, 'editor@example.com', 'secret1'), 'content-type': body.contentType },
+            payload: body.payload,
           })
         ).statusCode,
       ).toBe(403);
@@ -484,9 +479,9 @@ describe('app API: tokens, webhooks, tasks', () => {
     it('lists newest first, with logs in order', async () => {
       const list = (await exporter.get(base)).json().items;
       // A developer reads the kinds it may start: not the space admins' metadata regeneration.
-      expect(list.map((it: { kind: string }) => it.kind)).toEqual(['translation_import', 'translation_export']);
+      expect(list.map((it: { kind: string }) => it.kind)).toEqual(['translation_import']);
       const all = (await admin.get(base)).json().items;
-      expect(all.map((it: { kind: string }) => it.kind)).toEqual(['translation_import', 'asset_regen_metadata', 'translation_export']);
+      expect(all.map((it: { kind: string }) => it.kind)).toEqual(['translation_import', 'asset_regen_metadata']);
       await t.db.insert(taskLogs).values([
         { id: newUuid(), taskId: list[0].id, level: 'info', message: 'first' },
         { id: newUuid(), taskId: list[0].id, level: 'info', message: 'second' },
@@ -506,7 +501,7 @@ describe('app API: tokens, webhooks, tasks', () => {
       const unknown = `/api/app/spaces/${newUuid()}/tasks`;
       expect((await exporter.get('/api/app/spaces/not-a-uuid/tasks')).statusCode).toBe(404);
       expect((await exporter.get(unknown)).statusCode).toBe(404);
-      expect((await exporter.post(unknown, { kind: 'translation_export' })).statusCode).toBe(404);
+      expect((await admin.post(unknown, { kind: 'asset_regen_metadata' })).statusCode).toBe(404);
       expect((await exporter.get(`${unknown}/${newUuid()}/logs`)).statusCode).toBe(404);
       expect((await exporter.get(`${base}/${newUuid()}/logs`)).statusCode).toBe(404);
     });

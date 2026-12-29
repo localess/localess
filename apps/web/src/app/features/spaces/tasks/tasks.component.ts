@@ -6,7 +6,7 @@ import { TaskService } from '@core/services/task.service';
 import { SpaceStore } from '@core/stores/space.store';
 import { PagedList } from '@core/utils/paged-list';
 import { pagedResource } from '@core/utils/paged-resource';
-import { isTaskExport, Task, TaskKind, taskKindsFor, TaskProgress, TaskStatus } from '@localess/shared';
+import { Task, TaskKind, taskKindsFor, TaskProgress, TaskStatus } from '@localess/shared';
 import { provideIcons } from '@ng-icons/core';
 import {
   lucideCheck,
@@ -86,7 +86,7 @@ export class TasksComponent {
 
   displayedColumns: string[] = ['id', 'kind', 'status', 'file', 'description', 'createdBy', 'createdAt', 'actions'];
 
-  /** The kinds listed: the imports and exports the user's role may start (the only ones the server lists for them). */
+  /** The kinds listed: the imports the user's role may start (the only ones the server lists for them). */
   private readonly kinds = taskKindsFor({ role: this.spaceStore.role() }).filter(kind => TASKS_PAGE_KINDS.includes(kind));
 
   /** The query: paged and filtered on the server, newest first unless sorted otherwise; always of the listed kinds. */
@@ -101,12 +101,6 @@ export class TasksComponent {
 
   readonly filters: FilterDef[] = [
     {
-      key: 'kind',
-      label: 'Kind',
-      mode: 'multiple',
-      options: this.kinds.map(kind => ({ value: kind, label: TASK_KIND_LABELS[kind] })),
-    },
-    {
       key: 'status',
       label: 'Status',
       mode: 'multiple',
@@ -114,12 +108,11 @@ export class TasksComponent {
     },
   ];
 
-  /** The search box (id, file name, message) and the Kind and Status filters, on the server; from the first page. No kind chosen: every listed one. */
+  /** The search box (id, file name) and the Status filter, on the server; from the first page. */
   onFilterChange(value: FilterToolbarValue): void {
-    const kind = value['kind'];
     this.list.setFilters({
       search: value.search?.trim() || undefined,
-      kind: Array.isArray(kind) && kind.length ? kind : [...this.kinds],
+      kind: [...this.kinds],
       status: value['status'],
     });
   }
@@ -153,16 +146,6 @@ export class TasksComponent {
   progressText(task: Task): string | undefined {
     const progress = this.progress()[task.id];
     return task.status === TaskStatus.IN_PROGRESS && progress ? formatTaskProgress(progress) : undefined;
-  }
-
-  /** What the file is: an export's result, or an import's upload. */
-  downloadLabel(task: Task): string {
-    return isTaskExport(task) ? 'Download export' : 'Download uploaded file';
-  }
-
-  /** An export's file once it finished; an import's upload whatever its status. */
-  canDownload(task: Task): boolean {
-    return !!task.file && (!isTaskExport(task) || task.status === TaskStatus.FINISHED);
   }
 
   /** A task's input, as text: "Locale de (key-value JSON)", "en → de (overwrite)". */

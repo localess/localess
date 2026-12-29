@@ -96,7 +96,7 @@ const envSchema = z
       .refine(keys => keys.every(it => it.length >= 32), 'every key in LOCALESS_SECRET_KEY_PREVIOUS must have at least 32 characters'),
     // Largest accepted asset/import upload, in megabytes.
     LOCALESS_UPLOAD_MAX_MB: z.coerce.number().int().positive().default(1024),
-    // Run export/import tasks on this instance (turn off on API-only replicas).
+    // Run background tasks on this instance (turn off on API-only replicas).
     LOCALESS_TASK_WORKER: zBoolean.default(true),
     // Tasks one instance runs at once; imports hold their file's entries in memory, so raise it only with the RAM.
     LOCALESS_TASK_CONCURRENCY: z.coerce.number().int().min(1).max(16).default(1),

@@ -115,13 +115,13 @@ Other files: `<name>.transformer.ts` with `to<Model>(entity)` functions (`toSpac
   `export type X = z.infer<typeof zX>`: `zSpaceCreate` / `SpaceCreate`, `zSpacePageable` / `SpacePageable`. The
   server validates with `zX` (`@localess/shared/zod`); the web types its body with `X` (`@localess/shared`, type only,
   so it never loads zod). The constants both sides need (`SPACE_SORT_FIELDS`, `PASSWORD_MIN_LENGTH`) live in the
-  entity's `.model.ts`, and a name that is already a domain model is never reused (`TaskSchemaImport` / `TaskTranslationImport` are the import tasks,
+  entity's `.model.ts`, and a name that is already a domain model is never reused (`TaskTranslationImport` is the import task,
   so the import request is `TaskImportCreate`).
 - **Rule, unknown fields:** a body schema is `z.strictObject` (an unknown field is a 400 that names it, not a field
   dropped in silence); a query schema is `z.object` (a link may carry parameters of its own: a cache-buster, a
   tracking tag). A field kept for clients of an older build is listed in the schema, as `content.zod.ts` does with
-  `assets` / `links` / `references`, never let through by loose parsing. Every App API body; the files an import
-  reads (`zTranslationFileEntry`) and the v1 Management API (`zTranslationValuesCreate`, …) keep their own.
+  `assets` / `links` / `references`, never let through by loose parsing. Every App API body; the file an import
+  reads (`zTranslationFlatFile`) and the v1 Management API (`zTranslationValuesCreate`, …) keep their own.
 - **Rule, by what the route does** (the entity is the controller's, a sub-entity included):
 
   | Route | Model | Example |

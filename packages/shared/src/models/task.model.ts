@@ -4,9 +4,6 @@ import type { UserRole } from './user.model.js';
 
 export enum TaskKind {
   ASSET_REGEN_METADATA = 'asset_regen_metadata',
-  SCHEMA_EXPORT = 'schema_export',
-  SCHEMA_IMPORT = 'schema_import',
-  TRANSLATION_EXPORT = 'translation_export',
   TRANSLATION_IMPORT = 'translation_import',
   TRANSLATION_TRANSLATE = 'translation_translate',
 }
@@ -14,9 +11,6 @@ export enum TaskKind {
 /** Who may start, read and delete a task of each kind (the server checks it; the web shows only these kinds). */
 export const TASK_KIND_ROLES: Record<TaskKind, readonly UserRole[]> = {
   [TaskKind.ASSET_REGEN_METADATA]: SPACE_ADMINS,
-  [TaskKind.SCHEMA_EXPORT]: DEVELOPERS,
-  [TaskKind.SCHEMA_IMPORT]: DEVELOPERS,
-  [TaskKind.TRANSLATION_EXPORT]: DEVELOPERS,
   [TaskKind.TRANSLATION_IMPORT]: DEVELOPERS,
   [TaskKind.TRANSLATION_TRANSLATE]: CONTENT_WRITERS,
 };
@@ -54,7 +48,7 @@ export interface TaskLog {
   createdAt: Timestamp;
 }
 
-/** A task's file: the upload of an import, or what an export produced. */
+/** A task's file: the upload of an import. */
 export interface TaskFile {
   name: string;
   size: number;
@@ -79,24 +73,14 @@ export interface TaskUser {
  * A task's input, discriminated by `type` (so the app can switch on it): what a translation import reads, or what a
  * translate-locale task translates. Nested JSON is not supported yet.
  */
-export const TASK_PARAMS_TYPES = ['translation-full', 'translation-json-flat', 'translation-translate'] as const;
+export const TASK_PARAMS_TYPES = ['translation-json-flat', 'translation-translate'] as const;
 export type TaskParamsType = (typeof TASK_PARAMS_TYPES)[number];
-
-/** The types a translation import reads: a `.localess.zip` (or old `.llt.zip`), or one locale as key-value JSON. */
-export const TRANSLATION_IMPORT_TYPES = ['translation-full', 'translation-json-flat'] as const;
-
-/** A translation import of a `.localess.zip` (or an old `.llt.zip`): every locale the file holds. */
-export interface TranslationFullParams {
-  type: 'translation-full';
-}
 
 /** A translation import of one locale from a key-value JSON. */
 export interface TranslationJsonFlatParams {
   type: 'translation-json-flat';
   locale: string;
 }
-
-export type TranslationImportParams = TranslationFullParams | TranslationJsonFlatParams;
 
 /** A translate-locale task's input. */
 export interface TranslationTranslateParams {
@@ -112,7 +96,7 @@ export interface TaskBase {
   id: string;
   kind: TaskKind;
   status: TaskStatus;
-  /** The export's file, or the uploaded one. */
+  /** The uploaded file of an import. */
   file?: TaskFile;
   /** Present when the user still exists. */
   createdBy?: TaskUser;
@@ -133,21 +117,9 @@ export interface TaskAssetRegenMetadata extends TaskBase {
   kind: TaskKind.ASSET_REGEN_METADATA;
 }
 
-export interface TaskSchemaExport extends TaskBase {
-  kind: TaskKind.SCHEMA_EXPORT;
-}
-
-export interface TaskSchemaImport extends TaskBase {
-  kind: TaskKind.SCHEMA_IMPORT;
-}
-
-export interface TaskTranslationExport extends TaskBase {
-  kind: TaskKind.TRANSLATION_EXPORT;
-}
-
 export interface TaskTranslationImport extends TaskBase {
   kind: TaskKind.TRANSLATION_IMPORT;
-  params: TranslationImportParams;
+  params: TranslationJsonFlatParams;
 }
 
 export interface TaskTranslationTranslate extends TaskBase {
@@ -155,26 +127,7 @@ export interface TaskTranslationTranslate extends TaskBase {
   params: TranslationTranslateParams;
 }
 
-export type Task =
-  | TaskAssetRegenMetadata
-  | TaskSchemaExport
-  | TaskSchemaImport
-  | TaskTranslationExport
-  | TaskTranslationImport
-  | TaskTranslationTranslate;
+export type Task = TaskAssetRegenMetadata | TaskTranslationImport | TaskTranslationTranslate;
 
 /** The input a task of any kind may carry. */
-export type TaskParams = TranslationImportParams | TranslationTranslateParams;
-
-/** The kinds whose task ends with a file to download. */
-export const EXPORT_TASK_KINDS: readonly TaskKind[] = [TaskKind.SCHEMA_EXPORT, TaskKind.TRANSLATION_EXPORT];
-
-export function isTaskExport(task: Pick<Task, 'kind'>): boolean {
-  return EXPORT_TASK_KINDS.includes(task.kind);
-}
-
-// The legacy (Firebase-era) archive's metadata.json; read only by the import of old files.
-export interface TaskExportMetadata {
-  kind: 'ASSET' | 'CONTENT' | 'SCHEMA' | 'TRANSLATION';
-  path?: string;
-}
+export type TaskParams = TranslationJsonFlatParams | TranslationTranslateParams;

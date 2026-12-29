@@ -124,11 +124,11 @@
           </button>
           <ng-template #actionsMenu>
             <hlm-dropdown-menu>
-              @if (canDownload(element)) {
+              @if (element.file) {
                 <hlm-dropdown-menu-group>
                   <button hlmDropdownMenuItem (click)="onDownload(element)">
                     <ng-icon hlm size="sm" name="lucideDownload" />
-                    {{ downloadLabel(element) }}
+                    Download uploaded file
                   </button>
                 </hlm-dropdown-menu-group>
                 <hlm-dropdown-menu-separator />

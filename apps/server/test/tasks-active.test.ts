@@ -28,14 +28,14 @@ describe('app API: active tasks, for every role', () => {
         spaceId: S1,
         kind: 'translation_import',
         status: 'in_progress',
-        params: { type: 'translation-full' },
-        file: { name: 'translations.localess.zip', size: 10 },
+        params: { type: 'translation-json-flat', locale: 'en' },
+        file: { name: 'en.json', size: 10 },
         createdAt: new Date('2026-01-01'),
         startedAt: new Date('2026-01-01'),
       },
-      { id: queued, spaceId: S1, kind: 'schema_export', status: 'queued', createdAt: new Date('2026-01-02') },
-      { id: newUuid(), spaceId: S1, kind: 'translation_export', status: 'finished', createdAt: new Date('2026-01-03') },
-      { id: newUuid(), spaceId: S1, kind: 'translation_export', status: 'error', createdAt: new Date('2026-01-04') },
+      { id: queued, spaceId: S1, kind: 'asset_regen_metadata', status: 'queued', createdAt: new Date('2026-01-02') },
+      { id: newUuid(), spaceId: S1, kind: 'translation_import', status: 'finished', createdAt: new Date('2026-01-03') },
+      { id: newUuid(), spaceId: S1, kind: 'translation_import', status: 'error', createdAt: new Date('2026-01-04') },
     ]);
   });
 
@@ -51,14 +51,14 @@ describe('app API: active tasks, for every role', () => {
   });
 
   it('filters by kind', async () => {
-    const response = await editor.get(`${base}?kind=translation_import&kind=translation_export`);
+    const response = await editor.get(`${base}?kind=translation_import&kind=translation_translate`);
     expect(response.json<{ id: string }[]>().map(it => it.id)).toEqual([running]);
   });
 
   it('leaves the file out: reading it stays with the roles of its kind', async () => {
     const [task] = (await viewer.get(base)).json<Record<string, unknown>[]>();
     expect(task).not.toHaveProperty('file');
-    expect(task).toMatchObject({ kind: 'translation_import', params: { type: 'translation-full' } });
+    expect(task).toMatchObject({ kind: 'translation_import', params: { type: 'translation-json-flat', locale: 'en' } });
   });
 
   it("answers a running task's latest progress, kept from its events, until its row changes", async () => {

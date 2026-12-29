@@ -52,7 +52,6 @@ describe('TranslationsComponent', () => {
     const updateLocale = vi.fn().mockReturnValue(of(undefined));
     const exportLocaleUrl = vi.fn((spaceId: string, locale: string) => `/api/app/spaces/${spaceId}/translations/export/${locale}`);
     const createTranslationImport = vi.fn().mockReturnValue(of({ id: 'task1' }));
-    const createTranslationExport = vi.fn().mockReturnValue(of({ id: 'task1' }));
     const createTranslationTranslate = vi.fn().mockReturnValue(of({ id: 'task1' }));
     const translate = vi.fn().mockReturnValue(of('translated'));
     const temporaryToken = vi.fn().mockReturnValue(of('token1'));
@@ -72,7 +71,6 @@ describe('TranslationsComponent', () => {
           provide: TaskService,
           useValue: {
             createTranslationImport,
-            createTranslationExport,
             createTranslationTranslate,
             findActive: () => of([]),
             spaceProgress: () => EMPTY,
@@ -107,7 +105,6 @@ describe('TranslationsComponent', () => {
       updateLocale,
       exportLocaleUrl,
       createTranslationImport,
-      createTranslationExport,
       createTranslationTranslate,
       translate,
       temporaryToken,
@@ -301,16 +298,6 @@ describe('TranslationsComponent', () => {
       expect(watch).toHaveBeenCalledWith('space-1', { id: 'task1' });
     });
 
-    it('imports a Localess file without a locale', () => {
-      const { component, open, createTranslationImport } = setup();
-      const file = new File(['data'], 'site-translations.localess.zip');
-      open.mockReturnValue({ closed$: of({ file }) });
-
-      component.openImportDialog([en, de]);
-
-      expect(createTranslationImport).toHaveBeenCalledWith('space-1', file, undefined);
-    });
-
     it("tells the server's reason when the import can not be created", () => {
       const { component, open, createTranslationImport, error } = setup();
       createTranslationImport.mockReturnValue(
@@ -325,24 +312,13 @@ describe('TranslationsComponent', () => {
   });
 
   describe('openExportDialog', () => {
-    it('downloads one locale at once, without a task', () => {
-      const { component, open, createTranslationExport } = setup();
-      open.mockReturnValue({ closed$: of({ kind: 'locale', locale: 'de' }) });
+    it('downloads the locale at once', () => {
+      const { component, open } = setup();
+      open.mockReturnValue({ closed$: of({ locale: 'de' }) });
 
       component.openExportDialog([en, de]);
 
       expect(saveAs).toHaveBeenCalledWith('/api/app/spaces/space-1/translations/export/de', 'de.json');
-      expect(createTranslationExport).not.toHaveBeenCalled();
-    });
-
-    it('exports all translations as a task, and watches it', () => {
-      const { component, open, createTranslationExport, watch } = setup();
-      open.mockReturnValue({ closed$: of({ kind: 'full' }) });
-
-      component.openExportDialog([en, de]);
-
-      expect(createTranslationExport).toHaveBeenCalledWith('space-1');
-      expect(watch).toHaveBeenCalledWith('space-1', { id: 'task1' });
     });
   });
 

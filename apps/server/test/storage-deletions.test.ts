@@ -135,6 +135,15 @@ describe('storage deletions', () => {
     expect(await queue()).toEqual([]);
   });
 
+  it("removes a removed task's files (queued by migration 0003 under the task's id), in a space that lives on", async () => {
+    const id = newUuid();
+    await storage.put(`spaces/${S1}/tasks/${id}/schemas.localess.zip`, Buffer.from('PK'));
+    await t.db.insert(storageDeletions).values({ prefix: `spaces/${S1}/tasks/${id}/`, spaceId: S1, assetId: id });
+    await sweeper.sweep();
+    expect(await exists(`spaces/${S1}/tasks/${id}`)).toBe(false);
+    expect(await queue()).toEqual([]);
+  });
+
   it('keeps the files of a queued prefix whose asset exists (again)', async () => {
     const file = await upload('f');
     await t.db.insert(storageDeletions).values({ prefix: `spaces/${S1}/assets/${file.id}/`, spaceId: S1, assetId: file.id });

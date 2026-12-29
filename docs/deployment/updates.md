@@ -51,6 +51,19 @@ still running 5.0.0, and going back to an older version. Tell your users to relo
 
 ### Upgrade notes
 
+**5.3.0** removes the zip exports and imports. Migration `0003` applies on boot.
+
+- **Before the upgrade, download the exports you still need:** the migration deletes every past export and zip import, with
+  its log and its stored file. Imports of a single locale from JSON stay in the history.
+- **Translations → Export and Import** now work on one locale at a time, as key-value JSON. Descriptions and labels are not
+  in that file.
+- **Schemas → Export and Import** are gone. Copy schemas to another space with the CLI: `localess schema pull`, then
+  `localess schema push`.
+- **`.localess.zip`, `.llt.zip` and `.lls.zip` files can no longer be imported.** Import the ones you still need before the
+  upgrade.
+- **Going back** to 5.2.0 works, but its zip exports and imports then fail, and the deleted tasks and files don't come back.
+  Restore the backup if you need them.
+
 **5.2.0** changes what each role may do, and adds roles per space. Migration `0002`
 applies on boot. Nobody gets access to a space they could not open before; some people can do **less** until you change their role, so
 go through Admin → Users before or right after the upgrade:
@@ -181,7 +194,7 @@ Never copy `pgdata` while the server is running — a file copy of a live Postgr
 consistent backup.
 
 The platform thumbnails and previews (`spaces/*/assets/*/renditions/`) are rebuilt on demand; excluding them makes
-backups smaller. Task archives (`spaces/*/tasks/`) are temporary export/import files.
+backups smaller. Task files (`spaces/*/tasks/`) are the uploads of past imports.
 
 ### Restoring
 
@@ -247,4 +260,5 @@ If the upgrade contained no migrations (nothing new in `apps/server/drizzle/`), 
 version is enough.
 
 Changes made between the upgrade and the rollback are lost with the restore — keep the window short,
-or export the affected translations and schemas first (Translations / Schemas → Export) and re-import after.
+or save the affected translations (Translations → Export, one locale at a time) and schemas (`localess schema pull`)
+first and bring them back after.

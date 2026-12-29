@@ -14,7 +14,7 @@ const task = (overrides: Partial<Task> = {}): Task =>
     id: 't1',
     kind: TaskKind.TRANSLATION_IMPORT,
     status: TaskStatus.IN_PROGRESS,
-    params: { type: 'translation-full' },
+    params: { type: 'translation-json-flat', locale: 'de' },
     createdAt: '2026-10-25T10:00:00Z',
     startedAt: '2026-10-25T10:00:05Z',
     updatedAt: '',
@@ -40,7 +40,7 @@ describe('ActiveTasksComponent', () => {
     });
     const fixture = TestBed.createComponent(ActiveTasksComponent);
     fixture.componentRef.setInput('spaceId', 's1');
-    fixture.componentRef.setInput('kinds', [TaskKind.TRANSLATION_IMPORT, TaskKind.TRANSLATION_EXPORT]);
+    fixture.componentRef.setInput('kinds', [TaskKind.TRANSLATION_IMPORT, TaskKind.TRANSLATION_TRANSLATE]);
     fixture.detectChanges();
     return fixture;
   }
@@ -49,7 +49,7 @@ describe('ActiveTasksComponent', () => {
 
   it('reads the active tasks of its kinds in its space', () => {
     setup([]);
-    expect(findActive).toHaveBeenCalledWith('s1', [TaskKind.TRANSLATION_IMPORT, TaskKind.TRANSLATION_EXPORT]);
+    expect(findActive).toHaveBeenCalledWith('s1', [TaskKind.TRANSLATION_IMPORT, TaskKind.TRANSLATION_TRANSLATE]);
   });
 
   it('shows nothing while no task is active', () => {
@@ -77,9 +77,9 @@ describe('ActiveTasksComponent', () => {
 
   it('puts the running task in the pill and counts the queued ones', () => {
     const fixture = setup([
-      task({ id: 'q1', status: TaskStatus.QUEUED, kind: TaskKind.TRANSLATION_EXPORT }),
+      task({ id: 'q1', status: TaskStatus.QUEUED, kind: TaskKind.TRANSLATION_TRANSLATE }),
       task({ id: 'r1' }),
-      task({ id: 'q2', status: TaskStatus.QUEUED, kind: TaskKind.TRANSLATION_EXPORT }),
+      task({ id: 'q2', status: TaskStatus.QUEUED, kind: TaskKind.TRANSLATION_TRANSLATE }),
     ]);
     expect(fixture.componentInstance.current()?.task.id).toBe('r1');
     expect(pill(fixture)?.textContent).toContain('+2 queued');
@@ -92,15 +92,12 @@ describe('ActiveTasksComponent', () => {
     expect(pill(fixture)).toBeNull();
   });
 
-  it('warns that an import may overwrite, and tells an export softly', () => {
-    const fixture = setup([task(), task({ id: 't2', kind: TaskKind.TRANSLATION_EXPORT, status: TaskStatus.QUEUED })]);
-    const [importView, exportView] = fixture.componentInstance.views();
-    expect(importView).toMatchObject({
+  it('warns that it may overwrite, and says who started it', () => {
+    expect(setup([task()]).componentInstance.views()[0]).toMatchObject({
+      details: 'Locale de (key-value JSON)',
       warning: 'May overwrite translations changed while it runs.',
-      readsOnly: false,
       startedBy: 'Eddie',
     });
-    expect(exportView).toMatchObject({ warning: 'Changes made now may not be in the exported file.', readsOnly: true });
   });
 
   it('links a task only for a role that may open its kind', () => {

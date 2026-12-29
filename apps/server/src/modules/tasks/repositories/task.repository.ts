@@ -123,13 +123,7 @@ export class TaskRepository {
     return transaction(this.db, tx, async t => {
       const updated = await t
         .update(tasks)
-        .set({
-          status: outcome.status,
-          ...(outcome.file ? { file: outcome.file } : {}),
-          finishedAt: sql`now()`,
-          lockedBy: null,
-          heartbeatAt: null,
-        })
+        .set({ status: outcome.status, finishedAt: sql`now()`, lockedBy: null, heartbeatAt: null })
         .where(and(eq(tasks.id, task.id), eq(tasks.lockedBy, workerId)))
         .returning({ id: tasks.id });
       if (updated.length) {

@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 
 import { isTranslationKey, TRANSLATION_VALUE_MAX_LENGTH } from './translation.model.js';
 import {
-  zTranslationFile,
   zTranslationFlatFile,
   zTranslationKeysDelete,
   zTranslationValue,
@@ -58,15 +57,7 @@ describe('zTranslationValue', () => {
 
   it('is the limit of every value in import files and the Management API actions', () => {
     const long = 'x'.repeat(TRANSLATION_VALUE_MAX_LENGTH + 1);
-    expect(zTranslationFile.safeParse([{ id: 'k', locales: { en: long } }]).success).toBe(false);
     expect(zTranslationFlatFile.safeParse({ k: long }).success).toBe(false);
     expect(zTranslationValuesCreate.safeParse({ values: { k: long } }).success).toBe(false);
-  });
-});
-
-describe('zTranslationFile', () => {
-  it('reads files exported with a type, which is ignored', () => {
-    const parsed = zTranslationFile.parse([{ id: 'k', type: 'STRING', locales: { en: 'v' } }]);
-    expect(parsed).toEqual([{ id: 'k', locales: { en: 'v' } }]);
   });
 });

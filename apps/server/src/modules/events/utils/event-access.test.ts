@@ -38,10 +38,9 @@ describe('canReceive', () => {
 
   it("gives a task's logs' events to the roles that may start its kind", () => {
     const logs = (kind?: string): ChangeEvent => ({ spaceId: S, entity: 'task_logs', id: 't', op: 'created', kind });
-    expect(canReceive(as('developer'), logs('schema_import'))).toBe(true);
-    expect(canReceive(as('editor'), logs('schema_import'))).toBe(false);
+    expect(canReceive(as('developer'), logs('translation_import'))).toBe(true);
+    expect(canReceive(as('editor'), logs('translation_import'))).toBe(false);
     expect(canReceive(as('editor'), logs('translation_translate'))).toBe(true);
-    expect(canReceive(as('editor'), logs('translation_export'))).toBe(false);
     expect(canReceive(as('space_admin'), logs('asset_regen_metadata'))).toBe(true);
     expect(canReceive(as('viewer'), logs('translation_translate'))).toBe(false);
     // Without its kind: admins only.

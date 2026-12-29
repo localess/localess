@@ -59,6 +59,9 @@ Each role does everything the one before it does.
 | Assets: regenerate metadata | | | | ✓ | ✓ |
 | Create and delete spaces, user accounts, integrations, Firebase import | | | | | ✓ |
 
+The zip exports and imports of translations and schemas are gone since (2026-12-29, [Import / Export](import-export.md)):
+of the import and export rows, one locale of the translations as JSON stays, for the same roles.
+
 What changes for each role:
 
 | Role | Gains | Loses |
@@ -78,7 +81,7 @@ The role lists follow: `TRANSLATORS` goes (its routes become `CONTENT_WRITERS`),
 | Moves to | What |
 |---|---|
 | `SPACE_ADMINS` | `PATCH /spaces/:spaceId`, `PUT …/default-locale`; writes of locales and environments; tokens; webhooks and their logs; `DELETE …/translations`; the task kind `asset_regen_metadata`; the events `tokens`, `webhooks`, `webhook_logs` |
-| `DEVELOPERS` | `GET …/translations/export/:locale`; the task kinds `translation_import` and `translation_export` |
+| `DEVELOPERS` | `GET …/translations/export/:locale`; the task kind `translation_import` (and `translation_export`, removed since) |
 | `CONTENT_WRITERS` | Everything `TRANSLATORS` had: a translation value, machine translation, the task kind `translation_translate`, the task routes |
 
 ### Sections
@@ -95,7 +98,7 @@ What the sidebar shows in a space:
   Contents list are built from the schemas. The schema forms then have no read-only case.
 - **Tasks** has no sidebar item for now, for any role. The tasks themselves, the pill in the action bar and the toast at the
   end stay, and so do the routes (`CONTENT_WRITERS`): **View task** in the pill and **View** in the toast open the task, the
-  only place that says why it failed. An export is downloaded from its toast; whoever missed it exports again. Old tasks
+  only place that says why it failed. Old tasks
   and their files can then be deleted only by opening the page by its address.
 - **Webhooks** become a tab of Space Settings (`/settings/webhooks`, `/settings/webhooks/:webhookId`); the old
   `/developers/webhooks` addresses redirect. The Settings page takes its active tab from the last part of the URL, which

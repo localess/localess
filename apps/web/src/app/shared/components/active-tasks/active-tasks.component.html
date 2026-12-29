@@ -47,10 +47,8 @@
             }
             {{ view.task.startedAt ?? view.task.createdAt | date: 'short' }}
           </span>
-          <p
-            class="flex items-start gap-1.5 text-sm"
-            [class]="view.readsOnly ? 'text-muted-foreground' : 'text-amber-600 dark:text-amber-500'">
-            <ng-icon hlm size="sm" class="mt-0.5 shrink-0" [name]="view.readsOnly ? 'lucideInfo' : 'lucideTriangleAlert'" />
+          <p class="flex items-start gap-1.5 text-sm text-amber-600 dark:text-amber-500">
+            <ng-icon hlm size="sm" class="mt-0.5 shrink-0" name="lucideTriangleAlert" />
             {{ view.warning }}
           </p>
           @if (view.link) {

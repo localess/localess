@@ -74,7 +74,7 @@ One instance is the default and is enough for most installs. The design allows m
 - **Secret key:** set `LOCALESS_SECRET_KEY`, the same on every instance. Unset, each one generates its own in its data
   directory and can't read what another has encrypted.
 - **Tasks:** set `LOCALESS_TASK_WORKER=false` on replicas that should only serve requests. Keep at
-  least one instance with the worker on. Imports hold their file's entries in memory, so give worker
+  least one instance with the worker on. An import holds its file in memory, so give worker
   instances the memory headroom.
 - **Sessions** are stored in Postgres, so no sticky sessions are needed — except that each SSE
   connection naturally stays on the instance that opened it.
@@ -93,10 +93,10 @@ to survive a restart once these three are set (step by step: [Running in the Clo
 
 The generated password of the first admin is written there too, but is also in the log. Two things still need care:
 
-- **Temporary space.** With a bucket, an import, a video's thumbnail and reading a file's metadata work on a copy in the
+- **Temporary space.** With a bucket, a video's thumbnail and reading a file's metadata work on a copy in the
   system's temp folder. It needs room for the largest upload (`LOCALESS_UPLOAD_MAX_MB`); on Cloud Run that folder is
   memory.
-- **Background tasks.** Imports and exports run between requests. A platform that stops the CPU when no request is open
+- **Background tasks.** Imports, Translate Locale and metadata regeneration run between requests. A platform that stops the CPU when no request is open
   (Cloud Run's default) stalls them: keep the CPU always allocated. With no instance running all the time, keep Localess
   open until they are done: see [Always running, or on request](cloud.md#always-running-or-on-request).
 

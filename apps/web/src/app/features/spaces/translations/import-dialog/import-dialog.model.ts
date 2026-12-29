@@ -4,8 +4,8 @@ export interface ImportDialogContext {
   locales: Locale[];
 }
 
-/** The file; with a locale for a key-value JSON (a `.localess.zip` says what it holds). */
+/** A key-value JSON file, and the locale its values go into. */
 export interface ImportDialogResult {
   file: File;
-  locale?: string;
+  locale: string;
 }

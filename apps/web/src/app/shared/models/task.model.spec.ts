@@ -27,7 +27,6 @@ describe('task model', () => {
   });
 
   it('tells the input of a task by its params type', () => {
-    expect(formatTaskParams({ type: 'translation-full' })).toBe('Localess file (all locales)');
     expect(formatTaskParams({ type: 'translation-json-flat', locale: 'de' })).toBe('Locale de (key-value JSON)');
     expect(formatTaskParams({ type: 'translation-translate', sourceLocale: 'en', targetLocale: 'de', overwrite: true })).toBe(
       'en → de (overwrite)',

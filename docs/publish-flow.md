@@ -84,7 +84,7 @@ Writes that drop the drafts: every translation save, delete all, machine transla
 
 ### Import Task (translation_import)
 
-A flat JSON import is the same `translation_import` task kind with `task.params.type` `'translation-json-flat'` (and `params.locale`); with `'translation-full'` it is a full import (`.localess.zip`, every locale). Both run in the task worker (`apps/server/src/modules/tasks/services/translation-transfer.service.ts`), write all rows in one transaction and drop the draft snapshots (`repositories/translation-transfer.repository.ts`).
+One locale from a key-value JSON (`task.params`: `{ type: 'translation-json-flat', locale }`). It runs in the task worker (`apps/server/src/modules/tasks/services/translation-transfer.service.ts`), writes all rows in one transaction and drops the draft snapshots (`repositories/translation-transfer.repository.ts`).
 
 ### CLI push on the Management API (POST /api/management/v1/spaces/:spaceId/translations/:locale/create, …/:locale/update, …/translations/delete)
 
@@ -154,5 +154,5 @@ Do not reintroduce them into a response. `stripStorageIds` uses a rest-destructu
 - `apps/server/src/modules/contents/utils/content-extract.ts` — locale extraction (`buildDocumentStorage`)
 - `apps/server/src/modules/contents/services/content-delivery.service.ts` — published/draft document reads, `/links`, link/reference/asset resolution (queries and the draft and `/links` builds in `repositories/content-delivery.repository.ts`)
 - `apps/server/src/modules/translations/services/translation-delivery.service.ts` — published/draft translation reads and the Management API translation actions (the CLI push); `buildTranslationMap` in `utils/translation.utils.ts`
-- `apps/server/src/modules/tasks/services/*-transfer.service.ts` — imports; their `repositories/*-transfer.repository.ts` write each import in one transaction and drop the snapshots it makes stale (translations; there is no content import task)
+- `apps/server/src/modules/tasks/services/*-transfer.service.ts` — the translation import (and the metadata regeneration of assets); `repositories/translation-transfer.repository.ts` writes an import in one transaction and drops the snapshots it makes stale
 - `apps/server/src/modules/translations/controllers/translation.management.controller.ts` — translation actions (create, update, delete: the CLI translation push) on the Management API

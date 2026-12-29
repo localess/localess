@@ -1,24 +1,34 @@
 # Import / Export
 
-**Status (2026-10-23):** Translations and Schemas import and export are on, reworked
-([Tasks](../features/spaces/tasks.md)).
-Contents and Assets import and export are removed; they move with the full export
+**Status (2026-12-29):** the zip exports and imports are removed, all of them. What stays is one locale of the
+translations as key-value JSON, both ways. A whole space moves with the full export, still to build
 ([Space export and backups](space-export-backup.md)).
 
-## What shipped
+## What there is
 
-- **The rule:** read-only and small → a direct download; anything that writes, or uses the Localess file format → a task.
-- **Translations:** one locale as key-value JSON downloads at once (`GET …/translations/export/:locale`, the draft
-  values); all translations export as a `.localess.zip` (a task); import a `.localess.zip` (or an old `.llt.zip`), or a
-  key-value JSON into a chosen locale (a task). Missing keys are added in both imports; nothing is deleted.
-- **Schemas:** export and import a `.localess.zip` (or an old `.lls.zip`), schemas identified by name (no database ids:
-  the relations between schemas are names, so they hold in any space).
-- **One file format:** `.localess.zip` with a `manifest.json` and the entities as JSON Lines, streamed both ways.
-- **Translate Locale** is a task too (`translation_translate`).
-- **The engine:** one task at a time per space, `LOCALESS_TASK_CONCURRENCY` per instance (default 1), progress, a
-  structured result, all-or-nothing imports, who started each task; a progress dialog follows a task, a notification
-  tells its end; each role sees the kinds it may start.
-- `FEATURE_FLAGS.importExport` is gone.
+- **Translations, one locale as key-value JSON:**
+  - Export downloads at once (`GET …/translations/export/:locale`, the draft values), no task.
+  - Import sets that locale's values from a `.json` (the task `translation_import`): missing keys are added, existing ones
+    updated, nothing is deleted, all or nothing ([Tasks](../features/spaces/tasks.md)).
+- **Schemas and translations, with the CLI:** `localess schema pull` / `schema push` and `localess translation pull` /
+  `translation push`, over the [Management API](../v1-api.md). Files in a repository, reviewed and repeatable: the way to
+  carry them from one space or install to another.
+
+## What was removed
+
+| Removed | When |
+|---|---|
+| Contents and Assets, export and import | 5.0.0 (2026-10-23) |
+| Translations, every locale as a `.localess.zip`, export and import | after 5.2.0 (2026-12-29) |
+| Schemas as a `.localess.zip`, export and import | after 5.2.0 (2026-12-29) |
+
+With them went the `.localess.zip` format, reading the older `.llt.zip` and `.lls.zip`, and the task kinds
+`translation_export`, `schema_export` and `schema_import`. Migration `0003` deletes the tasks of those kinds and their
+stored files. A single-locale JSON import made before stays in the history.
+
+**Why:** the user's decision (2026-12-29). The CLI already carries schemas and translation values between spaces, and a zip
+per module could never move a whole space. The full export needs a format of its own; the code of this one is in the git history (tag `v5.2.0`)
+if it helps.
 
 ## Why Contents and Assets are not here
 

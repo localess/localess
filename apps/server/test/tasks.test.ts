@@ -1,14 +1,11 @@
 import { randomBytes } from 'node:crypto';
 
-import { SchemaFieldKind } from '@localess/shared';
-import archiver from 'archiver';
 import { and, eq } from 'drizzle-orm';
 import sharp from 'sharp';
-import unzipper from 'unzipper';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { newUuid } from '../src/infra/database/id.js';
-import { assets, contents, schemas, taskLogs, tasks, translations } from '../src/infra/database/schema.js';
+import { assets, taskLogs, tasks, translations } from '../src/infra/database/schema.js';
 import { EventService } from '../src/infra/events/event.service.js';
 import { STORAGE_DRIVER, StorageDriver } from '../src/infra/storage/storage.driver.js';
 import { TaskRepository } from '../src/modules/tasks/repositories/task.repository.js';
@@ -27,7 +24,7 @@ function multipart(fields: Record<string, string>, file: { filename: string; byt
   );
   parts.push(
     Buffer.from(
-      `--${boundary}\r\nContent-Disposition: form-data; name="file"; filename="${file.filename}"\r\nContent-Type: application/zip\r\n\r\n`,
+      `--${boundary}\r\nContent-Disposition: form-data; name="file"; filename="${file.filename}"\r\nContent-Type: application/json\r\n\r\n`,
     ),
     file.bytes,
     Buffer.from(`\r\n--${boundary}--\r\n`),
@@ -35,46 +32,10 @@ function multipart(fields: Record<string, string>, file: { filename: string; byt
   return { payload: Buffer.concat(parts), contentType: `multipart/form-data; boundary=${boundary}` };
 }
 
-/** Builds a zip in memory, the way the Firebase-era export wrote them. */
-async function zipOf(entries: Record<string, string | Buffer>): Promise<Buffer> {
-  const archive = archiver('zip');
-  const chunks: Buffer[] = [];
-  archive.on('data', chunk => chunks.push(chunk));
-  for (const [name, content] of Object.entries(entries)) archive.append(content, { name });
-  await archive.finalize();
-  return Buffer.concat(chunks);
-}
-
-/** A .localess.zip of these lines. */
-async function localessZip(kind: 'translation' | 'schema', lines: object[]): Promise<Buffer> {
-  const manifest = {
-    format: 'localess',
-    version: 1,
-    kind,
-    exportedAt: '2026-10-23T00:00:00.000Z',
-    source: { spaceId: 'x', spaceName: 'X', locales: ['en', 'de'] },
-    count: lines.length,
-  };
-  const entry = kind === 'translation' ? 'translations.jsonl' : 'schemas.jsonl';
-  return zipOf({ 'manifest.json': JSON.stringify(manifest), [entry]: lines.map(line => JSON.stringify(line)).join('\n') + '\n' });
-}
-
-async function readZip(bytes: Buffer): Promise<Record<string, Buffer>> {
-  const directory = await unzipper.Open.buffer(bytes);
-  return Object.fromEntries(await Promise.all(directory.files.map(async file => [file.path, await file.buffer()] as const)));
-}
-
-// The content tree of space A, by the names the assertions use.
-const TC = {
-  blog: '00000000-0000-7000-8000-0000000000b1',
-  y2026: '00000000-0000-7000-8000-0000000000b2',
-  post: '00000000-0000-7000-8000-0000000000b3',
-  about: '00000000-0000-7000-8000-0000000000b4',
-} as const;
 const PHOTOS = '00000000-0000-7000-8000-0000000000f1';
 const PIC = '00000000-0000-7000-8000-0000000000f2';
 
-describe('task worker: exports and imports', () => {
+describe('task worker: imports and metadata', () => {
   let t: TestApp;
   let cookie: string;
   let jpeg: Buffer;
@@ -86,35 +47,9 @@ describe('task worker: exports and imports', () => {
       .jpeg()
       .toBuffer();
     for (const id of [SPACE_A, SPACE_B]) await insertSpace(t.db, { id, name: id, locales: [en, de], defaultLocale: en });
-    await t.db.insert(schemas).values([
-      {
-        id: newUuid(),
-        spaceId: SPACE_A,
-        name: 'page',
-        type: 'root',
-        displayName: 'Page',
-        fields: [{ name: 'title', kind: SchemaFieldKind.TEXT, translatable: true }],
-      },
-      { id: newUuid(), spaceId: SPACE_A, name: 'colors', type: 'enum', values: [{ name: 'Red', value: 'red' }] },
-    ]);
-    await t.db.insert(contents).values([
-      { spaceId: SPACE_A, id: TC.blog, kind: 'folder', name: 'Blog', slug: 'blog' },
-      { spaceId: SPACE_A, id: TC.y2026, kind: 'folder', name: '2026', slug: '2026', parentId: TC.blog },
-      {
-        spaceId: SPACE_A,
-        id: TC.post,
-        kind: 'document',
-        name: 'Post',
-        slug: 'post',
-        parentId: TC.y2026,
-        schema: 'page',
-        data: { _id: 'r', _schema: 'page', title: 'Hi', title_i18n_de: 'Hallo' },
-      },
-      { spaceId: SPACE_A, id: TC.about, kind: 'document', name: 'About', slug: 'about', schema: 'page' },
-    ]);
     await t.db.insert(translations).values([
-      { id: newUuid(), spaceId: SPACE_A, key: 'greeting', locales: { en: 'Hello', de: 'Hallo' }, labels: ['ui'] },
-      { id: newUuid(), spaceId: SPACE_A, key: 'farewell', locales: { en: 'Bye' } },
+      { id: newUuid(), spaceId: SPACE_B, key: 'greeting', locales: { en: 'Hello', de: 'Hallo' }, labels: ['ui'] },
+      { id: newUuid(), spaceId: SPACE_B, key: 'farewell', locales: { en: 'Bye' } },
     ]);
     await t.db.insert(assets).values([
       { spaceId: SPACE_A, id: PHOTOS, kind: 'folder', name: 'Photos' },
@@ -163,23 +98,16 @@ describe('task worker: exports and imports', () => {
     return { message, problems, counts, lines };
   }
 
-  async function exportTask(spaceId: string, body: object) {
+  async function startTask(spaceId: string, body: object) {
     const response = await t.request({ method: 'POST', url: `/api/app/spaces/${spaceId}/tasks`, headers: headers(), payload: body });
     expect(response.statusCode, response.body).toBe(201);
     return settled(spaceId, response.json().id);
   }
 
-  async function download(spaceId: string, id: string): Promise<Buffer> {
-    const response = await t.request({ method: 'GET', url: `/api/app/spaces/${spaceId}/tasks/${id}/download`, headers: headers() });
-    expect(response.statusCode).toBe(200);
-    return response.rawPayload;
-  }
-
-  async function importTask(spaceId: string, kind: string, bytes: Buffer, fields: Record<string, string> = {}) {
-    const filename = fields.locale ? 'import.json' : 'import.localess.zip';
-    const format: Record<string, string> =
-      kind === 'translation_import' ? { type: fields.locale ? 'translation-json-flat' : 'translation-full' } : {};
-    const body = multipart({ kind, ...format, ...fields }, { filename, bytes });
+  /** Imports key-value JSON (an object, or a file's bytes) into `locale`. */
+  async function importTask(spaceId: string, values: object | Buffer, locale = 'de') {
+    const bytes = Buffer.isBuffer(values) ? values : Buffer.from(JSON.stringify(values));
+    const body = multipart({ kind: 'translation_import', type: 'translation-json-flat', locale }, { filename: 'import.json', bytes });
     const response = await t.request({
       method: 'POST',
       url: `/api/app/spaces/${spaceId}/tasks/import`,
@@ -190,127 +118,39 @@ describe('task worker: exports and imports', () => {
     return settled(spaceId, response.json().id);
   }
 
-  async function logs(spaceId: string, id: string): Promise<string[]> {
-    const response = await t.request({ method: 'GET', url: `/api/app/spaces/${spaceId}/tasks/${id}/logs`, headers: headers() });
-    return response.json().map((it: { message: string }) => it.message);
-  }
-
-  describe('schemas', () => {
-    it('exports a .localess.zip of schemas by name, without ids, and imports it into another space', async () => {
-      const exported = await exportTask(SPACE_A, { kind: 'schema_export' });
-      expect(exported).toMatchObject({ status: 'finished' });
-      expect(exported.file?.name).toMatch(/-schemas-\d{4}-\d{2}-\d{2}\.localess\.zip$/);
-      const bytes = await download(SPACE_A, exported.id);
-      expect(exported.file?.size).toBe(bytes.length);
-      const files = await readZip(bytes);
-      expect(JSON.parse(files['manifest.json'].toString())).toMatchObject({ format: 'localess', kind: 'schema', count: 2 });
-      const lines = files['schemas.jsonl']
-        .toString()
-        .trim()
-        .split('\n')
-        .map(line => JSON.parse(line));
-      expect(lines.map(line => line.name)).toEqual(['colors', 'page']);
-      expect(lines.every(line => !('id' in line))).toBe(true);
-
-      const imported = await importTask(SPACE_B, 'schema_import', bytes);
-      expect(imported).toMatchObject({ status: 'finished', counts: { created: 2, updated: 0, unchanged: 0, skipped: 0 } });
-      expect((await t.db.select().from(schemas).where(eq(schemas.spaceId, SPACE_B))).map(s => s.name).sort()).toEqual(['colors', 'page']);
-      expect((await importTask(SPACE_B, 'schema_import', bytes)).counts).toMatchObject({ created: 0, unchanged: 2 });
-    });
-
-    it('keeps the references between schemas: they are names', async () => {
-      const bytes = await localessZip('schema', [
-        { name: 'hero', type: 'node', fields: [{ name: 'title', kind: 'text' }] },
-        { name: 'landing', type: 'root', fields: [{ name: 'top', kind: 'schema', schemas: ['hero'] }] },
-      ]);
-      expect((await importTask(SPACE_B, 'schema_import', bytes)).counts).toMatchObject({ created: 2 });
-      const [landing] = await t.db
-        .select()
-        .from(schemas)
-        .where(and(eq(schemas.spaceId, SPACE_B), eq(schemas.name, 'landing')));
-      expect(landing.fields).toEqual([{ name: 'top', kind: 'schema', schemas: ['hero'] }]);
-    });
-
-    it('still imports an old .lls.zip', async () => {
-      const bytes = await zipOf({
-        'metadata.json': JSON.stringify({ kind: 'SCHEMA' }),
-        'schemas.json': JSON.stringify([{ id: 'legacy', type: 'enum', values: [{ name: 'A', value: 'a' }] }]),
+  it('refuses the retired zip exports and imports', async () => {
+    for (const kind of ['schema_export', 'translation_export', 'CONTENT_EXPORT', 'ASSET_EXPORT']) {
+      const response = await t.request({
+        method: 'POST',
+        url: `/api/app/spaces/${SPACE_A}/tasks`,
+        headers: headers(),
+        payload: { kind },
       });
-      expect(await importTask(SPACE_B, 'schema_import', bytes)).toMatchObject({ status: 'finished', counts: { created: 1 } });
-    });
-
-    it('refuses a schema name that is twice in the file', async () => {
-      const bytes = await localessZip('schema', [
-        { name: 'twice', type: 'enum', values: [] },
-        { name: 'twice', type: 'enum', values: [] },
-      ]);
-      expect(await importTask(SPACE_B, 'schema_import', bytes)).toMatchObject({
-        status: 'error',
-        problems: [{ path: 'schemas[1].name', message: 'duplicate name' }],
+      expect(response.statusCode, kind).toBe(400);
+    }
+    const imports: Record<string, string>[] = [
+      { kind: 'schema_import' },
+      { kind: 'translation_import', type: 'translation-full' },
+      { kind: 'CONTENT_IMPORT' },
+      { kind: 'ASSET_IMPORT' },
+    ];
+    for (const fields of imports) {
+      const body = multipart(fields, { filename: 'import.localess.zip', bytes: Buffer.from('PK') });
+      const response = await t.request({
+        method: 'POST',
+        url: `/api/app/spaces/${SPACE_A}/tasks/import`,
+        headers: { ...headers(), 'content-type': body.contentType },
+        payload: body.payload,
       });
-    });
-
-    it('refuses an import whose fields break a rule across fields, writing nothing', async () => {
-      const bytes = await localessZip('schema', [
-        { name: 'broken', type: 'root', fields: [{ name: 'hero', kind: 'schema', schemas: ['gone'] }] },
-      ]);
-      const imported = await importTask(SPACE_B, 'schema_import', bytes);
-      expect(imported).toMatchObject({
-        status: 'error',
-        message: 'The file has 1 problem.',
-        problems: [{ path: 'schemas.broken', message: "Schema 'broken': field 'hero' allows 'gone', which does not exist" }],
-      });
-      expect((await t.db.select().from(schemas).where(eq(schemas.spaceId, SPACE_B))).map(s => s.name)).not.toContain('broken');
-    });
-
-    it('refuses an import that changes the type of a schema, writing nothing', async () => {
-      const bytes = await localessZip('schema', [
-        { name: 'colors', type: 'node', fields: [{ name: 'name', kind: 'text' }] },
-        { name: 'fresh', type: 'enum', values: [] },
-      ]);
-      expect(await importTask(SPACE_B, 'schema_import', bytes)).toMatchObject({
-        status: 'error',
-        problems: [
-          {
-            path: 'schemas.colors',
-            message: "Schema 'colors': its type is enum and can't change to node. Use a new name, or delete the schema in the app first.",
-          },
-        ],
-      });
-      const rows = await t.db.select().from(schemas).where(eq(schemas.spaceId, SPACE_B));
-      expect(rows.find(s => s.name === 'colors')?.type).toBe('enum');
-      expect(rows.map(s => s.name)).not.toContain('fresh');
-    });
-  });
-
-  describe('contents and assets', () => {
-    it('can no longer be exported or imported (they move with the full export)', async () => {
-      for (const kind of ['CONTENT_EXPORT', 'ASSET_EXPORT']) {
-        const response = await t.request({
-          method: 'POST',
-          url: `/api/app/spaces/${SPACE_A}/tasks`,
-          headers: headers(),
-          payload: { kind },
-        });
-        expect(response.statusCode).toBe(400);
-      }
-      for (const kind of ['CONTENT_IMPORT', 'ASSET_IMPORT']) {
-        const body = multipart({ kind }, { filename: 'import.zip', bytes: await zipOf({ 'metadata.json': '{}' }) });
-        const response = await t.request({
-          method: 'POST',
-          url: `/api/app/spaces/${SPACE_B}/tasks/import`,
-          headers: { ...headers(), 'content-type': body.contentType },
-          payload: body.payload,
-        });
-        expect(response.statusCode).toBe(400);
-      }
-    });
+      expect(response.statusCode, fields.kind).toBe(400);
+    }
+    expect(await t.db.select().from(tasks).where(eq(tasks.spaceId, SPACE_A))).toEqual([]);
   });
 
   describe('assets', () => {
     it('publishes its progress as events carrying its kind, not as a column', async () => {
       const publish = vi.spyOn(t.app.get(EventService), 'publish');
-      await exportTask(SPACE_A, { kind: 'asset_regen_metadata' });
+      await startTask(SPACE_A, { kind: 'asset_regen_metadata' });
       const events = publish.mock.calls.map(([event]) => event);
       publish.mockRestore();
       expect(events).toContainEqual(
@@ -327,14 +167,57 @@ describe('task worker: exports and imports', () => {
       );
     });
 
-    it('regenerates metadata of every file', async () => {
+    it('regenerates the metadata of every image and video, whatever else the space holds', async () => {
+      const storage = t.app.get<StorageDriver>(STORAGE_DRIVER);
+      const known = { type: 'image', format: 'jpg', width: 640, height: 480 };
+      const file = async (name: string, type: string, bytes: Buffer | null, metadata: Record<string, unknown> | null = null) => {
+        const [id, extension] = [newUuid(), name.slice(name.lastIndexOf('.'))];
+        const base = name.slice(0, name.lastIndexOf('.'));
+        await t.db.insert(assets).values({ id, spaceId: SPACE_B, kind: 'file', name: base, originalName: name, extension, type, metadata });
+        if (bytes) await storage.put(`spaces/${SPACE_B}/assets/${id}/${name}`, bytes);
+        return id;
+      };
+      const metadataOf = async (id: string) => (await t.db.select().from(assets).where(eq(assets.id, id)))[0].metadata;
+      const svg = '<svg xmlns="http://www.w3.org/2000/svg"/>';
+      const terms = await file('terms.pdf', 'application/pdf', Buffer.from('%PDF-1.4'));
+      const damaged = await file('damaged.jpg', 'image/jpeg', Buffer.from('not an image'), known);
+      const gone = await file('gone.jpg', 'image/jpeg', null, known);
+      const logo = await file('logo.svg', 'image/svg+xml', Buffer.from(svg));
+      const damagedLogo = await file('damaged.svg', 'image/svg+xml', Buffer.from('not an image'));
+      const photo = await file('photo.jpg', 'image/jpeg', jpeg);
+
+      const regenerated = await startTask(SPACE_B, { kind: 'asset_regen_metadata' });
+
+      expect(regenerated.status).toBe('finished');
+      const messages = regenerated.lines.map(it => it.message);
+      expect(messages).toContain('found 5 images and videos');
+      expect(messages).toContain('2 updated · 2 could not be read · 1 without a file');
+      expect(
+        regenerated.lines
+          .filter(it => it.level === 'warn')
+          .map(it => it.message)
+          .sort(),
+      ).toEqual([
+        `damaged.jpg (${damaged}) could not be read`,
+        `damaged.svg (${damagedLogo}) could not be read`,
+        `gone.jpg (${gone}) has no file`,
+      ]);
+      expect(await metadataOf(photo)).toMatchObject({ type: 'image', format: 'jpg', width: 64, height: 48 });
+      expect(await metadataOf(logo)).toMatchObject({ type: 'image', format: 'svg' });
+      // What was known stays: a file that can't be read says nothing about the image.
+      expect(await metadataOf(damaged)).toEqual(known);
+      expect(await metadataOf(gone)).toEqual(known);
+      expect(await metadataOf(terms)).toBeNull();
+    });
+
+    it('replaces lost metadata', async () => {
       await t.db
         .update(assets)
         .set({ metadata: null })
         .where(and(eq(assets.spaceId, SPACE_A), eq(assets.id, PIC)));
-      const regenerated = await exportTask(SPACE_A, { kind: 'asset_regen_metadata' });
-      // Done: no progress left, the counts in the result.
-      expect(regenerated).toMatchObject({ status: 'finished', counts: { created: 0, updated: 1, unchanged: 0, skipped: 0 } });
+      const regenerated = await startTask(SPACE_A, { kind: 'asset_regen_metadata' });
+      expect(regenerated.status).toBe('finished');
+      expect(regenerated.lines.map(it => it.message)).toContain('1 updated · 0 could not be read · 0 without a file');
       const [pic] = await t.db
         .select()
         .from(assets)
@@ -344,151 +227,50 @@ describe('task worker: exports and imports', () => {
   });
 
   describe('translations', () => {
-    it('exports a .localess.zip with a manifest and JSON Lines, and imports it into another space', async () => {
-      const exported = await exportTask(SPACE_A, { kind: 'translation_export' });
-      expect(exported.file?.name).toMatch(/-translations-\d{4}-\d{2}-\d{2}\.localess\.zip$/);
-      const files = await readZip(await download(SPACE_A, exported.id));
-      expect(JSON.parse(files['manifest.json'].toString())).toMatchObject({
-        format: 'localess',
-        version: 1,
-        kind: 'translation',
-        count: 2,
-        source: { spaceId: SPACE_A, locales: ['en', 'de'] },
-      });
-      expect(
-        files['translations.jsonl']
-          .toString()
-          .trim()
-          .split('\n')
-          .map(line => JSON.parse(line)),
-      ).toEqual([
-        { key: 'farewell', locales: { en: 'Bye' } },
-        { key: 'greeting', locales: { en: 'Hello', de: 'Hallo' }, labels: ['ui'] },
-      ]);
+    const rowsOf = (spaceId: string) => t.db.select().from(translations).where(eq(translations.spaceId, spaceId));
+    const keysOf = async (spaceId: string) => (await rowsOf(spaceId)).map(it => it.key);
+
+    it('imports a key-value JSON file into a locale, creating missing keys and dropping the drafts', async () => {
       await buildDrafts(t, SPACE_B);
-      const imported = await importTask(SPACE_B, 'translation_import', await download(SPACE_A, exported.id));
-      expect(imported).toMatchObject({ status: 'finished', counts: { created: 2, updated: 0, unchanged: 0, skipped: 0 } });
-      expect((await t.db.select().from(translations).where(eq(translations.spaceId, SPACE_B))).map(it => it.key).sort()).toEqual([
-        'farewell',
-        'greeting',
-      ]);
+      expect(await draftSnapshots(t.db, SPACE_B)).not.toEqual([]);
+      expect(await importTask(SPACE_B, { greeting: 'Servus', brandNew: 'Neu' })).toMatchObject({
+        status: 'finished',
+        counts: { created: 1, updated: 1, unchanged: 0, skipped: 0 },
+      });
+      const rows = await rowsOf(SPACE_B);
+      // Only that locale's value: the other one and the labels stay.
+      expect(rows.find(it => it.key === 'greeting')).toMatchObject({ locales: { en: 'Hello', de: 'Servus' }, labels: ['ui'] });
+      expect(rows.find(it => it.key === 'brandNew')).toMatchObject({ locales: { de: 'Neu' } });
       expect(await draftSnapshots(t.db, SPACE_B)).toEqual([]);
       // The same file again changes nothing.
-      expect((await importTask(SPACE_B, 'translation_import', await download(SPACE_A, exported.id))).counts).toMatchObject({
+      expect((await importTask(SPACE_B, { greeting: 'Servus', brandNew: 'Neu' })).counts).toMatchObject({
         created: 0,
         updated: 0,
         unchanged: 2,
       });
     });
 
-    it('an export that fails while reading ends as ERROR, and the server keeps running', async () => {
-      const repository = t.app.get(TranslationTransferRepository);
-      const spy = vi.spyOn(repository, 'findBatch').mockRejectedValue(new Error('connection lost'));
-      const task = await exportTask(SPACE_A, { kind: 'translation_export' });
-      spy.mockRestore();
-      expect(task).toMatchObject({ status: 'error', message: 'connection lost' });
-      // Give a stray rejection a turn to surface (vitest fails the run on one).
-      await new Promise(resolve => setTimeout(resolve, 50));
-    });
-
-    it('updates an existing key: its values merged by locale, its description and labels replaced', async () => {
-      const bytes = await localessZip('translation', [{ key: 'farewell', locales: { de: 'Tschüss' }, description: 'Bye text' }]);
-      expect((await importTask(SPACE_B, 'translation_import', bytes)).counts).toMatchObject({ updated: 1 });
-      const [row] = await t.db
-        .select()
-        .from(translations)
-        .where(and(eq(translations.spaceId, SPACE_B), eq(translations.key, 'farewell')));
-      expect(row).toMatchObject({ locales: { en: 'Bye', de: 'Tschüss' }, description: 'Bye text' });
-    });
-
-    it('imports a key-value JSON file into a locale, creating missing keys', async () => {
-      const edited = Buffer.from(JSON.stringify({ greeting: 'Servus', brandNew: 'Neu' }));
-      expect(await importTask(SPACE_B, 'translation_import', edited, { locale: 'de' })).toMatchObject({
-        status: 'finished',
-        counts: { created: 1, updated: 1, unchanged: 0, skipped: 0 },
-      });
-      const b = await t.db.select().from(translations).where(eq(translations.spaceId, SPACE_B));
-      expect(b.find(it => it.key === 'greeting')?.locales).toEqual({ en: 'Hello', de: 'Servus' });
-      expect(b.find(it => it.key === 'brandNew')).toMatchObject({ locales: { de: 'Neu' } });
-    });
-
-    it("still imports an old .llt.zip, values only for the space's locales, logging the skipped ones", async () => {
-      const bytes = await zipOf({
-        'metadata.json': JSON.stringify({ kind: 'TRANSLATION' }),
-        'translations.json': JSON.stringify([{ id: 'only.fr', type: 'STRING', locales: { en: 'Only', fr: 'Seul', it: 'Solo' } }]),
-      });
-      const task = await importTask(SPACE_B, 'translation_import', bytes);
-      expect(task).toMatchObject({ status: 'finished', counts: { created: 1, skipped: 2 } });
-      const [row] = await t.db
-        .select()
-        .from(translations)
-        .where(and(eq(translations.spaceId, SPACE_B), eq(translations.key, 'only.fr')));
-      expect(row.locales).toEqual({ en: 'Only' });
-      expect((await logs(SPACE_B, task.id)).join('\n')).toMatch(/skipped 2 values of locales not in the space: fr, it/);
-    });
-
     it('refuses to create keys outside the key rule, naming them and writing nothing', async () => {
-      const zip = await localessZip('translation', [
-        { key: 'fine.key', locales: { en: 'Fine' } },
-        { key: 'bad key', locales: { en: 'Bad' } },
-      ]);
-      const task = await importTask(SPACE_B, 'translation_import', zip);
-      expect(task).toMatchObject({
-        status: 'error',
-        message: 'The file has 1 problem.',
-        problems: [{ path: 'translations[1].key', message: 'invalid key' }],
-      });
-      const flat = Buffer.from(JSON.stringify({ 'fine.flat': 'Fine', 'trailing.': 'Bad' }));
-      const flatTask = await importTask(SPACE_B, 'translation_import', flat, { locale: 'de' });
-      expect(flatTask).toMatchObject({
+      expect(await importTask(SPACE_B, { 'fine.flat': 'Fine', 'trailing.': 'Bad' })).toMatchObject({
         status: 'error',
         message: 'The file has 1 problem.',
         problems: [{ path: 'trailing.', message: 'invalid key' }],
       });
-      const keys = (await t.db.select().from(translations).where(eq(translations.spaceId, SPACE_B))).map(it => it.key);
-      expect(keys).not.toContain('fine.key');
-      expect(keys).not.toContain('fine.flat');
-    });
-
-    it('an invalid key on the last of 10,000 lines writes nothing and names the line', async () => {
-      const lines: object[] = Array.from({ length: 9999 }, (_, i) => ({ key: `bulk.k${i}`, locales: { en: `v${i}` } }));
-      lines.push({ key: 'bad key', locales: { en: 'x' } });
-      const task = await importTask(SPACE_B, 'translation_import', await localessZip('translation', lines));
-      expect(task).toMatchObject({ status: 'error', problems: [{ path: 'translations[9999].key', message: 'invalid key' }] });
-      const keys = (await t.db.select().from(translations).where(eq(translations.spaceId, SPACE_B))).map(it => it.key);
-      expect(keys.some(key => key.startsWith('bulk.'))).toBe(false);
-    });
-
-    it('refuses a key that is twice in the file, naming the second line', async () => {
-      const bytes = await localessZip('translation', [
-        { key: 'dup.key', locales: { en: 'One' } },
-        { key: 'dup.other', locales: { en: 'x' } },
-        { key: 'dup.key', locales: { en: 'Two' } },
-      ]);
-      const task = await importTask(SPACE_B, 'translation_import', bytes);
-      expect(task).toMatchObject({ status: 'error', problems: [{ path: 'translations[2].key', message: 'duplicate key' }] });
-      const keys = (await t.db.select().from(translations).where(eq(translations.spaceId, SPACE_B))).map(it => it.key);
-      expect(keys).not.toContain('dup.key');
+      expect(await keysOf(SPACE_B)).not.toContain('fine.flat');
     });
 
     it('a file with 150 problems lists the first 100 of them', async () => {
-      const lines = Array.from({ length: 150 }, (_, i) => ({ key: `bad key ${i}`, locales: { en: 'x' } }));
-      const task = await importTask(SPACE_B, 'translation_import', await localessZip('translation', lines));
+      const task = await importTask(SPACE_B, Object.fromEntries(Array.from({ length: 150 }, (_, i) => [`bad key ${i}`, 'x'])));
       expect(task.status).toBe('error');
       expect(task.message).toBe('The file has 150 problems; the first 100 are listed.');
-      expect(task.problems).toHaveLength(100);
-    });
-
-    it('lists a line that is not a translation as a problem', async () => {
-      const task = await importTask(SPACE_B, 'translation_import', await localessZip('translation', [{ key: 'ok.x', locales: 'nope' }]));
-      expect(task).toMatchObject({ status: 'error', problems: [{ path: 'translations[0].locales' }] });
+      expect(task.lines.filter(it => it.level === 'warn')).toHaveLength(100);
     });
 
     it('keeps a value another user saves in another locale while the import runs', async () => {
       await t.db.insert(translations).values({ id: newUuid(), spaceId: SPACE_B, key: 'race.key', locales: { en: 'Old' } });
       const repository = t.app.get(TranslationTransferRepository);
-      const original = repository.insertBatch.bind(repository);
-      const spy = vi.spyOn(repository, 'insertBatch').mockImplementation(async (...args) => {
+      const original = repository.applyImport.bind(repository);
+      const spy = vi.spyOn(repository, 'applyImport').mockImplementation(async (...args) => {
         // Saved from the editor between the import's read and its write.
         await t.db
           .update(translations)
@@ -496,48 +278,37 @@ describe('task worker: exports and imports', () => {
           .where(and(eq(translations.spaceId, SPACE_B), eq(translations.key, 'race.key')));
         return original(...args);
       });
-      const task = await importTask(
-        SPACE_B,
-        'translation_import',
-        await localessZip('translation', [{ key: 'race.key', locales: { en: 'New' } }]),
-      );
+      const task = await importTask(SPACE_B, { 'race.key': 'New' }, 'en');
       spy.mockRestore();
       expect(task.status).toBe('finished');
-      const [row] = await t.db
-        .select()
-        .from(translations)
-        .where(and(eq(translations.spaceId, SPACE_B), eq(translations.key, 'race.key')));
-      expect(row.locales).toEqual({ en: 'New', de: 'Gleichzeitig' });
+      expect((await rowsOf(SPACE_B)).find(it => it.key === 'race.key')?.locales).toEqual({ en: 'New', de: 'Gleichzeitig' });
     });
 
     it('a failure while writing leaves nothing behind', async () => {
       const repository = t.app.get(TranslationTransferRepository);
-      const original = repository.insertBatch.bind(repository);
-      let calls = 0;
-      const spy = vi.spyOn(repository, 'insertBatch').mockImplementation(async (...args) => {
-        if (++calls === 2) throw new Error('disk full');
+      const original = repository.applyImport.bind(repository);
+      // The last key was created meanwhile: its insert breaks the unique key, after every other write.
+      const spy = vi.spyOn(repository, 'applyImport').mockImplementation(async (...args) => {
+        await t.db.insert(translations).values({ id: newUuid(), spaceId: SPACE_B, key: 'half.last', locales: { en: 'Theirs' } });
         return original(...args);
       });
-      const lines = Array.from({ length: 1200 }, (_, i) => ({ key: `half.k${i}`, locales: { en: 'x' } }));
-      const task = await importTask(SPACE_B, 'translation_import', await localessZip('translation', lines));
+      const task = await importTask(SPACE_B, { 'half.first': 'x', 'half.last': 'x' });
       spy.mockRestore();
-      expect(task).toMatchObject({ status: 'error', message: 'disk full' });
-      const keys = (await t.db.select().from(translations).where(eq(translations.spaceId, SPACE_B))).map(it => it.key);
-      expect(keys.some(key => key.startsWith('half.'))).toBe(false);
+      expect(task.status).toBe('error');
+      const rows = await rowsOf(SPACE_B);
+      expect(rows.some(it => it.key === 'half.first')).toBe(false);
+      expect(rows.find(it => it.key === 'half.last')?.locales).toEqual({ en: 'Theirs' });
     });
 
-    it('refuses a key-value file that is not a JSON object of strings', async () => {
-      expect(await importTask(SPACE_B, 'translation_import', Buffer.from('{not json'), { locale: 'de' })).toMatchObject({
+    it('refuses a file that is not a JSON object of strings', async () => {
+      expect(await importTask(SPACE_B, Buffer.from('{not json'))).toMatchObject({
         status: 'error',
         message: 'It is not a JSON file of keys and values.',
       });
-      expect(await importTask(SPACE_B, 'translation_import', Buffer.from(JSON.stringify({ a: 1 })), { locale: 'de' })).toMatchObject({
-        status: 'error',
-        problems: [{ path: 'a' }],
-      });
+      expect(await importTask(SPACE_B, { a: 1 })).toMatchObject({ status: 'error', problems: [{ path: 'a' }] });
     });
 
-    it('checks the upload: the extension for its format, at most 50 MB of JSON', async () => {
+    it('checks the upload: its fields, a .json file, at most 50 MB', async () => {
       const post = async (fields: Record<string, string>, filename: string, bytes: Buffer) => {
         const body = multipart(fields, { filename, bytes });
         return t.request({
@@ -547,71 +318,27 @@ describe('task worker: exports and imports', () => {
           payload: body.payload,
         });
       };
-      const wrong = await post({ kind: 'translation_import', type: 'translation-json-flat', locale: 'de' }, 'de.zip', Buffer.from('{}'));
+      const fields = { kind: 'translation_import', type: 'translation-json-flat', locale: 'de' };
+      const wrong = await post(fields, 'de.zip', Buffer.from('{}'));
       expect(wrong.statusCode).toBe(400);
       expect(wrong.json().message).toMatch(/\.json/);
-      expect((await post({ kind: 'translation_import', type: 'translation-full' }, 'all.json', Buffer.from('{}'))).statusCode).toBe(400);
-      expect((await post({ kind: 'schema_import' }, 'schemas.llt.zip', Buffer.from('PK'))).statusCode).toBe(400);
-      // The fields must agree with each other.
-      expect((await post({ kind: 'translation_import' }, 'old.llt.zip', Buffer.from('PK'))).statusCode).toBe(400);
-      expect((await post({ kind: 'translation_import', type: 'translation-json-flat' }, 'de.json', Buffer.from('{}'))).statusCode).toBe(
-        400,
-      );
-      expect(
-        (await post({ kind: 'translation_import', type: 'translation-full', locale: 'de' }, 'a.localess.zip', Buffer.from('PK')))
-          .statusCode,
-      ).toBe(400);
-      const old = await post({ kind: 'translation_import', type: 'translation-full' }, 'old.llt.zip', Buffer.from('PK'));
-      expect(old.statusCode).toBe(201);
-      expect(old.json()).toMatchObject({ params: { type: 'translation-full' }, file: { name: 'old.llt.zip' } });
-      const flat = await post(
-        { kind: 'translation_import', type: 'translation-json-flat', locale: 'de' },
-        '../My File (1).json',
-        Buffer.from('{}'),
-      );
+      expect((await post({ kind: fields.kind }, 'de.json', Buffer.from('{}'))).statusCode).toBe(400);
+      expect((await post({ kind: fields.kind, type: fields.type }, 'de.json', Buffer.from('{}'))).statusCode).toBe(400);
+      const flat = await post(fields, '../My File (1).json', Buffer.from('{}'));
       expect(flat.json()).toMatchObject({ params: { type: 'translation-json-flat', locale: 'de' }, file: { name: 'My-File-1-.json' } });
       // Stored under its sanitised name.
       expect(
         await t.app.get<StorageDriver>(STORAGE_DRIVER).stat(`spaces/${SPACE_B}/tasks/${flat.json().id}/My-File-1-.json`),
       ).toBeDefined();
-      const tooLarge = await post(
-        { kind: 'translation_import', type: 'translation-json-flat', locale: 'de' },
-        'de.json',
-        Buffer.alloc(50 * 1024 * 1024 + 1, ' '),
-      );
-      expect(tooLarge.statusCode).toBe(413);
+      expect((await post(fields, 'de.json', Buffer.alloc(50 * 1024 * 1024 + 1, ' '))).statusCode).toBe(413);
       await t.app.get(TaskWorker).whenIdle();
     });
 
-    it('refuses a single-locale import into a locale the space does not have', async () => {
-      const task = await importTask(SPACE_B, 'translation_import', Buffer.from(JSON.stringify({ greeting: 'Salut' })), { locale: 'fr' });
-      expect(task).toMatchObject({ status: 'error', message: 'Locale fr is not in the space locales.' });
-    });
-  });
-
-  describe('bad files', () => {
-    it('reports the wrong kind of export', async () => {
-      expect(await importTask(SPACE_B, 'translation_import', await localessZip('schema', []))).toMatchObject({
+    it('refuses an import into a locale the space does not have', async () => {
+      expect(await importTask(SPACE_B, { greeting: 'Salut' }, 'fr')).toMatchObject({
         status: 'error',
-        message: 'This is a Schemas export.',
+        message: 'Locale fr is not in the space locales.',
       });
-    });
-
-    it('reports files that are not archives', async () => {
-      expect(await importTask(SPACE_B, 'translation_import', Buffer.from('not a zip'))).toMatchObject({
-        status: 'error',
-        message: 'It is not a Localess export file.',
-      });
-    });
-
-    it('reports invalid data as problems by line, without writing anything', async () => {
-      const count = async () => (await t.db.select().from(schemas).where(eq(schemas.spaceId, SPACE_B))).length;
-      const before = await count();
-      const task = await importTask(SPACE_B, 'schema_import', await localessZip('schema', [{ name: 'xx', type: 'NOPE' }]));
-      expect(task.status).toBe('error');
-      expect(task.message).toMatch(/^The file has \d+ problems?\.$/);
-      expect(task.problems[0].path).toMatch(/^schemas\[0\]/);
-      expect(await count()).toBe(before);
     });
   });
 });
@@ -644,8 +371,8 @@ describe('task worker: queue', () => {
 
   it('hands each task to exactly one claimant, oldest first', async () => {
     await t.db.insert(tasks).values([
-      { id: Q.older, spaceId: SPACE_S, kind: 'schema_export', status: 'queued', createdAt: new Date('2026-01-01') },
-      { id: Q.newer, spaceId: SPACE_T, kind: 'schema_export', status: 'queued', createdAt: new Date('2026-01-02') },
+      { id: Q.older, spaceId: SPACE_S, kind: 'asset_regen_metadata', status: 'queued', createdAt: new Date('2026-01-01') },
+      { id: Q.newer, spaceId: SPACE_T, kind: 'asset_regen_metadata', status: 'queued', createdAt: new Date('2026-01-02') },
     ]);
     const worker = t.app.get(TaskWorker);
     const claims = await Promise.all([worker.claim(), worker.claim(), worker.claim()]);
@@ -658,9 +385,9 @@ describe('task worker: queue', () => {
 
   it('never claims a second task of a space while one runs; another space goes ahead', async () => {
     await t.db.insert(tasks).values([
-      { id: newUuid(), spaceId: SPACE_S, kind: 'schema_export', status: 'in_progress', lockedBy: 'other', heartbeatAt: new Date() },
-      { id: newUuid(), spaceId: SPACE_S, kind: 'schema_export', status: 'queued', createdAt: new Date('2026-01-01') },
-      { id: newUuid(), spaceId: SPACE_T, kind: 'schema_export', status: 'queued', createdAt: new Date('2026-01-02') },
+      { id: newUuid(), spaceId: SPACE_S, kind: 'asset_regen_metadata', status: 'in_progress', lockedBy: 'other', heartbeatAt: new Date() },
+      { id: newUuid(), spaceId: SPACE_S, kind: 'asset_regen_metadata', status: 'queued', createdAt: new Date('2026-01-01') },
+      { id: newUuid(), spaceId: SPACE_T, kind: 'asset_regen_metadata', status: 'queued', createdAt: new Date('2026-01-02') },
     ]);
     const worker = t.app.get(TaskWorker);
     expect((await worker.claim())?.spaceId).toBe(SPACE_T);
@@ -670,8 +397,8 @@ describe('task worker: queue', () => {
 
   it('two simultaneous claimants of one space: one gets a task, the other nothing', async () => {
     await t.db.insert(tasks).values([
-      { id: newUuid(), spaceId: SPACE_U, kind: 'schema_export', status: 'queued', createdAt: new Date('2026-01-01') },
-      { id: newUuid(), spaceId: SPACE_U, kind: 'schema_export', status: 'queued', createdAt: new Date('2026-01-02') },
+      { id: newUuid(), spaceId: SPACE_U, kind: 'asset_regen_metadata', status: 'queued', createdAt: new Date('2026-01-01') },
+      { id: newUuid(), spaceId: SPACE_U, kind: 'asset_regen_metadata', status: 'queued', createdAt: new Date('2026-01-02') },
     ]);
     const worker = t.app.get(TaskWorker);
     const claims = await Promise.all([worker.claim(), worker.claim()]);
@@ -686,7 +413,7 @@ describe('task worker: queue', () => {
       {
         id: gone,
         spaceId: SPACE_T,
-        kind: 'schema_export',
+        kind: 'asset_regen_metadata',
         status: 'in_progress',
         lockedBy: 'gone',
         heartbeatAt: new Date(Date.now() - 6 * 60_000),
@@ -694,7 +421,7 @@ describe('task worker: queue', () => {
       {
         id: alive,
         spaceId: SPACE_U,
-        kind: 'schema_export',
+        kind: 'asset_regen_metadata',
         status: 'in_progress',
         lockedBy: 'alive',
         heartbeatAt: new Date(Date.now() - 6 * 60_000),
@@ -713,12 +440,12 @@ describe('task worker: queue', () => {
       {
         id: Q.stuck,
         spaceId: SPACE_S,
-        kind: 'schema_import',
+        kind: 'asset_regen_metadata',
         status: 'in_progress',
         lockedBy: 'gone',
         heartbeatAt: new Date(Date.now() - STALE_AFTER_MS - 1000),
       },
-      { id: Q.running, spaceId: SPACE_V, kind: 'schema_import', status: 'in_progress', lockedBy: 'alive', heartbeatAt: new Date() },
+      { id: Q.running, spaceId: SPACE_V, kind: 'asset_regen_metadata', status: 'in_progress', lockedBy: 'alive', heartbeatAt: new Date() },
     ]);
     await t.app.get(TaskWorker).failStale();
     const [stuck] = await t.db.select().from(tasks).where(eq(tasks.id, Q.stuck));
@@ -733,7 +460,7 @@ describe('task worker: queue', () => {
   it('a claimed task has started_at and a heartbeat; a finished one finished_at and no lock', async () => {
     await clear();
     const id = newUuid();
-    await t.db.insert(tasks).values({ id, spaceId: SPACE_V, kind: 'schema_export', status: 'queued' });
+    await t.db.insert(tasks).values({ id, spaceId: SPACE_V, kind: 'asset_regen_metadata', status: 'queued' });
     const worker = t.app.get(TaskWorker);
     const claimed = await worker.claim();
     expect(claimed).toMatchObject({ id, status: 'in_progress', lockedBy: worker.workerId });

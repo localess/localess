@@ -3,8 +3,7 @@
 </hlm-dialog-header>
 <form [formGroup]="form" class="flex flex-col gap-4">
   <p class="text-muted-foreground text-sm">
-    A Localess file adds and updates every key it holds. A key-value JSON fills one locale. Keys the space doesn't have are added; nothing
-    is deleted.
+    A <code>{{ '{' }} "key": "value" {{ '}' }}</code> JSON file fills one locale. Keys the space doesn't have are added; nothing is deleted.
   </p>
   <div class="flex flex-col gap-2">
     <button hlmBtn type="button" variant="outline" (click)="fileInput.click()">
@@ -15,35 +14,33 @@
       <p class="text-muted-foreground text-sm">{{ fileName }}</p>
     }
     @if (fileWrong) {
-      <p class="text-destructive text-sm">Expected a Localess file (*.localess.zip, *.llt.zip) or a key-value JSON (*.json).</p>
+      <p class="text-destructive text-sm">Expected a key-value JSON file (*.json).</p>
     }
   </div>
 
-  @if (isJson()) {
-    <div hlmField>
-      <label hlmFieldLabel for="locale-trigger">Locale</label>
-      <hlm-select id="locale" formControlName="locale" [itemToString]="localeItemToString">
-        <hlm-select-trigger class="w-full" buttonId="locale-trigger">
-          <hlm-select-placeholder>Select locale...</hlm-select-placeholder>
-          <ng-template hlmSelectValueTemplate let-value>
-            <div class="flex items-center">
-              <ll-locale-icon class="mr-2" [locale]="value" />
-              {{ localeItemToString(value) }}
-            </div>
-          </ng-template>
-        </hlm-select-trigger>
-        <hlm-select-content *hlmSelectPortal>
-          @for (locale of context.locales; track locale.id) {
-            <hlm-select-item [value]="locale.id">
-              <ll-locale-icon class="mr-2" [locale]="locale.id" />
-              {{ locale.name }}
-            </hlm-select-item>
-          }
-        </hlm-select-content>
-      </hlm-select>
-      <hlm-field-description>The locale the file's values go into.</hlm-field-description>
-    </div>
-  }
+  <div hlmField>
+    <label hlmFieldLabel for="locale-trigger">Locale</label>
+    <hlm-select id="locale" formControlName="locale" [itemToString]="localeItemToString">
+      <hlm-select-trigger class="w-full" buttonId="locale-trigger">
+        <hlm-select-placeholder>Select locale...</hlm-select-placeholder>
+        <ng-template hlmSelectValueTemplate let-value>
+          <div class="flex items-center">
+            <ll-locale-icon class="mr-2" [locale]="value" />
+            {{ localeItemToString(value) }}
+          </div>
+        </ng-template>
+      </hlm-select-trigger>
+      <hlm-select-content *hlmSelectPortal>
+        @for (locale of context.locales; track locale.id) {
+          <hlm-select-item [value]="locale.id">
+            <ll-locale-icon class="mr-2" [locale]="locale.id" />
+            {{ locale.name }}
+          </hlm-select-item>
+        }
+      </hlm-select-content>
+    </hlm-select>
+    <hlm-field-description>The locale the file's values go into.</hlm-field-description>
+  </div>
 </form>
 <hlm-dialog-footer>
   <button hlmBtn variant="outline" hlmDialogClose>Cancel</button>
@@ -52,4 +49,4 @@
     Import
   </button>
 </hlm-dialog-footer>
-<input hidden type="file" [accept]="fileAccept" #fileInput (change)="onFileChange($event)" />
+<input hidden type="file" accept=".json" #fileInput (change)="onFileChange($event)" />

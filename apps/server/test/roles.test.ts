@@ -85,7 +85,6 @@ describe('app API: roles', () => {
     const developers = holders(['admin', 'space_admin', 'developer']);
     expect(await allowed((client, i) => client.post(`${base}/schemas`, { name: `schema${i}`, type: 'root' }))).toEqual(developers);
     expect(await allowed(client => client.get(`${base}/translations/export/en`))).toEqual(developers);
-    expect(await allowed(client => client.post(`${base}/tasks`, { kind: 'translation_export' }))).toEqual(developers);
   });
 
   it('SPACE_ADMINS change Space Settings, tokens, webhooks and members, and delete every translation', async () => {

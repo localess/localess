@@ -57,7 +57,7 @@ Thank you for considering sponsoring us on GitHub!
 - Low code platform.
 - Publish your changes with instant application.
 - CDN-ready public API (versioned URLs and `Cache-Control` headers, so any CDN or caching proxy can serve it).
-- Easy way to migrate or back data with Import / Export feature.
+- Import and export a language of your translations as JSON; keep schemas and translations in your repository with the CLI.
 - User Management with roles; email + password sign-in.
 - Integration via API with any kind of application and language.
 
@@ -151,7 +151,7 @@ flowchart LR
       ui["Admin UI"]
       api["CDN API<br/>/api/cdn/v1"]
       app["App API + Auth<br/>/api/app, /api/auth"]
-      worker["Task worker<br/>(exports, imports)"]
+      worker["Task worker<br/>(imports, Translate Locale)"]
     end
     postgres[("PostgreSQL")]
     files[("File storage")]

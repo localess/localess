@@ -15,7 +15,7 @@ default `3000`) it serves:
 | `/api/auth/**`, `/api/app/**` | Session login and the API the admin UI uses |
 | `/api/health` | Liveness probe — `{"status":"ok"}` when the database answers |
 
-The process also runs the background task worker (exports, imports, asset metadata regeneration).
+The process also runs the background task worker (translation imports, Translate Locale, asset metadata regeneration).
 
 It needs two kinds of state:
 

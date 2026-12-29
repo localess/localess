@@ -480,7 +480,8 @@ export class AssetsComponent {
       .open<ConfirmationDialogResult, ConfirmationDialogContext>(ConfirmationDialogComponent, {
         context: {
           title: 'Regenerate Metadata',
-          content: `Are you sure about regenerating assets metadata? It is a long running job, it may take from few minutes till one hour.`,
+          content:
+            'Reads the size, format, duration and transparency of every image and video again. An asset without an alt text gets the caption in its file, if there is one. This runs in the background, so you can keep working.',
         },
         contentClass: CONFIRMATION_DIALOG_CONTENT_CLASS,
       })

@@ -23,7 +23,7 @@ const HEARTBEAT_MS = 60_000;
 export const STALE_AFTER_MS = 5 * 60_000;
 
 /**
- * Runs export/import tasks (was the `task-oncreate` Firestore trigger). A task row is the queue item:
+ * Runs the background tasks (was the `task-oncreate` Firestore trigger). A task row is the queue item:
  * claimed atomically with `FOR UPDATE SKIP LOCKED`, so with several instances each task runs exactly
  * once. Woken by `tasks` change events, with a poll as fallback. Up to `LOCALESS_TASK_CONCURRENCY` tasks at once per
  * instance (one slot each), never two of one space (the claim skips a space with a task in progress).

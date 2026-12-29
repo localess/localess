@@ -7,7 +7,7 @@ import { Page, Task, TaskCreate, TaskImportCreate, TaskKind, TaskProgress, Trans
 import { filter, map, Observable, of } from 'rxjs';
 
 /**
- * Export/import tasks of a space (`/api/app/spaces/:spaceId/tasks`, the server's `TaskController`); reads are live.
+ * Background tasks of a space (`/api/app/spaces/:spaceId/tasks`, the server's `TaskController`); reads are live.
  * Their logs: `TaskLogService`.
  */
 @Injectable({ providedIn: 'root' })
@@ -44,7 +44,7 @@ export class TaskService {
     return this.http.post<Task>(this.base(spaceId), body);
   }
 
-  /** An import: the fields and the file, multipart; the `create<Kind>Import` methods below fill the fields. */
+  /** An import: the fields and the file, multipart; `createTranslationImport` below fills the fields. */
   createImport(spaceId: string, fields: TaskImportCreate, file: File): Observable<Task> {
     return this.http.post<Task>(`${this.base(spaceId)}/import`, multipartForm(fields, file));
   }
@@ -53,26 +53,9 @@ export class TaskService {
     return this.create(spaceId, { kind: TaskKind.ASSET_REGEN_METADATA });
   }
 
-  createSchemaExport(spaceId: string): Observable<Task> {
-    return this.create(spaceId, { kind: TaskKind.SCHEMA_EXPORT });
-  }
-
-  /** A `.localess.zip` (or an old `.lls.zip`). */
-  createSchemaImport(spaceId: string, file: File): Observable<Task> {
-    return this.createImport(spaceId, { kind: TaskKind.SCHEMA_IMPORT }, file);
-  }
-
-  /** Every key as a `.localess.zip` (one locale as key-value JSON is a direct download: `TranslationService`). */
-  createTranslationExport(spaceId: string): Observable<Task> {
-    return this.create(spaceId, { kind: TaskKind.TRANSLATION_EXPORT });
-  }
-
-  /** With a locale the file is a key-value JSON of that locale; otherwise a `.localess.zip` (or an old `.llt.zip`). */
-  createTranslationImport(spaceId: string, file: File, locale?: string): Observable<Task> {
-    const fields: TaskImportCreate = locale
-      ? { kind: TaskKind.TRANSLATION_IMPORT, type: 'translation-json-flat', locale }
-      : { kind: TaskKind.TRANSLATION_IMPORT, type: 'translation-full' };
-    return this.createImport(spaceId, fields, file);
+  /** A key-value JSON file, its values going into `locale`. */
+  createTranslationImport(spaceId: string, file: File, locale: string): Observable<Task> {
+    return this.createImport(spaceId, { kind: TaskKind.TRANSLATION_IMPORT, type: 'translation-json-flat', locale }, file);
   }
 
   /** Machine-translates a locale into another, as a task. */

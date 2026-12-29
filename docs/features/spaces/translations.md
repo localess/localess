@@ -6,7 +6,7 @@
 ## Purpose
 
 Manage all localisation keys for a space. Supports creating, editing, and publishing translations across multiple locales. Includes
-AI-powered translation, import/export, and tree or list view.
+AI-powered translation, import and export of one locale as key-value JSON, and tree or list view.
 
 ## Route
 
@@ -22,8 +22,8 @@ apps/web/src/app/features/spaces/translations/
   add-dialog/                            ← create new translation key
   edit-dialog/                           ← edit key metadata
   edit-id-dialog/                        ← rename a key's ID
-  export-dialog/                         ← all translations (a task) or one locale as key-value JSON (a direct download)
-  import-dialog/                         ← a .localess.zip / .llt.zip, or a key-value .json with its locale (a task)
+  export-dialog/                         ← one locale as key-value JSON (a direct download)
+  import-dialog/                         ← a key-value .json and its locale (a task)
   shared/components/
     translation-string-view/ translation-string-edit/  ← value view and editor (translations are plain text)
     translation-detail/                  ← per-key detail panel, locale editing, keyboard navigation
@@ -49,7 +49,7 @@ locales of the selected space.
 
 **Key behaviour:**
 
-- The action bar starts with `ll-active-tasks` for Translation Import, Translation Export and Translate Locale: while one is queued or running, everyone on the screen sees it, its progress and what it may overwrite (see [Tasks → Active tasks on a screen](tasks.md#active-tasks-on-a-screen)). Nothing is blocked.
+- The action bar starts with `ll-active-tasks` for Translation Import and Translate Locale: while one is queued or running, everyone on the screen sees it, its progress and what it may overwrite (see [Tasks → Active tasks on a screen](tasks.md#active-tasks-on-a-screen)). Nothing is blocked.
 
 - Keys come from the server, never all at once (see [Pagination](../../server/pagination.md#translations-a-paged-list-and-a-tree-read-by-level)): the **list** view loads as you scroll (`TranslationPages`: the first 50 keys, then 50 more each time the end marker of the virtual list comes into view, `llInView`; no paginator, a count line under the list) and starts at the top on a new filter; the **tree** view reads one level at a time (`TranslationTree`, `GET …/translations/nodes`), its "Load more" row loading by itself when scrolled into view, opening every group of a filter with at most 200 matches. After a `translations` change event both read again what they show, in place
 - `ngOnInit()` — loads the labels for the filter (`findLabels`); the selected translation is read by id (`findOne`, live), so an edit elsewhere shows at once
@@ -58,8 +58,8 @@ locales of the selected space.
 - Add and rename dialogs ask the server whether a key is taken (`isKeyTaken`: `?key=` in any letter case), so they work in a space of any size
 - Inline editing — clicking a row opens `TranslationDetailComponent` (see below) for the key
 - `publish()` — publishes all translations (`POST /api/app/spaces/:s/translations/publish`), which writes one published `translation_snapshots` row per locale (see [Publish Flow](../../publish-flow.md))
-- `openImportDialog()` — developers and up: the file only (a key-value `.json` also asks its locale, preselected from the file name, `de.json` → German) → a `translation_import` task, shown in the action bar (`ll-active-tasks`) while it runs, a toast when it ends ([Tasks](tasks.md)). Missing keys are added, existing ones updated; nothing is deleted; all or nothing
-- `openExportDialog()` — developers and up: **All translations** → a `translation_export` task (`.localess.zip`), shown in the action bar (`ll-active-tasks`) while it runs, a toast when it ends ([Tasks](tasks.md)), its toast offering **Download**; **One locale** → downloads `{ key: value }` of the draft values at once (`TranslationService.exportLocaleUrl()`, `GET …/translations/export/:locale`), no task
+- `openImportDialog()` — developers and up: a key-value `.json` and its locale (preselected from the file name, `de.json` → German; one already chosen stays) → a `translation_import` task, shown in the action bar (`ll-active-tasks`) while it runs, a toast when it ends ([Tasks](tasks.md)). Missing keys are added, existing ones updated; nothing is deleted; all or nothing
+- `openExportDialog()` — developers and up: asks the locale, then downloads `{ key: value }` of the draft values at once (`TranslationService.exportLocaleUrl()`, `GET …/translations/export/:locale`), no task
 - `openTranslateLocaleDialog()` — opens the shared `TranslateLocaleDialogComponent` in `save` mode (it says every key is translated and saved at once, the button reads **Translate and Save**, and ticking Overwrite warns that it cannot be undone; source preselected as the space default locale, target as the locale the list shows) → a `translation_translate` task (`TaskService.createTranslationTranslate()`), shown in the action bar (`ll-active-tasks`) while it runs, a toast when it ends ([Tasks](tasks.md)); editors may start it
 - Layout toggle: **list** (flat) ↔ **tree** (hierarchical), persisted in `LocalSettingsStore.translationLayout`
 
@@ -95,10 +95,10 @@ users, are gone; the Firebase import keeps such a value as the text it was store
 - **Key rule** (`TRANSLATION_KEY_PATTERN`, `isTranslationKey` in `@localess/shared`): a letter first, then letters,
   digits, `-`, `_` or `.`, ending in a letter or digit, 2 to 150 characters. The add and rename dialogs use it, and
   the server checks it wherever a key is created or renamed: the App API (400), the Management API's
-  `translations/:locale/create` (400 naming the keys) and the import tasks (error naming the keys, nothing written). Existing keys are updated
+  `translations/:locale/create` (400 naming the keys) and the import task (error naming the keys, nothing written). Existing keys are updated
   whatever their form, so keys imported from Firebase keep working.
 - **Value limit** (`TRANSLATION_VALUE_MAX_LENGTH`): 10,000 characters per locale, on every write (App API, CLI push,
-  import files) and in the editor.
+  the import file) and in the editor.
 
 ## Dialogs
 
@@ -107,8 +107,8 @@ users, are gone; the Firebase import keeps such a value as the text it was store
 | `AddDialogComponent`             | Create a new translation key (Key, value, labels, description, optional client-side auto-translate to other locales)                                                  |
 | `EditDialogComponent`            | Edit key metadata (labels, description)                                                                                                                               |
 | `EditIdDialogComponent`          | Rename a translation key (`PUT …/:id/key`, addressed by the UUID `id`)                                                                                                 |
-| `ExportDialogComponent`          | All translations (a task) or one locale as key-value JSON                                                                                                                                   |
-| `ImportDialogComponent`          | Pick a file (and a locale for a .json) → an import task                                                                                                                            |
+| `ExportDialogComponent`          | Pick a locale → download it as key-value JSON |
+| `ImportDialogComponent`          | Pick a key-value `.json` and its locale → an import task |
 | `TranslateLocaleDialogComponent` | Bulk AI-translate to a target locale — shared/global component (`apps/web/src/app/shared/components/translate-locale-dialog/`), also used by Contents' `EditDocumentComponent` |
 | `ConfirmationDialogComponent`    | Delete confirmation                                                                                                                                                   |
 
@@ -117,7 +117,7 @@ users, are gone; the Firebase import keeps such a value as the text it was store
 | Service               | Purpose                                                                                                  |
 | --------------------- | -------------------------------------------------------------------------------------------------------- |
 | `TranslationService`  | CRUD + publish + the key-value export URL via `/api/app/spaces/:s/translations` (reads are live)                 |
-| `TaskService`         | Create import, export and translate-locale tasks                                                                               |
+| `TaskService`         | Create import and translate-locale tasks                                                                               |
 | `SpaceTokenService`   | Retrieve API token for CDN preview links (`temporaryToken()`: a new one for each link, for an hour; the More menu's Draft / Published JSON items: editors and up) |
 | `TranslateService`    | AI translation via `POST /api/app/spaces/:spaceId/translate` (`translate()` single, `translateBatch()` batch)            |
 | `NotificationService` | Toast feedback                                                                                           |
@@ -135,8 +135,7 @@ a change event in the same transaction (see [Publish Flow](../../publish-flow.md
 The server writes translation values only for the space's locales (`Not in space locales: …`, 400): creating a key with a
 `locales` map, `PUT …/translations/:translationId/locales/:localeId` with a value, and Translate Locale (source and target). Removing a value
 (an empty string) is allowed for any locale, so values left behind by a removed locale can be cleared. v1 push already refused
-other locales. The import task skips other locales' values and logs how many, and refuses a single-locale import into a
-locale the space does not have.
+other locales. The import task refuses a locale the space does not have.
 
 ## Auto-Translate on Create
 

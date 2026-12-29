@@ -56,7 +56,7 @@ describe('TaskNotifierService', () => {
       providers: [
         { provide: ChangeEventsService, useValue: { changes } },
         { provide: TabPresenceService, useValue: { setBusy } },
-        { provide: TaskService, useValue: { findOne, downloadUrl: () => of('/url') } },
+        { provide: TaskService, useValue: { findOne } },
         { provide: NotificationService, useValue: { success, error, info } },
         { provide: UserStore, useValue: { id: signal('me'), activeUserId } },
         { provide: SpaceStore, useValue: { selectedSpaceId } },
@@ -76,7 +76,10 @@ describe('TaskNotifierService', () => {
     update();
     update();
     expect(success).toHaveBeenCalledTimes(1);
-    expect(success.mock.calls[0][0]).toBe('Translation Import finished');
+    expect(success.mock.calls[0]).toEqual([
+      'Translation Import finished',
+      { action: { type: 'route', label: 'View', link: '/features/spaces/s1/tasks/t1' } },
+    ]);
   });
 
   it("stays quiet about another user's task, and about one still running", () => {
@@ -91,15 +94,8 @@ describe('TaskNotifierService', () => {
 
   it('says a task the user just started has started', () => {
     const { notifier, info } = setup();
-    notifier.watch('s1', task({ kind: TaskKind.TRANSLATION_EXPORT }));
-    expect(info).toHaveBeenCalledWith('Translation Export started');
-  });
-
-  it('offers to download an export that finished', () => {
-    const { success } = setup();
-    current = task({ kind: TaskKind.TRANSLATION_EXPORT, file: { name: 'translations.localess.zip', size: 1 } });
-    update();
-    expect(success.mock.calls[0]).toEqual(['Translation Export finished', { action: expect.objectContaining({ label: 'Download' }) }]);
+    notifier.watch('s1', task({ kind: TaskKind.TRANSLATION_TRANSLATE }));
+    expect(info).toHaveBeenCalledWith('Translate Locale started');
   });
 
   it('reads a task the user may not see once, not on every update', () => {
@@ -131,8 +127,8 @@ describe('TaskNotifierService', () => {
     const { notifier } = setup();
     expect(notifier.active()).toBeUndefined();
 
-    notifier.watch('s1', task({ kind: TaskKind.TRANSLATION_EXPORT }));
-    expect(notifier.active()).toEqual({ count: 1, label: 'Translation Export', percent: undefined });
+    notifier.watch('s1', task({ kind: TaskKind.TRANSLATION_TRANSLATE }));
+    expect(notifier.active()).toEqual({ count: 1, label: 'Translate Locale', percent: undefined });
 
     streams
       .get('s1')!
@@ -140,12 +136,12 @@ describe('TaskNotifierService', () => {
     streams
       .get('s1')!
       .next({ spaceId: 's1', entity: 'tasks', id: 'other', op: 'progress', progress: { step: 'translations', done: 1, total: 2 } });
-    expect(notifier.active()).toEqual({ count: 1, label: 'Translation Export', percent: 42 });
+    expect(notifier.active()).toEqual({ count: 1, label: 'Translate Locale', percent: 42 });
 
     notifier.watch('s1', task({ id: 't2' }));
     expect(notifier.active()?.count).toBe(2);
 
-    current = task({ kind: TaskKind.TRANSLATION_EXPORT });
+    current = task({ kind: TaskKind.TRANSLATION_TRANSLATE });
     update('t1');
     current = task({ id: 't2' });
     update('t2');

@@ -34,7 +34,7 @@ Each role does everything the next one in the table does, and more:
 |---|---|---|
 | `admin` | runs the installation | Invites and manages users, creates and deletes spaces (Admin → Spaces, the Firebase import), connects integrations, and does everything a space admin does. Never a role in one space |
 | `space_admin` | runs a space | Everything a developer does, plus Space Settings (general, locales, environments, API tokens), members, webhooks, regenerating asset metadata, and deleting all translations |
-| `developer` | builds the site that reads Localess | Everything an editor does, plus schemas (the section: view, edit, import, export), and import and export of translations |
+| `developer` | builds the site that reads Localess | Everything an editor does, plus schemas (the section: view, edit), and import and export of translations |
 | `editor` | writes and publishes content | Contents, assets and translations (create, edit, delete, publish), translation keys (add, rename, labels), Translate Locale, machine translation, Unsplash, and the preview links (Links, Draft and Published JSON) |
 | `viewer` | reviews, follows along | Reads the Dashboard, contents, assets and translations; changes nothing |
 
@@ -59,7 +59,7 @@ in implicitly:
 |---|---|---|
 | `ANY_ROLE` | all five | a space and what is in it: reading contents, assets, translations and the schemas they are made of (the Schemas section is for `DEVELOPERS`); the Dashboard |
 | `CONTENT_WRITERS` | Admin, Space Admin, Developer, Editor | contents, assets, translations (values, keys, labels, delete), publishing, Translate Locale, machine translation, Unsplash, the preview links (`POST …/temporary-tokens`), a task's page (each role sees the kinds it may start) |
-| `DEVELOPERS` | Admin, Space Admin, Developer | schemas (the section, write, import/export), translations import/export |
+| `DEVELOPERS` | Admin, Space Admin, Developer | schemas (the section, write), translations import/export |
 | `SPACE_ADMINS` | Admin, Space Admin | Space Settings, tokens, members, webhooks, regenerating asset metadata, delete all translations |
 | `ADMINS` | Admin | users, Admin → Spaces (list, create, delete), integrations, the Firebase import |
 
@@ -88,7 +88,7 @@ code never reads `user.role`.
 On a method `@RequireRole` replaces the controller's. No session → `401`; no role in the space → `404`; a role outside the
 list → `403`. Checks that
 depend on the body live in the service: creating or deleting a task needs the roles its `kind` names
-(`modules/tasks/utils/task-roles.ts`: schema tasks, translation import and export `DEVELOPERS`, metadata regeneration
+(`modules/tasks/utils/task-roles.ts`: translation import `DEVELOPERS`, metadata regeneration
 `SPACE_ADMINS`, Translate Locale `CONTENT_WRITERS`). The same map decides what a user reads: the task list
 answers only the kinds the user may start, and another kind's task, logs or file answer 404. The change streams (`/api/app/events`, `/api/app/spaces/:spaceId/events`) send each entity's events to the roles that may read it, except a task's own events (its row, its progress), which reach every role like `GET …/tasks/active`: every screen tells everyone what a task is about to change
 (`modules/events/utils/event-access.ts`), with the roles the stream was opened with (the global stream sends a `spaces` event by the role in that space); a stream ends when that access changes

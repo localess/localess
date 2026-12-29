@@ -23,7 +23,7 @@ function fieldValues(file: MultipartFile): Record<string, string> {
   return values;
 }
 
-/** Export/import tasks of a space; the task worker runs them (TaskService, workers/). */
+/** Background tasks of a space; the task worker runs them (TaskService, workers/). */
 @Controller('api/app/spaces/:spaceId/tasks')
 export class TaskController {
   constructor(private readonly taskService: TaskService) {}
@@ -58,7 +58,7 @@ export class TaskController {
     return this.taskService.findOne(spaceId, id, role);
   }
 
-  /** The task's file (export result or uploaded import), as an attachment. */
+  /** The task's file (what an import uploaded), as an attachment. */
   @Get(':id/download')
   @RequireRole(CONTENT_WRITERS)
   async download(
@@ -72,11 +72,11 @@ export class TaskController {
       .header('content-disposition', buildContentDisposition(filename, true))
       .header('content-length', size)
       .header('cache-control', 'private, no-store')
-      .type(filename.endsWith('.json') ? 'application/json' : 'application/zip')
+      .type('application/json')
       .send(stream);
   }
 
-  /** Exports and metadata regeneration: `{ kind, path? | locale? }`. */
+  /** Translate Locale and metadata regeneration: `{ kind, params? }`. */
   @Post()
   @RequireRole(CONTENT_WRITERS)
   create(
@@ -89,8 +89,8 @@ export class TaskController {
   }
 
   /**
-   * Imports: `multipart/form-data` with `kind` (and `locale` for a single-locale translation import)
-   * **before** the `file` part. The file is stored as the task's original.
+   * Imports: `multipart/form-data` with `kind`, `type` and `locale` (`zTaskImportCreate`) **before** the `file` part.
+   * The file is stored as the task's original.
    */
   @Post('import')
   @RequireRole(CONTENT_WRITERS)

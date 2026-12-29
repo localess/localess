@@ -17,7 +17,7 @@ import { RouterLink } from '@angular/router';
 import { TaskService } from '@core/services/task.service';
 import { TaskLogService } from '@core/services/task-log.service';
 import { FilterPredicateUtils } from '@core/utils/filter-predicate-utils.service';
-import { isTaskExport, Task, TaskLog, TaskLogLevel, TaskStatus } from '@localess/shared';
+import { Task, TaskLog, TaskLogLevel } from '@localess/shared';
 import { provideIcons } from '@ng-icons/core';
 import { lucideArrowLeft, lucideChevronRight, lucideDownload } from '@ng-icons/lucide';
 import { FilterDef, FilterToolbarValue, LlFilterToolbarImports } from '@shared/components/filter-toolbar/filter-toolbar.imports';
@@ -91,15 +91,6 @@ export class TaskDetailComponent implements OnInit, AfterViewInit {
   readonly durations = computed(() => {
     const task = this.task();
     return task ? taskDurations(task) : {};
-  });
-  /** An export's file once it finished; an import's upload whatever its status. */
-  readonly canDownload = computed(() => {
-    const task = this.task();
-    return !!task?.file && (!isTaskExport(task) || task.status === TaskStatus.FINISHED);
-  });
-  readonly downloadLabel = computed(() => {
-    const task = this.task();
-    return task && isTaskExport(task) ? 'Download export' : 'Download uploaded file';
   });
   /** Its input, as text: "Locale de (key-value JSON)", "en → de (overwrite)". */
   readonly paramsText = computed(() => {

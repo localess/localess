@@ -51,7 +51,7 @@ describe('TaskService', () => {
     expect(await result).toEqual({ id: 't1' });
   });
 
-  async function expectExport(call: Observable<Task>, body: object) {
+  async function expectTask(call: Observable<Task>, body: object) {
     const done = firstValueFrom(call);
     const request = http.expectOne({ method: 'POST', url: BASE });
     expect(request.request.body).toEqual(body);
@@ -61,11 +61,9 @@ describe('TaskService', () => {
 
   it('creators post the kind, and translate locale its params', async () => {
     const service = setup();
-    await expectExport(service.createSchemaExport('space-1'), { kind: 'schema_export' });
-    await expectExport(service.createTranslationExport('space-1'), { kind: 'translation_export' });
-    await expectExport(service.createAssetRegenerateMetadata('space-1'), { kind: 'asset_regen_metadata' });
+    await expectTask(service.createAssetRegenerateMetadata('space-1'), { kind: 'asset_regen_metadata' });
     const params = { sourceLocale: 'en', targetLocale: 'de', overwrite: false };
-    await expectExport(service.createTranslationTranslate('space-1', params), {
+    await expectTask(service.createTranslationTranslate('space-1', params), {
       kind: 'translation_translate',
       params: { type: 'translation-translate', ...params },
     });
@@ -84,14 +82,9 @@ describe('TaskService', () => {
     expect((await done).id).toBe('new-task');
   }
 
-  it('import creators post multipart with the fields before the file', async () => {
+  it('a translation import posts multipart with the fields before the file', async () => {
     const service = setup();
     const file = new File(['{}'], 'data.json', { type: 'application/json' });
-    await expectImport(service.createSchemaImport('space-1', file), [['kind', 'schema_import']]);
-    await expectImport(service.createTranslationImport('space-1', file), [
-      ['kind', 'translation_import'],
-      ['type', 'translation-full'],
-    ]);
     await expectImport(service.createTranslationImport('space-1', file, 'de'), [
       ['kind', 'translation_import'],
       ['type', 'translation-json-flat'],

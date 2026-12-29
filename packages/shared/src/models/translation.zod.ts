@@ -18,21 +18,9 @@ export const zTranslationKey = z.string().refine(isTranslationKey, {
 export const zTranslationValue = z.string().max(TRANSLATION_VALUE_MAX_LENGTH);
 
 // The keys of files and pushes may name existing translations, so the key rule is checked only for the ones created.
-// Files and pushes stay tolerant (not strict): a file exported before (its `type`) still imports, and a CLI of another
-// version may send a field this one doesn't know.
+// Pushes stay tolerant (not strict): a CLI of another version may send a field this one doesn't know.
 
-/** One entry of an export file (`zTranslationFile`): the key as `id`. */
-export const zTranslationFileEntry = z.object({
-  id: z.string(),
-  locales: z.record(z.string(), zTranslationValue),
-  labels: z.array(z.string()).optional(),
-  description: z.string().optional(),
-});
-
-/** An export file: the entries with every locale. */
-export const zTranslationFile = z.array(zTranslationFileEntry);
-
-/** A flat export file: one locale's values by key. */
+/** A key-value JSON file, exported or imported: one locale's values by key. */
 export const zTranslationFlatFile = z.record(z.string(), zTranslationValue);
 
 // The Management API's translation actions: explicit keys, one operation each. A value is never empty: an empty one would

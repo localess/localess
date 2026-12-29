@@ -27,7 +27,7 @@ const settle = async () => {
 function task(overrides: Partial<Task> = {}): Task {
   return {
     id: 't1',
-    kind: TaskKind.TRANSLATION_EXPORT,
+    kind: TaskKind.TRANSLATION_IMPORT,
     status: TaskStatus.FINISHED,
     createdAt: 0 as unknown as Task['createdAt'],
     updatedAt: 0 as unknown as Task['updatedAt'],
@@ -75,32 +75,10 @@ describe('TasksComponent', () => {
 
     expect(findAll).toHaveBeenCalledTimes(1);
     expect(findAll.mock.calls[0][0]).toBe('space-1');
-    expect(findAll.mock.calls[0][1].toString()).toBe(
-      'page=0&size=20&kind=schema_export&kind=schema_import&kind=translation_export&kind=translation_import',
-    );
+    expect(findAll.mock.calls[0][1].toString()).toBe('page=0&size=20&kind=translation_import');
     expect(component.dataSource.filteredData()).toEqual(tasks);
     expect(component.page.total()).toBe(2);
     expect(component.page.loading()).toBe(false);
-  });
-
-  it('the Kind filter offers only the imports and exports the role may start', () => {
-    const kinds = (role: UserRole) => setup([], role).component.filters[0].options.map(it => it.value);
-    expect(kinds('viewer')).toEqual([]);
-    TestBed.resetTestingModule();
-    expect(kinds('editor')).toEqual([]);
-    TestBed.resetTestingModule();
-    expect(kinds('developer')).toEqual(['schema_export', 'schema_import', 'translation_export', 'translation_import']);
-  });
-
-  it('asks only for the imports and exports, also when the Kind filter is cleared', () => {
-    const { fixture, component, findAll } = setup([], 'developer');
-    const pageKinds = 'kind=schema_export&kind=schema_import&kind=translation_export&kind=translation_import';
-    expect(findAll.mock.lastCall![1].toString()).toBe(`page=0&size=20&${pageKinds}`);
-
-    component.onFilterChange({ search: '', kind: [], status: [] });
-    fixture.detectChanges();
-
-    expect(findAll.mock.lastCall![1].toString()).toBe(`page=0&size=20&${pageKinds}`);
   });
 
   it("shows a running task's progress from the space's progress events", () => {
@@ -115,27 +93,14 @@ describe('TasksComponent', () => {
     expect(Object.values(TaskStatus).map(component.statusLabel)).toEqual(['Queued', 'In Progress', 'Error', 'Finished']);
   });
 
-  it('names the download by kind', () => {
-    const { component } = setup();
-    expect(component.downloadLabel(task({ kind: TaskKind.TRANSLATION_EXPORT }))).toBe('Download export');
-    expect(component.downloadLabel(task({ kind: TaskKind.TRANSLATION_IMPORT }))).toBe('Download uploaded file');
-  });
-
-  it('downloads only a finished task with a file', () => {
-    const { component } = setup();
-    expect(component.canDownload(task({ status: TaskStatus.FINISHED, file: { name: 'a.zip', size: 1 } }))).toBe(true);
-    expect(component.canDownload(task({ status: TaskStatus.ERROR, file: { name: 'a.zip', size: 1 } }))).toBe(false);
-    expect(component.canDownload(task({ status: TaskStatus.FINISHED }))).toBe(false);
-  });
-
-  it('onFilterChange() asks the server for the search, kinds and statuses, from the first page', () => {
+  it('onFilterChange() asks the server for the search and statuses, always of the imports, from the first page', () => {
     const { fixture, component, findAll } = setup();
     component.list.page.set(2);
 
-    component.onFilterChange({ search: ' backup ', kind: ['schema_export', 'translation_export'], status: [] });
+    component.onFilterChange({ search: ' backup ', status: ['error'] });
     fixture.detectChanges();
 
-    expect(findAll.mock.lastCall![1].toString()).toBe('page=0&size=20&search=backup&kind=schema_export&kind=translation_export');
+    expect(findAll.mock.lastCall![1].toString()).toBe('page=0&size=20&search=backup&kind=translation_import&status=error');
   });
 
   it('onSortChange() asks for the creation time in the direction chosen', () => {
@@ -144,9 +109,7 @@ describe('TasksComponent', () => {
     component.onSortChange({ active: 'createdAt', direction: 'asc' });
     fixture.detectChanges();
 
-    expect(findAll.mock.lastCall![1].toString()).toBe(
-      'page=0&size=20&sort=createdAt&direction=asc&kind=schema_export&kind=schema_import&kind=translation_export&kind=translation_import',
-    );
+    expect(findAll.mock.lastCall![1].toString()).toBe('page=0&size=20&sort=createdAt&direction=asc&kind=translation_import');
   });
 
   it('tells a failed load, and loads again on the next query change', async () => {
@@ -173,19 +136,19 @@ describe('TasksComponent', () => {
 
   it('onDownload() saves the file under its recorded name', () => {
     const { component, downloadUrl } = setup();
-    const exportTask = task({ id: 't1', kind: TaskKind.TRANSLATION_EXPORT, file: { name: 'export.zip', size: 10 } });
+    const importTask = task({ id: 't1', kind: TaskKind.TRANSLATION_IMPORT, file: { name: 'de.json', size: 10 } });
 
-    component.onDownload(exportTask as any);
+    component.onDownload(importTask as any);
 
     expect(downloadUrl).toHaveBeenCalledWith('space-1', 't1');
-    expect(saveAs).toHaveBeenCalledWith('https://download-url', 'export.zip');
+    expect(saveAs).toHaveBeenCalledWith('https://download-url', 'de.json');
   });
 
   it('onDownload() falls back to "unknown" when the file has no name', () => {
     const { component } = setup();
-    const exportTask = task({ id: 't1', kind: TaskKind.TRANSLATION_EXPORT });
+    const importTask = task({ id: 't1', kind: TaskKind.TRANSLATION_IMPORT });
 
-    component.onDownload(exportTask as any);
+    component.onDownload(importTask as any);
 
     expect(saveAs).toHaveBeenCalledWith('https://download-url', 'unknown');
   });

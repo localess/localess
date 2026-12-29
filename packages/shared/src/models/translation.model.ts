@@ -27,9 +27,6 @@ export interface Translation {
   updatedAt: Timestamp;
 }
 
-// Import and Export: a translation is identified by its key, carried as `id`; the row UUID never leaves the App API.
-export type TranslationExport = Omit<Translation, 'id' | 'key' | 'createdAt' | 'updatedAt'> & { /** The key. */ id: string };
-
 // App API requests: translation.zod.ts
 
 /** What the translation list sorts by: the key (the default), when created, when last changed. */

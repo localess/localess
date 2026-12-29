@@ -181,11 +181,10 @@ stub provider, so translated values are exact (`Hello : en -> de`). Specs in `te
 | "Translate Locale" fills only missing values; nothing left; with overwrite replaces all (a task: "started", then "finished" toasts) | UI + API | ✅ `translations/translate` |
 | **List view**: key and value per row, opening a key, 120 keys in the virtual list, live updates | UI + API | ✅ `translations/views` |
 | **Tree view**: groups by dots, expand / collapse, selection shown, the first key shown is selected (not one in a closed group), a selected key outside the search stays open with a note, search filters the tree, layout kept after reload | UI | ✅ `translations/views` |
-| **Export / import** (tasks: "started", then a "finished" toast with Download): all translations to a `.localess.zip`, downloaded from the toast, imported into another space: keys, every locale, description, labels | UI + download + API | ✅ `translations/import-export` |
-| Export one locale: downloads at once as key-value JSON, its draft values only (a key without that locale left out), no task | UI + download + API | ✅ `translations/import-export` |
-| Import a key-value JSON into one locale (`ro.json` picks Romanian): updated and missing keys added; other locales and keys untouched | UI + API | ✅ `translations/import-export` |
+| **Export** one locale: downloads at once as key-value JSON, its draft values only (a key without that locale left out), no task | UI + download + API | ✅ `translations/import-export` |
+| **Import** a key-value JSON into one locale (a task: "started", then a "finished" toast; `ro.json` picks Romanian): updated and missing keys added; other locales and keys untouched | UI + API | ✅ `translations/import-export` |
 | An import with an invalid key fails ("failed" toast, View): the task page says why, by line; nothing written, also not the valid keys | UI + API | ✅ `translations/import-export` |
-| Import dialog: a file of another type refused (Import disabled); a key-value JSON needs its locale; Cancel starts nothing | UI + API | ✅ `translations/import-export` |
+| Import dialog: a file of another type refused, a `.localess.zip` of an earlier version too (Import disabled); a JSON needs its locale; Cancel starts nothing | UI + API | ✅ `translations/import-export` |
 | Import and Export for developers and up: an editor's More menu has Translate Locale only | UI | ✅ `translations/import-export` |
 
 **At scale** (`translations/large-space`): a prepared space from the test template "Translations (large)": English,
@@ -233,9 +232,7 @@ schema's effect shows). Specs in `tests/schemas/`.
 | **Delete** an unused schema; cancel keeps it | UI + API | ✅ `schemas/rename-delete` @smoke |
 | **List**: search by name, filter by one or another label, Reset | UI | ✅ `schemas/list` |
 | Field kind settings (min/max length and value, min/max values) and their content validation | UI + content editor | ✅ `contents/validation` |
-| **Export / import** (tasks): every schema to a `.localess.zip`, downloaded from the toast, imported into another space: the same schemas, a Schemas field's allowed schema kept by name | UI + download + API | ✅ `schemas/import-export` |
-| An import updates the schemas it names in place (same id) and keeps the others | UI + API | ✅ `schemas/import-export` |
-| Import and Export for developers and up: an editor does not get the Schemas screen | UI | ✅ `schemas/import-export` |
+| For developers and up: an editor does not get the Schemas screen | UI | ✅ `schemas/list` |
 | Schema (One) field, Reference / Link / Asset fields in the content editor | UI + content editor | ✅ `contents/blocks`, `contents/fields-relations` |
 
 ### 8. Contents
@@ -388,11 +385,11 @@ text file N is N bytes), `Nested/Deep`, `Empty`, a `Gallery` document (`support/
 | Webhooks: the list a page at a time (22 webhooks), the Status filter and the URL search on the server | UI + API | ✅ `space/webhooks` |
 | Webhooks: a webhook's logs a page at a time (25 deliveries), the Status filter and the id search on the server | UI + receiver | ✅ `space/webhooks` |
 | Webhooks: content events carry id and full slug | API + receiver | ✅ `contents/delivery` |
-| **Tasks page**: a finished export listed (kind, status by name, file), downloaded again from its row (the same file), its page with the logs; deleted (also after a reload, 404 in the API) | UI + download + API | ✅ `tasks/tasks` |
-| Tasks page: each role lists the exports it may start (admin and developer both); an editor and a viewer have no Tasks link, and the route sends a viewer away | UI (five sessions) | ✅ `tasks/tasks` |
+| **Tasks page**: a finished import listed (kind, status by name, file), its uploaded file downloaded from its row, its page with the logs; deleted (also after a reload, 404 in the API) | UI + download + API | ✅ `tasks/tasks` |
+| Tasks page: each role lists the imports it may start (admin and developer both); an editor and a viewer have no Tasks link, and the route sends a viewer away | UI (five sessions) | ✅ `tasks/tasks` |
 | **Active tasks** in the action bar: another user's running Translate Locale (10,000 keys, `translations_large`) shows on a viewer's Translations page without a reload, with its input and the "may overwrite" warning; View task only for who may open it; gone when it ends | UI (two sessions) + API | ✅ `tasks/tasks` |
-| Active tasks: a second task of the same space waits ("+1 queued"); the running one shows its step and progress ("Writing 0 / 9,980"); the popover lists both, running first, each with its warning; the second starts only after the first finished | UI + API (`translations_large`) | ✅ `tasks/tasks` |
-| Tasks page: search (part of a file name in any letter case, an id), Kind (one, then two), Reset, Status, Status and Kind together (no match) | UI + API | ✅ `tasks/tasks` |
+| Active tasks: a second task of the same space (an import) waits ("+1 queued"); the running one shows its step and progress ("Writing 0 / 9,980"); the popover lists both, running first, each with its warning; the second starts only after the first finished | UI + API (`translations_large`) | ✅ `tasks/tasks` |
+| Tasks page: search (part of a file name in any letter case, an id), Status (one, then two), Reset, search and Status together (no match) | UI + API | ✅ `tasks/tasks` |
 
 ### 11. CDN and Management APIs
 

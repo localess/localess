@@ -18,7 +18,7 @@ per cloud:
 
 ## Always running, or on request
 
-- **Always running:** one container is up all the time. Every page opens at once, imports and exports always finish. You
+- **Always running:** one container is up all the time. Every page opens at once, background tasks always finish. You
   pay for every hour.
 - **On request:** the first request starts the container, and it stops some time after the last one. You pay for the time
   it runs. The first page after a pause takes a few seconds longer.
@@ -35,12 +35,12 @@ The database is billed all the time in either mode, unless its provider can paus
 
 - **A Localess tab someone may be using.** It holds a connection for live updates. A tab that is hidden (another tab
   in front, the window minimised) disconnects after 5 minutes, and one that is shown but not used (no mouse, touch or keyboard) after 30. It catches up as soon as it is shown or used again; until then it may show old data.
-- **A running import or export.** The tab of the user who started it stays connected until it ends, used or not.
+- **A running task** (an import, Translate Locale). The tab of the user who started it stays connected until it ends, used or not.
 - **Your sites.** A CDN API request that no cache answers starts the container. Put
   [a CDN in front of `/api/cdn/v1`](production.md#a-cdn-in-front-of-apicdnv1).
 - **Uptime monitors** that call it.
 
-**What stops with it:** imports and exports run in the background. Keep the tab open until they are done (it may be
+**What stops with it:** imports and other tasks run in the background. Keep the tab open until they are done (it may be
 hidden; for an import from Firebase, keep its dialog open too); a task cut off by a stop is marked as failed and has to
 be started again. The hourly clean-ups also run at each start, so they need no
 running container.

@@ -56,10 +56,9 @@ Cloudflare has no such standard place, and borrowing `AWS_ACCESS_KEY_ID` for it 
   hand from storage gets `304` where it got `404`.
 - **`HEAD` doesn't read the file.** Fastify answers it with the `GET` handler and read the whole object to drop it.
 - **Keys are checked the same way for every driver** (`storage-key.ts`), and a prefix must end with `/`.
-- **Imports read a local file.** `openZip` takes a path, and the import runs inside `withLocalFile`
-  (`ImportFileService.read`), as exiftool and ffmpeg do: a zip is read with many small ranges, each one a request on a
-  bucket. With a bucket the temp folder needs room for the archive. A file that can't be read is reported as such, not
-  as "not a Localess export file".
+- **Imports read a local file.** The zip imports ran inside `withLocalFile`, as exiftool and ffmpeg do: a zip is read
+  with many small ranges, each one a request on a bucket. They are gone since ([Import / Export](import-export.md));
+  the JSON import reads its file whole from storage.
 
 ### 2. Contract tests ✅
 

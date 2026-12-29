@@ -155,7 +155,7 @@ Postgres: translations (id uuid, space_id, key)   ← key: the translation key, 
 ```
 
 `id` is a UUIDv7 the App API uses to address the row; the public API, the SDK, the CLI and export files use the
-**key** (export files carry it as `id`). Renaming changes only `key`.
+**key**. Renaming changes only `key`.
 
 A translation is plain text: one string per locale. Keys follow one rule (a letter first, then letters, digits, `-`,
 `_` or `.`, ending in a letter or digit, 2 to 150 characters), and a value is at most 10,000 characters; see
@@ -189,11 +189,11 @@ The CDN endpoint (`/api/cdn/v1/spaces/:spaceId/assets/:assetId`) supports:
 
 ## Task
 
-A **Task** is a background job (import, export, Translate Locale, asset metadata regeneration). The `tasks` table is the queue: the server's `TaskWorker` claims the oldest `queued` task and runs it (see [Tasks](features/spaces/tasks.md)).
+A **Task** is a background job (translation import, Translate Locale, asset metadata regeneration). The `tasks` table is the queue: the server's `TaskWorker` claims the oldest `queued` task and runs it (see [Tasks](features/spaces/tasks.md)).
 
 ```
 Postgres: tasks (id), task_logs (task_id)
-Storage:  spaces/{spaceId}/tasks/{taskId}/{name}     ← import upload / export archive
+Storage:  spaces/{spaceId}/tasks/{taskId}/{name}     ← the uploaded file of an import
 ```
 
 ---
@@ -206,7 +206,7 @@ An API token (`tokens` table; the `token` column is the secret, null for a manag
 
 ## Data Model Map
 
-All tables are defined in `apps/server/src/infra/database/schema.ts` (Drizzle; migrations in `apps/server/drizzle/`). Spaces, users, tokens, webhooks, webhook logs, schemas, translations, assets and contents have UUIDv7 ids (`uuid` columns, `newUuid()`). What everything else refers to stays human readable where it already was: a schema's `name`, a translation's `key`, a token's secret `token`. A space imported from Firebase (Admin → Spaces → Import from Firebase, [design](roadmap/firebase-space-import.md)) keeps its Firestore id in its run's `firebase_imports.source_space_id` (one run per space, one import per Firebase space; deleting the space deletes the run), and its assets keep theirs in `assets.legacy_id`, so the space's old asset URLs redirect to the UUID ones; every other reference is rewritten to the new UUIDs during the import. Content and asset keys are `(space_id, id)`: the export/import tasks reuse ids in another space. JSON-shaped parts (`contents.data`, `schemas.fields`, `translations.locales`, `assets.metadata`) are `jsonb`; timestamps are `timestamptz` and the API returns ISO strings.
+All tables are defined in `apps/server/src/infra/database/schema.ts` (Drizzle; migrations in `apps/server/drizzle/`). Spaces, users, tokens, webhooks, webhook logs, schemas, translations, assets and contents have UUIDv7 ids (`uuid` columns, `newUuid()`). What everything else refers to stays human readable where it already was: a schema's `name`, a translation's `key`, a token's secret `token`. A space imported from Firebase (Admin → Spaces → Import from Firebase, [design](roadmap/firebase-space-import.md)) keeps its Firestore id in its run's `firebase_imports.source_space_id` (one run per space, one import per Firebase space; deleting the space deletes the run), and its assets keep theirs in `assets.legacy_id`, so the space's old asset URLs redirect to the UUID ones; every other reference is rewritten to the new UUIDs during the import. Content and asset keys are `(space_id, id)`. JSON-shaped parts (`contents.data`, `schemas.fields`, `translations.locales`, `assets.metadata`) are `jsonb`; timestamps are `timestamptz` and the API returns ISO strings.
 
 ```
 app_settings, integration_settings  install-wide settings (Admin → Settings)

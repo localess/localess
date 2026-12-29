@@ -4,11 +4,16 @@ import { type Download, expect, type Locator, type Page } from '@playwright/test
 
 import type { AppApi } from '../support/app-api';
 
-/** A file for an upload: its name decides the import format (`.localess.zip`, `.json`, ...). */
+/** A file for an upload. */
 export interface FilePayload {
   name: string;
   mimeType: string;
   buffer: Buffer;
+}
+
+/** A key-value JSON file (one locale's values), named as a user would save it. */
+export function keyValueFile(name: string, values: Record<string, string>): FilePayload {
+  return { name, mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(values)) };
 }
 
 /** A task as the App API answers it (the fields the tests read). */
@@ -26,7 +31,7 @@ export interface TaskDto {
  */
 export const TASK_ENDS_WITHIN = 60_000;
 
-/** The toast the app shows when a task the user started ends ("Translation Export finished", "... failed"). */
+/** The toast the app shows when a task the user started ends ("Translation Import finished", "... failed"). */
 export function taskToast(page: Page, text: string): Locator {
   return page.locator('[data-sonner-toast]').filter({ hasText: text }).first();
 }
@@ -36,8 +41,8 @@ export async function expectTaskToast(page: Page, text: string): Promise<void> {
   await expect(taskToast(page, text)).toBeVisible({ timeout: TASK_ENDS_WITHIN });
 }
 
-/** Clicks a toast's action ("Download", "View"), the toast found by its text. */
-export async function clickToastAction(page: Page, text: string, action: 'Download' | 'View'): Promise<void> {
+/** Clicks a toast's action ("View"), the toast found by its text. */
+export async function clickToastAction(page: Page, text: string, action: 'View'): Promise<void> {
   await expectTaskToast(page, text);
   await taskToast(page, text).getByRole('button', { name: action, exact: true }).click();
 }
@@ -83,18 +88,18 @@ export async function endedTask(api: AppApi, spaceId: string, kind: string, coun
   return tasks[0];
 }
 
-/** Starts an export through the App API and waits for it to finish (data for tests of the Tasks page). */
-export async function finishedExport(api: AppApi, spaceId: string, kind: 'translation_export' | 'schema_export'): Promise<TaskDto> {
-  const task = await api.send<TaskDto>('post', `/api/app/spaces/${spaceId}/tasks`, { kind });
-  let current = task;
+/** Imports a key-value JSON into German through the App API and waits for the task to end (data for the Tasks page). */
+export async function endedImport(api: AppApi, spaceId: string, name: string, values: Record<string, string>): Promise<TaskDto> {
+  const { id } = await api.importTranslationsJson(spaceId, 'de', keyValueFile(name, values));
+  let task: TaskDto | undefined;
   await expect
     .poll(
       async () => {
-        current = await api.get<TaskDto>(`/api/app/spaces/${spaceId}/tasks/${task.id}`);
-        return current.status;
+        task = await api.get<TaskDto>(`/api/app/spaces/${spaceId}/tasks/${id}`);
+        return task.status;
       },
       { timeout: TASK_ENDS_WITHIN },
     )
-    .toBe('finished');
-  return current;
+    .toMatch(/^(finished|error)$/);
+  return task as TaskDto;
 }

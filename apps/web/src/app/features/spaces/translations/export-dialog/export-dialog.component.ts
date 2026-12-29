@@ -1,6 +1,5 @@
-import { KeyValue } from '@angular/common';
 import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
-import { FormBuilder, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
+import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { provideIcons } from '@ng-icons/core';
 import { lucideCloudDownload } from '@ng-icons/lucide';
 import { LocaleIconComponent } from '@shared/components/locale-icon';
@@ -33,33 +32,19 @@ export class ExportDialogComponent {
   private readonly fb = inject(FormBuilder);
   private readonly dialogRef = inject<BrnDialogRef<ExportDialogResult>>(BrnDialogRef);
 
-  /** Required: the locale picker for a FLAT export is built from it. */
+  /** Required: the locale picker is built from it. */
   readonly context = injectBrnDialogContext<ExportDialogContext>();
 
-  exportKinds: KeyValue<string, string>[] = [
-    { key: 'full', value: 'All translations (Localess file)' },
-    { key: 'locale', value: 'One locale (key-value JSON)' },
-  ];
-
-  form: FormGroup = this.fb.group(
-    {
-      kind: this.fb.control('full', [Validators.required]),
-      locale: this.fb.control(null),
-    },
-    // One locale needs it chosen.
-    { validators: group => (group.value.kind === 'locale' && !group.value.locale ? { locale: true } : null) },
-  );
-
-  protected readonly kindItemToString = (value: string): string => {
-    return this.exportKinds.find(k => k.key === value)?.value ?? value;
-  };
+  form = this.fb.group({
+    locale: this.fb.control<string | null>(null, [Validators.required]),
+  });
 
   protected readonly localeItemToString = (value: string): string => {
     return this.context.locales.find(l => l.id === value)?.name ?? value;
   };
 
   save(): void {
-    const { kind, locale } = this.form.value as { kind: string; locale: string | null };
-    this.dialogRef.close(kind === 'locale' && locale ? { kind: 'locale', locale } : { kind: 'full' });
+    const { locale } = this.form.value;
+    if (locale) this.dialogRef.close({ locale });
   }
 }

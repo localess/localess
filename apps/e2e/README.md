@@ -106,7 +106,7 @@ tests/
 ├── space/                  # settings (general, locales, environments, tokens, webhooks and their deliveries, members, danger zone), dashboard, navigation
 ├── translations/           # add, edit, delete, labels, search and language, machine translation, import and export, list and tree views, a large space
 ├── assets/                 # upload, create folder, rename, move, delete, search, grid layout and preview, a narrow window, 1,000 files
-├── schemas/                # create, fields (and the content editor), settings, references, enum values, edit ID and delete, list, import and export
+├── schemas/                # create, fields (and the content editor), settings, references, enum values, edit ID and delete, list
 ├── contents/               # folders and documents, lifecycle, every field kind, blocks, validation, locales, delivery, Visual Editor, a narrow window, the prepared spaces
 ├── tasks/                  # the Tasks page (history, download, delete, roles) and the action bar's active tasks
 ├── confirmations/          # Cancel changes nothing: destructive confirmations and form dialogs

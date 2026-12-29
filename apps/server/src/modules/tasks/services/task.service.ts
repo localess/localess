@@ -1,7 +1,6 @@
 import type { Readable } from 'node:stream';
 
 import {
-  LOCALESS_FILE_EXTENSION,
   type Page,
   type Task,
   type TaskActiveQuery,
@@ -10,7 +9,6 @@ import {
   TaskKind,
   taskKindsFor,
   type TaskPageable,
-  type TranslationImportParams,
   type TranslationTranslateParams,
   type UserRole,
 } from '@localess/shared';
@@ -26,9 +24,9 @@ import { toTask } from '../../../shared/transformers/task.transformer.js';
 import { sanitizeFileName } from '../../../shared/utils/file-name.js';
 import { toPage } from '../../../shared/utils/paging.js';
 import { TaskRepository } from '../repositories/task.repository.js';
+import { FileTooLargeError, limited } from '../utils/limited.js';
 import { MAX_LOCALE_FILE_BYTES, taskFileKey, taskFilesPrefix } from '../utils/task.utils.js';
 import { assertCanManage } from '../utils/task-roles.js';
-import { EntryTooLargeError, limited } from '../utils/zip.js';
 import { TaskProgressService } from './task-progress.service.js';
 
 /** An import's fields and its uploaded file; `stream.truncated` is set when it went over the upload limit. */
@@ -44,22 +42,8 @@ export interface TaskDownload {
   stream: Readable;
 }
 
-/** The file names an import accepts: a key-value JSON for `translation-json-flat`, else a `.localess.zip` or the old archive of its kind. */
-function importExtensions(upload: Pick<ImportUpload, 'kind' | 'type'>): string[] {
-  if (upload.kind === TaskKind.SCHEMA_IMPORT) return [LOCALESS_FILE_EXTENSION, '.lls.zip'];
-  return upload.type === 'translation-json-flat' ? ['.json'] : [LOCALESS_FILE_EXTENSION, '.llt.zip'];
-}
-
-/** An import's `params`: a translation import's type (and locale); none for a schema import. */
-function importParams(upload: TaskImportCreate): TranslationImportParams | null {
-  if (upload.kind !== TaskKind.TRANSLATION_IMPORT) return null;
-  return upload.type === 'translation-json-flat'
-    ? { type: 'translation-json-flat', locale: upload.locale as string }
-    : { type: 'translation-full' };
-}
-
 /**
- * Export/import tasks (was `spaces/{s}/tasks`, created by the browser and run by `task-oncreate`).
+ * Background tasks (was `spaces/{s}/tasks`, created by the browser and run by `task-oncreate`).
  * Rows are created QUEUED; the task worker picks them up. `role` is the caller's in the space (`@CurrentRole()`): it
  * decides the kinds of tasks they see and may start.
  */
@@ -105,7 +89,7 @@ export class TaskService {
     return toTask(await this.requireTask(spaceId, id, role));
   }
 
-  /** The task's file (export result or uploaded import). */
+  /** The task's file: what an import uploaded. */
   async download(spaceId: string, id: string, role: UserRole): Promise<TaskDownload> {
     const task = await this.requireTask(spaceId, id, role);
     if (!task.file) throw new NotFoundException('This task has no file');
@@ -114,7 +98,7 @@ export class TaskService {
     return { filename: task.file.name, size: object.size, stream: object.stream };
   }
 
-  /** Exports and metadata regeneration. */
+  /** The tasks without an upload: Translate Locale and metadata regeneration. */
   async create(spaceId: string, input: TaskCreate, role: UserRole, user: UserEntity): Promise<Task> {
     assertCanManage(role, input.kind);
     await this.requireSpace(spaceId);
@@ -125,45 +109,38 @@ export class TaskService {
   }
 
   /**
-   * Imports: the upload is stored under its sanitised name, then the task created with its `params` (a translation
-   * import's format and locale). Its files are dropped again when that fails. The caller checked `assertCanManage` (it
+   * Imports: the upload is stored under its sanitised name, then the task created with its `params` (the
+   * locale the values go into). Its files are dropped again when that fails. The caller checked `assertCanManage` (it
    * must drain the upload when that fails).
    */
   async createImport(spaceId: string, upload: ImportUpload, role: UserRole, user: UserEntity): Promise<Task> {
     const name = sanitizeFileName(upload.filename);
-    const extensions = importExtensions(upload);
-    if (!extensions.some(it => name.toLowerCase().endsWith(it))) {
+    if (!name.toLowerCase().endsWith('.json')) {
       upload.stream.resume();
-      throw new BadRequestException(`Expected a ${extensions.join(' or ')} file`);
+      throw new BadRequestException('Expected a .json file');
     }
     await this.requireSpace(spaceId);
     const id = newUuid();
     try {
-      const stored = await this.storage.put(taskFileKey({ spaceId, id }, name), this.limited(upload));
+      // Read whole by its task: it stops at its cap, the rest of the request drained and a 413 answered.
+      const body = limited(upload.stream, MAX_LOCALE_FILE_BYTES, upload.filename);
+      const stored = await this.storage.put(taskFileKey({ spaceId, id }, name), body);
       if (upload.stream.truncated) throw new PayloadTooLargeException('File is too large');
       await this.taskRepository.create(spaceId, {
         id,
         kind: upload.kind,
-        params: importParams(upload),
+        params: { type: upload.type, locale: upload.locale },
         file: { name, size: stored.size },
         createdById: user.id,
       });
     } catch (error) {
       await this.storage.deletePrefix(taskFilesPrefix(spaceId, id));
-      if (error instanceof EntryTooLargeError) {
+      if (error instanceof FileTooLargeError) {
         throw new PayloadTooLargeException(`File is too large (at most ${MAX_LOCALE_FILE_BYTES / 1024 / 1024} MB)`);
       }
       throw error;
     }
     return this.findOne(spaceId, id, role);
-  }
-
-  /**
-   * The upload as stored: a key-value JSON (read whole by its task) stops at its cap, the rest of the request drained
-   * and a 413 answered.
-   */
-  private limited(upload: ImportUpload): Readable {
-    return upload.type === 'translation-json-flat' ? limited(upload.stream, MAX_LOCALE_FILE_BYTES, upload.filename) : upload.stream;
   }
 
   /** Logs cascade; the task's files go too. A queued or running task is refused (409). */

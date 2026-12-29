@@ -1,5 +1,5 @@
-import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
-import { FormBuilder, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
+import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
+import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { provideIcons } from '@ng-icons/core';
 import { lucideUpload, lucideUploadCloud } from '@ng-icons/lucide';
 import { LocaleIconComponent } from '@shared/components/locale-icon';
@@ -11,9 +11,6 @@ import { HlmIconImports } from '@spartan-ng/helm/icon';
 import { HlmSelectImports } from '@spartan-ng/helm/select';
 
 import { ImportDialogContext, ImportDialogResult } from './import-dialog.model';
-
-/** A Localess file, an old export, or one locale as key-value JSON. */
-const EXTENSIONS = ['.localess.zip', '.llt.zip', '.json'];
 
 @Component({
   selector: 'll-translation-import-dialog',
@@ -35,44 +32,38 @@ export class ImportDialogComponent {
   private readonly fb = inject(FormBuilder);
   private readonly dialogRef = inject<BrnDialogRef<ImportDialogResult>>(BrnDialogRef);
 
-  /** Required: the locale picker for a key-value JSON is built from it. */
+  /** Required: the locale picker is built from it. */
   readonly context = injectBrnDialogContext<ImportDialogContext>();
 
-  readonly fileAccept = EXTENSIONS.join(',');
-  /** A key-value JSON: it holds one locale, which the user names. */
-  readonly isJson = signal(false);
   fileWrong = false;
   fileName = '';
 
-  form: FormGroup = this.fb.group(
+  form = this.fb.group(
     {
-      locale: this.fb.control<string | null>(null),
-      file: this.fb.control<File | undefined>(undefined, [Validators.required]),
+      locale: this.fb.control<string | null>(null, [Validators.required]),
+      file: this.fb.control<File | null>(null, [Validators.required]),
     },
-    { validators: () => (this.fileWrong || (this.isJson() && !this.form?.value.locale) ? { file: true } : null) },
+    { validators: () => (this.fileWrong ? { file: true } : null) },
   );
 
   protected readonly localeItemToString = (value: string): string => {
     return this.context.locales.find(l => l.id === value)?.name ?? value;
   };
 
-  async onFileChange(event: Event): Promise<void> {
+  onFileChange(event: Event): void {
     const target = event.target;
     if (!(target instanceof HTMLInputElement) || !target.files?.length) return;
     const file = target.files[0];
     const name = file.name.toLowerCase();
     this.fileName = file.name;
-    this.fileWrong = !EXTENSIONS.some(it => name.endsWith(it));
-    this.isJson.set(!this.fileWrong && name.endsWith('.json'));
-    // `de.json` → German, when it is a locale of the space.
-    const fromName = name.replace(/\.json$/, '');
-    const locale = this.isJson() ? (this.context.locales.find(it => it.id.toLowerCase() === fromName)?.id ?? null) : null;
-    this.form.patchValue({ file, locale });
-    this.form.updateValueAndValidity();
+    this.fileWrong = !name.endsWith('.json');
+    // `de.json` → German, when it is a locale of the space; otherwise the one chosen stays.
+    const fromName = this.context.locales.find(it => `${it.id.toLowerCase()}.json` === name)?.id;
+    this.form.patchValue({ file, ...(fromName ? { locale: fromName } : {}) });
   }
 
   save(): void {
-    const { file, locale } = this.form.value as { file: File; locale: string | null };
-    this.dialogRef.close(this.isJson() && locale ? { file, locale } : { file });
+    const { file, locale } = this.form.value;
+    if (file && locale) this.dialogRef.close({ file, locale });
   }
 }

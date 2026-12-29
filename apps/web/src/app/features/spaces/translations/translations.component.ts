@@ -108,12 +108,8 @@ import { TranslationListComponent } from './shared/components/translation-list/t
   ],
 })
 export class TranslationsComponent implements OnInit {
-  /** The tasks that change (or read) the translations shown: told in the action bar while queued or running. */
-  readonly translationTaskKinds: readonly TaskKind[] = [
-    TaskKind.TRANSLATION_IMPORT,
-    TaskKind.TRANSLATION_EXPORT,
-    TaskKind.TRANSLATION_TRANSLATE,
-  ];
+  /** The tasks that change the translations shown: told in the action bar while queued or running. */
+  readonly translationTaskKinds: readonly TaskKind[] = [TaskKind.TRANSLATION_IMPORT, TaskKind.TRANSLATION_TRANSLATE];
   private readonly translationService = inject(TranslationService);
   private readonly taskNotifier = inject(TaskNotifierService);
   private readonly taskService = inject(TaskService);
@@ -328,7 +324,7 @@ export class TranslationsComponent implements OnInit {
       });
   }
 
-  /** All translations: a task that ends in a download. One locale: downloaded at once. */
+  /** One locale as key-value JSON, downloaded at once. */
   openExportDialog(locales: Locale[]): void {
     this.dialog
       .open<ExportDialogResult, ExportDialogContext>(ExportDialogComponent, { context: { locales }, contentClass: DIALOG_WIDTH_SM })
@@ -336,16 +332,7 @@ export class TranslationsComponent implements OnInit {
         take(1),
         filter(it => it !== undefined),
       )
-      .subscribe(it => {
-        if (it.kind === 'locale') {
-          saveAs(this.translationService.exportLocaleUrl(this.spaceId(), it.locale), `${it.locale}.json`);
-          return;
-        }
-        this.taskService.createTranslationExport(this.spaceId()).subscribe({
-          next: task => this.taskNotifier.watch(this.spaceId(), task),
-          error: (err: unknown) => this.notificationService.error(apiErrorMessage(err, 'Translations can not be exported.')),
-        });
-      });
+      .subscribe(({ locale }) => saveAs(this.translationService.exportLocaleUrl(this.spaceId(), locale), `${locale}.json`));
   }
 
   openTranslateLocaleDialog(locales: Locale[]): void {

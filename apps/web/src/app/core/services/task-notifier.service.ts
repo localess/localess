@@ -6,15 +6,14 @@ import { NotificationService } from '@core/services/notification.service';
 import { TaskService } from '@core/services/task.service';
 import { SpaceStore } from '@core/stores/space.store';
 import { UserStore } from '@core/stores/user.store';
-import { isTaskExport, Task, TaskKind, TaskProgress, TaskStatus } from '@localess/shared';
+import { Task, TaskKind, TaskProgress, TaskStatus } from '@localess/shared';
 import { TASK_KIND_LABELS } from '@shared/models/task.model';
-import { saveAs } from 'file-saver-es';
 import { catchError, EMPTY, filter, from, map, mergeMap, Observable, of, share, Subscription, take } from 'rxjs';
 
 /**
  * Tells the user about the tasks they start: "<kind> started" when a screen creates one (`watch`; the screen's
- * `ll-active-tasks` shows its progress), then, wherever they are in the app, "<kind> finished" with Download (an export)
- * or View, or "<kind> failed" with View (its logs say why). Quiet about other users' tasks. Started once by the
+ * `ll-active-tasks` shows its progress), then, wherever they are in the app, "<kind> finished" or "<kind> failed", with
+ * View (its logs say what it did, or why). Quiet about other users' tasks. Started once by the
  * features shell.
  *
  * Task events come on each space's own stream, so it listens to the selected space and to every space where a task the
@@ -23,7 +22,7 @@ import { catchError, EMPTY, filter, from, map, mergeMap, Observable, of, share, 
 /** The user's own tasks that have not ended, as the browser tab shows them. */
 export interface ActiveTasksSummary {
   count: number;
-  /** The first one's kind: "Translation Export". */
+  /** The first one's kind: "Translation Import". */
   label: string;
   /** The first one's progress, once the worker reported it. */
   percent?: number;
@@ -163,17 +162,6 @@ export class TaskNotifierService {
       this.notificationService.error(`${label} failed`, { action: view });
       return;
     }
-    const file = task.file;
-    if (isTaskExport(task) && file) {
-      this.notificationService.success(`${label} finished`, {
-        action: {
-          type: 'action',
-          label: 'Download',
-          onClick: () => this.taskService.downloadUrl(spaceId, task.id).subscribe(url => saveAs(url, file.name)),
-        },
-      });
-    } else {
-      this.notificationService.success(`${label} finished`, { action: view });
-    }
+    this.notificationService.success(`${label} finished`, { action: view });
   }
 }
