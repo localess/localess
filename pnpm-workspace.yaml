@@ -5,11 +5,11 @@ packages:
 # Versions used by more than one workspace, defined once ("catalog:" in package.json).
 catalog:
   '@eslint/js': '^9.39.5'
-  '@angular/cdk': '^22.2.2'
-  '@angular/common': '^22.2.2'
-  '@angular/core': '^22.2.2'
-  '@angular/forms': '^22.2.2'
-  '@angular/router': '^22.2.2'
+  '@angular/cdk': '^22.3.5'
+  '@angular/common': '^22.3.4'
+  '@angular/core': '^22.3.4'
+  '@angular/forms': '^22.3.4'
+  '@angular/router': '^22.3.4'
   '@ng-icons/core': '^36.1.0'
   '@ng-icons/lucide': '^36.1.0'
   '@spartan-ng/brain': '^1.11.3'
@@ -21,7 +21,7 @@ catalog:
   'embla-carousel-angular': '22.0.0'
   'eslint': '^9.39.4'
   'eslint-plugin-simple-import-sort': '^14.0.0'
-  'happy-dom': '^20.9.0'
+  'happy-dom': '^21.0.4'
   'ngx-scrollbar': '^19.1.5'
   'pg': '^8.23.1'
   'prettier': '^3.8.3'
@@ -30,7 +30,7 @@ catalog:
   'standardwebhooks': '^1.1.1'
   'tslib': '^2.3.0'
   'typescript': '~6.0.3'
-  'typescript-eslint': '^8.71.1'
+  'typescript-eslint': '^8.79.0'
   'uuid': '^14.0.2'
   'vitest': '^4.1.12'
   'zod': '^4.6.7'
@@ -44,6 +44,11 @@ overrides:
   lodash: ^4.18.1
   # @angular/compiler-cli 22 imports encodeRangeMappings (sourcemap-codec >= 1.6) but declares ^1.4.14.
   '@angular/compiler-cli>@jridgewell/sourcemap-codec': ^1.6.0
+  # drizzle-kit 0.31 (the last stable one) reads its config through a package that is no longer maintained and pins
+  # esbuild 0.18, which has a known vulnerability; this is the version drizzle-kit itself uses. Drop it with drizzle-kit 1.0.
+  '@esbuild-kit/core-utils>esbuild': ^0.25.4
+  # @swc/cli 0.8 (`pnpm server:dev`) asks for minimatch 9, which has known vulnerabilities.
+  '@swc/cli>minimatch': ^11.0.8
 
 # Dependency install scripts pnpm may run (it refuses to install while any is undecided).
 allowBuilds:
