@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-import { zLabels } from './common.zod.js';
+import { zBoolean, zLabels } from './common.zod.js';
 import { zMultiValue, zPageable, zSearch } from './page.zod.js';
 import {
   isTranslationKey,
@@ -74,8 +74,14 @@ export const zTranslationTranslate = z
   .refine(it => it.sourceLocale !== it.targetLocale, { path: ['targetLocale'], message: 'Choose another locale than the source' });
 export type TranslationTranslate = z.infer<typeof zTranslationTranslate>;
 
-/** `GET …/translations/export/:locale`: `?format=flat` (the default) or `nested` (`nestTranslations`). */
-export const zTranslationExportQuery = z.object({ format: z.enum(TRANSLATION_FILE_FORMATS).default('flat') });
+/**
+ * `GET …/translations/export/:locale`: `?format=flat` (the default) or `nested` (`nestTranslations`); `missing=true`: also the
+ * keys without a text in the locale, with an empty one (an import leaves those out).
+ */
+export const zTranslationExportQuery = z.object({
+  format: z.enum(TRANSLATION_FILE_FORMATS).default('flat'),
+  missing: zBoolean.default(false),
+});
 export type TranslationExportQuery = z.infer<typeof zTranslationExportQuery>;
 
 /** `POST …/translations/import/check`: one locale's texts by key (`readTranslationFile`), compared with the space. */

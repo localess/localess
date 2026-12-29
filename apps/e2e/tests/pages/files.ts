@@ -22,6 +22,21 @@ export async function downloadOf(page: Page, click: () => Promise<void>): Promis
   return { name: download.suggestedFilename(), mimeType: 'application/json', buffer: await readFile(await download.path()) };
 }
 
+/** Drops a file on an element, as from the desktop. True when the app took it: else the browser opens the file in its place. */
+export async function dropFile(target: Locator, file: FilePayload): Promise<boolean> {
+  return target.evaluate(
+    (element, { name, type, text }) => {
+      const dataTransfer = new DataTransfer();
+      dataTransfer.items.add(new File([text], name, { type }));
+      const init = { bubbles: true, cancelable: true, dataTransfer };
+      const over = element.dispatchEvent(new DragEvent('dragover', init));
+      const drop = element.dispatchEvent(new DragEvent('drop', init));
+      return !over && !drop;
+    },
+    { name: file.name, type: file.mimeType, text: file.buffer.toString('utf8') },
+  );
+}
+
 /** Picks a file in a dialog, with the button that opens the browser's file chooser. */
 export async function chooseFile(
   page: Page,

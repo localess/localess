@@ -13,7 +13,14 @@ import {
   TranslationImportResult,
 } from '@localess/shared';
 import { provideIcons } from '@ng-icons/core';
-import { lucideCircleAlert, lucideCircleCheck, lucideFileJson, lucideUpload, lucideUploadCloud } from '@ng-icons/lucide';
+import {
+  lucideCircleAlert,
+  lucideCircleCheck,
+  lucideFileJson,
+  lucideTriangleAlert,
+  lucideUpload,
+  lucideUploadCloud,
+} from '@ng-icons/lucide';
 import { LocaleIconComponent } from '@shared/components/locale-icon';
 import { FileDragAndDropDirective } from '@shared/directives/file-drag-and-drop.directive';
 import { InViewDirective } from '@shared/directives/in-view.directive';
@@ -36,17 +43,18 @@ export const ROWS_STEP = 100;
 /** What the locale and `replace` add to the texts in the request, generously. */
 const REQUEST_OVERHEAD_BYTES = 200;
 
-type Tab = 'changed' | 'added' | 'unchanged';
+type Tab = 'changed' | 'added' | 'created' | 'unchanged';
 type Check = { status: 'running' } | { status: 'failed'; message: string } | ({ status: 'done' } & TranslationImportCheckResult);
 
 const count = (value: number): string => value.toLocaleString('en-US');
 const plural = (value: number, one: string, many = `${one}s`): string => `${count(value)} ${value === 1 ? one : many}`;
 
-/** "12 values added, 40 replaced." */
+/** "12 values added, 40 replaced. Publish to make them live." An import writes drafts. */
 function describeResult({ added, replaced }: TranslationImportResult): string {
   if (!added && !replaced) return 'nothing to change.';
-  if (!added) return `${plural(replaced, 'value')} replaced.`;
-  return `${plural(added, 'value')} added${replaced ? `, ${count(replaced)} replaced` : ''}.`;
+  const publish = `Publish to make ${added + replaced === 1 ? 'it' : 'them'} live.`;
+  if (!added) return `${plural(replaced, 'value')} replaced. ${publish}`;
+  return `${plural(added, 'value')} added${replaced ? `, ${count(replaced)} replaced` : ''}. ${publish}`;
 }
 
 /**
@@ -59,6 +67,8 @@ function describeResult({ added, replaced }: TranslationImportResult): string {
   templateUrl: './import-dialog.component.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'grid gap-4' },
+  // All of the dialog: a file dropped beside a smaller target would be opened by the browser, in place of the app.
+  hostDirectives: [FileDragAndDropDirective],
   imports: [
     HlmDialogImports,
     ReactiveFormsModule,
@@ -70,11 +80,10 @@ function describeResult({ added, replaced }: TranslationImportResult): string {
     HlmSpinnerImports,
     HlmTabsImports,
     LocaleIconComponent,
-    FileDragAndDropDirective,
     InViewDirective,
     FormatFileSizePipe,
   ],
-  providers: [provideIcons({ lucideUpload, lucideUploadCloud, lucideFileJson, lucideCircleAlert, lucideCircleCheck })],
+  providers: [provideIcons({ lucideUpload, lucideUploadCloud, lucideFileJson, lucideCircleAlert, lucideCircleCheck, lucideTriangleAlert })],
 })
 export class ImportDialogComponent {
   private readonly fb = inject(FormBuilder);
@@ -144,10 +153,17 @@ export class ImportDialogComponent {
   readonly rows = computed<Record<Tab, ImportRow[]> | undefined>(() => {
     const [check, values] = [this.check(), this.comparable()];
     if (check?.status !== 'done' || !values || this.problems().length) return undefined;
-    const known = new Set([...check.changed.map(it => it.key), ...check.added]);
+    const known = new Set([...check.changed.map(it => it.key), ...check.added, ...check.created]);
+    const placeholders = new Map(check.placeholders.map(it => [it.key, it]));
+    /** Those with other placeholders than the original first: a long list would hide them. */
+    const withPlaceholders = (rows: ImportRow[]) => {
+      const all = rows.map(row => ({ ...row, placeholders: placeholders.get(row.key) }));
+      return [...all.filter(it => it.placeholders), ...all.filter(it => !it.placeholders)];
+    };
     return {
-      changed: check.changed.map(({ key, value }) => ({ key, current: value, value: values[key] })),
-      added: check.added.map(key => ({ key, value: values[key] })),
+      changed: withPlaceholders(check.changed.map(({ key, value }) => ({ key, current: value, value: values[key] }))),
+      added: withPlaceholders(check.added.map(key => ({ key, value: values[key] }))),
+      created: check.created.map(key => ({ key, value: values[key] })),
       unchanged: Object.entries(values)
         .filter(([key]) => !known.has(key))
         .map(([key, value]) => ({ key, value })),
@@ -158,32 +174,42 @@ export class ImportDialogComponent {
     if (!rows) return [];
     return [
       { id: 'changed' as const, label: 'Changed', rows: rows.changed },
-      { id: 'added' as const, label: 'New', rows: rows.added },
+      { id: 'added' as const, label: 'New text', rows: rows.added },
+      { id: 'created' as const, label: 'New key', rows: rows.created },
       { id: 'unchanged' as const, label: 'Unchanged', rows: rows.unchanged },
     ];
   });
+  /** The tabs with texts the import saves with other placeholders than the original, and how many there are. */
+  readonly placeholders = computed(() => {
+    const rows = this.rows();
+    const count = (of: ImportRow[] = []) => of.filter(it => it.placeholders).length;
+    const [changed, added] = [this.replace() ? count(rows?.changed) : 0, count(rows?.added)];
+    return { changed: !!changed, added: !!added, total: changed + added };
+  });
   /** Opens on what changes. */
-  readonly tab = linkedSignal<string>(() => (this.rows()?.changed.length ? 'changed' : 'added'));
+  readonly tab = linkedSignal<string>(() => this.tabs().find(it => it.rows.length)?.id ?? 'changed');
   readonly shown = linkedSignal<{ tab: string; rows: unknown }, number>({
     source: () => ({ tab: this.tab(), rows: this.rows() }),
     computation: () => ROWS_STEP,
   });
 
-  /** How many values the import saves. */
-  readonly importing = computed(() => {
+  /** The values the locale doesn't have yet, those of new keys included. */
+  private readonly adding = computed(() => {
     const rows = this.rows();
-    return rows ? rows.added.length + (this.replace() ? rows.changed.length : 0) : 0;
+    return rows ? rows.added.length + rows.created.length : 0;
   });
+  /** How many values the import saves. */
+  readonly importing = computed(() => this.adding() + (this.replace() ? (this.rows()?.changed.length ?? 0) : 0));
   readonly importLabel = computed(() => (this.importing() ? `Import ${plural(this.importing(), 'value')}` : 'Import'));
   readonly replaceHint = computed(() => {
     const rows = this.rows();
     if (!rows) return '';
-    const { changed, added } = rows;
+    const { changed } = rows;
     if (!this.replace())
       return changed.length === 1
         ? 'The changed key keeps the value it has.'
         : `The ${count(changed.length)} changed keys keep the value they have.`;
-    return added.length ? `Untick it to import the ${plural(added.length, 'new value')} only.` : '';
+    return this.adding() ? `Untick it to import the ${plural(this.adding(), 'new value')} only.` : '';
   });
 
   /** Why there is nothing to import; undefined when there is, or before that is known. */
@@ -193,7 +219,7 @@ export class ImportDialogComponent {
     const total = Object.keys(values).length;
     if (!total) return 'Nothing to import: the file has no texts.';
     const rows = this.rows();
-    if (!rows || rows.changed.length || rows.added.length) return undefined;
+    if (!rows || rows.changed.length || this.adding()) return undefined;
     const locale = this.localeItemToString(this.locale() ?? '');
     return total === 1
       ? `Nothing to import: its key already has this ${locale} value.`
@@ -204,6 +230,9 @@ export class ImportDialogComponent {
     return length ? `${plural(length, 'key')} without a text ${length === 1 ? 'is' : 'are'} left out.` : undefined;
   });
 
+  /** The file is fine and waits for its locale only. */
+  readonly needsLocale = computed(() => !this.locale() && !this.problems().length && !!Object.keys(this.comparable() ?? {}).length);
+
   readonly saving = signal(false);
 
   protected readonly count = count;
@@ -211,6 +240,10 @@ export class ImportDialogComponent {
   protected readonly localeItemToString = (value: string): string => {
     return this.context.locales.find(l => l.id === value)?.name ?? value;
   };
+
+  constructor() {
+    inject(FileDragAndDropDirective).filesChanges.subscribe(files => this.onFilesDropped(files));
+  }
 
   onFileInput(event: Event): void {
     const input = event.target;

@@ -7,8 +7,9 @@ translations as flat or nested JSON, both ways, done in the dialog; the Tasks pa
 ## What there is
 
 - **Translations, one locale as JSON**, flat or nested ([Import and Export](../features/spaces/translations.md#import-and-export-one-locale)):
-  - Export downloads at once (`GET …/translations/export/:locale?format=flat|nested`, the draft values).
-  - Import reads the file in the browser, shows what changes, what is new and what stays, and saves on **Import**
+  - Export downloads at once (`GET …/translations/export/:locale?format=flat|nested&missing=true|false`, the draft values,
+    with the keys that have none as empty texts for a translator, or without them).
+  - Import reads the file in the browser, shows what changes, which texts and which keys are new and what stays, and saves on **Import**
     (`POST …/translations/import/check`, then `POST …/translations/import`): missing keys are added, existing ones
     replaced or kept, nothing is deleted, all or nothing. At most 5 MB; more goes through the CLI or in several files.
 - **Schemas and translations, with the CLI:** `localess schema pull` / `schema push` and `localess translation pull` /

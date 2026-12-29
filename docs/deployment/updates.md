@@ -58,8 +58,8 @@ gone**. Migration `0003` applies on boot.
 - **Before the upgrade, download the exports you still need:** the migration deletes the whole history of tasks, every
   past export and import with its log and its stored file. What was imported or translated stays, of course. A task still waiting or
   running at the upgrade has to be started again.
-- **Translations → Export and Import** now work on one locale at a time, as flat (`"nav.home": "Home"`) or nested JSON. Import shows
-  what would change before it saves, and takes files of up to 5 MB: larger ones go through the CLI (`localess translation push`) or in
+- **Translations → Export and Import** now work on one locale at a time, as flat (`"nav.home": "Home"`) or nested JSON. Export can
+  include the keys without a text, for a translator to fill in. Import shows what would change before it saves, and takes files of up to 5 MB: larger ones go through the CLI (`localess translation push`) or in
   several files. Descriptions and labels are not in that file.
 - **Schemas → Export and Import** are gone. Copy schemas to another space with the CLI: `localess schema pull`, then
   `localess schema push`.

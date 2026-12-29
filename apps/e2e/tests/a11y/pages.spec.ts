@@ -197,8 +197,9 @@ test.describe('Accessibility of dialogs', () => {
       open: (page, id) =>
         gotoThen(page, `/features/spaces/${id}/translations`, async () => {
           const form = await new TranslationsPage(page).openImport();
-          await chooseFile(page, form, jsonFile('en.json', { 'brand.new': 'New' }));
-          await expect(form.getByRole('button', { name: 'Import 1 value' })).toBeEnabled();
+          await chooseFile(page, form, jsonFile('en.json', { 'brand.new': 'New', 'home.title': 'Hello {name}' }));
+          await expect(form.getByRole('button', { name: 'Import 2 values' })).toBeEnabled();
+          await expect(form.getByTestId('import-placeholders')).toBeVisible();
           return form;
         }),
     },

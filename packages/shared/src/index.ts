@@ -18,6 +18,7 @@ export * from './models/token.model.js';
 export * from './models/translate.model.js';
 export * from './models/translation.model.js';
 export * from './models/translation-file.js';
+export * from './models/translation-placeholders.js';
 export * from './models/unsplash.model.js';
 export * from './models/user.model.js';
 export * from './models/webhook.model.js';

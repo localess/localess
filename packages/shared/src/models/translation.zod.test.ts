@@ -80,9 +80,10 @@ describe('zTranslationImportCheck / zTranslationImport', () => {
 });
 
 describe('zTranslationExportQuery', () => {
-  it('is flat unless asked for nested', () => {
-    expect(zTranslationExportQuery.parse({})).toEqual({ format: 'flat' });
-    expect(zTranslationExportQuery.parse({ format: 'nested' })).toEqual({ format: 'nested' });
+  it('is flat, without the keys that have no text, unless asked for', () => {
+    expect(zTranslationExportQuery.parse({})).toEqual({ format: 'flat', missing: false });
+    expect(zTranslationExportQuery.parse({ format: 'nested', missing: 'true' })).toEqual({ format: 'nested', missing: true });
     expect(zTranslationExportQuery.safeParse({ format: 'csv' }).success).toBe(false);
+    expect(zTranslationExportQuery.safeParse({ missing: 'yes' }).success).toBe(false);
   });
 });

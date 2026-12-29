@@ -43,6 +43,28 @@
       </div>
     </hlm-radio-group>
   </fieldset>
+  @if (reading()) {
+    <p role="status" class="text-muted-foreground flex items-center gap-2 text-sm">
+      <hlm-spinner class="size-4" />
+      Reading the keys…
+    </p>
+  }
+  @if (counts(); as counts) {
+    <p role="status" class="text-sm" data-testid="export-summary">{{ summary() }}</p>
+    @if (counts.missing) {
+      <div hlmField orientation="horizontal">
+        <hlm-checkbox inputId="missing" formControlName="missing" />
+        <div hlmFieldContent>
+          <label hlmFieldLabel for="missing">
+            Include the {{ counts.missing === 1 ? 'key' : count(counts.missing) + ' keys' }} without a text
+          </label>
+          <hlm-field-description>
+            With an empty text, for a translator to fill in. An import leaves out those still empty.
+          </hlm-field-description>
+        </div>
+      </div>
+    }
+  }
   @if (droppedKeys(); as dropped) {
     <p role="status" class="rounded-lg border p-3 text-sm" data-testid="export-dropped">
       Left out of the nested file: {{ dropped.total === 1 ? 'a key that is' : 'keys that are' }} both a text and a group.
@@ -58,8 +80,8 @@
 </form>
 <hlm-dialog-footer>
   <button hlmBtn variant="outline" hlmDialogClose>Cancel</button>
-  <button hlmBtn [disabled]="!form.valid" (click)="save()">
+  <button hlmBtn [disabled]="!form.valid || reading() || exporting() === 0" (click)="save()">
     <ng-icon hlm size="sm" name="lucideCloudDownload" />
-    Export
+    {{ exportLabel() }}
   </button>
 </hlm-dialog-footer>

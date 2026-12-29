@@ -294,6 +294,14 @@ export class TranslationsPage {
     await expect(form.getByRole('radio', { name: 'Nested' })).toBeChecked();
   }
 
+  /** Leaves the keys without a text in the locale out of the export. */
+  async exportWithoutMissing(form: Locator): Promise<void> {
+    const missing = form.getByRole('checkbox', { name: /^Include the .*keys? without a text$/ });
+    await expect(missing).toBeChecked();
+    await missing.click();
+    await expect(missing).not.toBeChecked();
+  }
+
   /** More → Import: the dialog, nothing chosen yet. */
   async openImport(): Promise<Locator> {
     await this.page.getByRole('button', { name: 'More' }).click();
@@ -302,16 +310,17 @@ export class TranslationsPage {
   }
 
   /** The counts of the import's review ("Changed 40", "New 12", "Unchanged 1,148"). */
-  async expectImportReview(form: Locator, counts: { changed: string; added: string; unchanged: string }): Promise<void> {
+  async expectImportReview(form: Locator, counts: { changed: string; added: string; created: string; unchanged: string }): Promise<void> {
     await expect(form.getByRole('tab')).toHaveText([
       new RegExp(`Changed\\s*${counts.changed}$`),
-      new RegExp(`New\\s*${counts.added}$`),
+      new RegExp(`New text\\s*${counts.added}$`),
+      new RegExp(`New key\\s*${counts.created}$`),
       new RegExp(`Unchanged\\s*${counts.unchanged}$`),
     ]);
   }
 
   /** The keys a tab of the review lists (in view), after opening it. */
-  async importRows(form: Locator, tab: 'Changed' | 'New' | 'Unchanged'): Promise<Locator> {
+  async importRows(form: Locator, tab: 'Changed' | 'New text' | 'New key' | 'Unchanged'): Promise<Locator> {
     // "Unchanged" contains "changed": the name starts with it.
     await form.getByRole('tab', { name: new RegExp(`^${tab}`) }).click();
     const list = form.getByRole('list', { name: tab, exact: true });

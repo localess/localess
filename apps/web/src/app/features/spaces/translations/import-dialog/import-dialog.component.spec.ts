@@ -10,7 +10,7 @@ import { vi } from 'vitest';
 
 import { ImportDialogComponent, ROWS_STEP } from './import-dialog.component';
 
-const NOTHING: TranslationImportCheckResult = { changed: [], added: [], invalid: [] };
+const NOTHING: TranslationImportCheckResult = { changed: [], added: [], created: [], placeholders: [], invalid: [] };
 
 describe('ImportDialogComponent', () => {
   const locales = [
@@ -79,12 +79,14 @@ describe('ImportDialogComponent', () => {
   });
 
   it('compares once a locale is chosen, again for another one, and keeps the chosen one for a file without', async () => {
-    const { component, choose, checkImport, update } = setup();
+    const { component, choose, checkImport, update, text } = setup();
     await choose({ a1: 'A' }, 'messages.json');
     expect(checkImport).not.toHaveBeenCalled();
+    expect(text()).toContain('Choose the locale of this file to see what it changes.');
 
     component.form.patchValue({ locale: 'en' });
     await update();
+    expect(text()).not.toContain('Choose the locale');
     expect(checkImport).toHaveBeenLastCalledWith('s1', { locale: 'en', values: { a1: 'A' } });
 
     component.form.patchValue({ locale: 'de' });
@@ -111,35 +113,86 @@ describe('ImportDialogComponent', () => {
         { key: 'k.empty', value: 'Leer' },
       ],
       added: ['k.gift'],
+      created: ['k.typo'],
     });
-    await choose({ 'k.pay': 'Jetzt bezahlen', 'k.empty': 'Ganz leer', 'k.gift': 'Geschenk', 'k.same': 'Gleich' });
+    await choose({ 'k.pay': 'Jetzt bezahlen', 'k.empty': 'Ganz leer', 'k.gift': 'Geschenk', 'k.typo': 'Neu', 'k.same': 'Gleich' });
 
     expect([...element.querySelectorAll('[role=tab]')].map(it => it.textContent!.replace(/\s+/g, ' ').trim())).toEqual([
       'Changed 2',
-      'New 1',
+      'New text 1',
+      'New key 1',
       'Unchanged 1',
     ]);
     expect(element.querySelector('del')?.textContent).toBe('Bezahlen');
     expect(text()).toContain('Jetzt bezahlen');
-    expect(text()).toContain('Untick it to import the 1 new value only.');
-    expect(labels()).toEqual(['Cancel', 'Import 3 values']);
+    expect(text()).toContain('Untick it to import the 2 new values only.');
+    expect(labels()).toEqual(['Cancel', 'Import 4 values']);
 
     component.form.patchValue({ replace: false });
     await update();
+    // Now it is the file's text that goes.
+    expect(element.querySelector('li')!.textContent!.replace(/\s+/g, ' ')).toContain('BezahlenJetzt bezahlen');
+    expect(element.querySelector('del')?.textContent).toBe('Jetzt bezahlen');
     expect(text()).toContain('The 2 changed keys keep the value they have.');
-    expect(labels()).toEqual(['Cancel', 'Import 1 value']);
+    expect(labels()).toEqual(['Cancel', 'Import 2 values']);
 
     component.tab.set('added');
     await update();
     expect(text()).toContain('Geschenk');
     expect(text()).not.toContain('Jetzt bezahlen');
+    expect(text()).not.toContain("The space doesn't have this key yet");
+
+    component.tab.set('created');
+    await update();
+    expect(text()).toContain('k.typo');
+    expect(text()).toContain("The space doesn't have this key yet: the import creates it.");
   });
 
-  it('opens on the new keys, without a Replace checkbox, when nothing changes', async () => {
-    const { component, choose, element } = setup({ added: ['k.gift'] });
+  it.each([
+    [{ added: ['k.gift'] }, 'added'],
+    [{ created: ['k.gift'] }, 'created'],
+  ])('opens on what is new, without a Replace checkbox, when nothing changes: %o', async (result, tab) => {
+    const { component, choose, element, labels } = setup(result);
     await choose({ 'k.gift': 'Geschenk' });
-    expect(component.tab()).toBe('added');
+    expect(component.tab()).toBe(tab);
     expect(element.querySelector('hlm-checkbox')).toBeNull();
+    expect(labels()).toEqual(['Cancel', 'Import 1 value']);
+  });
+
+  it('warns about other placeholders than the original, those rows first, and only for texts it saves', async () => {
+    const { component, choose, element, text, update, labels } = setup({
+      changed: [
+        { key: 'k.ok', value: 'Alt' },
+        { key: 'k.pay', value: 'Jetzt {amount} zahlen' },
+      ],
+      added: ['k.fine', 'k.hi'],
+      placeholders: [
+        { key: 'k.pay', missing: ['{amount}'], unknown: ['{amuont}'] },
+        { key: 'k.hi', missing: ['{{name}}'], unknown: [] },
+      ],
+    });
+    await choose({ 'k.ok': 'Neu', 'k.pay': 'Zahle {amuont}', 'k.fine': 'Gut', 'k.hi': 'Hallo' });
+    const keys = () => [...element.querySelectorAll('li > code')].map(it => it.textContent);
+    const warned = () => [...element.querySelectorAll('[role=tab]')].filter(it => it.querySelector('ng-icon')).length;
+
+    expect(text()).toContain("2 texts don't have the same placeholders as the original.");
+    expect(warned()).toBe(2);
+    expect(keys()).toEqual(['k.pay', 'k.ok']);
+    expect(text()).toContain('{amount} is missing.');
+    expect(text()).toContain('{amuont} is not in the original.');
+    // A warning: nothing is held back.
+    expect(labels()).toEqual(['Cancel', 'Import 4 values']);
+
+    component.form.patchValue({ replace: false });
+    await update();
+    expect(text()).toContain("1 text doesn't have the same placeholders as the original.");
+    expect(text()).not.toContain('{amount} is missing.');
+    expect(warned()).toBe(1);
+
+    component.tab.set('added');
+    await update();
+    expect(keys()).toEqual(['k.hi', 'k.fine']);
+    expect(text()).toContain('{{name}} is missing.');
   });
 
   it('can not import when only changes are there and they are not to replace anything', async () => {
@@ -187,14 +240,14 @@ describe('ImportDialogComponent', () => {
     expect(close).not.toHaveBeenCalled();
 
     answer.next({ added: 1, replaced: 1 });
-    expect(success).toHaveBeenCalledWith('Translation Import finished: 1 value added, 1 replaced.');
+    expect(success).toHaveBeenCalledWith('Translation Import finished: 1 value added, 1 replaced. Publish to make them live.');
     expect(close).toHaveBeenCalled();
   });
 
   it.each([
-    [{ added: 1200, replaced: 40 }, '1,200 values added, 40 replaced.'],
-    [{ added: 12, replaced: 0 }, '12 values added.'],
-    [{ added: 0, replaced: 1 }, '1 value replaced.'],
+    [{ added: 1200, replaced: 40 }, '1,200 values added, 40 replaced. Publish to make them live.'],
+    [{ added: 12, replaced: 0 }, '12 values added. Publish to make them live.'],
+    [{ added: 0, replaced: 1 }, '1 value replaced. Publish to make it live.'],
     [{ added: 0, replaced: 0 }, 'nothing to change.'],
   ])('tells the result %o', async (result, message) => {
     const { component, choose, importLocale, success } = setup({ added: ['k1'] });
@@ -291,6 +344,19 @@ describe('ImportDialogComponent', () => {
     await update();
     expect(text()).not.toContain('can not be compared');
     expect(component.importing()).toBe(1);
+  });
+
+  it('takes a file dropped anywhere on the dialog, also when it has one already', async () => {
+    const { component, choose, element, update } = setup({ added: ['k1'] });
+    await choose({ k1: 'Neu' });
+    const event = new Event('drop', { bubbles: true, cancelable: true });
+    Object.defineProperty(event, 'dataTransfer', { value: { files: [new File(['{ "k1": "Anders" }'], 'en.json')] } });
+    element.querySelector('hlm-dialog-footer')!.dispatchEvent(event);
+    // Not prevented, the browser would open the file in place of the app.
+    expect(event.defaultPrevented).toBe(true);
+    await update();
+    expect(component.file()?.name).toBe('en.json');
+    expect(component.form.value.locale).toBe('en');
   });
 
   it('takes a dropped file, and the same file again after a correction', async () => {

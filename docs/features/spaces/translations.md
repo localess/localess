@@ -110,22 +110,31 @@ More → **Import** and **Export** (developers and up). One locale at a time, as
 | `flat` (the default) | `{ "nav.home": "Home" }` |
 | `nested` | `{ "nav": { "home": "Home" } }`, a level per dot of the key |
 
-**Export** is a plain download, `GET /api/app/spaces/:s/translations/export/:locale?format=flat|nested`. Keys without a
-value in the locale are left out. A key that is also the start of another (`nav` next to `nav.home`) can be a text or a
+**Export** is a plain download, `GET /api/app/spaces/:s/translations/export/:locale?format=flat|nested&missing=true|false`.
+The dialog reads the locale once (`TranslationService.exportLocale`) and says how many keys have a text in it. The others are **included with an
+empty text** unless the box is unticked (`missing=true`; without the parameter they are left out): a translator sees what to
+fill in, and an import leaves out what is still empty. A key that is also the start of another (`nav` next to `nav.home`) can be a text or a
 group in a nested file, not both: the dialog names the keys a nested file leaves out before it is downloaded; Flat has every key.
 
 **Import** reads the file in the browser (`readTranslationFile`), flat, nested or mixed, and saves nothing until
 **Import** is clicked:
 
-1. The file and its locale, preselected from the file name (`de.json`, `my-space-de.json` → German; one already chosen
-   stays).
+1. The file, chosen or dropped anywhere on the dialog (a second one replaces it), and its locale, preselected from the
+   file name (`de.json`, `my-space-de.json` → German; one already chosen stays). Without a locale the dialog asks for it.
 2. `POST …/translations/import/check` (`{ locale, values }`) answers what would change (`TranslationImportCheckResult`).
-   The dialog lists it in the tabs **Changed** (the old value struck through), **New** and **Unchanged**.
-3. **Replace existing values** (on by default): off, only values the locale doesn't have yet are imported.
+   The dialog lists it in the tabs **Changed** (the old value struck through), **New text** (the key exists, without a
+   text in this locale), **New key** (the import creates it: a typo in a key shows here) and **Unchanged**.
+3. **Replace existing values** (on by default): off, only values the locale doesn't have yet are imported, and Changed
+   strikes through the file's text instead.
 4. `POST …/translations/import` (`{ locale, values, replace }`) saves in one transaction, all or nothing, and answers
    `TranslationImportResult` (`added`, `replaced`). It decides per row on the values at that moment, so an edit made
-   since the review is not lost with Replace off. One `translation.changed` webhook, if anything was written.
+   since the review is not lost with Replace off. The values are drafts: the message says to publish them. One `translation.changed` webhook, if anything was written.
 
+- **Placeholders** (`comparePlaceholders`, `packages/shared/src/models/translation-placeholders.ts`): a changed or new text with
+  other ones than the original is named in the check (`placeholders`), and the dialog warns and lists it first; it never stops the
+  import. The original is the text in the space's default locale, or the one replaced when that locale is imported; without one, and for a new key,
+  nothing is compared. One rule: the names in curly braces, `{name}` or `{{name}}`, as website libraries (next-intl, Vue I18n, i18next,
+  ngx-translate) fill them in. Of `{count, plural, …}` only `count` counts; `%s` is not read.
 - Missing keys are added; nothing is ever deleted. An empty text in the file is left out, with a note: it never clears a value.
 - What is wrong in the file (a key that breaks the rule, a value that is no text or longer than 10,000 characters, a key both flat and nested) is
   listed, all of it, and nothing can be imported until a corrected file is chosen.

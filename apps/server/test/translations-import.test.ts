@@ -69,10 +69,42 @@ describe('app API: importing one locale from a file', () => {
     expect(response.statusCode).toBe(200);
     expect(response.json<TranslationImportCheckResult>()).toEqual({
       changed: [{ key: 'nav.home', value: 'Start' }],
-      added: ['nav.new', 'nav.jobs', 'legacy key'],
+      added: ['nav.jobs', 'legacy key'],
+      created: ['nav.new'],
+      placeholders: [],
       invalid: ['not a key'],
     });
     expect(await rows()).toEqual(before);
+  });
+
+  it('the check names the texts with other placeholders than in the default locale, or than before in that one', async () => {
+    const add = (key: string, locales: Record<string, string>) =>
+      t.db.insert(translations).values({ id: newUuid(), spaceId: S1, key, locales });
+    await add('pay', { en: 'Pay {amount} now', de: 'Jetzt {betrag} zahlen' });
+    await add('hi', { en: 'Hi {{name}}' });
+    await add('items', { en: '{count, plural, one {item} other {items}}' });
+    await add('same', { en: 'Pay {amount}', de: 'Zahlen' });
+    await add('only.german', { de: 'Von {von}' });
+    const placeholders = async (locale: string, texts: Record<string, string>) =>
+      (await check({ locale, values: texts })).json<TranslationImportCheckResult>().placeholders;
+
+    expect(
+      await placeholders('de', {
+        pay: 'Zahle {amuont}',
+        hi: 'Hallo',
+        items: '{count, plural, one {Artikel} other {Artikel}}',
+        // There already, not in the default locale, and not in the space: nothing to compare.
+        same: 'Zahlen',
+        'only.german': 'Bis {bis}',
+        'brand.new': 'Neu {x}',
+      }),
+    ).toEqual([
+      { key: 'pay', missing: ['{amount}'], unknown: ['{amuont}'] },
+      { key: 'hi', missing: ['{{name}}'], unknown: [] },
+    ]);
+    expect(await placeholders('en', { pay: 'Pay now', hi: 'Hello {{name}}', 'only.german': 'From {from}' })).toEqual([
+      { key: 'pay', missing: ['{amount}'], unknown: [] },
+    ]);
   });
 
   it('writes the new and the changed texts of that locale, dropping the drafts, with one event and one webhook', async () => {
@@ -116,7 +148,7 @@ describe('app API: importing one locale from a file', () => {
     const dispatch = vi.spyOn(t.app.get(WebhookDispatcher), 'dispatch');
     expect((await run()).json()).toEqual({ added: 0, replaced: 0 });
     expect((await run({ values: {} })).json()).toEqual({ added: 0, replaced: 0 });
-    expect((await check({ locale: 'de', values })).json()).toEqual({ changed: [], added: [], invalid: [] });
+    expect((await check({ locale: 'de', values })).json()).toEqual({ changed: [], added: [], created: [], placeholders: [], invalid: [] });
     expect(await rows()).toEqual(before);
     expect(publish).not.toHaveBeenCalled();
     expect(dispatch).not.toHaveBeenCalled();
@@ -178,7 +210,13 @@ describe('app API: importing one locale from a file', () => {
     const many = Object.fromEntries(Array.from({ length: 50_000 }, (_, i) => [`large.group${i % 500}.k${i}`, `Text number ${i}`]));
     const started = Date.now();
     expect((await run({ values: many })).json()).toEqual({ added: 50_000, replaced: 0 });
-    expect((await check({ locale: 'de', values: many })).json()).toEqual({ changed: [], added: [], invalid: [] });
+    expect((await check({ locale: 'de', values: many })).json()).toEqual({
+      changed: [],
+      added: [],
+      created: [],
+      placeholders: [],
+      invalid: [],
+    });
     expect(Date.now() - started).toBeLessThan(20_000);
   }, 40_000);
 });

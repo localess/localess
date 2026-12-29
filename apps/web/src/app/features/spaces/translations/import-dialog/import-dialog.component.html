@@ -18,16 +18,12 @@
       <code>{{ '{' }} "nav": {{ '{' }} "home": "Home" {{ '}' }} {{ '}' }}</code
       >. Keys the space doesn't have are added; nothing is deleted.
     </p>
-    <div
-      llFileDragDrop
-      (filesChanges)="onFilesDropped($event)"
-      class="flex flex-col items-center gap-2 rounded-lg border border-dashed p-5"
-      data-testid="import-drop">
+    <div class="flex flex-col items-center gap-2 rounded-lg border border-dashed p-5">
       <button hlmBtn type="button" variant="outline" (click)="fileInput.click()">
         <ng-icon hlm size="sm" name="lucideUpload" />
         Upload File
       </button>
-      <span class="text-muted-foreground text-sm">.json, up to 5 MB</span>
+      <span class="text-muted-foreground text-sm">or drop a JSON file here, up to 5 MB</span>
     </div>
   }
 
@@ -71,6 +67,9 @@
           }
         </hlm-select-content>
       </hlm-select>
+      @if (needsLocale()) {
+        <p role="status" class="text-sm">Choose the locale of this file to see what it changes.</p>
+      }
     </div>
   }
 
@@ -118,28 +117,72 @@
       {{ message }}
     </div>
   } @else if (rows(); as rows) {
+    @if (placeholders().total; as total) {
+      <div
+        role="status"
+        class="flex gap-2 rounded-lg border border-amber-600/50 bg-amber-500/10 p-3 text-sm"
+        data-testid="import-placeholders">
+        <ng-icon hlm size="sm" name="lucideTriangleAlert" class="mt-0.5 shrink-0 text-amber-700 dark:text-amber-400" />
+        <span>
+          <b>{{ count(total) }} {{ total === 1 ? "text doesn't" : "texts don't" }} have the same placeholders as the original.</b>
+          {{ total === 1 ? 'It comes' : 'They come' }} first in the list. You can still import {{ total === 1 ? 'it' : 'them' }}.
+        </span>
+      </div>
+    }
     <hlm-tabs [tab]="tab()" (tabActivated)="tab.set($event)" class="w-full">
-      <hlm-tabs-list variant="line">
-        @for (it of tabs(); track it.id) {
-          <button type="button" [hlmTabsTrigger]="it.id">
-            {{ it.label }}
-            <span class="text-muted-foreground">{{ count(it.rows.length) }}</span>
-          </button>
-        }
-      </hlm-tabs-list>
+      <!-- Scrolls sideways on a phone: four tabs with their counts. The padding is for the line under the open one. -->
+      <div class="max-w-full overflow-x-auto pb-1.5">
+        <hlm-tabs-list variant="line">
+          @for (it of tabs(); track it.id) {
+            <button type="button" [hlmTabsTrigger]="it.id">
+              {{ it.label }}
+              <span class="text-muted-foreground">{{ count(it.rows.length) }}</span>
+              @if ((it.id === 'changed' && placeholders().changed) || (it.id === 'added' && placeholders().added)) {
+                <ng-icon hlm size="sm" name="lucideTriangleAlert" class="text-amber-700 dark:text-amber-400" />
+              }
+            </button>
+          }
+        </hlm-tabs-list>
+      </div>
       @for (it of tabs(); track it.id) {
         <div [hlmTabsContent]="it.id">
           @if (it.id === tab()) {
+            @if (it.id === 'created' && it.rows.length) {
+              <p class="text-muted-foreground pt-2 text-sm">
+                {{ it.rows.length === 1 ? "The space doesn't have this key yet" : "The space doesn't have these keys yet" }}: the import
+                creates {{ it.rows.length === 1 ? 'it' : 'them' }}.
+              </p>
+            }
             <ul class="max-h-[min(18rem,35vh)] divide-y overflow-y-auto" [attr.aria-label]="it.label" tabindex="0">
               @for (row of it.rows.slice(0, shown()); track row.key) {
                 <li class="py-2">
                   <code class="wrap-anywhere">{{ row.key }}</code>
                   <p class="wrap-anywhere">
-                    @if (row.current !== undefined) {
+                    <!-- What goes is struck through: without Replace, the file's text. -->
+                    @if (row.current === undefined) {
+                      <span>{{ row.value }}</span>
+                    } @else if (replace()) {
                       <del class="text-muted-foreground mr-1.5">{{ row.current }}</del>
+                      <span>{{ row.value }}</span>
+                    } @else {
+                      <span class="mr-1.5">{{ row.current }}</span>
+                      <del class="text-muted-foreground">{{ row.value }}</del>
                     }
-                    <span>{{ row.value }}</span>
                   </p>
+                  @if (row.placeholders && (row.current === undefined || replace())) {
+                    <p class="wrap-anywhere text-amber-700 dark:text-amber-400">
+                      @for (name of row.placeholders.missing; track name) {
+                        <span class="mr-2"
+                          ><code>{{ name }}</code> is missing.</span
+                        >
+                      }
+                      @for (name of row.placeholders.unknown; track name) {
+                        <span class="mr-2"
+                          ><code>{{ name }}</code> is not in the original.</span
+                        >
+                      }
+                    </p>
+                  }
                 </li>
               } @empty {
                 <li class="text-muted-foreground py-2">None</li>

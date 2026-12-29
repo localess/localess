@@ -129,7 +129,7 @@ describe('TranslationService', () => {
     const check = firstValueFrom(service.checkImport('space-1', { locale: 'de', values: { a1: 'A' } }));
     const checking = http.expectOne(`${BASE}/import/check`);
     expect([checking.request.method, checking.request.body]).toEqual(['POST', { locale: 'de', values: { a1: 'A' } }]);
-    checking.flush({ changed: [], added: ['a1'], invalid: [] });
+    checking.flush({ changed: [], added: ['a1'], created: [], placeholders: [], invalid: [] });
     expect((await check).added).toEqual(['a1']);
 
     const imported = firstValueFrom(service.import('space-1', { locale: 'de', values: { a1: 'A' }, replace: false }));
@@ -139,12 +139,12 @@ describe('TranslationService', () => {
     expect(await imported).toEqual({ added: 1, replaced: 0 });
 
     const exported = firstValueFrom(service.exportLocale('space-1', 'de'));
-    http.expectOne(`${BASE}/export/de?format=flat`).flush({ a1: 'A' });
+    http.expectOne(`${BASE}/export/de?format=flat&missing=true`).flush({ a1: 'A' });
     expect(await exported).toEqual({ a1: 'A' });
   });
 
   it('exportLocaleUrl() is the download of one locale (no request: saveAs opens it)', () => {
     const service = setup();
-    expect(service.exportLocaleUrl('space-1', 'de', 'nested')).toBe(`${BASE}/export/de?format=nested`);
+    expect(service.exportLocaleUrl('space-1', 'de', 'nested', false)).toBe(`${BASE}/export/de?format=nested&missing=false`);
   });
 });

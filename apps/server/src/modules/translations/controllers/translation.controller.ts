@@ -85,7 +85,7 @@ export class TranslationController {
     @Query({ schema: zTranslationExportQuery }) query: TranslationExportQuery,
     @Res({ passthrough: true }) reply: FastifyReply,
   ): Promise<Record<string, string> | NestedTranslations> {
-    const { filename, values } = await this.translationService.exportLocale(spaceId, locale, query.format);
+    const { filename, values } = await this.translationService.exportLocale(spaceId, locale, query);
     void reply.header('content-disposition', buildContentDisposition(filename, true)).header('cache-control', 'private, no-store');
     return values;
   }

@@ -121,16 +121,16 @@ export class TranslationService {
     return this.http.post<TranslationImportResult>(`${this.base(spaceId)}/import`, body);
   }
 
-  /** One locale's draft values by key. */
+  /** One locale's draft values by key; `''` for a key without one. */
   exportLocale(spaceId: string, locale: string): Observable<Record<string, string>> {
-    return this.http.get<Record<string, string>>(this.exportLocaleUrl(spaceId, locale, 'flat'));
+    return this.http.get<Record<string, string>>(this.exportLocaleUrl(spaceId, locale, 'flat', true));
   }
 
   /**
    * The URL of `TranslationController.exportLocale` (one locale's draft values as JSON), not a request: same-origin and
-   * cookie-authenticated, so it is handed straight to `saveAs`.
+   * cookie-authenticated, so it is handed straight to `saveAs`. `missing`: with the keys without a value, as empty texts.
    */
-  exportLocaleUrl(spaceId: string, locale: string, format: TranslationFileFormat): string {
-    return `${this.base(spaceId)}/export/${encodeURIComponent(locale)}?format=${format}`;
+  exportLocaleUrl(spaceId: string, locale: string, format: TranslationFileFormat, missing: boolean): string {
+    return `${this.base(spaceId)}/export/${encodeURIComponent(locale)}?format=${format}&missing=${missing}`;
   }
 }

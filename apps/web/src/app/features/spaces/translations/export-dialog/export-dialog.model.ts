@@ -9,4 +9,6 @@ export interface ExportDialogContext {
 export interface ExportDialogResult {
   locale: string;
   format: TranslationFileFormat;
+  /** Also the keys without a text in the locale, with an empty one. */
+  missing: boolean;
 }

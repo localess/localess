@@ -182,12 +182,15 @@ stub provider, so translated values are exact (`Hello : en -> de`). Specs in `te
 | A long "Translate Locale" (10,000 keys, `translations_large`): progress in the header, not started twice, goes on while another page is open; Cancel ends it with the number saved, and exactly those stay | UI + API | ✅ `translations/translate` |
 | **List view**: key and value per row, opening a key, 120 keys in the virtual list, live updates | UI + API | ✅ `translations/views` |
 | **Tree view**: groups by dots, expand / collapse, selection shown, the first key shown is selected (not one in a closed group), a selected key outside the search stays open with a note, search filters the tree, layout kept after reload | UI | ✅ `translations/views` |
-| **Export** one locale as flat JSON: downloads at once, its draft values only (a key without that locale left out) | UI + download + API | ✅ `translations/import-export` |
+| **Export** one locale as flat JSON: downloads at once, its draft values; the dialog counts the keys without a text and includes them as empty texts, or not | UI + download + API | ✅ `translations/import-export` |
 | Export as nested JSON: the dialog names the key a nested file leaves out (`nav` next to `nav.home`); the file imports into another locale as it is | UI + download + API | ✅ `translations/import-export` |
-| **Import** a JSON into one locale (`ro.json` picks Romanian): the review lists Changed (old and new value), New and Unchanged; Cancel saves nothing; Import saves exactly that, other locales and keys untouched | UI + API | ✅ `translations/import-export` |
-| Import without "Replace existing values": only the new values are saved | UI + API | ✅ `translations/import-export` |
+| **Import** a JSON into one locale (`ro.json` picks Romanian): the review lists Changed (old and new value), New text, New key (a typo shows) and Unchanged; Cancel saves nothing; Import saves exactly that, other locales and keys untouched | UI + API | ✅ `translations/import-export` |
+| A translator fills in some of the missing texts of an export: the import saves those, and leaves out the ones still empty | UI + download + API | ✅ `translations/import-export` |
+| A lost or misspelt placeholder (`{amount}`, `{{name}}`): a warning, the row first in its list, and the import still works | UI + API | ✅ `translations/import-export` |
+| A file dropped on the dialog, and a second one beside the first drop area: taken, not opened by the browser | UI + API | ✅ `translations/import-export` |
+| Import without "Replace existing values": only the new values are saved, and the review strikes through the file's text instead of the old one | UI + API | ✅ `translations/import-export` |
 | A file with mistakes (an invalid key, a value that is no text): all of them listed, Import disabled, nothing written; a corrected one chosen with Change is imported | UI + API | ✅ `translations/import-export` |
-| Nothing to import: a file that changes nothing, of another type (a `.localess.zip` too), over 5 MB (the message names the CLI), or without a locale | UI + API | ✅ `translations/import-export` |
+| Nothing to import: a file that changes nothing, of another type (a `.localess.zip` too), over 5 MB (the message names the CLI), or without a locale (the dialog asks for it) | UI + API | ✅ `translations/import-export` |
 | 10,000 keys (`translations_large`) exported, changed and imported again in one go; the review loads more as it is scrolled | UI + download + API | ✅ `translations/import-export` |
 | Import and Export for developers and up: an editor's More menu has Translate Locale only | UI | ✅ `translations/import-export` |
 

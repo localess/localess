@@ -51,7 +51,8 @@ describe('TranslationsComponent', () => {
     const publish = vi.fn().mockReturnValue(of(undefined));
     const updateLocale = vi.fn().mockReturnValue(of(undefined));
     const exportLocaleUrl = vi.fn(
-      (spaceId: string, locale: string, format: string) => `/spaces/${spaceId}/export/${locale}?format=${format}`,
+      (spaceId: string, locale: string, format: string, missing: boolean) =>
+        `/spaces/${spaceId}/export/${locale}?format=${format}&missing=${missing}`,
     );
     const start = vi.fn();
     const translate = vi.fn().mockReturnValue(of('translated'));
@@ -286,10 +287,10 @@ describe('TranslationsComponent', () => {
 
   it('openExportDialog() downloads the locale at once, in the format chosen', () => {
     const { component, open } = setup();
-    open.mockReturnValue({ closed$: of({ locale: 'de', format: 'nested' }) });
+    open.mockReturnValue({ closed$: of({ locale: 'de', format: 'nested', missing: true }) });
     component.openExportDialog([en, de]);
     expect(open.mock.calls[0][1].context).toEqual({ spaceId: 'space-1', locales: [en, de] });
-    expect(saveAs).toHaveBeenCalledWith('/spaces/space-1/export/de?format=nested', 'de.json');
+    expect(saveAs).toHaveBeenCalledWith('/spaces/space-1/export/de?format=nested&missing=true', 'de.json');
   });
 
   describe('openTranslateLocaleDialog', () => {

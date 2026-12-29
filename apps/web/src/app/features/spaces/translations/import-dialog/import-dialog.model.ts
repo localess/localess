@@ -1,4 +1,4 @@
-import { Locale } from '@localess/shared';
+import { Locale, PlaceholderDifference } from '@localess/shared';
 
 export interface ImportDialogContext {
   spaceId: string;
@@ -11,4 +11,6 @@ export interface ImportRow {
   /** The text the locale has now, when the file has another one. */
   current?: string;
   value: string;
+  /** Other placeholders than the original has. */
+  placeholders?: PlaceholderDifference;
 }

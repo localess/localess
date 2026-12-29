@@ -322,7 +322,9 @@ export class TranslationsComponent implements OnInit {
         take(1),
         filter(it => it !== undefined),
       )
-      .subscribe(({ locale, format }) => saveAs(this.translationService.exportLocaleUrl(this.spaceId(), locale, format), `${locale}.json`));
+      .subscribe(({ locale, format, missing }) =>
+        saveAs(this.translationService.exportLocaleUrl(this.spaceId(), locale, format, missing), `${locale}.json`),
+      );
   }
 
   /** Every key into one locale; this tab runs it, whatever page is open (`TranslateLocaleService`). */

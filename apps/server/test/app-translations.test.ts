@@ -391,6 +391,19 @@ describe('app API: translations, machine translation, Unsplash', () => {
       expect(Object.keys(values)).toEqual([...Object.keys(values)].sort((a, b) => (Buffer.from(a) < Buffer.from(b) ? -1 : 1)));
     });
 
+    it('has the keys without a value too with missing=true, as empty texts, flat and nested', async () => {
+      await t.db.insert(translations).values([
+        { id: newUuid(), spaceId: S1, key: 'miss.done', locales: { de: 'Fertig' } },
+        { id: newUuid(), spaceId: S1, key: 'miss.open', locales: { en: 'Open' } },
+        { id: newUuid(), spaceId: S1, key: 'miss.empty', locales: { de: '' } },
+      ]);
+      const missing = async (query: string) => (await developer.get(`${base}/export/de?${query}`)).json();
+      expect(await missing('missing=true')).toMatchObject({ 'miss.done': 'Fertig', 'miss.open': '', 'miss.empty': '' });
+      expect((await missing('format=nested&missing=true')).miss).toEqual({ done: 'Fertig', open: '', empty: '' });
+      expect((await missing('format=nested&missing=false')).miss).toEqual({ done: 'Fertig' });
+      expect((await developer.get(`${base}/export/de?missing=yes`)).statusCode).toBe(400);
+    });
+
     it('nests the keys by their dots, without a key that is also a group', async () => {
       await t.db.insert(translations).values([
         { id: newUuid(), spaceId: S1, key: 'nest.save', locales: { de: 'Speichern' } },
