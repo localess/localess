@@ -1,3 +1,5 @@
+import { isDeepStrictEqual } from 'node:util';
+
 import { Inject, Injectable } from '@nestjs/common';
 import { and, asc, eq, isNotNull, isNull, like, lt, or, sql } from 'drizzle-orm';
 
@@ -5,6 +7,7 @@ import { DATABASE, type Database } from '../../../infra/database/database.module
 import { assets, keepUpdatedAt } from '../../../infra/database/schema.js';
 import { type Transaction, transaction } from '../../../infra/database/transaction.js';
 import { EventService } from '../../../infra/events/event.service.js';
+import { moveContentVersions } from '../../../shared/data-rules/content-snapshots.js';
 import type { AssetEntity } from '../../../shared/entities/asset.entity.js';
 
 /** Where a run is: the last asset it saw, in the order of `next`. */
@@ -58,6 +61,7 @@ export class AssetMetadataRepository {
           .update(assets)
           .set({ metadata, metadataVersion: version, metadataTries: 0, ...keepUpdatedAt(assets) })
           .where(and(eq(assets.spaceId, asset.spaceId), eq(assets.id, asset.id)));
+        if (!isDeepStrictEqual(metadata, asset.metadata)) await moveContentVersions(tx, asset.spaceId, { published: true });
       }
       return asset;
     });

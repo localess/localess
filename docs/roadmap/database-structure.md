@@ -69,7 +69,7 @@ webhook_logs (id PK, webhook_id → webhooks CASCADE): event (CHECK), url, statu
 | `locale_fallback` jsonb | **Replaced** by `default_locale_id` (below). |
 | `environments` jsonb | **Replaced** by `space_environments` (below). |
 | `overview`, `progress` jsonb | **Dropped**: the dashboard numbers are computed on request ([Overview](#overview)). |
-| `content_version` | **Dropped**: content answers to its snapshots' `built_at` ([Content snapshots](#content-snapshots)). |
+| `content_version` | **Dropped**: `content_versions` holds one per version, draft and published ([Content snapshots](#content-snapshots)). |
 | `translation_version` | **Dropped**: translations answer to their snapshot's `built_at` ([Translation snapshots](#translation-snapshots)). |
 | `spaces_name_idx` | **Dropped**: it serves only the admin list, a handful of rows. |
 
@@ -218,13 +218,20 @@ content_snapshots      (space_id, content_id → contents CASCADE, version 'draf
                        PK (space_id, content_id, version, locale)
 content_link_snapshots (space_id → spaces CASCADE, version 'draft' | 'published', data json, built_at)
                        PK (space_id, version)
+content_versions       (space_id → spaces CASCADE, version 'draft' | 'published', changed_at)
+                       PK (space_id, version)
 ```
 
 Replace `content_published` and `spaces.content_version`, following the [translation snapshots](#translation-snapshots):
-what the public API serves for content is stored, and each row is its own `cv`.
+what the public API serves for content is stored.
 
-- **`cv` = `built_at`** in epoch milliseconds (`timestamp(3)`), per document, locale and stage, and per `/links` list.
-  Nothing is versioned per space.
+- **`cv` of the documents = `content_versions.changed_at`** in epoch milliseconds (`timestamp(3)`), one for the drafts and
+  one for the published documents of a space (migration `0004`, 5.3.0). A document's answer can hold what it references,
+  links to and shows, so a version of its own (its `built_at`, until 5.3.0) kept old targets in caches for up to a week.
+  A fingerprint of everything a page resolves was the other way: it refreshes fewer pages, but every request would have
+  to resolve the page first. No row per locale: the locale is in the URL, and a publish writes all of them. What moves
+  it: [CDN & Caching](../cdn-caching.md#content-cv-one-for-the-documents-of-a-space).
+- **`cv` of a `/links` list = its `built_at`.**
 - **Published document:** a publish writes every space locale of the document with one `built_at`. Unpublish deletes
   them. A rename or move keeps them and rewrites only their path (`slug`, `fullSlug`, `parentSlug`, with a new
   `built_at`), for the item or every published document under it, in the same transaction
@@ -232,7 +239,7 @@ what the public API serves for content is stored, and each row is its own `cv`.
 - **Draft document:** built on the first draft request for its locale after a write of the document (data, rename,
   move; a folder's move for everything under it) dropped its drafts. **A schema write drops nothing**: a draft keeps the
   schemas it was built with until its document changes, as a schema change only shows in the editor's form until then.
-  Asset writes move no `cv` either.
+  An asset write drops nothing either (assets are resolved per request), but moves the `cv`.
 - **Space locales:** a removed locale's snapshots go, draft and published; a default locale change drops every draft
   (the bare fields hold the old default's values); an added locale stores nothing (published requests get the default
   locale's snapshot until the next publish).
@@ -242,7 +249,7 @@ what the public API serves for content is stored, and each row is its own `cv`.
 - **Lock:** writes that drop snapshots and the builds of one space take `pg_advisory_xact_lock` named for the space's
   contents, for the same reason as translations.
 - **`data` is `json`, not `jsonb`:** keeps the document's field order. Never queried inside.
-- **`resolve*`:** resolved per request, cached under the document's `cv` (see the [To do](#to-do)).
+- **`resolve*`:** resolved per request, cached under the documents' `cv`.
 
 ## `assets`
 
@@ -360,7 +367,7 @@ server-only lists), plus a CHECK built from the same list:
 | `tokens.type` | `TokenType` (`public`, `preview`, `management`) |
 | `webhooks.events` | `WebhookEvent` (every element) |
 | `webhook_logs.event`, `webhook_logs.status`, `webhook_logs.error_type`, `firebase_imports.status` | `WebhookEvent`, `WebhookStatus`, `WebhookErrorType`, `FIREBASE_IMPORT_STATUSES` |
-| `translation_snapshots.version`, `content_snapshots.version`, `content_link_snapshots.version` | `SNAPSHOT_VERSIONS` (server) |
+| `translation_snapshots.version`, `content_snapshots.version`, `content_link_snapshots.version`, `content_versions.version` | `SNAPSHOT_VERSIONS` (server) |
 
 **Casing:** lower case, words joined by `_` (`space_admin`, `partially_translated`), the same value in
 the database, TypeScript and both APIs, never mapped between layers; enum members keep upper-case names
@@ -387,10 +394,6 @@ error codes (`INVALID_ARGUMENT`, `NOT_FOUND`, …) are not one of these columns 
   `{field}_i18n_{locale}` for translatable fields), used by the server on save and publish and by the editor in place of
   `validateContent`. Open: `required` on save or only on publish; `richtext` `minLength`/`maxLength` (measured on the
   TipTap JSON today); `datetime` stays local time without a timezone. The structural `ContentData` type comes first.
-- **Content `cv` and `resolve*`:** with a `cv` per document (its snapshot's `built_at`), a response with
-  `resolveReference`/`resolveLink`/`resolveAsset` is cached under the main document's `cv` only: a referenced or linked
-  document republished (or an asset changed) later stays in that cached response until the main document's `cv` moves
-  (up to the 7-day TTL). Decide how the resolved targets take part in the `cv` (e.g. a hash of their versions).
 - **Tokens — last used:** a `last_used_at` per token, to find stale ones; written throttled on the v1 hot path (like the
   session's `last_seen_at`).
 - **Table names:** singular instead of plural (`space`, `content`, …); `user` is a reserved word in Postgres.

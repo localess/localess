@@ -3,7 +3,16 @@ import { createHash } from 'node:crypto';
 import { type ContentDocumentStorage, SchemaFieldKind, TokenType } from '@localess/shared';
 
 import { newUuid } from '../src/infra/database/id.js';
-import { assets, contents, contentSnapshots, schemas, tokens, translations, translationSnapshots } from '../src/infra/database/schema.js';
+import {
+  assets,
+  contents,
+  contentSnapshots,
+  contentVersions,
+  schemas,
+  tokens,
+  translations,
+  translationSnapshots,
+} from '../src/infra/database/schema.js';
 import { STORAGE_DRIVER, StorageDriver } from '../src/infra/storage/storage.driver.js';
 import { newApiToken, tokenColumns } from '../src/shared/utils/api-token-format.js';
 import { C, S1 } from './ids.js';
@@ -97,7 +106,7 @@ export async function seedContent(t: TestApp, spaceId = S1): Promise<void> {
     doc('post2', 'post-2', C.blog, { title: 'Post 2 (draft)', title_i18n_de: 'Beitrag 2' }),
     doc('old', 'old', C.archive, { title: 'Old' }),
   ]);
-  // Published at epoch millisecond 7: their `cv`.
+  // Published at epoch millisecond 7, the space's `cv` for published documents.
   const published = (name: 'home' | 'post1', locale: string, data: Record<string, unknown>, extra: object = {}) => ({
     spaceId,
     contentId: C[name],
@@ -136,6 +145,7 @@ export async function seedContent(t: TestApp, spaceId = S1): Promise<void> {
       ),
       published('post1', 'en', { _id: 'post1-root', _schema: 'page', title: 'Post 1' }, { assets: ['logo'] }),
     ]);
+  await t.db.insert(contentVersions).values({ spaceId, version: 'published', changedAt: new Date(7) });
 }
 
 export async function seedTranslations(t: TestApp, spaceId = S1): Promise<void> {

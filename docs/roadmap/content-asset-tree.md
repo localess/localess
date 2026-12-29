@@ -64,7 +64,7 @@ is reviewed with the queries that remain.
   per segment (`contents_slug_idx`).
 - **Snapshots** (`content_snapshots`, `content_link_snapshots`) store the computed `fullSlug` / `parentSlug` when they
   are built. A rename or move drops the drafts of the item and of everything under it, and both `/links` lists, and
-  rewrites the path (only `slug`, `fullSlug`, `parentSlug`, with a new `built_at`, their `cv`) in the published
+  rewrites the path (only `slug`, `fullSlug`, `parentSlug`, with a new `built_at`) in the published
   snapshots of the item or of every published document under it, in the same transaction: the path is the tree's, so
   the published body agrees with the path the CDN found it at, and unpublished edits stay unpublished. (Before 5.0.0
   published snapshots kept the old path, and a folder publish skipped the documents under it, whose `updated_at` a move

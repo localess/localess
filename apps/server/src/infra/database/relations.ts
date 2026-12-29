@@ -5,6 +5,7 @@ import {
   contentLinkSnapshots,
   contents,
   contentSnapshots,
+  contentVersions,
   firebaseImports,
   integrationSettings,
   locales,
@@ -62,6 +63,7 @@ export const spacesRelations = relations(spaces, ({ one, many }) => ({
   spaceMembers: many(spaceMembers),
   contents: many(contents),
   contentLinkSnapshots: many(contentLinkSnapshots),
+  contentVersions: many(contentVersions),
   assets: many(assets),
   schemas: many(schemas),
   translations: many(translations),
@@ -102,6 +104,10 @@ export const contentSnapshotsRelations = relations(contentSnapshots, ({ one }) =
     fields: [contentSnapshots.spaceId, contentSnapshots.contentId],
     references: [contents.spaceId, contents.id],
   }),
+}));
+
+export const contentVersionsRelations = relations(contentVersions, ({ one }) => ({
+  space: one(spaces, { fields: [contentVersions.spaceId], references: [spaces.id] }),
 }));
 
 export const contentLinkSnapshotsRelations = relations(contentLinkSnapshots, ({ one }) => ({

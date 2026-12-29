@@ -53,8 +53,8 @@ A **Content** is either a `folder` (organisational) or a `document` (actual page
 
 ```
 Postgres: contents (space_id, id)                                  ← what the editor saves
-          content_snapshots (space_id, content_id, version, locale)   ← draft / published document per locale;
-                                                                        its built_at is the cv
+          content_snapshots (space_id, content_id, version, locale)   ← draft / published document per locale
+          content_versions (space_id, version)                        ← when the documents last changed: their cv
           content_link_snapshots (space_id, version)                  ← the /links list per stage
 ```
 
@@ -210,6 +210,7 @@ spaces                            default_locale_id
   contents          (space_id, id)
     content_snapshots (space_id, content_id, version, locale)
   content_link_snapshots (space_id, version)
+  content_versions  (space_id, version)     the cv of the space's documents
   translations      (id)
   translation_snapshots (space_id, version, locale)
   schemas           (id)

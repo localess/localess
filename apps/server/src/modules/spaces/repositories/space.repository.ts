@@ -7,7 +7,7 @@ import { newUuid } from '../../../infra/database/id.js';
 import { firebaseImports, spaceLocales, spaces } from '../../../infra/database/schema.js';
 import { type Transaction, transaction } from '../../../infra/database/transaction.js';
 import { EventService } from '../../../infra/events/event.service.js';
-import { dropContentDrafts } from '../../../shared/data-rules/content-snapshots.js';
+import { dropContentDrafts, moveContentVersions } from '../../../shared/data-rules/content-snapshots.js';
 import { scheduleSpaceFilesDeletion } from '../../../shared/data-rules/storage-deletions.js';
 import { dropTranslationDrafts } from '../../../shared/data-rules/translation-drafts.js';
 import type { SpaceEntity, SpaceSelect, SpaceWithLocales } from '../../../shared/entities/space.entity.js';
@@ -102,6 +102,8 @@ export class SpaceRepository {
       if (!listed) throw new ConflictException(`Locale ${localeId} is not in space locales`);
       await dropTranslationDrafts(t, spaceId);
       await dropContentDrafts(t, spaceId);
+      // Published too: a document not published in a locale answers with the default one's.
+      await moveContentVersions(t, spaceId, { published: true });
       return { defaultLocaleId: localeId };
     });
   }
