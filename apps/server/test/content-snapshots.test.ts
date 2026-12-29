@@ -11,9 +11,9 @@ import { seedContent, seedSpace, TOKEN_DRAFT, TOKEN_PUBLIC, TOKEN_READ } from '.
 import { createTestApp, TestApp } from './test-app.js';
 
 /**
- * What the public API serves for content (`content_snapshots`, `content_link_snapshots`): each document and each links
- * list answers to its own `cv`, its snapshot's `built_at`, so a draft save never moves a published `cv`, a publish never
- * moves a draft one, and nothing moves with the space.
+ * What the public API serves for content (`content_snapshots`, `content_link_snapshots`): when a snapshot is built and
+ * dropped. The documents of a space share one `cv` per version (`content_versions`, see content-versions.test.ts); each
+ * links list answers to its own, its snapshot's `built_at`.
  */
 describe('content snapshots', () => {
   let t: TestApp;
@@ -53,47 +53,46 @@ describe('content snapshots', () => {
         ),
       );
   const linkSnapshots = () => t.db.select().from(contentLinkSnapshots).where(eq(contentLinkSnapshots.spaceId, S1));
-  /** Two builds in the same millisecond would share a `cv`. */
-  const tick = () => new Promise(resolve => setTimeout(resolve, 5));
   const contents = () => t.app.get(ContentService);
   const saveData = (id: string, title: string) => contents().updateData(S1, id, { _id: `${id}-root`, _schema: 'page', title });
 
   describe('documents', () => {
-    it('answers a published document with the built_at of its snapshot', async () => {
+    it('answers a published document with the published version of the space', async () => {
       expect(await cvOf(documentUrl(C.home, '&locale=de'))).toBe('7');
     });
 
-    it('builds a draft on the first draft request, only for that locale, answering to its built_at', async () => {
+    it('builds a draft on the first draft request, only for that locale', async () => {
       expect(await snapshots('draft')).toEqual([]);
-      const cv = await cvOf(draftUrl(C.home, 'de'));
+      await cvOf(draftUrl(C.home, 'de'));
       const rows = await snapshots('draft');
       expect(rows.map(it => [contentName(it.contentId), it.locale])).toEqual([['home', 'de']]);
-      expect(String(rows[0].builtAt.getTime())).toBe(cv);
       expect((await follow(draftUrl(C.home, 'de'))).data.title).toBe('Startseite (Entwurf)');
     });
 
-    it('a draft save moves the draft cv of that document only, never a published one', async () => {
-      const homeDraft = await cvOf(draftUrl(C.home));
-      const postDraft = await cvOf(draftUrl(C.post1));
-      await tick();
+    it('a draft save drops the drafts of that document only, and moves the draft cv, never the published one', async () => {
+      const before = await cvOf(draftUrl(C.home));
+      expect(await cvOf(draftUrl(C.post1))).toBe(before);
+      const post = await snapshots('draft', C.post1);
       await saveData(C.home, 'Home (edited)');
       expect(await snapshots('draft', C.home)).toEqual([]);
-      expect(await cvOf(draftUrl(C.home))).not.toBe(homeDraft);
+      expect(await snapshots('draft', C.post1)).toEqual(post);
+      const after = await cvOf(draftUrl(C.home));
+      expect(Number(after)).toBeGreaterThan(Number(before));
       expect((await follow(draftUrl(C.home))).data.title).toBe('Home (edited)');
-      expect(await cvOf(draftUrl(C.post1))).toBe(postDraft);
+      expect(await cvOf(draftUrl(C.post1))).toBe(after);
       expect(await cvOf(documentUrl(C.home))).toBe('7');
     });
 
-    it('a publish writes every locale with one built_at and moves the published cv, never the draft one', async () => {
+    it('a publish writes every locale with one built_at, and moves both versions: drafts name the publish time too', async () => {
       const draft = await cvOf(draftUrl(C.post2));
-      await tick();
       await contents().publish(S1, C.post2);
       const rows = await snapshots('published', C.post2);
       expect(rows.map(it => it.locale).sort()).toEqual(['de', 'en']);
       expect(new Set(rows.map(it => it.builtAt.getTime())).size).toBe(1);
-      expect(await cvOf(documentUrl(C.post2))).toBe(String(rows[0].builtAt.getTime()));
-      expect(await cvOf(draftUrl(C.post2))).toBe(draft);
-      expect(await cvOf(documentUrl(C.home))).toBe('7');
+      const published = await cvOf(documentUrl(C.post2));
+      expect(Number(published)).toBeGreaterThan(7);
+      expect(await cvOf(documentUrl(C.home))).toBe(published);
+      expect(Number(await cvOf(draftUrl(C.post2)))).toBeGreaterThan(Number(draft));
     });
 
     it('an unpublish removes the published snapshots', async () => {
@@ -104,14 +103,14 @@ describe('content snapshots', () => {
 
     it('a schema edit moves no cv', async () => {
       const draft = await cvOf(draftUrl(C.home));
+      const published = await cvOf(documentUrl(C.home));
       const [page] = await t.db
         .select()
         .from(schemas)
         .where(and(eq(schemas.spaceId, S1), eq(schemas.name, 'page')));
-      await tick();
       await t.app.get(SchemaService).update(S1, page.id, { displayName: 'Page (renamed)', fields: page.fields ?? [] });
       expect(await cvOf(draftUrl(C.home))).toBe(draft);
-      expect(await cvOf(documentUrl(C.home))).toBe('7');
+      expect(await cvOf(documentUrl(C.home))).toBe(published);
     });
 
     it('a folder move drops the drafts of the documents under it', async () => {

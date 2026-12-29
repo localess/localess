@@ -18,6 +18,7 @@ const EXPECTED_TABLES = [
   'background_jobs',
   'content_link_snapshots',
   'content_snapshots',
+  'content_versions',
   'contents',
   'firebase_imports',
   'integration_settings',
@@ -171,6 +172,18 @@ describe('migrateDatabase', () => {
       ['unread', null],
       ['terms', null],
     ]);
+  });
+
+  it('gives every space of 5.2 a content version for its drafts and one for its published documents', async () => {
+    await migrateTo(3);
+    await pool.query(`insert into spaces (id, name, default_locale_id) values ($1, 'S', 'en'), ($2, 'T', 'en')`, [A, B]);
+
+    await migrateDatabase(pool);
+
+    const { rows } = await pool.query(
+      `select space_id, version, changed_at > now() - interval '1 minute' as fresh from content_versions order by space_id, version`,
+    );
+    expect(rows).toEqual([A, B].flatMap(id => ['draft', 'published'].map(version => ({ space_id: id, version, fresh: true }))));
   });
 
   it('a space role is any but admin, one per user and space', async () => {

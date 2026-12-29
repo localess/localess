@@ -53,7 +53,8 @@ still running 5.0.0, and going back to an older version. Tell your users to relo
 
 **5.3.0** imports and exports translations in the dialog itself, removes the zip exports and imports and the Regenerate
 Metadata button, and runs Translate Locale from the browser. With nothing left to run as a task, the **Tasks page is
-gone**. Migration `0003` applies on boot.
+gone**. Published pages now show changes to the pages, links and images they use at once. Migrations `0003` and `0004`
+apply on boot.
 
 - **Before the upgrade, download the exports you still need:** the migration deletes the whole history of tasks, every
   past export and import with its log and its stored file. What was imported or translated stays, of course. A task still waiting or
@@ -69,6 +70,11 @@ gone**. Migration `0003` applies on boot.
   from them. This upgrade does it once for assets imported from Firebase and for images and videos without metadata, in the background; with a
   bucket, each of those files is downloaded once.
 - **Translate Locale** saves its translations step by step while the tab stays open, and can be cancelled.
+- **Pages show what they use as it is now.** A page read with `resolveReference`, `resolveLink` or `resolveAsset` stayed in
+  caches for up to a week with the old version of a referenced page, a link's old address or an image's old alt text. Now
+  all documents of a space share one cache version: a publish, a moved page or a changed image reaches every page once the
+  redirect expires (the token's Cache TTL, a minute by default). Caches ask for each page once more after the upgrade and
+  after each publish. Sites need no change.
 - **Webhooks → Send Again:** a webhook's log has a button that sends its event again, to check a receiver that was fixed.
 - **`LOCALESS_TASK_WORKER` and `LOCALESS_TASK_CONCURRENCY`** do nothing any more: remove them. The little background work that
   is left needs no setting: each job runs on one instance at a time.

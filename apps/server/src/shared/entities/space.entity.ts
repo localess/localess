@@ -2,6 +2,7 @@ import type { spaces } from '../../infra/database/schema.js';
 import type { AssetSelect } from './asset.entity.js';
 import type { ContentSelect } from './content.entity.js';
 import type { ContentLinkSnapshotSelect } from './content-link-snapshot.entity.js';
+import type { ContentVersionSelect } from './content-version.entity.js';
 import type { FirebaseImportSelect } from './firebase-import.entity.js';
 import type { LocaleEntity, LocaleSelect } from './locale.entity.js';
 import type { SchemaSelect } from './schema.entity.js';
@@ -27,6 +28,7 @@ export type SpaceSelect = SpaceEntity & {
   spaceMembers?: SpaceMemberSelect[] | null;
   contents?: ContentSelect[] | null;
   contentLinkSnapshots?: ContentLinkSnapshotSelect[] | null;
+  contentVersions?: ContentVersionSelect[] | null;
   assets?: AssetSelect[] | null;
   schemas?: SchemaSelect[] | null;
   translations?: TranslationSelect[] | null;

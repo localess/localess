@@ -23,18 +23,17 @@ export interface LinkFilter {
   kind?: ContentKind;
 }
 
-/** A document in one locale as served, and its `cv`. */
+/** A document in one locale as served. */
 export interface LocaleDocument {
   document: ContentDocumentStorage;
   /** The locale found: the requested one, else the space's default locale. */
   resolvedLocale: string;
-  builtAt: Date;
 }
 
 /**
  * Content reads for the public v1 API, from the stored snapshots: published documents as their publish wrote them,
- * drafts and the `/links` lists built on the first request after a write dropped them. Each answers to its own `cv`,
- * its `built_at`.
+ * drafts and the `/links` lists built on the first request after a write dropped them. The documents of a space share one
+ * `cv` per version (`findDocumentsVersion`); a `/links` list has its own, its `built_at`.
  */
 @Injectable()
 export class ContentDeliveryService {
@@ -47,6 +46,15 @@ export class ContentDeliveryService {
     return this.spaceLookupRepository.findOne(spaceId);
   }
 
+  /**
+   * The `cv` of every document of the space in `version`. Read it before anything else of the answer: a write in between then
+   * puts a newer answer under the old `cv`, which nobody is sent to any more, never an old one under the new `cv`.
+   */
+  async findDocumentsVersion(spaceId: string, version: unknown): Promise<number> {
+    if (!isUuid(spaceId)) return 0;
+    return (await this.contentDeliveryRepository.findChangedAt(spaceId, isDraft(version) ? 'draft' : 'published'))?.getTime() ?? 0;
+  }
+
   findContentIdByFullSlug(spaceId: string, fullSlug: string): Promise<string | undefined> {
     return this.contentDeliveryRepository.findIdByFullSlug(spaceId, fullSlug);
   }
@@ -57,13 +65,13 @@ export class ContentDeliveryService {
     ids: string[],
     locale: string,
     draft: boolean,
-  ): Promise<Map<string, { document: ContentDocumentStorage; builtAt: Date }>> {
+  ): Promise<Map<string, ContentDocumentStorage>> {
     ids = [...new Set(ids.filter(isUuid))];
     if (!ids.length) return new Map();
     const rows = draft
       ? await this.contentDeliveryRepository.findDrafts(spaceId, ids, locale)
       : await this.contentDeliveryRepository.findPublished(spaceId, ids, locale);
-    return new Map(rows.map(row => [row.contentId, { document: row.data, builtAt: row.builtAt }]));
+    return new Map(rows.map(row => [row.contentId, row.data]));
   }
 
   /**
@@ -78,11 +86,11 @@ export class ContentDeliveryService {
   ): Promise<LocaleDocument | undefined> {
     const draft = isDraft(version);
     const primary = (await this.localeDocuments(space.id, [contentId], locale, draft)).get(contentId);
-    if (primary) return { ...primary, resolvedLocale: locale };
+    if (primary) return { document: primary, resolvedLocale: locale };
     const fallbackLocale = space.defaultLocaleId;
     if (fallbackLocale === locale) return undefined;
     const fallback = (await this.localeDocuments(space.id, [contentId], fallbackLocale, draft)).get(contentId);
-    return fallback ? { ...fallback, resolvedLocale: fallbackLocale } : undefined;
+    return fallback ? { document: fallback, resolvedLocale: fallbackLocale } : undefined;
   }
 
   /** Resolved `references`, one level deep, without their own id arrays. Same locale, no fallback. */
@@ -92,7 +100,7 @@ export class ContentDeliveryService {
     const found = await this.localeDocuments(spaceId, valid, locale, isDraft(version));
     const resolved: Record<string, ContentDocumentApi> = {};
     for (const id of valid) {
-      const document = found.get(id)?.document;
+      const document = found.get(id);
       if (document) resolved[id] = stripStorageIds(document);
     }
     return resolved;

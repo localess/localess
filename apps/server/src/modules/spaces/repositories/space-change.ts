@@ -32,7 +32,9 @@ export function changeSpace(
       .select({ id: spaces.id, defaultLocaleId: spaces.defaultLocaleId })
       .from(spaces)
       .where(eq(spaces.id, spaceId))
-      .for('update');
+      // Not `update`: that also holds up any insert of a row of the space (its foreign key), and a content write waiting so
+      // while it holds the contents lock this change needs next would be a deadlock.
+      .for('no key update');
     if (!space) return;
     const values = await work(t, space);
     if (values !== false) await touchSpace(t, events, spaceId, values ?? {});

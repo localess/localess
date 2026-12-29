@@ -414,6 +414,7 @@ text file N is N bytes), `Nested/Deep`, `Empty`, a `Gallery` document (`support/
 | Members: a space admin who lowers their own role leaves the settings for the dashboard, with no error from the list that reloads | UI + API | ✅ `space/members` |
 | Members: removing or lowering a Space Admin names the management tokens they created, the toast leads to Access Tokens; nothing for an editor | UI + API | ✅ `space/members` |
 | A publish moves `cv` (translations, contents by id and slug); an edit alone doesn't; the old `cv` is redirected, never served; the versioned 200 is cached a week, without ETag | API (`maxRedirects: 0`) | ✅ `api/cdn-caching` @smoke |
+| A page read with `resolve*` shows a referenced document published again or taken down, a linked page's new address and an image's new alt text without being published itself; the old `cv` is redirected | API | ✅ `api/cdn-caching` |
 | Drafts: an edit moves the draft `cv` only; drafts are cached like published versions; a TTL-0 token's redirects are `no-cache`, drafts too | API | ✅ `api/cdn-caching` |
 | 404 caching: an unpublished document 10 minutes; translations never published: no `Cache-Control` | API | ✅ `api/cdn-caching` |
 | Assets: a year with an ETag (`-orig` for the file, another for a rendition), 304 on `If-None-Match`; a bad parameter 400 (an hour); an unknown asset 404 (a week) | API | ✅ `api/cdn-caching` |

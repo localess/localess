@@ -7,7 +7,7 @@ import { newUuid } from '../../../infra/database/id.js';
 import { contents, contentSnapshots, keepUpdatedAt, schemas } from '../../../infra/database/schema.js';
 import { isUniqueViolation, type Transaction, transaction } from '../../../infra/database/transaction.js';
 import { EventService } from '../../../infra/events/event.service.js';
-import { dropContentDrafts, dropContentLinks, lockContents } from '../../../shared/data-rules/content-snapshots.js';
+import { dropContentDrafts, dropContentLinks, lockContents, moveContentVersions } from '../../../shared/data-rules/content-snapshots.js';
 import type { ContentEntity } from '../../../shared/entities/content.entity.js';
 import {
   type ContentWithPath,
@@ -61,6 +61,8 @@ interface WriteResult<T> {
   changed: { id: string; op: 'created' | 'updated' | 'deleted' }[];
   /** `false` when the write leaves what drafts are built from as it was (publish, unpublish). */
   drafts?: boolean;
+  /** Whether published answers can change: the published `cv` moves. */
+  published: boolean;
 }
 
 const TAKEN = Symbol('taken');
@@ -70,8 +72,8 @@ const TAKEN = Symbol('taken');
  * `parent_id`: the foreign key keeps every child with its parent (a delete cascades to the subtree), the unique
  * `(parent, slug)` keeps siblings apart, and paths are computed (content-tree.query.ts), so a rename or move changes one
  * row. Every write, in one transaction: the contents lock (first, so the writes of a space run one at a time and never
- * deadlock on row locks), the change, the drafts of the changed documents and the `/links` lists dropped
- * (content-snapshots.ts) and a `contents` change event per changed row. The service has checked the space and the
+ * deadlock on row locks), the change, the drafts of the changed documents and the `/links` lists dropped, the documents'
+ * `cv` moved (content-snapshots.ts) and a `contents` change event per changed row. The service has checked the space and the
  * content; the rules that must hold at the write (a document's schema is a ROOT schema, the parent is a folder, the slug
  * is free among its siblings, a folder is not moved under itself) are checked again under the lock and refused with the
  * service's messages (`contentErrors`: 400, 409). Writes answer nothing (`create` the new id, `delete` what it deleted);
@@ -172,7 +174,7 @@ export class ContentRepository {
         }),
       );
       if (inserted === TAKEN) throw new ConflictException(contentErrors.taken(await this.pathAt(t, spaceId, parentId, values.slug)));
-      return { result: undefined, changed: [{ id, op: 'created' }] };
+      return { result: undefined, changed: [{ id, op: 'created' }], published: false };
     });
     return id;
   }
@@ -208,7 +210,8 @@ export class ContentRepository {
         changed.push(...under.map(it => ({ id: it.id, op: 'updated' as const })));
         await this.movePublishedPaths(t, spaceId, [id, ...under.filter(it => it.kind === 'document').map(it => it.id)]);
       }
-      return { result: undefined, changed };
+      // A published document's name and path, and a folder's, are in the links of others.
+      return { result: undefined, changed, published: current.kind === 'folder' || current.publishedAt !== null };
     });
   }
 
@@ -219,7 +222,7 @@ export class ContentRepository {
       if (!current) return undefined;
       if (current.kind !== 'document') throw new BadRequestException(contentErrors.notDocument);
       await t.update(contents).set(values).where(this.byId(spaceId, id));
-      return { result: undefined, changed: [{ id, op: 'updated' }] };
+      return { result: undefined, changed: [{ id, op: 'updated' }], published: false };
     });
   }
 
@@ -240,13 +243,17 @@ export class ContentRepository {
       });
       const gone = withPaths(rows, await folderPaths(t, spaceId)).map(it => ({ id: it.id, fullSlug: it.fullSlug }));
       await t.delete(contents).where(this.byId(spaceId, id));
-      return { result: gone, changed: gone.map(it => ({ id: it.id, op: 'deleted' as const })) };
+      return {
+        result: gone,
+        changed: gone.map(it => ({ id: it.id, op: 'deleted' as const })),
+        published: current.kind === 'folder' || current.publishedAt !== null,
+      };
     });
     return deleted ?? [];
   }
 
   /**
-   * Publish a document (one snapshot per space locale, all with the publish time as `built_at`, their `cv`), or every
+   * Publish a document (one snapshot per space locale, all with the publish time as `built_at`), or every
    * document under a folder that changed since it was last published. `updatedAt` is left alone so "changed since
    * publish" keeps working. `localeIds`: the space's locales, a snapshot each.
    */
@@ -277,7 +284,7 @@ export class ContentRepository {
           .set({ publishedAt, ...keepUpdatedAt(contents) })
           .where(this.byId(spaceId, document.id));
       }
-      return { result: undefined, changed: documents.map(it => ({ id: it.id, op: 'updated' as const })), drafts: false };
+      return { result: undefined, changed: documents.map(it => ({ id: it.id, op: 'updated' as const })), drafts: false, published: true };
     });
   }
 
@@ -306,7 +313,7 @@ export class ContentRepository {
           ),
         );
       }
-      return { result: undefined, changed: unpublished.map(it => ({ id: it.id, op: 'updated' as const })), drafts: false };
+      return { result: undefined, changed: unpublished.map(it => ({ id: it.id, op: 'updated' as const })), drafts: false, published: true };
     });
   }
 
@@ -331,6 +338,7 @@ export class ContentRepository {
           await dropContentDrafts(t, spaceId, updated);
         }
         await dropContentLinks(t, spaceId);
+        await moveContentVersions(t, spaceId, { published: outcome.published });
       }
       for (const it of outcome.changed) await this.eventService.publish({ spaceId, entity: 'contents', ...it }, t);
       return outcome.result;
@@ -347,7 +355,7 @@ export class ContentRepository {
   /** The documents under folder `id`, at any depth. */
   /**
    * The path is the tree's, not what was published: after a rename or move, the published snapshots of `ids` (every
-   * locale) get the new `slug`, `fullSlug` and `parentSlug`, and nothing else, with a new `built_at` (their `cv`), so the
+   * locale) get the new `slug`, `fullSlug` and `parentSlug`, and nothing else, with a new `built_at`, so the
    * body agrees with the path the CDN found it at and with `/links`. Unpublished edits stay unpublished.
    */
   private async movePublishedPaths(t: Transaction, spaceId: string, ids: string[]): Promise<void> {

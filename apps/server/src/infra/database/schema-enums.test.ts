@@ -26,6 +26,7 @@ const ENUM_COLUMNS: [table: string, column: string, values: readonly string[]][]
   ['translation_snapshots', 'version', SNAPSHOT_VERSIONS],
   ['content_snapshots', 'version', SNAPSHOT_VERSIONS],
   ['content_link_snapshots', 'version', SNAPSHOT_VERSIONS],
+  ['content_versions', 'version', SNAPSHOT_VERSIONS],
   ['tokens', 'type', Object.values(TokenType)],
   ['webhooks', 'events', Object.values(WebhookEvent)],
   ['webhook_logs', 'event', Object.values(WebhookEvent)],

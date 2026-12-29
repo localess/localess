@@ -120,6 +120,72 @@ test.describe('CDN API → caching', () => {
     expect((await redirectOf(request, published)).cv).toBe(publishedBefore.cv);
   });
 
+  test('a page shows its links, references and images as they are now, though it is not published again', async ({
+    api,
+    space,
+    request,
+  }) => {
+    const schema = await api.createSchema(space.id, {
+      name: uniqueId('page'),
+      type: 'root',
+      fields: [
+        { name: 'title', kind: 'text' },
+        { name: 'more', kind: 'link' },
+        { name: 'author', kind: 'reference' },
+        { name: 'image', kind: 'asset' },
+      ],
+    });
+    const add = (name: string) => api.createDocument(space.id, { name, slug: name.toLowerCase(), schema: schema.name });
+    const [author, pricing, home] = [await add('Ann'), await add('Pricing'), await add('Home')];
+    const image = await api.uploadAsset(space.id, pngFile('hero.png'));
+    await api.saveDocumentData(space.id, author, { title: 'Ann' });
+    await api.saveDocumentData(space.id, pricing, { title: 'Pricing' });
+    await api.saveDocumentData(space.id, home, {
+      title: 'Home',
+      more: { kind: 'link', type: 'content', target: '_self', uri: pricing.id },
+      author: { kind: 'reference', uri: author.id },
+      image: { kind: 'asset', uri: image.id },
+    });
+    for (const { id } of [author, pricing, home]) await api.publishContent(space.id, id);
+    const { token } = await api.createToken(space.id, { name: 'Public', type: 'public' });
+    const url = `/api/cdn/v1/spaces/${space.id}/contents/slugs/home?token=${token}&resolveLink=true&resolveReference=true&resolveAsset=true`;
+
+    // Pre-check
+    let current = await redirectOf(request, url);
+    expect(await expectVersioned(request, current.location)).toMatchObject({
+      links: { [pricing.id]: { fullSlug: 'pricing' } },
+      references: { [author.id]: { data: { title: 'Ann' } } },
+      assets: { [image.id]: { name: 'hero' } },
+    });
+
+    /** The page's version moved, so no cache holds the new URL yet, and its answer has the change. */
+    const expectChanged = async (expected: Record<string, unknown>) => {
+      const after = await redirectOf(request, url);
+      expect(Number(after.cv)).toBeGreaterThan(Number(current.cv));
+      expect(await expectVersioned(request, after.location)).toMatchObject(expected);
+      expect((await redirectOf(request, current.location)).cv, 'the old version is redirected').toBe(after.cv);
+      current = after;
+    };
+
+    // Actions, none on the page itself: the reference edited (nothing yet) and published, the link moved, the image described.
+    await api.saveDocumentData(space.id, author, { title: 'Ann Lee' });
+    expect((await redirectOf(request, url)).cv, 'unpublished edit').toBe(current.cv);
+    await api.publishContent(space.id, author.id);
+    await expectChanged({ references: { [author.id]: { data: { title: 'Ann Lee' } } } });
+
+    await api.send('patch', `/api/app/spaces/${space.id}/contents/${pricing.id}`, { name: 'Prices', slug: 'prices' });
+    await expectChanged({ links: { [pricing.id]: { name: 'Prices', fullSlug: 'prices' } } });
+
+    await api.send('patch', `/api/app/spaces/${space.id}/assets/${image.id}`, { name: 'hero', alt: 'A mountain' });
+    await expectChanged({ assets: { [image.id]: { alt: 'A mountain' } } });
+
+    // The reference taken down is gone from the page.
+    await api.send('post', `/api/app/spaces/${space.id}/contents/${author.id}/unpublish`);
+    await expectChanged({ references: {} });
+    const last = (await expectVersioned(request, current.location)) as { references: object };
+    expect(last.references).toEqual({});
+  });
+
   test("the redirect follows the token's Cache TTL, for drafts too", async ({ api, space, request }) => {
     await api.createTranslation(space.id, { key: 'cta', locales: { en: 'Buy' } });
     await api.publishTranslations(space.id);

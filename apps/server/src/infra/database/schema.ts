@@ -290,9 +290,8 @@ export type SnapshotVersion = (typeof SNAPSHOT_VERSIONS)[number];
 /**
  * A document in one locale as the public API serves it (were `spaces/{s}/contents/{id}/{locale}.json` in Storage).
  * Published snapshots are written by a publish, every locale with one `built_at`; a draft is built on the first draft
- * request for its locale after a write of the document dropped it (shared/data-rules/content-snapshots.ts). A snapshot
- * answers to `cv` = `built_at` in epoch milliseconds, so a draft save never moves the published `cv`, a publish never
- * moves the draft one, and a `cv` always names the same data, even after a backup restore.
+ * request for its locale after a write of the document dropped it (shared/data-rules/content-snapshots.ts). Its `cv` is the
+ * space's (`content_versions`): the answer can hold other documents and assets too.
  */
 export const contentSnapshots = pgTable(
   'content_snapshots',
@@ -310,6 +309,22 @@ export const contentSnapshots = pgTable(
     foreignKey({ columns: [t.spaceId, t.contentId], foreignColumns: [contents.spaceId, contents.id] }).onDelete('cascade'),
     oneOf('content_snapshots_version_check', t.version, SNAPSHOT_VERSIONS),
   ],
+);
+
+/**
+ * The `cv` of a space's documents on the public API, per stage: `changed_at` in epoch milliseconds, one for all of them and
+ * every locale. A document's answer holds what it links to, references and shows (`resolve*`), so a change of any of
+ * those has to move it. A draft save moves the draft one only. No row yet: 0, nothing has changed since the space was made
+ * (shared/data-rules/content-snapshots.ts).
+ */
+export const contentVersions = pgTable(
+  'content_versions',
+  {
+    spaceId: spaceId(),
+    version: text('version', { enum: SNAPSHOT_VERSIONS }).notNull(),
+    changedAt: timestamp('changed_at', { withTimezone: true, precision: 3 }).notNull(),
+  },
+  t => [primaryKey({ columns: [t.spaceId, t.version] }), oneOf('content_versions_version_check', t.version, SNAPSHOT_VERSIONS)],
 );
 
 /**
