@@ -12,6 +12,7 @@ import { AppConfig } from './infra/config/config.js';
 import { DATABASE, type Database } from './infra/database/database.module.js';
 import { releaseShutdownSignals } from './infra/database/embedded-postgres.js';
 import { registerIdleClose } from './infra/http/idle-close.js';
+import { registerJsonBody } from './infra/http/json-body.js';
 import { registerResponseHeaders } from './infra/http/response-headers.js';
 import { registerCdnCors } from './infra/http/v1/cdn-cors.js';
 import { SpaFallbackFilter } from './infra/static/spa-fallback.filter.js';
@@ -38,15 +39,7 @@ export async function createApp(config: AppConfig): Promise<NestFastifyApplicati
   // Postgres (when embedded) stops last, after the services, not in parallel with them.
   releaseShutdownSignals();
   const fastify = app.getHttpAdapter().getInstance();
-  // Body-less actions (publish, overview, regenerate…) are often sent with `Content-Type: application/json`
-  // and no body, which Fastify rejects with 400. Treat an empty body as none; everything else keeps
-  // Fastify's own parser (with its prototype-poisoning protection).
-  const parseJson = fastify.getDefaultJsonParser('error', 'error');
-  fastify.removeContentTypeParser('application/json');
-  fastify.addContentTypeParser('application/json', { parseAs: 'string' }, (request, body, done) => {
-    if (body === '') return done(null, undefined);
-    return parseJson(request, body as string, done);
-  });
+  registerJsonBody(fastify);
   registerIdleClose(fastify);
   await app.register(fastifyCookie);
   registerSpaceIdResolution(fastify, new SpaceIdResolver(app.get<Database>(DATABASE)));

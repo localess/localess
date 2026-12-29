@@ -50,8 +50,7 @@ const zRichText: z.ZodType<ContentRichText> = z.lazy(() =>
   z.looseObject({ type: z.string().min(1), kind: z.never().optional(), content: z.array(zRichText).optional() }),
 );
 
-/** One field's value, of any of the shapes the editor stores. */
-export const zContentValue: z.ZodType<ContentValue> = z.lazy(() =>
+const zAnyContentValue: z.ZodType<ContentValue> = z.lazy(() =>
   z.union([
     z.string(),
     z.number(),
@@ -67,6 +66,17 @@ export const zContentValue: z.ZodType<ContentValue> = z.lazy(() =>
     zRichText,
   ]),
 );
+
+/**
+ * One field's value, of any of the shapes the editor stores. A wrong one is one plain issue at its path: a union keeps
+ * every issue of every shape, which for a body full of wrong values took more memory than the server has.
+ */
+export const zContentValue: z.ZodType<ContentValue> = z.unknown().transform((value, ctx) => {
+  const parsed = zAnyContentValue.safeParse(value);
+  if (parsed.success) return parsed.data;
+  ctx.addIssue({ code: 'custom', message: 'Invalid input' });
+  return z.NEVER;
+});
 
 /** A block (the root of a document's data, or one inside it): `_id`, `_schema` and values of known shapes, recursively. */
 export const zContentData: z.ZodType<ContentData> = z.lazy(() =>

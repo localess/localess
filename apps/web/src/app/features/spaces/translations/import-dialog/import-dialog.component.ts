@@ -7,6 +7,7 @@ import { apiErrorMessage } from '@core/utils/api-error';
 import {
   readTranslationFile,
   REQUEST_MAX_BYTES,
+  REQUEST_MAX_VALUES,
   TranslationFileContent,
   TranslationFileProblem,
   TranslationImportCheckResult,
@@ -42,6 +43,7 @@ import { ImportDialogContext, ImportRow } from './import-dialog.model';
 export const ROWS_STEP = 100;
 /** What the locale and `replace` add to the texts in the request, generously. */
 const REQUEST_OVERHEAD_BYTES = 200;
+const REQUEST_OVERHEAD_VALUES = 10;
 
 type Tab = 'changed' | 'added' | 'created' | 'unchanged';
 type Check = { status: 'running' } | { status: 'failed'; message: string } | ({ status: 'done' } & TranslationImportCheckResult);
@@ -103,7 +105,7 @@ export class ImportDialogComponent {
 
   readonly file = signal<File | undefined>(undefined);
   /** The file can't be read at all: another one has to be chosen. */
-  readonly fileError = signal<'type' | 'size' | 'texts-size' | 'unreadable' | undefined>(undefined);
+  readonly fileError = signal<'type' | 'size' | 'texts-size' | 'keys' | 'unreadable' | undefined>(undefined);
   private readonly content = signal<TranslationFileContent | undefined>(undefined);
   /** What can be compared: the texts without the keys the file itself has wrong, so all problems show at once. */
   private readonly comparable = computed(() => {
@@ -290,6 +292,7 @@ export class ImportDialogComponent {
     const content = readTranslationFile(json);
     // Nested keys are written out in full in the request, so it can be larger than the file.
     if (new Blob([JSON.stringify(content.values)]).size + REQUEST_OVERHEAD_BYTES > REQUEST_MAX_BYTES) this.fileError.set('texts-size');
+    else if (Object.keys(content.values).length + REQUEST_OVERHEAD_VALUES > REQUEST_MAX_VALUES) this.fileError.set('keys');
     else this.content.set(content);
   }
 

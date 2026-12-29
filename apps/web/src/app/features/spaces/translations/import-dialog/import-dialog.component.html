@@ -38,6 +38,9 @@
           @case ('unreadable') {
             The file can not be read. Choose it again.
           }
+          @case ('keys') {
+            The file has more than 100,000 keys. Import it in several files.
+          }
           @default {
             {{ error === 'size' ? 'The file is' : "The file's keys and texts are" }} larger than 5 MB. Import it with the Localess CLI,
             <code>localess translation push</code>, or in several files.

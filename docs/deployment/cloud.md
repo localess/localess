@@ -75,8 +75,7 @@ Sources: [Cloud Run](https://docs.cloud.google.com/run/quotas),
 | | Limit |
 |---|---|
 | One uploaded file | `LOCALESS_UPLOAD_MAX_MB`, 1024 (1 GiB) unless set |
-| Import of one locale as JSON | 50 MiB |
-| Body of any other API request, such as a schema push | 5 MiB |
+| Body of an API request, such as a schema push or the import of one locale as JSON | 5 MiB, and 100,000 values (every text, number, list and object in it) |
 
 ### Large files
 

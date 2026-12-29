@@ -52,7 +52,7 @@ const headersOf = <V extends z.ZodType>(value: V) =>
 const zWebhookFields = {
   name: z.string().trim().min(1).max(200),
   url: zWebhookUrl,
-  events: z.array(z.enum(WEBHOOK_EVENTS)).min(1),
+  events: z.array(z.enum(WEBHOOK_EVENTS)).min(1).max(WEBHOOK_EVENTS.length),
 };
 
 /**
