@@ -1,12 +1,25 @@
 import {
+  comparePlaceholders,
+  isTranslationKey,
+  type NestedTranslations,
+  nestTranslations,
   type Page,
+  TRANSLATE_REQUEST_LENGTH,
+  TRANSLATE_STEP_SIZE,
   type Translation,
   type TranslationCreate,
+  type TranslationExportQuery,
+  type TranslationImport,
+  type TranslationImportCheck,
+  type TranslationImportCheckResult,
+  type TranslationImportResult,
   type TranslationLocaleUpdate,
   type TranslationNode,
   type TranslationNodePageable,
   type TranslationPageable,
   type TranslationRename,
+  type TranslationTranslate,
+  type TranslationTranslateResult,
   type TranslationUpdate,
   WebhookEvent,
 } from '@localess/shared';
@@ -14,6 +27,7 @@ import { BadRequestException, Injectable, NotFoundException } from '@nestjs/comm
 
 import type { SpaceWithLocales } from '../../../shared/entities/space.entity.js';
 import { SpaceLookupRepository } from '../../../shared/repositories/space-lookup.repository.js';
+import { TranslateService } from '../../../shared/services/translate.service.js';
 import { WebhookDispatcher } from '../../../shared/services/webhook-dispatcher.service.js';
 import { toTranslation, translationsByKey } from '../../../shared/transformers/translation.transformer.js';
 import { toFileName } from '../../../shared/utils/file-name.js';
@@ -38,22 +52,64 @@ export class TranslationService {
     private readonly translationRepository: TranslationRepository,
     private readonly translationSnapshotRepository: TranslationSnapshotRepository,
     private readonly spaceLookupRepository: SpaceLookupRepository,
+    private readonly translateService: TranslateService,
     private readonly webhookDispatcher: WebhookDispatcher,
   ) {}
 
   /**
    * One locale's draft values as `{ key: value }` (keys in byte order, those without a value left out), for a download
-   * named after the space.
+   * named after the space. `nested`: by the dots of the keys; a key that is also a group is left out (`nestTranslations`).
    */
-  async exportLocale(spaceId: string, locale: string): Promise<{ filename: string; values: Record<string, string> }> {
+  async exportLocale(
+    spaceId: string,
+    locale: string,
+    { format, missing }: TranslationExportQuery,
+  ): Promise<{ filename: string; values: Record<string, string> | NestedTranslations }> {
     const space = await this.requireSpace(spaceId);
     if (!space.spaceLocales.some(it => it.localeId === locale))
       throw new BadRequestException(`Locale ${locale} is not in the space locales.`);
     const values: Record<string, string> = {};
     for (const row of await this.translationRepository.findAllInByteOrder(spaceId)) {
-      if (row.locales[locale]) values[row.key] = row.locales[locale];
+      const value = row.locales[locale];
+      if (value || missing) values[row.key] = value || '';
     }
-    return { filename: `${toFileName(space.name)}-${locale}.json`, values };
+    return { filename: `${toFileName(space.name)}-${locale}.json`, values: format === 'nested' ? nestTranslations(values).nested : values };
+  }
+
+  /**
+   * What importing these texts would change: keys with another text, keys without one, keys to create, and those that can't
+   * be: they break the key rule. Names the texts whose placeholders are not those of the original. Writes nothing; the space can change before the import, which decides again.
+   */
+  async checkImport(spaceId: string, input: TranslationImportCheck): Promise<TranslationImportCheckResult> {
+    const space = await this.requireSpace(spaceId);
+    requireSpaceLocales(space, [input.locale]);
+    const current = await this.translationRepository.findLocaleValues(spaceId, input.locale);
+    const originals =
+      space.defaultLocaleId === input.locale ? current : await this.translationRepository.findLocaleValues(spaceId, space.defaultLocaleId);
+    const result: TranslationImportCheckResult = { changed: [], added: [], created: [], placeholders: [], invalid: [] };
+    for (const [key, text] of Object.entries(input.values)) {
+      const value = current.get(key);
+      if (value === undefined) (isTranslationKey(key) ? result.created : result.invalid).push(key);
+      else if (!value) result.added.push(key);
+      else if (value !== text) result.changed.push({ key, value });
+      const original = value !== text && originals.get(key);
+      const difference = original ? comparePlaceholders(original, text) : undefined;
+      if (difference) result.placeholders.push({ key, ...difference });
+    }
+    return result;
+  }
+
+  /**
+   * One locale's texts, all or none: keys the space doesn't have are created, and a key with another text gets the new one
+   * only with `replace`. Nothing is deleted. Refused with the new keys that break the key rule.
+   */
+  async import(spaceId: string, input: TranslationImport): Promise<TranslationImportResult> {
+    requireSpaceLocales(await this.requireSpace(spaceId), [input.locale]);
+    const current = await this.translationRepository.findLocaleValues(spaceId, input.locale);
+    const invalid = Object.keys(input.values).filter(key => !current.has(key) && !isTranslationKey(key));
+    if (invalid.length) throw new BadRequestException(`Invalid translation keys: ${invalid.join(', ')}`);
+    const result = await this.translationRepository.importLocale(spaceId, input.locale, input.values, input.replace);
+    return result.added || result.replaced ? this.changed(spaceId, result) : result;
   }
 
   /** One page of the list, filtered; by key unless sorted otherwise. */
@@ -124,6 +180,51 @@ export class TranslationService {
     if (input.value) requireSpaceLocales(space, [localeId]);
     await this.translationRepository.updateLocale(spaceId, translationId, localeId, input.value);
     return this.changed(spaceId, await this.findTranslation(spaceId, translationId));
+  }
+
+  /**
+   * One step of Translate Locale: machine-translates the next keys with a source value and (unless `overwrite`) no target
+   * value, and saves them. The browser asks for one step after the other (`next`), so nothing runs without it, and what
+   * a step saved stays. At most `TRANSLATE_STEP_SIZE` keys, and no more text than one provider request takes. Throws when
+   * no provider can serve it (412, 424); a key it could not translate is in `failed` and the next step goes on after it.
+   */
+  async translate(spaceId: string, input: TranslationTranslate): Promise<TranslationTranslateResult> {
+    requireSpaceLocales(await this.requireSpace(spaceId), [input.sourceLocale, input.targetLocale]);
+    await this.translateService.requireProvider();
+    const { sourceLocale, targetLocale, overwrite } = input;
+    const rows = await this.translationRepository.findTranslatable(spaceId, input, TRANSLATE_STEP_SIZE);
+    let length = 0;
+    const step = rows.filter((row, i) => (length += row.locales[sourceLocale].length) <= TRANSLATE_REQUEST_LENGTH || i === 0);
+    if (!step.length) return { translated: 0, failed: [], processed: 0, remaining: 0 };
+
+    const result = await this.translateService.translateItems(
+      step.map(row => ({ id: row.id, content: row.locales[sourceLocale] })),
+      sourceLocale,
+      targetLocale,
+    );
+    const keyOf = new Map(step.map(row => [row.id, row.key]));
+    const translated = result.items.filter(it => it.content);
+    const failed = [
+      ...result.failed,
+      ...result.items.filter(it => !it.content).map(it => ({ id: it.id, reason: 'The provider answered no text.' })),
+    ];
+    const saved = await this.translationRepository.updateLocaleValues(
+      spaceId,
+      targetLocale,
+      translated.map(it => ({ id: it.id, key: keyOf.get(it.id)!, value: it.content })),
+      !overwrite,
+    );
+    if (saved) this.webhookDispatcher.dispatchLater(spaceId, WebhookEvent.TRANSLATION_CHANGED);
+
+    const after = step[step.length - 1].id;
+    const remaining = await this.translationRepository.findTranslatableCount(spaceId, { ...input, after });
+    return {
+      translated: saved,
+      failed: failed.map(it => ({ key: keyOf.get(it.id)!, reason: it.reason })),
+      processed: step.length,
+      remaining,
+      ...(remaining ? { next: after } : {}),
+    };
   }
 
   /** Changes the key; the id stays. */

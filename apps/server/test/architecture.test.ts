@@ -87,7 +87,7 @@ describe('server rules: file and class names', () => {
           const problems: string[] = [];
           if (/[^s]s$/.test(entity)) problems.push(`"${entity}" is plural`);
           const stem = pascal(entity) + qualifiers.map(pascal).join('');
-          // A worker or dispatcher may be named for what it is (`TaskRunner`, `WebhookDispatcher`).
+          // A dispatcher may be named for what it is (`WebhookDispatcher`).
           const allowed = [stem + pascal(layer), stem].map(it => it.toLowerCase());
           for (const it of nestClasses(file)) {
             if (!allowed.includes(it.name!.text.toLowerCase())) problems.push(`class ${it.name!.text} should be ${stem + pascal(layer)}`);

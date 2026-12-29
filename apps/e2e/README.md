@@ -57,9 +57,7 @@ Two other setups, both run in CI (`.github/workflows/build.yml`):
 3. The server seeds the first admin from `LOCALESS_ADMIN_EMAIL` / `LOCALESS_ADMIN_PASSWORD` (`ADMIN` in
    `tests/support/env.ts`: `initialPassword`) with the "Hello World" space, as on a new installation. That password
    must be changed at the first sign-in, so the setup project changes it to `ADMIN.password` (below). Machine translation uses the `stub` provider, and webhooks
-   may call loopback addresses (for the local receiver). Tasks of different spaces run 4 at a time
-   (`LOCALESS_TASK_CONCURRENCY`), so parallel tests don't queue behind each other's tasks; a test waits up to
-   `TASK_ENDS_WITHIN` (`tests/pages/tasks.ts`) for a task to end.
+   may call loopback addresses (for the local receiver).
 4. The `setup` project (`tests/auth.setup.ts`) signs in through the login form, chooses `ADMIN.password` on the
    "Choose a new password" form, and saves the session to `.auth/admin.json`. Two projects depend on it:
    - `ui`: Chromium, every spec except `tests/api` and `tests/limits`.
@@ -106,9 +104,8 @@ tests/
 ├── space/                  # settings (general, locales, environments, tokens, webhooks and their deliveries, members, danger zone), dashboard, navigation
 ├── translations/           # add, edit, delete, labels, search and language, machine translation, import and export, list and tree views, a large space
 ├── assets/                 # upload, create folder, rename, move, delete, search, grid layout and preview, a narrow window, 1,000 files
-├── schemas/                # create, fields (and the content editor), settings, references, enum values, edit ID and delete, list, import and export
+├── schemas/                # create, fields (and the content editor), settings, references, enum values, edit ID and delete, list
 ├── contents/               # folders and documents, lifecycle, every field kind, blocks, validation, locales, delivery, Visual Editor, a narrow window, the prepared spaces
-├── tasks/                  # the Tasks page (history, download, delete, roles) and the action bar's active tasks
 ├── confirmations/          # Cancel changes nothing: destructive confirmations and form dialogs
 ├── limits/                 # on the second server (low limits): a too-large upload, the sign-in rate limit
 └── a11y/                   # axe-core scan (WCAG 2 A / AA): pages, dialogs, the Visual Editor
@@ -186,7 +183,7 @@ web fonts included: runs don't depend on the internet, and the app is checked as
 - **Set up through the API, act through the UI, check both.** Only the flow under test goes through the browser.
   After the toast, check that the change was really saved: reload, or read it back through the API or the CDN.
 - **`expectToast` waits for a new toast**: one an earlier call matched does not count again, so after two saves in a
-  row the second waits for its own toast. A toast found another way (`taskToast`, a raw `[data-sonner-toast]`
+  row the second waits for its own toast. A toast found another way (a raw `[data-sonner-toast]`
   locator) has no such guard and can match the previous one with the same message: confirm the result instead (the
   new row, `expect.poll` on the API, or the server's answer, `page.waitForResponse`, as `WebhooksPage.save` does).
 - **Own your data.** Use `space` / `createUser`; give anything else unique names (`uniqueName`, `uniqueId`). Never

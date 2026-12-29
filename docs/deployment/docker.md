@@ -156,7 +156,7 @@ Sign in with them and choose a new password (see [The first administrator](overv
 
 The embedded cluster listens on `127.0.0.1` inside the container only (port
 `LOCALESS_EMBEDDED_PG_PORT`, default `5433`) and is stopped cleanly when the container receives
-`SIGTERM` (`docker stop`): last, after the server has stopped taking requests and its running work (tasks, webhook
+`SIGTERM` (`docker stop`): last, after the server has stopped taking requests and its running work (webhook
 deliveries, mail) has finished, so a stop logs nothing and the container exits with code 0. It is a real Postgres 18 cluster — back it up like one (see
 [Updates & Backups](updates.md#backups)).
 

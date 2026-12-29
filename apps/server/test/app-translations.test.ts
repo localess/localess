@@ -1,11 +1,11 @@
-import { TokenType, TRANSLATION_VALUE_MAX_LENGTH } from '@localess/shared';
+import { TokenType, TRANSLATION_VALUE_MAX_LENGTH, type TranslationTranslateResult } from '@localess/shared';
+import { HttpException } from '@nestjs/common';
 import { and, eq, like } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { newUuid } from '../src/infra/database/id.js';
 import { tokens, translations, webhooks } from '../src/infra/database/schema.js';
 import { EventService } from '../src/infra/events/event.service.js';
-import { TaskWorker } from '../src/modules/tasks/workers/task-worker.service.js';
 import { IntegrationService } from '../src/shared/services/integration.service.js';
 import { TranslateService } from '../src/shared/services/translate.service.js';
 import { WebhookDispatcher } from '../src/shared/services/webhook-dispatcher.service.js';
@@ -189,87 +189,98 @@ describe('app API: translations, machine translation, Unsplash', () => {
   });
 
   describe('machine translation (stub provider)', () => {
-    const tasksBase = `/api/app/spaces/${S1}/tasks`;
-    /**
-     * Waits until a task has ended. The worker takes a task when its `created` event arrives (Postgres LISTEN,
-     * asynchronous): until then it is idle, so `whenIdle()` alone may return before the task even started.
-     */
-    const ended = async (user: ReturnType<typeof api>, id: string) => {
-      for (let i = 0; i < 200; i++) {
-        await t.app.get(TaskWorker).whenIdle();
-        const task = (await user.get(`${tasksBase}/${id}`)).json();
-        if (task.status === 'finished' || task.status === 'error') return task;
-        await new Promise(resolve => setTimeout(resolve, 25));
-      }
-      throw new Error(`task ${id} never ended`);
+    const en2de = { sourceLocale: 'en', targetLocale: 'de' };
+    const step = (body: object, user = editor) => user.post(`${base}/translate`, body);
+    /** Every step, as the browser asks for them. */
+    const translateLocale = async (params: object): Promise<TranslationTranslateResult[]> => {
+      const steps: TranslationTranslateResult[] = [];
+      let after: string | undefined;
+      do {
+        const response = await step({ ...params, after });
+        expect(response.statusCode, response.body).toBe(200);
+        steps.push(response.json());
+        after = steps.at(-1)!.next;
+      } while (after);
+      return steps;
     };
-    /** Starts a translate-locale task and waits for its end. */
-    const translateLocale = async (user: ReturnType<typeof api>, params: object) => {
-      const created = await user.post(tasksBase, { kind: 'translation_translate', params: { type: 'translation-translate', ...params } });
-      expect(created.statusCode, created.body).toBe(201);
-      const task = await ended(user, created.json().id);
-      // What it did is in its logs: the counts line, and a WARN line per key the provider failed on.
-      const lines = (await user.get(`${tasksBase}/${task.id}/logs`)).json<{ level: string; message: string }[]>();
-      const numbers =
-        lines
-          .find(it => / created · /.test(it.message))
-          ?.message.match(/\d+/g)
-          ?.map(Number) ?? [];
-      const counts = { created: numbers[0], updated: numbers[1], unchanged: numbers[2], skipped: numbers[3] };
-      const problems = lines.filter(it => it.level === 'warn').map(it => it.message);
-      return { ...task, counts, problems };
-    };
+    const addMany = (count: number, value: (i: number) => string) =>
+      t.db
+        .insert(translations)
+        .values(Array.from({ length: count }, (_, i) => ({ id: newUuid(), spaceId: S1, key: `many.k${i}`, locales: { en: value(i) } })));
+    const removeMany = () => t.db.delete(translations).where(and(eq(translations.spaceId, S1), like(translations.key, 'many.%')));
 
-    it('translates a locale as a task: only keys missing the target, unless overwrite', async () => {
-      expect(await translateLocale(editor, { sourceLocale: 'en', targetLocale: 'de' })).toMatchObject({
-        status: 'finished',
-        params: { type: 'translation-translate', sourceLocale: 'en', targetLocale: 'de', overwrite: false },
-        counts: { created: 0, updated: 1, unchanged: 0, skipped: 0 },
-      });
+    it('translates and saves the keys missing the target, all of them with overwrite', async () => {
+      expect(await translateLocale(en2de)).toEqual([{ translated: 1, failed: [], processed: 1, remaining: 0 }]);
       expect((await stored('hero.title')).locales.de).toBe('Welcome : en -> de');
       expect((await stored('taken')).locales.de).toBe('genommen');
       expect((await events()).filter(it => it === 'translation.changed')).toHaveLength(1);
+      // Nothing is missing any more: nothing written, no webhook.
+      hooks.requests.length = 0;
+      expect(await translateLocale(en2de)).toEqual([{ translated: 0, failed: [], processed: 0, remaining: 0 }]);
+      expect(await events()).toEqual([]);
 
-      expect((await translateLocale(editor, { sourceLocale: 'en', targetLocale: 'de', overwrite: true })).counts).toMatchObject({
-        updated: 2,
-        skipped: 0,
-      });
+      expect(await translateLocale({ ...en2de, overwrite: true })).toMatchObject([{ translated: 2, processed: 2 }]);
       expect((await stored('taken')).locales.de).toBe('x : en -> de');
     });
 
-    it('reports its steps: Translating, then Writing while it saves (not a finished "Translating" all along)', async () => {
+    it('goes on step by step: 50 keys each, one change event a step, the webhook once at the end', async () => {
+      await addMany(120, i => `v${i}`);
       const publish = vi.spyOn(t.app.get(EventService), 'publish');
-      await translateLocale(editor, { sourceLocale: 'en', targetLocale: 'de', overwrite: true });
-      const steps = publish.mock.calls
-        .map(([event]) => event)
-        .filter(it => it.entity === 'tasks' && it.op === 'progress')
-        .map(it => (it as { progress: { step: string; done: number; total?: number } }).progress);
-      publish.mockRestore();
-      expect(steps[0]).toMatchObject({ step: 'Translating', done: 0, total: 2 });
-      expect(steps.slice(-2)).toEqual([
-        { step: 'Writing', done: 0, total: 2 },
-        { step: 'Writing', done: 2, total: 2 },
+      const steps = await translateLocale(en2de);
+      expect(steps.map(it => [it.translated, it.processed, it.remaining, !!it.next])).toEqual([
+        [50, 50, 70, true],
+        [50, 50, 20, true],
+        [20, 20, 0, false],
       ]);
+      expect(publish.mock.calls.filter(([event]) => event.entity === 'translations')).toHaveLength(3);
+      publish.mockRestore();
+      const rows = await t.db.select().from(translations).where(like(translations.key, 'many.%'));
+      expect(rows.every(it => it.locales.de === `${it.locales.en} : en -> de`)).toBe(true);
+      expect((await events()).filter(it => it === 'translation.changed')).toHaveLength(1);
+      await removeMany();
     });
 
-    it('a viewer may not start it', async () => {
-      const params = { type: 'translation-translate', sourceLocale: 'en', targetLocale: 'de' };
-      expect((await reader.post(tasksBase, { kind: 'translation_translate', params })).statusCode).toBe(403);
+    it('takes no more text in a step than one provider request holds', async () => {
+      await addMany(5, () => 'x'.repeat(9_500));
+      expect((await translateLocale(en2de)).map(it => it.processed)).toEqual([2, 2, 1]);
+      await removeMany();
     });
 
-    it('keys the provider failed on are skipped and listed, the rest written', async () => {
+    it('keeps what the steps before saved when the provider stops, and says why', async () => {
+      await addMany(70, i => `v${i}`);
+      const first = (await step(en2de)).json<TranslationTranslateResult>();
+      const service = t.app.get(TranslateService);
+      const spy = vi
+        .spyOn(service, 'translateItems')
+        .mockRejectedValue(new HttpException({ statusCode: 424, message: 'Machine translation is unavailable.' }, 424));
+      const second = await step({ ...en2de, after: first.next });
+      spy.mockRestore();
+      expect(second.statusCode).toBe(424);
+      expect(second.json().message).toBe('Machine translation is unavailable.');
+      const filled = async () =>
+        (await t.db.select().from(translations).where(like(translations.key, 'many.%'))).filter(it => it.locales.de).length;
+      expect(await filled()).toBe(50);
+      // Started again, it does the rest.
+      expect((await translateLocale(en2de)).map(it => it.translated)).toEqual([20]);
+      expect(await filled()).toBe(70);
+      await removeMany();
+    });
+
+    it('names the keys it could not translate, saves the others and goes on after them', async () => {
       const service = t.app.get(TranslateService);
       const spy = vi.spyOn(service, 'translateItems').mockImplementation(async items => ({
-        items: items.slice(1).map(it => ({ id: it.id, content: `${it.content} (spied)` })),
-        failed: items.slice(0, 1).map(it => ({ id: it.id, reason: 'quota' })),
+        items: items.slice(1).map(it => ({ id: it.id, content: '' })),
+        failed: items.slice(0, 1).map(it => ({ id: it.id, reason: 'too long' })),
       }));
-      const task = await translateLocale(editor, { sourceLocale: 'en', targetLocale: 'de', overwrite: true });
+      const [result] = await translateLocale({ ...en2de, overwrite: true });
       spy.mockRestore();
-      expect(task).toMatchObject({ status: 'finished', counts: { updated: 1, skipped: 1 } });
-      expect(task.problems).toEqual([expect.stringMatching(/^[\w.]+: quota$/)]);
+      expect(result).toMatchObject({ translated: 0, processed: 2, remaining: 0 });
+      expect(result.failed.map(it => it.reason)).toEqual(['too long', 'The provider answered no text.']);
+      expect(result.failed.map(it => it.key).sort()).toEqual(['hero.title', 'taken']);
+      expect((await stored('taken')).locales.de).toBe('x : en -> de');
     });
 
-    it('without overwrite, keeps a target value typed while the task runs', async () => {
+    it('without overwrite, keeps a target value typed while the provider translates', async () => {
       await t.db.insert(translations).values({ id: newUuid(), spaceId: S1, key: 'typed.meanwhile', locales: { en: 'Typed' } });
       const service = t.app.get(TranslateService);
       const original = service.translateItems.bind(service);
@@ -280,54 +291,28 @@ describe('app API: translations, machine translation, Unsplash', () => {
           .where(and(eq(translations.spaceId, S1), eq(translations.key, 'typed.meanwhile')));
         return original(...args);
       });
-      await translateLocale(editor, { sourceLocale: 'en', targetLocale: 'de' });
+      expect(await translateLocale(en2de)).toMatchObject([{ translated: 0, processed: 1 }]);
       spy.mockRestore();
       expect((await stored('typed.meanwhile')).locales.de).toBe('Von Hand');
     });
 
-    it('keeps its log lines in the order written: 100 problem lines, then the end', async () => {
-      await t.db
-        .insert(translations)
-        .values(Array.from({ length: 150 }, (_, i) => ({ id: newUuid(), spaceId: S1, key: `order.k${i}`, locales: { en: `v${i}` } })));
-      const service = t.app.get(TranslateService);
-      const spy = vi.spyOn(service, 'translateItems').mockImplementation(async items => ({
-        items: [],
-        failed: items.map(it => ({ id: it.id, reason: 'quota' })),
-      }));
-      const created = await editor.post(tasksBase, {
-        kind: 'translation_translate',
-        params: { type: 'translation-translate', sourceLocale: 'en', targetLocale: 'de', overwrite: true },
-      });
-      await ended(editor, created.json().id);
-      spy.mockRestore();
-      const lines = (await editor.get(`${tasksBase}/${created.json().id}/logs`)).json<{ level: string; message: string }[]>();
-      expect(lines.filter(it => it.level === 'warn')).toHaveLength(100);
-      expect(lines.at(-1)?.message).toBe('Task finished successfully');
-      const firstWarn = lines.findIndex(it => it.level === 'warn');
-      expect(lines.slice(firstWarn, firstWarn + 100).every(it => it.level === 'warn')).toBe(true);
-      await t.db.delete(translations).where(and(eq(translations.spaceId, S1), like(translations.key, 'order.%')));
-    });
-
-    it("translates only between the space's locales, refused when it is created", async () => {
-      expect(
-        (
-          await editor.post(tasksBase, {
-            kind: 'translation_translate',
-            params: { type: 'translation-translate', sourceLocale: 'en', targetLocale: 'fr' },
-          })
-        ).statusCode,
-      ).toBe(400);
-      const unknown = await editor.post(tasksBase, {
-        kind: 'translation_translate',
-        params: { type: 'translation-translate', sourceLocale: 'fr', targetLocale: 'de' },
-      });
-      expect(unknown.statusCode).toBe(400);
-      expect(unknown.json().message).toBe('Locale fr is not in the space locales.');
+    it("translates only between the space's locales, for editors and up", async () => {
+      for (const [source, target] of [
+        ['en', 'fr'],
+        ['fr', 'de'],
+      ]) {
+        const response = await step({ sourceLocale: source, targetLocale: target });
+        expect(response.statusCode).toBe(400);
+        expect(response.json().message).toBe('Not in space locales: fr');
+      }
       expect((await stored('taken')).locales).not.toHaveProperty('fr');
-    });
-
-    it('the old endpoint is gone', async () => {
-      expect((await editor.post(`${base}/translate-locale`, { sourceLocaleId: 'en', targetLocaleId: 'de' })).statusCode).toBe(404);
+      // Into itself it would replace the texts it translates from.
+      const { locales } = await stored('taken');
+      expect((await step({ sourceLocale: 'en', targetLocale: 'en', overwrite: true })).statusCode).toBe(400);
+      expect((await stored('taken')).locales).toEqual(locales);
+      expect((await step(en2de, reader)).statusCode).toBe(403);
+      expect((await step({ ...en2de, after: 'x' })).statusCode).toBe(400);
+      expect((await editor.post(`/api/app/spaces/${newUuid()}/translations/translate`, en2de)).statusCode).toBe(404);
     });
 
     it('translates single strings and batches for editors and up, not for a viewer', async () => {
@@ -406,6 +391,33 @@ describe('app API: translations, machine translation, Unsplash', () => {
       expect(Object.keys(values)).toEqual([...Object.keys(values)].sort((a, b) => (Buffer.from(a) < Buffer.from(b) ? -1 : 1)));
     });
 
+    it('has the keys without a value too with missing=true, as empty texts, flat and nested', async () => {
+      await t.db.insert(translations).values([
+        { id: newUuid(), spaceId: S1, key: 'miss.done', locales: { de: 'Fertig' } },
+        { id: newUuid(), spaceId: S1, key: 'miss.open', locales: { en: 'Open' } },
+        { id: newUuid(), spaceId: S1, key: 'miss.empty', locales: { de: '' } },
+      ]);
+      const missing = async (query: string) => (await developer.get(`${base}/export/de?${query}`)).json();
+      expect(await missing('missing=true')).toMatchObject({ 'miss.done': 'Fertig', 'miss.open': '', 'miss.empty': '' });
+      expect((await missing('format=nested&missing=true')).miss).toEqual({ done: 'Fertig', open: '', empty: '' });
+      expect((await missing('format=nested&missing=false')).miss).toEqual({ done: 'Fertig' });
+      expect((await developer.get(`${base}/export/de?missing=yes`)).statusCode).toBe(400);
+    });
+
+    it('nests the keys by their dots, without a key that is also a group', async () => {
+      await t.db.insert(translations).values([
+        { id: newUuid(), spaceId: S1, key: 'nest.save', locales: { de: 'Speichern' } },
+        { id: newUuid(), spaceId: S1, key: 'nest.save.done', locales: { de: 'Gespeichert' } },
+        { id: newUuid(), spaceId: S1, key: 'nest.title', locales: { de: 'Titel' } },
+      ]);
+      const response = await developer.get(`${base}/export/de?format=nested`);
+      expect(response.statusCode).toBe(200);
+      expect(response.headers['content-disposition']).toMatch(/attachment; filename="s-de.json"/);
+      expect(response.json().nest).toEqual({ save: { done: 'Gespeichert' }, title: 'Titel' });
+      expect((await developer.get(`${base}/export/de?format=flat`)).json()).toMatchObject({ 'nest.save': 'Speichern' });
+      expect((await developer.get(`${base}/export/de?format=csv`)).statusCode).toBe(400);
+    });
+
     it('is for developers, and only for a locale of the space', async () => {
       expect((await editor.get(`${base}/export/de`)).statusCode).toBe(403);
       const unknown = await developer.get(`${base}/export/fr`);
@@ -460,10 +472,7 @@ describe('app API: without a translation provider or Unsplash key', () => {
     });
     expect(batch.statusCode).toBe(412);
     // Even with nothing to translate: the user learns translation is unavailable, not "0 translated".
-    const locale = await admin.post(`/api/app/spaces/${S1}/tasks`, {
-      kind: 'translation_translate',
-      params: { type: 'translation-translate', sourceLocale: 'en', targetLocale: 'de' },
-    });
+    const locale = await admin.post(`/api/app/spaces/${S1}/translations/translate`, { sourceLocale: 'en', targetLocale: 'de' });
     expect(locale.statusCode).toBe(412);
     const unsplash = await admin.get(`/api/app/spaces/${S1}/plugins/unsplash/random`);
     expect(unsplash.statusCode).toBe(424);

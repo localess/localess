@@ -4,7 +4,7 @@
 
 ## Purpose
 
-The `spaces/` umbrella contains all features a user works with inside a single space — translating content, editing structured documents, managing assets, defining schemas, and monitoring tasks.
+The `spaces/` umbrella contains all features a user works with inside a single space — translating content, editing structured documents, managing assets, and defining schemas.
 
 All routes are scoped to a specific space via `:spaceId` in the URL. The active space is tracked in `SpaceStore.selectedSpace`.
 
@@ -19,7 +19,6 @@ All routes are scoped to a specific space via `:spaceId` in the URL. The active 
 | Contents | `/features/spaces/:spaceId/contents` | `ANY_ROLE` | [contents.md](contents.md) |
 | Assets | `/features/spaces/:spaceId/assets` | `ANY_ROLE` | [assets.md](assets.md) |
 | Schemas | `/features/spaces/:spaceId/schemas` | `DEVELOPERS` | [schemas.md](schemas.md) |
-| Tasks | `/features/spaces/:spaceId/tasks` | `CONTENT_WRITERS` (no sidebar item) | [tasks.md](tasks.md) |
 | Settings | `/features/spaces/:spaceId/settings` | `SPACE_ADMINS` | [settings.md](settings.md) |
 
 The guard of each row is `roleGuard(list)` (`features-routing.module.ts`), the list the sidebar item and the server's `@RequireRole` use too ([User Roles](../../frontend-permissions.md)).
@@ -31,7 +30,7 @@ Webhooks is a tab of Settings, documented in [webhooks.md](../../webhooks.md).
 ## Common Patterns
 
 - `SpaceStore` is injected in most modules to access the current `selectedSpace` and `selectedSpaceId`
-- Import/export operations create a **Task** — they don't run inline. The user monitors progress in the [Tasks module](tasks.md)
+- Nothing runs in the background for a user: importing and exporting a locale happen in their request ([Import and Export](translations.md#import-and-export-one-locale)); machine translation is asked for step by step by the browser ([Translate Locale](translations.md#translate-locale))
 - Publishing content/translations writes snapshot rows to Postgres (`content_snapshots` / `translation_snapshots`), which moves the public API's `cv`; see the [Publish Flow](../../publish-flow.md)
 - Lists stay current without manual refresh: services return `liveQuery` Observables that refetch when a matching change event arrives on the space's SSE stream (`GET /api/app/spaces/:spaceId/events`, `ChangeEventsService`)
 - `isFormDirtyGuard` is applied to routed editor components (contents, schemas) to warn on unsaved changes

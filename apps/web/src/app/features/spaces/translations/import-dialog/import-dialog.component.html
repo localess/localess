@@ -1,25 +1,51 @@
 <hlm-dialog-header>
   <h2 hlmDialogTitle>Translations Import</h2>
 </hlm-dialog-header>
-<form [formGroup]="form" class="flex flex-col gap-4">
-  <p class="text-muted-foreground text-sm">
-    A Localess file adds and updates every key it holds. A key-value JSON fills one locale. Keys the space doesn't have are added; nothing
-    is deleted.
-  </p>
-  <div class="flex flex-col gap-2">
-    <button hlmBtn type="button" variant="outline" (click)="fileInput.click()">
-      <ng-icon hlm size="sm" name="lucideUpload" />
-      Upload File
-    </button>
-    @if (fileName) {
-      <p class="text-muted-foreground text-sm">{{ fileName }}</p>
-    }
-    @if (fileWrong) {
-      <p class="text-destructive text-sm">Expected a Localess file (*.localess.zip, *.llt.zip) or a key-value JSON (*.json).</p>
-    }
-  </div>
+<!-- min-w-0: a grid item is as wide as its longest text otherwise, and a long key would widen the dialog. -->
+<form [formGroup]="form" class="flex min-w-0 flex-col gap-4">
+  @if (file(); as file) {
+    <div class="flex items-center gap-3 rounded-lg border px-3 py-2" [class.border-destructive]="fileError()" data-testid="import-file">
+      <ng-icon hlm size="sm" name="lucideFileJson" class="text-muted-foreground shrink-0" />
+      <div class="min-w-0 flex-1 text-sm">
+        <div class="truncate font-medium">{{ file.name }}</div>
+        <div class="text-muted-foreground">{{ file.size | formatFileSize }}</div>
+      </div>
+      <button hlmBtn type="button" variant="outline" size="sm" [disabled]="saving()" (click)="fileInput.click()">Change</button>
+    </div>
+  } @else {
+    <p class="text-muted-foreground text-sm">
+      A JSON file fills one locale, flat <code>{{ '{' }} "nav.home": "Home" {{ '}' }}</code> or nested
+      <code>{{ '{' }} "nav": {{ '{' }} "home": "Home" {{ '}' }} {{ '}' }}</code
+      >. Keys the space doesn't have are added; nothing is deleted.
+    </p>
+    <div class="flex flex-col items-center gap-2 rounded-lg border border-dashed p-5">
+      <button hlmBtn type="button" variant="outline" (click)="fileInput.click()">
+        <ng-icon hlm size="sm" name="lucideUpload" />
+        Upload File
+      </button>
+      <span class="text-muted-foreground text-sm">or drop a JSON file here, up to 5 MB</span>
+    </div>
+  }
 
-  @if (isJson()) {
+  @if (fileError(); as error) {
+    <div role="alert" class="border-destructive/50 bg-destructive/10 flex gap-2 rounded-lg border p-3 text-sm">
+      <ng-icon hlm size="sm" name="lucideCircleAlert" class="text-destructive mt-0.5 shrink-0" />
+      <div>
+        @switch (error) {
+          @case ('type') {
+            Expected a JSON file (*.json).
+          }
+          @case ('unreadable') {
+            The file can not be read. Choose it again.
+          }
+          @default {
+            {{ error === 'size' ? 'The file is' : "The file's keys and texts are" }} larger than 5 MB. Import it with the Localess CLI,
+            <code>localess translation push</code>, or in several files.
+          }
+        }
+      </div>
+    </div>
+  } @else {
     <div hlmField>
       <label hlmFieldLabel for="locale-trigger">Locale</label>
       <hlm-select id="locale" formControlName="locale" [itemToString]="localeItemToString">
@@ -41,15 +67,164 @@
           }
         </hlm-select-content>
       </hlm-select>
-      <hlm-field-description>The locale the file's values go into.</hlm-field-description>
+      @if (needsLocale()) {
+        <p role="status" class="text-sm">Choose the locale of this file to see what it changes.</p>
+      }
     </div>
+  }
+
+  @if (check(); as check) {
+    @if (check.status === 'running') {
+      <p role="status" class="text-muted-foreground flex items-center gap-2 text-sm">
+        <hlm-spinner class="size-4" />
+        Comparing with the space…
+      </p>
+    } @else if (check.status === 'failed') {
+      <div role="alert" class="border-destructive/50 bg-destructive/10 flex items-center gap-2 rounded-lg border p-3 text-sm">
+        <ng-icon hlm size="sm" name="lucideCircleAlert" class="text-destructive shrink-0" />
+        <span class="flex-1">{{ check.message }}</span>
+        <button hlmBtn type="button" variant="outline" size="sm" (click)="tryAgain()">Try Again</button>
+      </div>
+    }
+  }
+
+  @if (problems().length; as total) {
+    <div role="alert" class="border-destructive/50 bg-destructive/10 flex gap-2 rounded-lg border p-3 text-sm">
+      <ng-icon hlm size="sm" name="lucideCircleAlert" class="text-destructive mt-0.5 shrink-0" />
+      <span>
+        <b>{{ count(total) }} {{ total === 1 ? 'problem' : 'problems' }}.</b>
+        Nothing can be imported until {{ total === 1 ? 'it is' : 'they are' }} fixed in the file.
+      </span>
+    </div>
+    <ul class="max-h-[min(18rem,35vh)] divide-y overflow-y-auto text-sm" aria-label="Problems" tabindex="0">
+      @for (problem of problemsShown(); track $index) {
+        <li class="py-2">
+          @if (problem.key) {
+            <code class="wrap-anywhere">{{ problem.key }}</code>
+          }
+          <p class="text-destructive">{{ problem.message }}</p>
+        </li>
+      }
+      @if (total > problemsShown().length) {
+        <li class="text-muted-foreground py-2">and {{ count(total - problemsShown().length) }} more</li>
+      }
+    </ul>
+  }
+
+  @if (nothing(); as message) {
+    <div role="status" class="flex gap-2 rounded-lg border p-3 text-sm">
+      <ng-icon hlm size="sm" name="lucideCircleCheck" class="mt-0.5 shrink-0" />
+      {{ message }}
+    </div>
+  } @else if (rows(); as rows) {
+    @if (placeholders().total; as total) {
+      <div
+        role="status"
+        class="flex gap-2 rounded-lg border border-amber-600/50 bg-amber-500/10 p-3 text-sm"
+        data-testid="import-placeholders">
+        <ng-icon hlm size="sm" name="lucideTriangleAlert" class="mt-0.5 shrink-0 text-amber-700 dark:text-amber-400" />
+        <span>
+          <b>{{ count(total) }} {{ total === 1 ? "text doesn't" : "texts don't" }} have the same placeholders as the original.</b>
+          {{ total === 1 ? 'It comes' : 'They come' }} first in the list. You can still import {{ total === 1 ? 'it' : 'them' }}.
+        </span>
+      </div>
+    }
+    <hlm-tabs [tab]="tab()" (tabActivated)="tab.set($event)" class="w-full">
+      <!-- Scrolls sideways on a phone: four tabs with their counts. The padding is for the line under the open one. -->
+      <div class="max-w-full overflow-x-auto pb-1.5">
+        <hlm-tabs-list variant="line">
+          @for (it of tabs(); track it.id) {
+            <button type="button" [hlmTabsTrigger]="it.id">
+              {{ it.label }}
+              <span class="text-muted-foreground">{{ count(it.rows.length) }}</span>
+              @if ((it.id === 'changed' && placeholders().changed) || (it.id === 'added' && placeholders().added)) {
+                <ng-icon hlm size="sm" name="lucideTriangleAlert" class="text-amber-700 dark:text-amber-400" />
+              }
+            </button>
+          }
+        </hlm-tabs-list>
+      </div>
+      @for (it of tabs(); track it.id) {
+        <div [hlmTabsContent]="it.id">
+          @if (it.id === tab()) {
+            @if (it.id === 'created' && it.rows.length) {
+              <p class="text-muted-foreground pt-2 text-sm">
+                {{ it.rows.length === 1 ? "The space doesn't have this key yet" : "The space doesn't have these keys yet" }}: the import
+                creates {{ it.rows.length === 1 ? 'it' : 'them' }}.
+              </p>
+            }
+            <ul class="max-h-[min(18rem,35vh)] divide-y overflow-y-auto" [attr.aria-label]="it.label" tabindex="0">
+              @for (row of it.rows.slice(0, shown()); track row.key) {
+                <li class="py-2">
+                  <code class="wrap-anywhere">{{ row.key }}</code>
+                  <p class="wrap-anywhere">
+                    <!-- What goes is struck through: without Replace, the file's text. -->
+                    @if (row.current === undefined) {
+                      <span>{{ row.value }}</span>
+                    } @else if (replace()) {
+                      <del class="text-muted-foreground mr-1.5">{{ row.current }}</del>
+                      <span>{{ row.value }}</span>
+                    } @else {
+                      <span class="mr-1.5">{{ row.current }}</span>
+                      <del class="text-muted-foreground">{{ row.value }}</del>
+                    }
+                  </p>
+                  @if (row.placeholders && (row.current === undefined || replace())) {
+                    <p class="wrap-anywhere text-amber-700 dark:text-amber-400">
+                      @for (name of row.placeholders.missing; track name) {
+                        <span class="mr-2"
+                          ><code>{{ name }}</code> is missing.</span
+                        >
+                      }
+                      @for (name of row.placeholders.unknown; track name) {
+                        <span class="mr-2"
+                          ><code>{{ name }}</code> is not in the original.</span
+                        >
+                      }
+                    </p>
+                  }
+                </li>
+              } @empty {
+                <li class="text-muted-foreground py-2">None</li>
+              }
+              @if (it.rows.length > shown()) {
+                <li class="text-muted-foreground py-2" (llInView)="onRowsEndInView($event)">
+                  and {{ count(it.rows.length - shown()) }} more
+                </li>
+              }
+            </ul>
+          }
+        </div>
+      }
+    </hlm-tabs>
+    @if (rows.changed.length) {
+      <div hlmField orientation="horizontal">
+        <hlm-checkbox inputId="replace" formControlName="replace" />
+        <div hlmFieldContent>
+          <label hlmFieldLabel for="replace">Replace existing values</label>
+          @if (replaceHint(); as hint) {
+            <hlm-field-description>{{ hint }}</hlm-field-description>
+          }
+        </div>
+      </div>
+    }
+  }
+  @if (empty(); as message) {
+    <p class="text-muted-foreground text-sm">{{ message }}</p>
   }
 </form>
 <hlm-dialog-footer>
-  <button hlmBtn variant="outline" hlmDialogClose>Cancel</button>
-  <button hlmBtn [disabled]="!form.valid" (click)="save()">
-    <ng-icon hlm size="sm" name="lucideUploadCloud" />
-    Import
-  </button>
+  <button hlmBtn variant="outline" hlmDialogClose [disabled]="saving()">{{ nothing() ? 'Close' : 'Cancel' }}</button>
+  @if (!nothing()) {
+    <button hlmBtn [disabled]="!importing() || saving()" (click)="save()">
+      @if (saving()) {
+        <hlm-spinner class="size-4" />
+        Importing…
+      } @else {
+        <ng-icon hlm size="sm" name="lucideUploadCloud" />
+        {{ importLabel() }}
+      }
+    </button>
+  }
 </hlm-dialog-footer>
-<input hidden type="file" [accept]="fileAccept" #fileInput (change)="onFileChange($event)" />
+<input hidden type="file" accept=".json" #fileInput (change)="onFileInput($event)" />

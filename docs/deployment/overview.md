@@ -15,14 +15,14 @@ default `3000`) it serves:
 | `/api/auth/**`, `/api/app/**` | Session login and the API the admin UI uses |
 | `/api/health` | Liveness probe — `{"status":"ok"}` when the database answers |
 
-The process also runs the background task worker (exports, imports, asset metadata regeneration).
+After an upgrade that reads more from images and videos, the process also reads their metadata again, in the background.
 
 It needs two kinds of state:
 
 | State | Where |
 |-------|-------|
 | **Postgres** | `DATABASE_URL`, or — when unset — an embedded Postgres cluster the server starts itself in `$LOCALESS_DATA_DIR/pgdata` |
-| **Files** (asset originals, their thumbnails and previews, task archives) | The filesystem, in `$LOCALESS_DATA_DIR/storage` (override with `LOCALESS_STORAGE_DIR`), or a bucket on [AWS S3, Google Cloud Storage or Cloudflare R2](configuration.md#storage) |
+| **Files** (asset originals, their thumbnails and previews) | The filesystem, in `$LOCALESS_DATA_DIR/storage` (override with `LOCALESS_STORAGE_DIR`), or a bucket on [AWS S3, Google Cloud Storage or Cloudflare R2](configuration.md#storage) |
 
 Database migrations run automatically on every boot. There is no separate provisioning step, no
 cloud account, and no build-time configuration: everything is read from environment variables at

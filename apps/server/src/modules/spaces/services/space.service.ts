@@ -10,7 +10,7 @@ import { spaceFilesPrefix } from '../../../shared/data-rules/storage-deletions.j
 import type { SpaceWithLocales } from '../../../shared/entities/space.entity.js';
 import type { UserEntity } from '../../../shared/entities/user.entity.js';
 import { SpaceLookupRepository } from '../../../shared/repositories/space-lookup.repository.js';
-import { AssetMetadataService } from '../../../shared/services/asset-metadata.service.js';
+import { ASSET_METADATA_VERSION, AssetMetadataService } from '../../../shared/services/asset-metadata.service.js';
 import { StorageSweeperService } from '../../../shared/services/storage-sweeper.service.js';
 import { type PublicSpace, toLocale, toPublicSpace, toSpace } from '../../../shared/transformers/space.transformer.js';
 import { assetOriginalKey, toOriginalName } from '../../../shared/utils/asset-files.js';
@@ -107,8 +107,19 @@ export class SpaceService {
           const key = assetOriginalKey(spaceId, id, originalName);
           const info = await this.storage.put(key, await asset.file!.bytes());
           // Known from the generator, or read as for an upload.
-          const metadata = asset.file!.metadata ?? (await this.assetMetadataService.extract(key, asset.file!.type, null)).metadata ?? null;
-          return { key: asset.key, id, originalName, size: info.size, md5: info.md5, metadata };
+          const known = asset.file!.metadata;
+          const extracted = known
+            ? { metadata: known, version: ASSET_METADATA_VERSION }
+            : await this.assetMetadataService.extract(key, asset.file!.type, null);
+          return {
+            key: asset.key,
+            id,
+            originalName,
+            size: info.size,
+            md5: info.md5,
+            metadata: extracted.metadata ?? null,
+            metadataVersion: extracted.version ?? null,
+          };
         });
         // Every store of the batch settles before a failure is acted on: one still writing after the cleanup would
         // recreate the folder with its guard already released, and stay for good.

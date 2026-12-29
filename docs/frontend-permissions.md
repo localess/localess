@@ -34,7 +34,7 @@ Each role does everything the next one in the table does, and more:
 |---|---|---|
 | `admin` | runs the installation | Invites and manages users, creates and deletes spaces (Admin → Spaces, the Firebase import), connects integrations, and does everything a space admin does. Never a role in one space |
 | `space_admin` | runs a space | Everything a developer does, plus Space Settings (general, locales, environments, API tokens), members, webhooks, regenerating asset metadata, and deleting all translations |
-| `developer` | builds the site that reads Localess | Everything an editor does, plus schemas (the section: view, edit, import, export), and import and export of translations |
+| `developer` | builds the site that reads Localess | Everything an editor does, plus schemas (the section: view, edit), and import and export of translations |
 | `editor` | writes and publishes content | Contents, assets and translations (create, edit, delete, publish), translation keys (add, rename, labels), Translate Locale, machine translation, Unsplash, and the preview links (Links, Draft and Published JSON) |
 | `viewer` | reviews, follows along | Reads the Dashboard, contents, assets and translations; changes nothing |
 
@@ -58,9 +58,9 @@ in implicitly:
 | List | Roles | Guards |
 |---|---|---|
 | `ANY_ROLE` | all five | a space and what is in it: reading contents, assets, translations and the schemas they are made of (the Schemas section is for `DEVELOPERS`); the Dashboard |
-| `CONTENT_WRITERS` | Admin, Space Admin, Developer, Editor | contents, assets, translations (values, keys, labels, delete), publishing, Translate Locale, machine translation, Unsplash, the preview links (`POST …/temporary-tokens`), a task's page (each role sees the kinds it may start) |
-| `DEVELOPERS` | Admin, Space Admin, Developer | schemas (the section, write, import/export), translations import/export |
-| `SPACE_ADMINS` | Admin, Space Admin | Space Settings, tokens, members, webhooks, regenerating asset metadata, delete all translations |
+| `CONTENT_WRITERS` | Admin, Space Admin, Developer, Editor | contents, assets, translations (values, keys, labels, delete), publishing, Translate Locale, machine translation, Unsplash, the preview links (`POST …/temporary-tokens`) |
+| `DEVELOPERS` | Admin, Space Admin, Developer | schemas (the section, write), translations import/export |
+| `SPACE_ADMINS` | Admin, Space Admin | Space Settings, tokens, members, webhooks, delete all translations |
 | `ADMINS` | Admin | users, Admin → Spaces (list, create, delete), integrations, the Firebase import |
 
 ---
@@ -86,11 +86,7 @@ with it never `@SignedIn()` (`architecture.test.ts`). A handler gets the role it
 code never reads `user.role`.
 
 On a method `@RequireRole` replaces the controller's. No session → `401`; no role in the space → `404`; a role outside the
-list → `403`. Checks that
-depend on the body live in the service: creating or deleting a task needs the roles its `kind` names
-(`modules/tasks/utils/task-roles.ts`: schema tasks, translation import and export `DEVELOPERS`, metadata regeneration
-`SPACE_ADMINS`, Translate Locale `CONTENT_WRITERS`). The same map decides what a user reads: the task list
-answers only the kinds the user may start, and another kind's task, logs or file answer 404. The change streams (`/api/app/events`, `/api/app/spaces/:spaceId/events`) send each entity's events to the roles that may read it, except a task's own events (its row, its progress), which reach every role like `GET …/tasks/active`: every screen tells everyone what a task is about to change
+list → `403`. The change streams (`/api/app/events`, `/api/app/spaces/:spaceId/events`) send each entity's events to the roles that may read it
 (`modules/events/utils/event-access.ts`), with the roles the stream was opened with (the global stream sends a `spaces` event by the role in that space); a stream ends when that access changes
 (signed out, disabled, deleted, another global role or space role), so the browser reconnects with the new role or stops on 401
 (`EventStreamService`). CSRF: every non-GET request authenticated by the session cookie must carry
@@ -110,8 +106,7 @@ The role is the one in the URL's space (`SpaceStore.role`: `spaceSelectionGuard`
 outside a space the one of the remembered space, or the global role when there is none; `admin` is never a space role, so
 the admin pages are safe with either. The guard waits until `UserStore.loaded()` (the `GET /api/auth/me` check has answered), so a deep link opened in a new
 tab is decided on the real role; a role outside the list is redirected to `/features`. Every section has its guard:
-Dashboard, Translations, Contents, Assets (`ANY_ROLE`), Schemas (`DEVELOPERS`), Tasks (`CONTENT_WRITERS`; no sidebar item: a task is
-opened from its **View task** link or the toast at its end, see [Tasks](features/spaces/tasks.md)), Settings with its Webhooks
+Dashboard, Translations, Contents, Assets (`ANY_ROLE`), Schemas (`DEVELOPERS`), Settings with its Webhooks
 (`SPACE_ADMINS`), Admin → Users, Admin → Spaces and Admin → Settings (`ADMINS`). The addresses Webhooks had before
 (`/developers/webhooks`) redirect to `/settings/webhooks`.
 
@@ -194,7 +189,6 @@ admins and everyone else with a global role too.
 - `apps/server/src/auth/services/space-access.service.ts` — the only code that turns a user into a role in a space
 - `apps/server/src/modules/spaces/` (`space-member.*`) — a space's members; `shared/data-rules/space-members.ts`: the events of a changed space role
 - `apps/server/src/modules/events/utils/event-access.ts` — who receives which change event
-- `apps/server/src/modules/tasks/utils/task-roles.ts` — the roles of each task kind
 - `apps/server/src/modules/users/` — user management API (admins only)
 - `apps/web/src/app/core/stores/space.store.ts` — the user's spaces with their role in each; `role`, which every check reads
 - `apps/web/src/app/core/stores/user.store.ts` — loads `GET /api/auth/me`, exposes `role`, `isRoleAdmin`, `loaded`

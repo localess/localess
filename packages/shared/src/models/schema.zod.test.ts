@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 
-import { zSchemaLine } from './localess-file.zod.js';
 import { zSchemaCreate, zSchemaExportArraySchema, zSchemaName, zSchemaPush, zSchemaRename, zSchemaUpdate } from './schema.zod.js';
 
 const valid = [
@@ -248,7 +247,6 @@ describe('zSchemaName: one rule for the App API, the push and the import', () =>
       rename: (name: string) => zSchemaRename.safeParse({ name }).success,
       push: (name: string) => zSchemaPush.safeParse({ schemas: [{ id: name, type: 'node' }] }).success,
       export: (name: string) => zSchemaExportArraySchema.safeParse([{ id: name, type: 'node' }]).success,
-      file: (name: string) => zSchemaLine.safeParse({ name, type: 'node' }).success,
     };
     for (const [way, accepts] of Object.entries(ways)) {
       for (const name of ACCEPTED) expect(accepts(name), `${way} accepts ${name}`).toBe(true);

@@ -164,6 +164,6 @@ dependency on `shared/components/table`.
 `apps/web/src/app/features/spaces/schemas/schemas.component.*` — the first migrated consumer and the clearest
 example. Other consumers (`LlFilterToolbarImports` / `FilterDef` in the `.ts`, `<ll-filter-toolbar>`
 in the `.html`): `spaces/assets`, `spaces/contents` (and its `assets-select-dialog` and `references-select-dialog`),
-`spaces/settings/locales`, `spaces/settings/tokens`, `spaces/settings/visual-editor`, `spaces/tasks`,
-`spaces/tasks/task-detail`, `spaces/settings/webhooks`, `spaces/settings/webhooks/webhook-detail`,
+`spaces/settings/locales`, `spaces/settings/tokens`, `spaces/settings/visual-editor`,
+`spaces/settings/webhooks`, `spaces/settings/webhooks/webhook-detail`,
 `admin/spaces` and `admin/users` (all under `apps/web/src/app/features/`).

@@ -15,15 +15,13 @@ import {
 import { takeUntilDestroyed, toObservable } from '@angular/core/rxjs-interop';
 import { NotificationService } from '@core/services/notification.service';
 import { SpaceTokenService } from '@core/services/space-token.service';
-import { TaskService } from '@core/services/task.service';
-import { TaskNotifierService } from '@core/services/task-notifier.service';
 import { TranslateService } from '@core/services/translate.service';
+import { TranslateLocaleService } from '@core/services/translate-locale.service';
 import { TranslationService } from '@core/services/translation.service';
 import { LocalSettingsStore } from '@core/stores/local-settings.store';
 import { SpaceStore } from '@core/stores/space.store';
-import { apiErrorMessage } from '@core/utils/api-error';
 import { translateErrorMessage } from '@core/utils/translate-error';
-import { CONTENT_DEFAULT_LOCALE, Locale, TaskKind, Translation, TranslationCreate } from '@localess/shared';
+import { CONTENT_DEFAULT_LOCALE, Locale, Translation, TranslationCreate } from '@localess/shared';
 import { provideIcons } from '@ng-icons/core';
 import {
   lucideCloudDownload,
@@ -38,7 +36,6 @@ import {
   lucideUpload,
   lucideUploadCloud,
 } from '@ng-icons/lucide';
-import { ActiveTasksComponent } from '@shared/components/active-tasks';
 import { DIALOG_WIDTH_SM } from '@shared/components/dialog/dialog-width';
 import { LocaleIconComponent } from '@shared/components/locale-icon';
 import {
@@ -63,7 +60,7 @@ import { AddDialogComponent, AddDialogContext, AddDialogResult } from './add-dia
 import { ExportDialogComponent } from './export-dialog/export-dialog.component';
 import { ExportDialogContext, ExportDialogResult } from './export-dialog/export-dialog.model';
 import { ImportDialogComponent } from './import-dialog/import-dialog.component';
-import { ImportDialogContext, ImportDialogResult } from './import-dialog/import-dialog.model';
+import { ImportDialogContext } from './import-dialog/import-dialog.model';
 import { TranslationDetailComponent } from './shared/components/translation-detail/translation-detail.component';
 import { TranslationFilterComponent, TranslationFilterCriteria } from './shared/components/translation-filter/translation-filter.component';
 import { TranslationListComponent } from './shared/components/translation-list/translation-list.component';
@@ -89,7 +86,6 @@ import { TranslationListComponent } from './shared/components/translation-list/t
     HlmProgressImports,
     HlmSpinnerImports,
     LocaleIconComponent,
-    ActiveTasksComponent,
   ],
   providers: [
     provideIcons({
@@ -108,15 +104,8 @@ import { TranslationListComponent } from './shared/components/translation-list/t
   ],
 })
 export class TranslationsComponent implements OnInit {
-  /** The tasks that change (or read) the translations shown: told in the action bar while queued or running. */
-  readonly translationTaskKinds: readonly TaskKind[] = [
-    TaskKind.TRANSLATION_IMPORT,
-    TaskKind.TRANSLATION_EXPORT,
-    TaskKind.TRANSLATION_TRANSLATE,
-  ];
   private readonly translationService = inject(TranslationService);
-  private readonly taskNotifier = inject(TaskNotifierService);
-  private readonly taskService = inject(TaskService);
+  protected readonly translateLocale = inject(TranslateLocaleService);
   private readonly notificationService = inject(NotificationService);
   private readonly dialog = inject(HlmDialogService);
   private readonly cd = inject(ChangeDetectorRef);
@@ -314,40 +303,31 @@ export class TranslationsComponent implements OnInit {
       });
   }
 
+  /** One locale from a JSON file; the dialog shows what would change, saves it and says so. */
   openImportDialog(locales: Locale[]): void {
-    this.dialog
-      .open<ImportDialogResult, ImportDialogContext>(ImportDialogComponent, { context: { locales }, contentClass: DIALOG_WIDTH_SM })
-      .closed$.pipe(
-        take(1),
-        filter(it => it !== undefined),
-        switchMap(it => this.taskService.createTranslationImport(this.spaceId(), it.file, it.locale)),
-      )
-      .subscribe({
-        next: task => this.taskNotifier.watch(this.spaceId(), task),
-        error: (err: unknown) => this.notificationService.error(apiErrorMessage(err, 'Translations can not be imported.')),
-      });
+    this.dialog.open<void, ImportDialogContext>(ImportDialogComponent, {
+      context: { spaceId: this.spaceId(), locales },
+      contentClass: DIALOG_WIDTH_SM,
+    });
   }
 
-  /** All translations: a task that ends in a download. One locale: downloaded at once. */
+  /** One locale as a JSON file, downloaded at once. */
   openExportDialog(locales: Locale[]): void {
     this.dialog
-      .open<ExportDialogResult, ExportDialogContext>(ExportDialogComponent, { context: { locales }, contentClass: DIALOG_WIDTH_SM })
+      .open<ExportDialogResult, ExportDialogContext>(ExportDialogComponent, {
+        context: { spaceId: this.spaceId(), locales },
+        contentClass: DIALOG_WIDTH_SM,
+      })
       .closed$.pipe(
         take(1),
         filter(it => it !== undefined),
       )
-      .subscribe(it => {
-        if (it.kind === 'locale') {
-          saveAs(this.translationService.exportLocaleUrl(this.spaceId(), it.locale), `${it.locale}.json`);
-          return;
-        }
-        this.taskService.createTranslationExport(this.spaceId()).subscribe({
-          next: task => this.taskNotifier.watch(this.spaceId(), task),
-          error: (err: unknown) => this.notificationService.error(apiErrorMessage(err, 'Translations can not be exported.')),
-        });
-      });
+      .subscribe(({ locale, format, missing }) =>
+        saveAs(this.translationService.exportLocaleUrl(this.spaceId(), locale, format, missing), `${locale}.json`),
+      );
   }
 
+  /** Every key into one locale; this tab runs it, whatever page is open (`TranslateLocaleService`). */
   openTranslateLocaleDialog(locales: Locale[]): void {
     this.dialog
       .open<TranslateLocaleDialogResult, TranslateLocaleDialogContext>(TranslateLocaleDialogComponent, {
@@ -362,18 +342,10 @@ export class TranslationsComponent implements OnInit {
       .closed$.pipe(
         take(1),
         filter(it => it !== undefined),
-        switchMap(it =>
-          this.taskService.createTranslationTranslate(this.spaceId(), {
-            sourceLocale: it.sourceLocale,
-            targetLocale: it.targetLocale,
-            overwrite: it.overwrite,
-          }),
-        ),
       )
-      .subscribe({
-        next: task => this.taskNotifier.watch(this.spaceId(), task),
-        error: (err: unknown) => this.notificationService.error(translateErrorMessage(err, 'Locale Translate failed.')),
-      });
+      .subscribe(({ sourceLocale, targetLocale, overwrite }) =>
+        this.translateLocale.start(this.spaceId(), { sourceLocale, targetLocale, overwrite }),
+      );
   }
 
   selectTranslation(translation: Translation): void {

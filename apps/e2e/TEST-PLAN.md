@@ -178,14 +178,20 @@ stub provider, so translated values are exact (`Hello : en -> de`). Specs in `te
 | Status filter: translated / partially over all locales; untranslated in Romanian, in German | UI | ✅ `translations/search` |
 | Search + label + status combined | UI | ✅ `translations/search` |
 | **Translate** one value into German and Romanian (saved only with Save); from another source; not into itself | UI + API | ✅ `translations/translate` |
-| "Translate Locale" fills only missing values; nothing left; with overwrite replaces all (a task: "started", then "finished" toasts) | UI + API | ✅ `translations/translate` |
+| "Translate Locale" fills only missing values; nothing left; with overwrite replaces all; the toast says how many | UI + API | ✅ `translations/translate` |
+| A long "Translate Locale" (10,000 keys, `translations_large`): progress in the header, not started twice, goes on while another page is open; Cancel ends it with the number saved, and exactly those stay | UI + API | ✅ `translations/translate` |
 | **List view**: key and value per row, opening a key, 120 keys in the virtual list, live updates | UI + API | ✅ `translations/views` |
 | **Tree view**: groups by dots, expand / collapse, selection shown, the first key shown is selected (not one in a closed group), a selected key outside the search stays open with a note, search filters the tree, layout kept after reload | UI | ✅ `translations/views` |
-| **Export / import** (tasks: "started", then a "finished" toast with Download): all translations to a `.localess.zip`, downloaded from the toast, imported into another space: keys, every locale, description, labels | UI + download + API | ✅ `translations/import-export` |
-| Export one locale: downloads at once as key-value JSON, its draft values only (a key without that locale left out), no task | UI + download + API | ✅ `translations/import-export` |
-| Import a key-value JSON into one locale (`ro.json` picks Romanian): updated and missing keys added; other locales and keys untouched | UI + API | ✅ `translations/import-export` |
-| An import with an invalid key fails ("failed" toast, View): the task page says why, by line; nothing written, also not the valid keys | UI + API | ✅ `translations/import-export` |
-| Import dialog: a file of another type refused (Import disabled); a key-value JSON needs its locale; Cancel starts nothing | UI + API | ✅ `translations/import-export` |
+| **Export** one locale as flat JSON: downloads at once, its draft values; the dialog counts the keys without a text and includes them as empty texts, or not | UI + download + API | ✅ `translations/import-export` |
+| Export as nested JSON: the dialog names the key a nested file leaves out (`nav` next to `nav.home`); the file imports into another locale as it is | UI + download + API | ✅ `translations/import-export` |
+| **Import** a JSON into one locale (`ro.json` picks Romanian): the review lists Changed (old and new value), New text, New key (a typo shows) and Unchanged; Cancel saves nothing; Import saves exactly that, other locales and keys untouched | UI + API | ✅ `translations/import-export` |
+| A translator fills in some of the missing texts of an export: the import saves those, and leaves out the ones still empty | UI + download + API | ✅ `translations/import-export` |
+| A lost or misspelt placeholder (`{amount}`, `{{name}}`): a warning, the row first in its list, and the import still works | UI + API | ✅ `translations/import-export` |
+| A file dropped on the dialog, and a second one beside the first drop area: taken, not opened by the browser | UI + API | ✅ `translations/import-export` |
+| Import without "Replace existing values": only the new values are saved, and the review strikes through the file's text instead of the old one | UI + API | ✅ `translations/import-export` |
+| A file with mistakes (an invalid key, a value that is no text): all of them listed, Import disabled, nothing written; a corrected one chosen with Change is imported | UI + API | ✅ `translations/import-export` |
+| Nothing to import: a file that changes nothing, of another type (a `.localess.zip` too), over 5 MB (the message names the CLI), or without a locale (the dialog asks for it) | UI + API | ✅ `translations/import-export` |
+| 10,000 keys (`translations_large`) exported, changed and imported again in one go; the review loads more as it is scrolled | UI + download + API | ✅ `translations/import-export` |
 | Import and Export for developers and up: an editor's More menu has Translate Locale only | UI | ✅ `translations/import-export` |
 
 **At scale** (`translations/large-space`): a prepared space from the test template "Translations (large)": English,
@@ -233,9 +239,7 @@ schema's effect shows). Specs in `tests/schemas/`.
 | **Delete** an unused schema; cancel keeps it | UI + API | ✅ `schemas/rename-delete` @smoke |
 | **List**: search by name, filter by one or another label, Reset | UI | ✅ `schemas/list` |
 | Field kind settings (min/max length and value, min/max values) and their content validation | UI + content editor | ✅ `contents/validation` |
-| **Export / import** (tasks): every schema to a `.localess.zip`, downloaded from the toast, imported into another space: the same schemas, a Schemas field's allowed schema kept by name | UI + download + API | ✅ `schemas/import-export` |
-| An import updates the schemas it names in place (same id) and keeps the others | UI + API | ✅ `schemas/import-export` |
-| Import and Export for developers and up: an editor does not get the Schemas screen | UI | ✅ `schemas/import-export` |
+| For developers and up: an editor does not get the Schemas screen | UI | ✅ `schemas/list` |
 | Schema (One) field, Reference / Link / Asset fields in the content editor | UI + content editor | ✅ `contents/blocks`, `contents/fields-relations` |
 
 ### 8. Contents
@@ -278,6 +282,7 @@ receives). Specs in `tests/contents/`.
 | **Locales** (en / de / ro): translatable per locale, shared read-only elsewhere; CDN per locale with fallback | UI + API + CDN | ✅ `contents/locales` @smoke |
 | Translate one field from its menu (stub) | UI + API | ✅ `contents/locales` |
 | Translate Locale for the whole document, block fields included | UI + API | ✅ `contents/locales` |
+| Translate Locale in a document: texts by hand kept, replaced with overwrite, a number never touched; nothing stored before Save; the message when nothing is missing | UI + API | ✅ `contents/locales` |
 | **Delivery**: CDN `/links` (published, draft, per folder and kind) | API | ✅ `contents/delivery` |
 | `content.published` webhook with id and full slug | UI + webhook receiver | ✅ `contents/delivery` |
 | Live updates in the list | UI + API | ✅ `contents/delivery` |
@@ -388,11 +393,6 @@ text file N is N bytes), `Nested/Deep`, `Empty`, a `Gallery` document (`support/
 | Webhooks: the list a page at a time (22 webhooks), the Status filter and the URL search on the server | UI + API | ✅ `space/webhooks` |
 | Webhooks: a webhook's logs a page at a time (25 deliveries), the Status filter and the id search on the server | UI + receiver | ✅ `space/webhooks` |
 | Webhooks: content events carry id and full slug | API + receiver | ✅ `contents/delivery` |
-| **Tasks page**: a finished export listed (kind, status by name, file), downloaded again from its row (the same file), its page with the logs; deleted (also after a reload, 404 in the API) | UI + download + API | ✅ `tasks/tasks` |
-| Tasks page: each role lists the exports it may start (admin and developer both); an editor and a viewer have no Tasks link, and the route sends a viewer away | UI (five sessions) | ✅ `tasks/tasks` |
-| **Active tasks** in the action bar: another user's running Translate Locale (10,000 keys, `translations_large`) shows on a viewer's Translations page without a reload, with its input and the "may overwrite" warning; View task only for who may open it; gone when it ends | UI (two sessions) + API | ✅ `tasks/tasks` |
-| Active tasks: a second task of the same space waits ("+1 queued"); the running one shows its step and progress ("Writing 0 / 9,980"); the popover lists both, running first, each with its warning; the second starts only after the first finished | UI + API (`translations_large`) | ✅ `tasks/tasks` |
-| Tasks page: search (part of a file name in any letter case, an id), Kind (one, then two), Reset, Status, Status and Kind together (no match) | UI + API | ✅ `tasks/tasks` |
 
 ### 11. CDN and Management APIs
 
@@ -428,7 +428,7 @@ text file N is N bytes), `Nested/Deep`, `Empty`, a `Gallery` document (`support/
 |---|---|---|
 | No uncaught or reported errors on any page under test | `page` fixture | ✅ |
 | Accessibility scan of the sign-in page, a space's pages, admin and profile | `@axe-core/playwright`, WCAG 2 A / AA, fails on serious / critical | ✅ `a11y/pages` |
-| Accessibility scan of dialogs (each has a name, then scanned on its own): Add Translation, Add Document / Folder, Create new Schema, asset folder and file dialogs, image preview, Token Form and the token secret, Add Locale, Add Member, Remove Member with the token reminder, a confirmation, Edit Environment, Edit Webhook, the webhook signing secret, User Invite / Edit (with a space role), Create / Edit Space, the Me dialogs | `a11y/pages`, axe `include('[role="dialog"]')` | ✅ `a11y/pages` |
+| Accessibility scan of dialogs (each has a name, then scanned on its own): Add Translation, Translations Import (the review, a file with problems) and Export, Add Document / Folder, Create new Schema, asset folder and file dialogs, image preview, Token Form and the token secret, Add Locale, Add Member, Remove Member with the token reminder, a confirmation, Edit Environment, Edit Webhook, the webhook signing secret, User Invite / Edit (with a space role), Create / Edit Space, the Me dialogs | `a11y/pages`, axe `include('[role="dialog"]')` | ✅ `a11y/pages` |
 | Accessibility scan of the Visual Editor (not the customer site in it), a webhook's page, Danger Zone, Forgot password and the reset-link page | `a11y/pages` | ✅ `a11y/pages` |
 | Cancelling a destructive confirmation changes nothing: Delete All Translations, Regenerate / Delete Token, Delete Locale, Change Default Locale, Delete Environment, Delete Webhook, Disable User, Delete Folder (contents, assets), Unpublish Document | UI (Cancel) → reload, API equal to the pre-check (and the CDN) | ✅ `confirmations/cancel` |
 | Cancelling a form dialog saves nothing: Token Edit, Webhook Edit, Edit Environment, Add Locale, User Edit, Update Email, Edit Translation | UI → reload, API | ✅ `confirmations/cancel` |
@@ -484,10 +484,10 @@ regression test.
 | Schema editors: a live refetch that started before Save and answered after it put the old schema back into the (just saved, so pristine) form; a label removed then removed every label (found as a flake of `schemas/settings` under load) | An answer older than the version just saved, or than the form's, is ignored (unit tests, Root/Node and Enum editors) |
 | A rate-limited sign-in (429) said "User or password is wrong", also to someone typing the right password | "Too many sign-in attempts. Try again in a minute." (unit test; `limits/limits`) |
 | Icon-only buttons had no accessible name (screen readers, tests) | `aria-label` from the tooltip text; labels for the translation locale selects and the space name |
-| Tasks page: the status column was an icon with a tooltip only (no name for assistive technology), the tooltip the raw value (`finished`) | The status in words as the icon's accessible name and tooltip (`statusLabel`) |
+| Tasks page: the status column was an icon with a tooltip only (no name for assistive technology), the tooltip the raw value (`finished`) | The status in words as the icon's accessible name and tooltip (`statusLabel`); the page is gone since |
 | Translations Export and Import dialogs: the Type and Locale labels pointed at the select's wrapper, not its button, so the selects had no name | The labels point at the trigger (`buttonId`), as in the other dialogs |
 | After a failed request some buttons kept spinning (the loading flag was reset only on `complete`, which an error never reaches): the schema editors' Save, Translations' Publish and value save, the detail panel's Translate | Reset on error too, as the document editor already did; unit tests per button, and `translations/edit` makes a Publish fail once (answered with a 400) and publishes again |
-| Translate Locale reported no step while it saved: "Translating 9,980 / 9,980" for the whole save (about 7 s for 10,000 values in e2e) | A `Writing` step around the save, as in the imports (server test `app-translations`); `tasks/tasks` waits for it |
+| Translate Locale reported no step while it saved: "Translating 9,980 / 9,980" for the whole save (about 7 s for 10,000 values in e2e) | A `Writing` step around the save, as in the imports; since then Translate Locale saves with every step and is no task (`translations/translate`) |
 | The Content Security Policy (report-only) allowed one script hash, but the build's inline critical-CSS loader (`data-beasties-media`) has another: enforced, the policy would have blocked it | The hashes of the built `index.html`'s inline scripts are read at startup and the policy is enforced (`apps/server/src/infra/static/static-site.ts`); the error guard fails a test on a violation |
 | Enum values were sorted by name in the content editor, whatever their order in the enum (which the enum editor lets you change by drag), and the sort mutated the shared schema objects | The enum's own order, unchanged (`schemas/references`) |
 | Reference / References: the field's Path ("Path to be filtered by") was stored but never used: the picker offered every document | The picker opens in the path's folder and offers only its documents ([reference-path-filter.md](../../docs/roadmap/reference-path-filter.md)); e2e still to write |

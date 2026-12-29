@@ -25,7 +25,7 @@ answer; a change of either reads the page again (see [Pagination](../server/pagi
 <ll-paginator [sticky]="true" [length]="page.total()" [(pageIndex)]="list.page" [(pageSize)]="list.size" />
 ```
 
-**A list held in the browser** (Schemas, a task's log) is wired to the table's data source in `ngAfterViewInit` (see
+**A list held in the browser** (Schemas) is wired to the table's data source in `ngAfterViewInit` (see
 [Table](table.md)):
 
 ```html
@@ -117,6 +117,6 @@ both facts; silently emitting on no-ops would cause redundant refetches.
 
 ## Reference consumers
 
-`apps/web/src/app/features/spaces/tasks/tasks.component.html` is paged on the server;
+`apps/web/src/app/features/spaces/contents/contents.component.html` is paged on the server;
 `apps/web/src/app/features/spaces/schemas/schemas.component.html` is bound to a `TableDataSource`. `apps/web/src/app/features/spaces/contents/shared/assets-select-dialog/` shows
 the in-dialog variant.

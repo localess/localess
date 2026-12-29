@@ -2,6 +2,7 @@ import fastifyCompress from '@fastify/compress';
 import fastifyCookie from '@fastify/cookie';
 import fastifyMultipart from '@fastify/multipart';
 import fastifyRateLimit from '@fastify/rate-limit';
+import { REQUEST_MAX_BYTES } from '@localess/shared';
 import { HttpException, HttpStatus, Logger, StandardSchemaValidationPipe } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import { FastifyAdapter, NestFastifyApplication } from '@nestjs/platform-fastify';
@@ -23,8 +24,8 @@ export async function createApp(config: AppConfig): Promise<NestFastifyApplicati
     new FastifyAdapter({
       // Only the proxies LOCALESS_TRUST_PROXY lists: X-Forwarded-* from anyone else is ignored.
       trustProxy: config.trustProxy,
-      // Schema push payloads carry a whole space's schemas in one body.
-      bodyLimit: 5 * 1024 * 1024,
+      // A schema push carries a whole space's schemas in one body, a translation import a whole locale.
+      bodyLimit: REQUEST_MAX_BYTES,
       ...(config.http2 ? { http2: true as const } : {}),
     }),
     {
@@ -54,7 +55,7 @@ export async function createApp(config: AppConfig): Promise<NestFastifyApplicati
   // The release and its build time; HSTS over HTTPS; `no-store` on the Management API and on the session API (/api/app,
   // /api/auth, /api/config).
   registerResponseHeaders(fastify);
-  // Asset and import uploads: one file per request, streamed to storage.
+  // Asset uploads: one file per request, streamed to storage.
   await app.register(fastifyMultipart, { limits: { files: 1, fileSize: config.uploadMaxBytes, fields: 20, fieldSize: 64 * 1024 } });
   // Validates every `@Body` / `@Query` / `@Param` that declares `{ schema: zX }` (the module's models/) and hands the
   // handler the parsed value; a refused one is a 400 whose `message` lists `"path: issue"`. Parameters without a

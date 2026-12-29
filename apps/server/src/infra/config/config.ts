@@ -94,12 +94,8 @@ const envSchema = z
           .filter(Boolean),
       )
       .refine(keys => keys.every(it => it.length >= 32), 'every key in LOCALESS_SECRET_KEY_PREVIOUS must have at least 32 characters'),
-    // Largest accepted asset/import upload, in megabytes.
+    // Largest accepted asset upload, in megabytes.
     LOCALESS_UPLOAD_MAX_MB: z.coerce.number().int().positive().default(1024),
-    // Run export/import tasks on this instance (turn off on API-only replicas).
-    LOCALESS_TASK_WORKER: zBoolean.default(true),
-    // Tasks one instance runs at once; imports hold their file's entries in memory, so raise it only with the RAM.
-    LOCALESS_TASK_CONCURRENCY: z.coerce.number().int().min(1).max(16).default(1),
     // Test-only space templates (large generated data): development and e2e, never production.
     LOCALESS_TEST_TEMPLATES: zBoolean.default(false),
     LOCALESS_STATIC_DIR: z.string().default(resolve(import.meta.dirname, '../../../../web/dist/browser')),
@@ -188,9 +184,6 @@ export interface AppConfig {
   /** LOCALESS_SECRET_KEY_PREVIOUS: keys that open values sealed before a rotation, never seal. */
   secretKeysPrevious: string[];
   uploadMaxBytes: number;
-  taskWorker: boolean;
-  /** Tasks this instance runs at once (a space never runs two). */
-  taskConcurrency: number;
   /** LOCALESS_TEST_TEMPLATES: offer the test-only space templates (development and e2e). */
   testTemplates: boolean;
   staticDir: string | undefined;
@@ -259,8 +252,6 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     secretKey: parsed.LOCALESS_SECRET_KEY,
     secretKeysPrevious: parsed.LOCALESS_SECRET_KEY_PREVIOUS,
     uploadMaxBytes: parsed.LOCALESS_UPLOAD_MAX_MB * 1024 * 1024,
-    taskWorker: parsed.LOCALESS_TASK_WORKER,
-    taskConcurrency: parsed.LOCALESS_TASK_CONCURRENCY,
     testTemplates: parsed.LOCALESS_TEST_TEMPLATES,
     storage: storageConfig(parsed, dataDir),
     staticDir: parsed.LOCALESS_STATIC_DIR ? resolve(parsed.LOCALESS_STATIC_DIR) : undefined,

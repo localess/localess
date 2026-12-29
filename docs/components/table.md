@@ -13,19 +13,19 @@ It lives in `apps/web/src/app/shared/components/` rather than `packages/ui` beca
 Spartan Helm layer (`components.json` `componentsPath`); `ll-table` is project-owned and composes
 `Hlm*` directives rather than being one of them.
 
-**The `MatTable` migration is complete.** `LlTableImports`/`ll-table` is used by 14 components —
-`locales`, `tokens`, `visual-editor`, `contents`, `references-select-dialog`, `assets-select-dialog`, `tasks`,
-`task-detail`, `schemas`, `assets`, `webhooks`, `webhook-detail`, `admin/spaces` and `admin/users`.
+**The `MatTable` migration is complete.** `LlTableImports`/`ll-table` is used by 13 components —
+`locales`, `tokens`, `visual-editor`, `contents`, `references-select-dialog`, `assets-select-dialog`, `members`,
+`schemas`, `assets`, `webhooks`, `webhook-detail`, `admin/spaces` and `admin/users`.
 A full-codebase search finds zero remaining `mat-table` or `mat-paginator` usages under `apps/web/src/app/`.
 
 ## Usage
 
 There are two ways to feed a table:
 
-- **Paged on the server** (most lists: Contents, Assets, Tasks, Users, Webhooks, …): a `PagedList` holds the page, sort
+- **Paged on the server** (most lists: Contents, Assets, Users, Webhooks, …): a `PagedList` holds the page, sort
   and filters, `pagedResource` reads the page live, and the table only shows it. The step-by-step is in
   [Pagination](../server/pagination.md); see [Reference consumers](#reference-consumers).
-- **In the browser**, when every row is loaded anyway (Schemas, a task's log): `TableDataSource` sorts, filters and pages,
+- **In the browser**, when every row is loaded anyway (Schemas): `TableDataSource` sorts, filters and pages,
   as below.
 
 ```typescript
@@ -37,8 +37,8 @@ readonly sort = viewChild.required(TableSort);
 readonly paginator = viewChild.required(Paginator);
 
 private readonly injector = inject(Injector);
-private readonly items = signal<Task[]>([]);
-readonly dataSource = new TableDataSource<Task>(this.items, this.injector);
+private readonly items = signal<Schema[]>([]);
+readonly dataSource = new TableDataSource<Schema>(this.items, this.injector);
 
 ngAfterViewInit(): void {
   this.dataSource.sort = this.sort();
@@ -143,7 +143,7 @@ For a `<ll-paginator>` inside a dialog, see
 
 ## Reference consumers
 
-- **Paged on the server:** `apps/web/src/app/features/spaces/tasks/tasks.component.*` — `PagedList` + `pagedResource`,
-  sorting through `onSortChange()`, a responsive `id` column, and clickable rows that navigate to a detail page.
+- **Paged on the server:** `apps/web/src/app/features/spaces/contents/contents.component.*` — a paged list + `pagedResource`,
+  sorting through `onSortChange()`, and clickable rows.
 - **In the browser:** `apps/web/src/app/features/spaces/schemas/schemas.component.*` — `TableDataSource` with
   `sort`, `paginator` and `filterPredicate`, over a list `SpaceStore` holds anyway.

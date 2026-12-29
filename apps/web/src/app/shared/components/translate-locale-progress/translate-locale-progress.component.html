@@ -1,0 +1,65 @@
+@if (service.run(); as run) {
+  <hlm-popover sideOffset="5" align="end">
+    <button
+      hlmPopoverTrigger
+      hlmBtn
+      size="sm"
+      variant="outline"
+      class="relative overflow-hidden"
+      data-testid="translate-locale"
+      [attr.aria-label]="run.status === 'ended' ? 'Translate Locale: keys not translated' : 'Translate Locale is running'">
+      @if (run.status === 'ended') {
+        <ng-icon hlm size="sm" name="lucideCircleAlert" class="text-destructive" />
+        <span>Translate Locale</span>
+        <span hlmBadge variant="destructive">{{ run.failed.length | number }} failed</span>
+      } @else {
+        <hlm-spinner class="size-4" />
+        <span>Translating</span>
+        @if (run.total !== undefined) {
+          <span class="text-muted-foreground tabular-nums">{{ run.processed | number }} / {{ run.total | number }}</span>
+        }
+        <hlm-progress class="absolute inset-x-0 bottom-0 h-0.5 rounded-none" [value]="service.percent()" aria-label="Translation progress">
+          <hlm-progress-indicator />
+        </hlm-progress>
+      }
+    </button>
+    <div *hlmPopoverPortal hlmPopoverContent class="grid w-96 gap-3">
+      <div class="flex items-center justify-between gap-2">
+        <span class="font-medium">Translate Locale</span>
+        <span class="text-muted-foreground text-sm">{{ run.sourceLocale }} → {{ run.targetLocale }}</span>
+      </div>
+      @if (run.status !== 'ended') {
+        <hlm-progress class="h-1.5" [value]="service.percent()" aria-label="Translation progress">
+          <hlm-progress-indicator />
+        </hlm-progress>
+        <p class="text-muted-foreground text-sm">
+          Keep this tab open until it is done; you can go on working in it. What is translated is saved already.
+        </p>
+      }
+      @if (run.failed.length) {
+        <p class="text-sm">{{ run.failed.length | number }} could not be translated:</p>
+        <ul class="-mx-1 grid max-h-80 gap-2 overflow-y-auto px-1 text-sm" aria-label="Keys not translated">
+          @for (item of run.failed; track item.key) {
+            <li class="min-w-0">
+              <span class="block truncate" [title]="item.key">{{ item.key }}</span>
+              <span class="text-destructive block text-xs">{{ item.reason }}</span>
+            </li>
+          }
+        </ul>
+      }
+      @if (run.status === 'ended') {
+        <button hlmBtn size="sm" variant="outline" class="justify-self-end" (click)="service.dismiss()">Dismiss</button>
+      } @else {
+        <button
+          hlmBtn
+          size="sm"
+          variant="outline"
+          class="justify-self-end"
+          [disabled]="run.status === 'cancelling'"
+          (click)="service.cancel()">
+          {{ run.status === 'cancelling' ? 'Cancelling…' : 'Cancel' }}
+        </button>
+      }
+    </div>
+  </hlm-popover>
+}

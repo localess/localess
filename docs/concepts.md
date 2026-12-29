@@ -4,7 +4,7 @@
 
 ## Space
 
-A **Space** is the top-level workspace and the root of all data in Localess. Every resource (content, translation, schema, asset, task, token) belongs to exactly one Space.
+A **Space** is the top-level workspace and the root of all data in Localess. Every resource (content, translation, schema, asset, token) belongs to exactly one Space.
 
 ```
 Postgres: spaces (id)
@@ -155,7 +155,7 @@ Postgres: translations (id uuid, space_id, key)   ← key: the translation key, 
 ```
 
 `id` is a UUIDv7 the App API uses to address the row; the public API, the SDK, the CLI and export files use the
-**key** (export files carry it as `id`). Renaming changes only `key`.
+**key**. Renaming changes only `key`.
 
 A translation is plain text: one string per locale. Keys follow one rule (a letter first, then letters, digits, `-`,
 `_` or `.`, ending in a letter or digit, 2 to 150 characters), and a value is at most 10,000 characters; see
@@ -187,17 +187,6 @@ The CDN endpoint (`/api/cdn/v1/spaces/:spaceId/assets/:assetId`) supports:
 
 ---
 
-## Task
-
-A **Task** is a background job (import, export, Translate Locale, asset metadata regeneration). The `tasks` table is the queue: the server's `TaskWorker` claims the oldest `queued` task and runs it (see [Tasks](features/spaces/tasks.md)).
-
-```
-Postgres: tasks (id), task_logs (task_id)
-Storage:  spaces/{spaceId}/tasks/{taskId}/{name}     ← import upload / export archive
-```
-
----
-
 ## Token
 
 An API token (`tokens` table; the `token` column is the secret, null for a management token, kept only as its `token_hash`; `id` a UUIDv7) grants programmatic access to the CDN API or the Management API. See [Auth Tokens](auth-tokens.md) for the full permission model.
@@ -206,7 +195,7 @@ An API token (`tokens` table; the `token` column is the secret, null for a manag
 
 ## Data Model Map
 
-All tables are defined in `apps/server/src/infra/database/schema.ts` (Drizzle; migrations in `apps/server/drizzle/`). Spaces, users, tokens, webhooks, webhook logs, schemas, translations, assets and contents have UUIDv7 ids (`uuid` columns, `newUuid()`). What everything else refers to stays human readable where it already was: a schema's `name`, a translation's `key`, a token's secret `token`. A space imported from Firebase (Admin → Spaces → Import from Firebase, [design](roadmap/firebase-space-import.md)) keeps its Firestore id in its run's `firebase_imports.source_space_id` (one run per space, one import per Firebase space; deleting the space deletes the run), and its assets keep theirs in `assets.legacy_id`, so the space's old asset URLs redirect to the UUID ones; every other reference is rewritten to the new UUIDs during the import. Content and asset keys are `(space_id, id)`: the export/import tasks reuse ids in another space. JSON-shaped parts (`contents.data`, `schemas.fields`, `translations.locales`, `assets.metadata`) are `jsonb`; timestamps are `timestamptz` and the API returns ISO strings.
+All tables are defined in `apps/server/src/infra/database/schema.ts` (Drizzle; migrations in `apps/server/drizzle/`). Spaces, users, tokens, webhooks, webhook logs, schemas, translations, assets and contents have UUIDv7 ids (`uuid` columns, `newUuid()`). What everything else refers to stays human readable where it already was: a schema's `name`, a translation's `key`, a token's secret `token`. A space imported from Firebase (Admin → Spaces → Import from Firebase, [design](roadmap/firebase-space-import.md)) keeps its Firestore id in its run's `firebase_imports.source_space_id` (one run per space, one import per Firebase space; deleting the space deletes the run), and its assets keep theirs in `assets.legacy_id`, so the space's old asset URLs redirect to the UUID ones; every other reference is rewritten to the new UUIDs during the import. Content and asset keys are `(space_id, id)`. JSON-shaped parts (`contents.data`, `schemas.fields`, `translations.locales`, `assets.metadata`) are `jsonb`; timestamps are `timestamptz` and the API returns ISO strings.
 
 ```
 app_settings, integration_settings  install-wide settings (Admin → Settings)
@@ -225,14 +214,13 @@ spaces                            default_locale_id
   translation_snapshots (space_id, version, locale)
   schemas           (id)
   assets            (space_id, id)
-  tasks             (id)
-    task_logs
   tokens            (id)
   temporary_tokens  (id)                    links the app opens, for an hour
   webhooks          (id)
     webhook_logs
   firebase_imports  (id)                    one run per imported space
 storage_deletions (prefix)        stored files waiting to be deleted, no foreign keys
+background_jobs (name)            the jobs the server starts by itself: when each runs next, how it last went
 ```
 
 Storage (a folder, or the bucket of `LOCALESS_STORAGE_URL`) holds only binaries, under the same names in both:
@@ -240,7 +228,6 @@ Storage (a folder, or the bucket of `LOCALESS_STORAGE_URL`) holds only binaries,
 ```
 spaces/{spaceId}/assets/{assetId}/{original_name}
 spaces/{spaceId}/assets/{assetId}/renditions/…
-spaces/{spaceId}/tasks/{taskId}/{name}
 ```
 
 > Every space-owned table references `spaces` with `on delete cascade`, so deleting a Space removes all its rows in one statement; the server then deletes the `spaces/{spaceId}/` storage prefix.

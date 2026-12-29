@@ -6,10 +6,8 @@ import { Router } from '@angular/router';
 import { Schema, SchemaComponent, SchemaFieldKind, SchemaType } from '@localess/shared';
 import { NotificationService } from '@core/services/notification.service';
 import { SchemaService } from '@core/services/schema.service';
-import { TaskService } from '@core/services/task.service';
-import { TaskNotifierService } from '@core/services/task-notifier.service';
 import { SpaceStore } from '@core/stores/space.store';
-import { EMPTY, of, throwError } from 'rxjs';
+import { of, throwError } from 'rxjs';
 import { vi } from 'vitest';
 
 import { SchemasComponent } from './schemas.component';
@@ -28,13 +26,10 @@ describe('SchemasComponent', () => {
     const rename = vi.fn().mockReturnValue(of(undefined));
     const findUsage = vi.fn().mockReturnValue(of({ fields: [], contents: { count: 0, first: [] } }));
     const deleteSchema = vi.fn().mockReturnValue(of(undefined));
-    const createSchemaImport = vi.fn().mockReturnValue(of({ id: 't1' }));
-    const createSchemaExport = vi.fn().mockReturnValue(of({ id: 't1' }));
     const navigate = vi.fn();
     const success = vi.fn();
     const error = vi.fn();
     const open = vi.fn();
-    const watch = vi.fn();
 
     TestBed.overrideComponent(SchemasComponent, {
       set: { template: '<table llTableSort></table><ll-paginator [length]="0" />' },
@@ -43,13 +38,8 @@ describe('SchemasComponent', () => {
       providers: [
         { provide: SchemaService, useValue: { create, rename, findUsage, remove: deleteSchema } },
         { provide: SpaceStore, useValue: { schemas: signal(schemas), schemasLoaded: signal(true) } },
-        {
-          provide: TaskService,
-          useValue: { createSchemaImport, createSchemaExport, findActive: () => of([]), spaceProgress: () => EMPTY },
-        },
         { provide: NotificationService, useValue: { success, error } },
         { provide: HlmDialogService, useValue: { open } },
-        { provide: TaskNotifierService, useValue: { watch } },
         { provide: Router, useValue: { navigate } },
       ],
     });
@@ -58,13 +48,10 @@ describe('SchemasComponent', () => {
     fixture.detectChanges();
     return {
       component: fixture.componentInstance,
-      watch,
       create,
       rename,
       findUsage,
       deleteSchema,
-      createSchemaImport,
-      createSchemaExport,
       navigate,
       success,
       error,
@@ -243,27 +230,6 @@ describe('SchemasComponent', () => {
     component.openDeleteDialog(fakeEvent(), schema({ id: 's1' }));
 
     expect(deleteSchema).not.toHaveBeenCalled();
-  });
-
-  it('openImportDialog() creates the import task and watches it', () => {
-    const { component, open, createSchemaImport, watch } = setup();
-    const file = new File(['data'], 'schemas.localess.zip');
-    open.mockReturnValue({ closed$: of({ file }) });
-
-    component.openImportDialog();
-
-    expect(createSchemaImport).toHaveBeenCalledWith('space-1', file);
-    expect(watch).toHaveBeenCalledWith('space-1', { id: 't1' });
-  });
-
-  it('openExportDialog() creates the export task and watches it', () => {
-    const { component, open, createSchemaExport, watch } = setup();
-    open.mockReturnValue({ closed$: of({}) });
-
-    component.openExportDialog();
-
-    expect(createSchemaExport).toHaveBeenCalledWith('space-1');
-    expect(watch).toHaveBeenCalledWith('space-1', { id: 't1' });
   });
 
   describe('inUseSchema', () => {

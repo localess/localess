@@ -11,11 +11,6 @@ import {
   type SchemaField,
   SchemaType,
   SPACE_ROLES,
-  type TaskFile,
-  TaskKind,
-  TaskLogLevel,
-  type TaskParams,
-  TaskStatus,
   TokenType,
   USER_ROLES,
   WebhookErrorType,
@@ -57,7 +52,7 @@ import {
  * password hash algorithm, file formats) and values the public API spells lowercase (translation snapshot
  * versions, as in `?version=draft`). Adding a value is a generated migration.
  *
- * Content and asset keys are (space_id, id): the export/import tasks reuse the ids of an export in another space.
+ * Content and asset keys are (space_id, id), so another space may hold the same ids (a copy of it).
  */
 
 /** The values of a string enum (or a value list), as `text({ enum })` takes them. */
@@ -276,7 +271,7 @@ export const contents = pgTable(
   },
   t => [
     oneOf('contents_kind_check', t.kind, values(ContentKind)),
-    // Kept per space: the content import task reuses the ids of an export in another space.
+    // Per space: another one may hold the same ids.
     primaryKey({ columns: [t.spaceId, t.id] }),
     // A child always has its parent: deleting a folder deletes everything under it.
     foreignKey({ name: 'contents_parent_fk', columns: [t.spaceId, t.parentId], foreignColumns: [t.spaceId, t.id] }).onDelete('cascade'),
@@ -358,10 +353,15 @@ export const assets = pgTable(
     alt: text('alt'),
     source: text('source'),
     metadata: jsonb('metadata').$type<Record<string, unknown>>(),
+    // ASSET_METADATA_VERSION that read the file, or gave it up; null: never read here. An image or video with an older one is read again
+    // in the background (AssetMetadataRefreshService).
+    metadataVersion: integer('metadata_version'),
+    // How often that reading was begun and did not come to an end; 0 again once it did, or was given up.
+    metadataTries: integer('metadata_tries').notNull().default(0),
     ...timestamps,
   },
   t => [
-    // Kept per space: the asset import task reuses the ids of an export in another space.
+    // Per space: another one may hold the same ids.
     primaryKey({ columns: [t.spaceId, t.id] }),
     uniqueIndex('assets_legacy_idx').on(t.spaceId, t.legacyId),
     // A child always has its parent: deleting a folder deletes everything under it (their files are queued first).
@@ -384,6 +384,7 @@ export const storageDeletions = pgTable(
   'storage_deletions',
   {
     // `spaces/{s}/assets/{a}/` (one asset) or `spaces/{s}/` (a whole space).
+    // Migration 0003 also queued `spaces/{s}/tasks/{t}/`, the id of a task of 5.2 as `asset_id` (no asset has it).
     prefix: text('prefix').primaryKey(),
     spaceId: uuid('space_id').notNull(),
     // Null: the entry is for the whole space.
@@ -395,6 +396,22 @@ export const storageDeletions = pgTable(
   },
   t => [index('storage_deletions_due_idx').on(t.notBefore)],
 );
+
+/**
+ * The jobs the server starts by itself, a row each, written at the first run (shared/services/background-job.service.ts).
+ * An instance claims a run by moving `next_run_at` ahead by the job's interval: the first one gets it, the others wait for the new time.
+ */
+export const backgroundJobs = pgTable('background_jobs', {
+  name: text('name').primaryKey(),
+  nextRunAt: timestamp('next_run_at', { withTimezone: true }).notNull(),
+  // The instance that took the last run (an id it makes at start).
+  claimedBy: uuid('claimed_by').notNull(),
+  // Later than `last_finished_at`: running, or cut off.
+  lastStartedAt: timestamp('last_started_at', { withTimezone: true }).notNull(),
+  lastFinishedAt: timestamp('last_finished_at', { withTimezone: true }),
+  // Of the last run that ended; null when it went well.
+  lastError: text('last_error'),
+});
 
 // ---------------------------------------------------------------------------------------------------
 // Schemas (`name` is the reference, unique per space)
@@ -469,62 +486,6 @@ export const translationSnapshots = pgTable(
     primaryKey({ columns: [t.spaceId, t.version, t.locale] }),
     oneOf('translation_snapshots_version_check', t.version, SNAPSHOT_VERSIONS),
   ],
-);
-
-// ---------------------------------------------------------------------------------------------------
-// Tasks (also the background job queue)
-// ---------------------------------------------------------------------------------------------------
-
-export const tasks = pgTable(
-  'tasks',
-  {
-    id: uuid('id').primaryKey(),
-    spaceId: spaceId(),
-    kind: text('kind', { enum: values(TaskKind) }).notNull(),
-    status: text('status', { enum: values(TaskStatus) }).notNull(),
-    // The kind's input (a translation import's format and locale, translate locale's locales); null for the others.
-    params: jsonb('params').$type<TaskParams>(),
-    // The upload of an import, or what an export produced; stored at spaces/{space}/tasks/{id}/{name}.
-    file: jsonb('file').$type<TaskFile>(),
-    // Who started it; kept as null when that user is deleted.
-    createdById: uuid('created_by_id').references(() => users.id, { onDelete: 'set null' }),
-    // The instance running it, and its heartbeat (refreshed every minute; 5 minutes without one: interrupted).
-    lockedBy: text('locked_by'),
-    heartbeatAt: timestamp('heartbeat_at', { withTimezone: true }),
-    // When an instance picked it up, and when it ended.
-    startedAt: timestamp('started_at', { withTimezone: true }),
-    finishedAt: timestamp('finished_at', { withTimezone: true }),
-    ...timestamps,
-  },
-  t => [
-    index('tasks_space_idx').on(t.spaceId, t.createdAt.desc()),
-    // A user's delete sets this to null: without the index, every delete scans the tasks.
-    index('tasks_created_by_idx').on(t.createdById),
-    index('tasks_queue_idx')
-      .on(t.createdAt)
-      .where(sql`${t.status} = 'queued'`),
-    oneOf('tasks_kind_check', t.kind, values(TaskKind)),
-    oneOf('tasks_status_check', t.status, values(TaskStatus)),
-    // One running task per space (the worker's claim skips such spaces; this stops two instances racing).
-    uniqueIndex('tasks_running_space_idx')
-      .on(t.spaceId)
-      .where(sql`${t.status} = 'in_progress'`),
-  ],
-);
-
-export const taskLogs = pgTable(
-  'task_logs',
-  {
-    id: uuid('id').primaryKey(),
-    taskId: uuid('task_id')
-      .notNull()
-      .references(() => tasks.id, { onDelete: 'cascade' }),
-    level: text('level', { enum: values(TaskLogLevel) }).notNull(),
-    message: text('message').notNull(),
-    trace: text('trace'),
-    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
-  },
-  t => [index('task_logs_task_idx').on(t.taskId, t.createdAt), oneOf('task_logs_level_check', t.level, values(TaskLogLevel))],
 );
 
 // ---------------------------------------------------------------------------------------------------

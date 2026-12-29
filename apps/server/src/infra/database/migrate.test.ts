@@ -15,6 +15,7 @@ const B = '00000000-0000-7000-8000-00000000000b';
 const EXPECTED_TABLES = [
   'app_settings',
   'assets',
+  'background_jobs',
   'content_link_snapshots',
   'content_snapshots',
   'contents',
@@ -29,8 +30,6 @@ const EXPECTED_TABLES = [
   'space_members',
   'spaces',
   'storage_deletions',
-  'task_logs',
-  'tasks',
   'temporary_tokens',
   'tokens',
   'translation_snapshots',
@@ -60,6 +59,20 @@ describe('migrateDatabase', () => {
       await pool.query<{ table_name: string }>(`select table_name from information_schema.tables where table_schema = 'public' order by 1`)
     ).rows.map(r => r.table_name);
 
+  /** The database as an older release left it: only its first `count` migrations. */
+  async function migrateTo(count: number): Promise<void> {
+    const old = mkdtempSync(join(tmpdir(), 'migrations-old-'));
+    try {
+      cpSync(MIGRATIONS_FOLDER, old, { recursive: true });
+      const path = join(old, 'meta/_journal.json');
+      const journal = JSON.parse(readFileSync(path, 'utf8')) as { entries: unknown[] };
+      writeFileSync(path, JSON.stringify({ ...journal, entries: journal.entries.slice(0, count) }));
+      await migrateDatabase(pool, old);
+    } finally {
+      rmSync(old, { recursive: true, force: true });
+    }
+  }
+
   it('creates every table on an empty database', async () => {
     await migrateDatabase(pool);
     expect(await tables()).toEqual(EXPECTED_TABLES);
@@ -87,17 +100,7 @@ describe('migrateDatabase', () => {
   });
 
   it('makes a translator of 5.1 a viewer, and leaves every other role as it is', async () => {
-    // The database as 5.1 left it: only the migrations it shipped.
-    const old = mkdtempSync(join(tmpdir(), 'migrations-5.1-'));
-    try {
-      cpSync(MIGRATIONS_FOLDER, old, { recursive: true });
-      const path = join(old, 'meta/_journal.json');
-      const journal = JSON.parse(readFileSync(path, 'utf8')) as { entries: unknown[] };
-      writeFileSync(path, JSON.stringify({ ...journal, entries: journal.entries.slice(0, 2) }));
-      await migrateDatabase(pool, old);
-    } finally {
-      rmSync(old, { recursive: true, force: true });
-    }
+    await migrateTo(2);
     const roles = ['admin', 'developer', 'editor', 'translator', 'viewer', null];
     for (const [i, role] of roles.entries()) {
       await pool.query(`insert into users (id, email, role) values ($1, $2, $3)`, [
@@ -112,6 +115,62 @@ describe('migrateDatabase', () => {
     const { rows } = await pool.query<{ role: string | null }>('select role from users order by email');
     expect(rows.map(it => it.role)).toEqual(['admin', 'developer', 'editor', 'viewer', 'viewer', null]);
     await expect(pool.query(`update users set role = 'translator'`)).rejects.toThrow(/users_role_check/);
+  });
+
+  it('drops the tasks of 5.2 with their logs and queues the files of its exports and imports for deletion', async () => {
+    await migrateTo(3);
+    await pool.query(`insert into spaces (id, name, default_locale_id) values ($1, 'S', 'en')`, [A]);
+    const task = (n: number) => `00000000-0000-7000-8000-0000000000e${n}`;
+    const old: [kind: string, status: string][] = [
+      ['schema_export', 'finished'],
+      ['schema_import', 'error'],
+      ['translation_export', 'in_progress'],
+      ['translation_import', 'queued'],
+      ['asset_regen_metadata', 'finished'],
+      ['translation_translate', 'finished'],
+    ];
+    for (const [i, [kind, status]] of old.entries()) {
+      await pool.query(`insert into tasks (id, space_id, kind, status) values ($1, $2, $3, $4)`, [task(i), A, kind, status]);
+      await pool.query(`insert into task_logs (id, task_id, level, message) values ($1, $2, 'info', 'started')`, [
+        `00000000-0000-7000-8000-0000000000f${i}`,
+        task(i),
+      ]);
+    }
+
+    await migrateDatabase(pool);
+
+    expect(await tables()).toEqual(EXPECTED_TABLES);
+    const { rows } = await pool.query('select prefix, space_id, not_before <= now() as due from storage_deletions order by prefix');
+    expect(rows).toEqual([0, 1, 2, 3].map(n => ({ prefix: `spaces/${A}/tasks/${task(n)}/`, space_id: A, due: true })));
+  });
+
+  it('marks the metadata of 5.2 as read by version 1, but for assets from Firebase and those without any', async () => {
+    await migrateTo(3);
+    await pool.query(`insert into spaces (id, name, default_locale_id) values ($1, 'S', 'en')`, [A]);
+    const old: [name: string, type: string, legacyId: string | null, metadata: object | null][] = [
+      ['photo', 'image/png', null, { type: 'image', width: 1, height: 1 }],
+      ['clip', 'video/mp4', null, { type: 'video', duration: 3 }],
+      ['imported', 'image/png', 'fire-1', { type: 'image', width: 1, height: 1 }],
+      ['unread', 'image/png', null, null],
+      ['terms', 'application/pdf', null, null],
+    ];
+    for (const [i, [name, type, legacyId, metadata]] of old.entries()) {
+      await pool.query(
+        `insert into assets (id, space_id, legacy_id, kind, name, original_name, type, metadata) values ($1, $2, $3, 'file', $4, $4, $5, $6)`,
+        [`00000000-0000-7000-8000-0000000000a${i}`, A, legacyId, name, type, metadata],
+      );
+    }
+
+    await migrateDatabase(pool);
+
+    const { rows } = await pool.query<{ name: string; v: number | null }>('select name, metadata_version as v from assets order by id');
+    expect(rows.map(it => [it.name, it.v])).toEqual([
+      ['photo', 1],
+      ['clip', 1],
+      ['imported', null],
+      ['unread', null],
+      ['terms', null],
+    ]);
   });
 
   it('a space role is any but admin, one per user and space', async () => {
@@ -208,17 +267,10 @@ describe('migrateDatabase', () => {
       `insert into content_snapshots (space_id, content_id, version, locale, data, built_at) values ($1, '00000000-0000-7000-8000-0000000000c1', 'published', 'en', '{}', now())`,
       [A],
     );
-    await pool.query(
-      `insert into tasks (id, space_id, kind, status) values ('00000000-0000-7000-8000-0000000000e1', $1, 'schema_export', 'queued')`,
-      [A],
-    );
-    await pool.query(
-      `insert into task_logs (id, task_id, level, message) values ('00000000-0000-7000-8000-0000000000e2', '00000000-0000-7000-8000-0000000000e1', 'info', 'started')`,
-    );
 
     await pool.query(`delete from spaces where id = $1`, [A]);
 
-    for (const table of ['space_locales', 'contents', 'content_snapshots', 'tasks', 'task_logs']) {
+    for (const table of ['space_locales', 'contents', 'content_snapshots']) {
       const { rows } = await pool.query(`select count(*)::int as n from ${table}`);
       expect(rows[0].n, table).toBe(0);
     }

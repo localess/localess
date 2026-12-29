@@ -42,4 +42,14 @@ test.describe('Schemas → list', () => {
     await schemas.resetFilters();
     await expect(schemas.rows).toHaveCount(3);
   });
+
+  test('is for developers and up: an editor does not get the Schemas screen', async ({ space, createUser, signInAs }) => {
+    const developer = await signInAs(await createUser({ role: 'developer' }));
+    await new SchemasPage(developer).goto(space.id);
+
+    // The route guard sends an editor away.
+    const editor = await signInAs(await createUser({ role: 'editor' }));
+    await editor.goto(`/features/spaces/${space.id}/schemas`);
+    await expect(editor).toHaveURL(/\/features\/welcome/);
+  });
 });

@@ -12,6 +12,7 @@ import { AssetRepository } from '../src/modules/assets/repositories/asset.reposi
 import { AssetService } from '../src/modules/assets/services/asset.service.js';
 import { SpaceService } from '../src/modules/spaces/services/space.service.js';
 import { StorageDeletionRepository } from '../src/shared/repositories/storage-deletion.repository.js';
+import { BackgroundJobService } from '../src/shared/services/background-job.service.js';
 import { StorageSweeperService } from '../src/shared/services/storage-sweeper.service.js';
 import { S1 } from './ids.js';
 import { createTestApp, insertSpace, TestApp } from './test-app.js';
@@ -135,6 +136,15 @@ describe('storage deletions', () => {
     expect(await queue()).toEqual([]);
   });
 
+  it("removes the files of a task of 5.2 (queued by migration 0003 under the task's id), in a space that lives on", async () => {
+    const id = newUuid();
+    await storage.put(`spaces/${S1}/tasks/${id}/schemas.localess.zip`, Buffer.from('PK'));
+    await t.db.insert(storageDeletions).values({ prefix: `spaces/${S1}/tasks/${id}/`, spaceId: S1, assetId: id });
+    await sweeper.sweep();
+    expect(await exists(`spaces/${S1}/tasks/${id}`)).toBe(false);
+    expect(await queue()).toEqual([]);
+  });
+
   it('keeps the files of a queued prefix whose asset exists (again)', async () => {
     const file = await upload('f');
     await t.db.insert(storageDeletions).values({ prefix: `spaces/${S1}/assets/${file.id}/`, spaceId: S1, assetId: file.id });
@@ -143,6 +153,49 @@ describe('storage deletions', () => {
     expect(await exists(`spaces/${S1}/assets/${file.id}/f.txt`)).toBe(true);
     await assets.remove(S1, file.id);
     await sweeper.whenIdle();
+  });
+
+  /** Entries of deleted assets, without files. */
+  const enqueue = (count: number) =>
+    t.db.insert(storageDeletions).values(
+      Array.from({ length: count }, () => newUuid()).map(id => ({
+        prefix: `spaces/${S1}/assets/${id}/`,
+        spaceId: S1,
+        assetId: id,
+      })),
+    );
+
+  it('one sweep empties a long queue', async () => {
+    await enqueue(250);
+    expect(await sweeper.sweep()).toBe(250);
+    expect(await queue()).toEqual([]);
+  });
+
+  it('stops after 5 failures in a row: the storage is away; the others were not tried', async () => {
+    await enqueue(8);
+    const remove = vi.spyOn(storage, 'deletePrefix').mockRejectedValue(new Error('connection refused'));
+    await sweeper.sweep();
+    expect(remove).toHaveBeenCalledTimes(5);
+    expect((await queue()).map(it => it.attempts).sort()).toEqual([0, 0, 0, 1, 1, 1, 1, 1]);
+
+    remove.mockRestore();
+    await due();
+    await sweeper.sweep();
+    expect(await queue()).toEqual([]);
+  });
+
+  it('a stopping server ends its sweep after the entry at hand, and the rest stays queued', async () => {
+    await enqueue(5);
+    const stopping = new StorageSweeperService(t.app.get(StorageDeletionRepository), storage, t.app.get(BackgroundJobService));
+    const remove = vi.spyOn(storage, 'deletePrefix').mockImplementation(() => {
+      stopping.beforeApplicationShutdown();
+      return Promise.resolve();
+    });
+    stopping.kick();
+    await stopping.onApplicationShutdown();
+    expect(remove).toHaveBeenCalledOnce();
+    expect(await queue()).toHaveLength(4);
+    await sweeper.sweep();
   });
 
   it('never lets two sweepers take the same entry', async () => {
@@ -159,7 +212,7 @@ describe('storage deletions', () => {
       return real(prefix);
     });
     // A second instance: its own sweeper over the same database.
-    const other = new StorageSweeperService(t.app.get(StorageDeletionRepository), storage);
+    const other = new StorageSweeperService(t.app.get(StorageDeletionRepository), storage, t.app.get(BackgroundJobService));
     await Promise.all([sweeper.sweep(), other.sweep()]);
     expect(deleted.sort()).toEqual(ids.map(id => `spaces/${S1}/assets/${id}/`).sort());
     expect(await queue()).toEqual([]);

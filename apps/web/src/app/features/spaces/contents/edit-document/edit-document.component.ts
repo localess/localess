@@ -5,6 +5,7 @@ import {
   ChangeDetectorRef,
   Component,
   computed,
+  DestroyRef,
   effect,
   inject,
   input,
@@ -14,6 +15,7 @@ import {
   untracked,
   viewChild,
 } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Router } from '@angular/router';
 import { FormErrorHandlerService } from '@core/error-handler/form-error-handler.service';
 import { confirmLeavingPage, DirtyFormGuardComponent } from '@core/guards/dirty-form.guard';
@@ -87,8 +89,7 @@ import { HlmSpinnerImports } from '@spartan-ng/helm/spinner';
 import { HlmToggleGroupImports } from '@spartan-ng/helm/toggle-group';
 import { HlmTooltipImports } from '@spartan-ng/helm/tooltip';
 import { NgScrollbarModule } from 'ngx-scrollbar';
-import { EMPTY } from 'rxjs';
-import { filter, map, switchMap, take } from 'rxjs/operators';
+import { filter, finalize, last, take, tap } from 'rxjs/operators';
 import { v4 } from 'uuid';
 
 import { ContentPreviewComponent } from '../content-preview/content-preview.component';
@@ -109,6 +110,8 @@ import { ContentHelperService } from '../shared/content-helper.service';
 import { DeletedSchemaBlockComponent } from '../shared/deleted-schema-block/deleted-schema-block.component';
 import { DocumentStatusComponent } from '../shared/document-status/document-status.component';
 import { findStaleValues, StaleTargets } from '../shared/stale-content';
+import { TranslatableField } from '../shared/translatable-field.model';
+import { TranslateProgressDialogComponent, TranslateProgressDialogContext } from '../shared/translate-progress-dialog';
 import { SchemaPathItem } from './edit-document.model';
 import { LiveEditService } from './live-edit.service';
 
@@ -276,6 +279,9 @@ export class EditDocumentComponent implements OnInit, DirtyFormGuardComponent {
   isLoading = signal(false);
   isPublishLoading = signal(false);
   isSaveLoading = signal(false);
+  /** A Translate Locale is filling the document: nothing else may change or save it. */
+  private translating = false;
+  private readonly destroyRef = inject(DestroyRef);
 
   isResizing = signal(false);
 
@@ -580,7 +586,7 @@ export class EditDocumentComponent implements OnInit, DirtyFormGuardComponent {
     // Ctrl + S to Save
     if (this.platformService.isActionSave(event)) {
       event.preventDefault();
-      this.save();
+      if (!this.translating) this.save();
     }
   }
 
@@ -781,41 +787,85 @@ export class EditDocumentComponent implements OnInit, DirtyFormGuardComponent {
       .closed$.pipe(
         take(1),
         filter(it => it !== undefined),
-        switchMap(it => {
-          const fields = collectTranslatableFields(this.documentData, this.schemas(), it.sourceLocale, it.targetLocale, {
-            overwrite: it.overwrite,
-          });
-          if (fields.length === 0) {
-            this.notificationService.success('Nothing to translate: every field already has a translation.');
-            return EMPTY;
-          }
-          const byId = new Map(fields.map(field => [field.id, field]));
-          const defaultLocaleId = this.selectedSpace()?.defaultLocale?.id;
-          return this.translateService
-            .translateBatch(this.spaceId(), {
-              items: fields.map(({ id, content, format }) => ({ id, content, format })),
-              sourceLocale: toProviderLocale(it.sourceLocale, defaultLocaleId),
-              targetLocale: toProviderLocale(it.targetLocale, defaultLocaleId),
-            })
-            .pipe(map(result => ({ result, byId, total: fields.length })));
-        }),
       )
-      .subscribe({
-        next: ({ result, byId, total }) => {
-          for (const item of result.items) byId.get(item.id)?.apply(item.content);
+      .subscribe(it => {
+        const fields = collectTranslatableFields(this.documentData, this.schemas(), it.sourceLocale, it.targetLocale, {
+          overwrite: it.overwrite,
+        });
+        if (fields.length === 0) {
+          this.notificationService.info(this.nothingToTranslate(it));
+          return;
+        }
+        this.translateFields(fields, it);
+      });
+  }
+
+  /** Why no field was collected: the source has no text at all, or all of it has a translation. */
+  private nothingToTranslate({ sourceLocale, targetLocale }: TranslateLocaleDialogResult): string {
+    const name = (id: string) => this.availableLocalesMap().get(id) ?? id;
+    const texts = collectTranslatableFields(this.documentData, this.schemas(), sourceLocale, targetLocale, { overwrite: true });
+    return texts.length
+      ? `Nothing to translate: every ${name(sourceLocale)} text already has a ${name(targetLocale)} translation.`
+      : `Nothing to translate: the document has no ${name(sourceLocale)} text.`;
+  }
+
+  /**
+   * Translates the fields step by step behind a dialog with the progress and Cancel, then fills the form with what was
+   * translated, also after Cancel or a failure on the way. Leaving the page drops it: nothing is saved here.
+   */
+  private translateFields(fields: TranslatableField[], { sourceLocale, targetLocale, overwrite }: TranslateLocaleDialogResult): void {
+    const total = fields.length;
+    const done = signal(0);
+    const cancelled = signal(false);
+    const progress = this.dialog.open<void, TranslateProgressDialogContext>(TranslateProgressDialogComponent, {
+      context: { done, total, cancelled, cancel: () => cancelled.set(true) },
+      contentClass: DIALOG_WIDTH_SM,
+      disableClose: true,
+      closeOnOutsidePointerEvents: false,
+      showCloseButton: false,
+    });
+    this.translating = true;
+    const defaultLocaleId = this.selectedSpace()?.defaultLocale?.id;
+    this.translateService
+      .translateInSteps(
+        this.spaceId(),
+        {
+          items: fields.map(({ id, content, format }) => ({ id, content, format })),
+          sourceLocale: toProviderLocale(sourceLocale, defaultLocaleId),
+          targetLocale: toProviderLocale(targetLocale, defaultLocaleId),
+        },
+        cancelled,
+      )
+      .pipe(
+        tap(it => done.set(it.done)),
+        last(null, undefined),
+        finalize(() => {
+          this.translating = false;
+          progress.close();
+        }),
+        takeUntilDestroyed(this.destroyRef),
+      )
+      .subscribe(result => {
+        const items = result?.items ?? [];
+        if (items.length) {
+          const byId = new Map(fields.map(field => [field.id, field]));
+          for (const item of items) byId.get(item.id)?.apply(item.content);
           // The document is mutated in place, so the form has to be rebuilt from it.
           this.formRefresh.update(v => v + 1);
-          if (result.failed.length > 0) {
-            this.notificationService.error(
-              `Translated ${result.items.length} of ${total} fields. ${result.failed.length} could not be translated.`,
-            );
-          } else {
-            this.notificationService.success(`Translated ${result.items.length} fields. Review them and press Save.`);
-          }
-        },
-        error: (err: unknown) => {
-          this.notificationService.error(translateErrorMessage(err, 'Locale Translate failed.'));
-        },
+        }
+        const translated = `Translated ${items.length} of ${total} fields.`;
+        if (result?.error !== undefined) {
+          const reason = translateErrorMessage(result.error, 'Locale Translate failed.');
+          this.notificationService.error(items.length ? `${translated} ${reason}` : reason);
+        } else if (cancelled() && (result?.done ?? 0) < total) {
+          // With overwrite, running it again would translate every field again, not the rest.
+          const rest = overwrite ? '' : ' Run it again for the rest.';
+          this.notificationService.info(items.length ? `${translated} Review them and press Save.${rest}` : 'Translate Locale cancelled.');
+        } else if (items.length < total) {
+          this.notificationService.error(`${translated} ${total - items.length} could not be translated.`);
+        } else {
+          this.notificationService.success(`Translated ${items.length} fields. Review them and press Save.`);
+        }
       });
   }
 }

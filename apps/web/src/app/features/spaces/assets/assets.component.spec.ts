@@ -4,12 +4,10 @@ import { HlmDialogService } from '@spartan-ng/helm/dialog';
 import { Asset, AssetFile, AssetFolder, AssetKind, UserRole } from '@localess/shared';
 import { AssetService } from '@core/services/asset.service';
 import { NotificationService } from '@core/services/notification.service';
-import { TaskService } from '@core/services/task.service';
-import { TaskNotifierService } from '@core/services/task-notifier.service';
 import { UnsplashService } from '@core/services/unsplash.service';
 import { SpaceStore } from '@core/stores/space.store';
 import { signal } from '@angular/core';
-import { EMPTY, of, Subject, throwError } from 'rxjs';
+import { of, Subject, throwError } from 'rxjs';
 import { type Mock, vi } from 'vitest';
 
 import { AssetsComponent } from './assets.component';
@@ -44,13 +42,11 @@ describe('AssetsComponent', () => {
     const remove = vi.fn().mockReturnValue(of(undefined));
     const findUsage = vi.fn().mockReturnValue(of({ contents: 0 }));
     const move = vi.fn().mockReturnValue(of(undefined));
-    const createAssetRegenerateMetadata = vi.fn().mockReturnValue(of({ id: 't1' }));
     const uploadMissingFile = vi.fn().mockReturnValue(of({ id: 'a1' }));
     const success = vi.fn();
     const error = vi.fn();
     const warning = vi.fn();
     const open = vi.fn();
-    const watch = vi.fn();
     const changeAssetFolder = vi.fn();
     const assetFolderId = signal<string | null>(folderId);
     const assetFolders = signal([
@@ -75,10 +71,8 @@ describe('AssetsComponent', () => {
             uploadMissingFile,
           },
         },
-        { provide: TaskService, useValue: { createAssetRegenerateMetadata, findActive: () => of([]), spaceProgress: () => EMPTY } },
         { provide: NotificationService, useValue: { success, error, warning } },
         { provide: HlmDialogService, useValue: { open } },
-        { provide: TaskNotifierService, useValue: { watch } },
         { provide: UnsplashService, useValue: { enabled: () => false } },
         { provide: SpaceStore, useValue: { role: signal(role), assetFolderId, changeAssetFolder, assetFolders } },
       ],
@@ -88,7 +82,6 @@ describe('AssetsComponent', () => {
     fixture.detectChanges();
     return {
       component: fixture.componentInstance,
-      watch,
       findAll,
       createFile,
       importFile,
@@ -97,7 +90,6 @@ describe('AssetsComponent', () => {
       remove,
       findUsage,
       move,
-      createAssetRegenerateMetadata,
       success,
       error,
       warning,
@@ -526,18 +518,6 @@ describe('AssetsComponent', () => {
 
       expect(openSpy).not.toHaveBeenCalled();
       openSpy.mockRestore();
-    });
-  });
-
-  describe('task dialogs', () => {
-    it('openRegenerateMetadataDialog() creates the task when confirmed, and watches it', () => {
-      const { component, open, createAssetRegenerateMetadata, watch } = setup();
-      open.mockReturnValue({ closed$: of(true) });
-
-      component.openRegenerateMetadataDialog();
-
-      expect(createAssetRegenerateMetadata).toHaveBeenCalledWith('space-1');
-      expect(watch).toHaveBeenCalledWith('space-1', { id: 't1' });
     });
   });
 

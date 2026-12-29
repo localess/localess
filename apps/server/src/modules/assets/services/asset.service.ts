@@ -144,6 +144,7 @@ export class AssetService {
         alt: input.alt || extracted.alt || null,
         source: input.source || null,
         metadata: extracted.metadata ?? null,
+        metadataVersion: extracted.version ?? null,
       });
       // Its folder went since the check: createFile throws, and the file is removed below, as for any failed upload.
       return await this.findAsset(spaceId, id);
@@ -197,6 +198,7 @@ export class AssetService {
         md5: stored.md5,
         alt: current.alt ?? extracted.alt ?? null,
         metadata: extracted.metadata ?? null,
+        metadataVersion: extracted.version ?? null,
       });
       if (outcome === 'gone') throw new NotFoundException('Asset not found');
       if (outcome === 'hasFile') throw new ConflictException(assetErrors.notMissingFile);

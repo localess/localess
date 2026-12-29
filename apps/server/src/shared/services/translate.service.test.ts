@@ -115,6 +115,29 @@ describe('TranslateService', () => {
     });
   });
 
+  it('a batch throws when no provider can serve it, but only names the texts a working provider refused', async () => {
+    const { fake } = both();
+    const items = [
+      { id: 'a', content: 'x'.repeat(20_000) },
+      { id: 'b', content: 'y'.repeat(20_000) },
+    ];
+    deeplTranslate.mockRejectedValue(deeplQuota());
+    googleTranslate.mockRejectedValue(Object.assign(new Error('quota'), { code: 8 }));
+    await expect(service(fake).translateItems(items, 'en', 'de')).rejects.toMatchObject({ status: 424 });
+    await expect(service(integrations({ deepl: { apiKey: 'd' } }).fake).translateItems(items, 'en', 'ka')).rejects.toMatchObject({
+      status: 400,
+    });
+    // Out of quota after the first chunk: what was translated is answered.
+    googleTranslate.mockResolvedValueOnce(googleText('Hallo'));
+    expect(await service(fake).translateItems(items, 'en', 'de')).toMatchObject({ items: [{ id: 'a' }], failed: [{ id: 'b' }] });
+    // The provider works, these texts don't: more texts may.
+    deeplTranslate.mockRejectedValue(new Error('Bad request'));
+    expect(await service(fake).translateItems(items, 'en', 'de')).toEqual({
+      items: [],
+      failed: ['a', 'b'].map(id => ({ id, reason: 'The translation provider could not translate this text.' })),
+    });
+  });
+
   it('sends a regional locale as the code the provider knows', async () => {
     const { fake } = integrations({ deepl: { apiKey: 'd' } });
     deeplTranslate.mockResolvedValue(deeplText('Olá'));

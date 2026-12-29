@@ -59,6 +59,10 @@ Each role does everything the one before it does.
 | Assets: regenerate metadata | | | | ✓ | ✓ |
 | Create and delete spaces, user accounts, integrations, Firebase import | | | | | ✓ |
 
+The zip exports and imports of translations and schemas are gone since (2026-12-29, [Import / Export](import-export.md)):
+of the import and export rows, one locale of the translations as JSON stays, for the same roles. Regenerating asset metadata is no longer anyone's: the server
+does it by itself ([Assets](../features/spaces/assets.md#metadata)).
+
 What changes for each role:
 
 | Role | Gains | Loses |
@@ -78,8 +82,8 @@ The role lists follow: `TRANSLATORS` goes (its routes become `CONTENT_WRITERS`),
 | Moves to | What |
 |---|---|
 | `SPACE_ADMINS` | `PATCH /spaces/:spaceId`, `PUT …/default-locale`; writes of locales and environments; tokens; webhooks and their logs; `DELETE …/translations`; the task kind `asset_regen_metadata`; the events `tokens`, `webhooks`, `webhook_logs` |
-| `DEVELOPERS` | `GET …/translations/export/:locale`; the task kinds `translation_import` and `translation_export` |
-| `CONTENT_WRITERS` | Everything `TRANSLATORS` had: a translation value, machine translation, the task kind `translation_translate`, the task routes |
+| `DEVELOPERS` | `GET …/translations/export/:locale`; the task kind `translation_import` (and `translation_export`; both removed since: import and export are routes of the translations) |
+| `CONTENT_WRITERS` | Everything `TRANSLATORS` had: a translation value, machine translation, the task kind `translation_translate`, the task routes (both removed since) |
 
 ### Sections
 
@@ -93,9 +97,9 @@ What the sidebar shows in a space:
 
 - **Schemas** is for Developers: the sidebar item and the route. `GET …/schemas` stays `ANY_ROLE`: the content editor and the
   Contents list are built from the schemas. The schema forms then have no read-only case.
-- **Tasks** has no sidebar item for now, for any role. The tasks themselves, the pill in the action bar and the toast at the
+- **Tasks** (removed since 5.2.0, page, routes and all: [Import / Export](import-export.md#why-no-tasks)) has no sidebar item for now, for any role. The tasks themselves, the pill in the action bar and the toast at the
   end stay, and so do the routes (`CONTENT_WRITERS`): **View task** in the pill and **View** in the toast open the task, the
-  only place that says why it failed. An export is downloaded from its toast; whoever missed it exports again. Old tasks
+  only place that says why it failed. Old tasks
   and their files can then be deleted only by opening the page by its address.
 - **Webhooks** become a tab of Space Settings (`/settings/webhooks`, `/settings/webhooks/:webhookId`); the old
   `/developers/webhooks` addresses redirect. The Settings page takes its active tab from the last part of the URL, which
@@ -230,7 +234,7 @@ route with `:spaceId` never `@SignedIn`, and feature code does not read `user.ro
 The App API serves only the web app that ships with it, so moving routes breaks no integration. The CDN and Management
 APIs are not touched: their tokens belong to one space already.
 
-### Tasks
+### Tasks (removed since)
 
 `assertCanManage` and `taskKindsFor` take the role from `@CurrentRole()` instead of the user (`TaskController`,
 `TaskLogController`, `TaskService`, `TaskLogService`). `TASK_KIND_ROLES` changes as listed above.
@@ -338,7 +342,7 @@ the sites and scripts using them must go on working. A former Space Admin may st
   hour and once the user is removed from the space, lowered to Viewer, disabled or deleted; an editor gets one and no list, a viewer neither.
 - **Creators:** set on create and on regenerate, empty once the user is deleted; the note follows both kinds of role.
 - **Migration:** a translator comes out a viewer.
-- **`tasks-roles.test.ts`:** task kinds follow the role in the space.
+- **`tasks-roles.test.ts`** (removed with the tasks since): task kinds follow the role in the space.
 - **e2e:** `role-matrix.spec.ts` gets principals with a role in one space (their space passes by role, another answers
   404). `createUser` takes `spaceMembers`. New flows: a freelancer with one space, switching between two spaces with
   different roles (menus follow), the Members tab, access given while the page is open.

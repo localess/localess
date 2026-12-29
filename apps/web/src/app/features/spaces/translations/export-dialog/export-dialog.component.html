@@ -2,53 +2,86 @@
   <h2 hlmDialogTitle>Translations Export</h2>
 </hlm-dialog-header>
 <form [formGroup]="form" class="flex flex-col gap-4">
-  <p class="text-muted-foreground text-sm">
-    All translations go into a Localess file (keys, every locale, descriptions and labels) to import into another space. One locale
-    downloads at once as <code>{{ '{' }} "key": "value" {{ '}' }}</code> JSON, for a translator or a tool.
-  </p>
+  <p class="text-muted-foreground text-sm">One locale downloads as a JSON file, for a translator or a tool.</p>
   <div hlmField>
-    <label hlmFieldLabel for="kind-trigger">Type</label>
-    <hlm-select id="kind" formControlName="kind" [itemToString]="kindItemToString">
-      <hlm-select-trigger class="w-full" buttonId="kind-trigger">
-        <hlm-select-value />
+    <label hlmFieldLabel for="locale-trigger">Locale</label>
+    <hlm-select id="locale" formControlName="locale" [itemToString]="localeItemToString">
+      <hlm-select-trigger class="w-full" buttonId="locale-trigger">
+        <hlm-select-placeholder>Select locale...</hlm-select-placeholder>
+        <ng-template hlmSelectValueTemplate let-value>
+          <div class="flex items-center">
+            <ll-locale-icon class="mr-2" [locale]="value" />
+            {{ localeItemToString(value) }}
+          </div>
+        </ng-template>
       </hlm-select-trigger>
       <hlm-select-content *hlmSelectPortal>
-        @for (kind of exportKinds; track kind.key) {
-          <hlm-select-item [value]="kind.key">{{ kind.value }}</hlm-select-item>
+        @for (locale of context.locales; track locale.id) {
+          <hlm-select-item [value]="locale.id">
+            <ll-locale-icon class="mr-2" [locale]="locale.id" />
+            {{ locale.name }}
+          </hlm-select-item>
         }
       </hlm-select-content>
     </hlm-select>
   </div>
-
-  @if (form.value.kind === 'locale') {
-    <div hlmField>
-      <label hlmFieldLabel for="locale-trigger">Locale</label>
-      <hlm-select id="locale" formControlName="locale" [itemToString]="localeItemToString">
-        <hlm-select-trigger class="w-full" buttonId="locale-trigger">
-          <hlm-select-placeholder>Select locale...</hlm-select-placeholder>
-          <ng-template hlmSelectValueTemplate let-value>
-            <div class="flex items-center">
-              <ll-locale-icon class="mr-2" [locale]="value" />
-              {{ localeItemToString(value) }}
-            </div>
-          </ng-template>
-        </hlm-select-trigger>
-        <hlm-select-content *hlmSelectPortal>
-          @for (locale of context.locales; track locale.id) {
-            <hlm-select-item [value]="locale.id">
-              <ll-locale-icon class="mr-2" [locale]="locale.id" />
-              {{ locale.name }}
-            </hlm-select-item>
-          }
-        </hlm-select-content>
-      </hlm-select>
-    </div>
+  <fieldset hlmFieldSet>
+    <legend hlmFieldLegend variant="label">Format</legend>
+    <hlm-radio-group formControlName="format">
+      <div hlmField orientation="horizontal">
+        <hlm-radio value="flat" inputId="format-flat"><hlm-radio-indicator indicator /></hlm-radio>
+        <label hlmFieldLabel for="format-flat" class="font-normal">
+          Flat <code class="text-muted-foreground">{{ '{' }} "nav.home": "Home" {{ '}' }}</code>
+        </label>
+      </div>
+      <div hlmField orientation="horizontal">
+        <hlm-radio value="nested" inputId="format-nested"><hlm-radio-indicator indicator /></hlm-radio>
+        <label hlmFieldLabel for="format-nested" class="font-normal">
+          Nested
+          <code class="text-muted-foreground">{{ '{' }} "nav": {{ '{' }} "home": "Home" {{ '}' }} {{ '}' }}</code>
+        </label>
+      </div>
+    </hlm-radio-group>
+  </fieldset>
+  @if (reading()) {
+    <p role="status" class="text-muted-foreground flex items-center gap-2 text-sm">
+      <hlm-spinner class="size-4" />
+      Reading the keys…
+    </p>
+  }
+  @if (counts(); as counts) {
+    <p role="status" class="text-sm" data-testid="export-summary">{{ summary() }}</p>
+    @if (counts.missing) {
+      <div hlmField orientation="horizontal">
+        <hlm-checkbox inputId="missing" formControlName="missing" />
+        <div hlmFieldContent>
+          <label hlmFieldLabel for="missing">
+            Include the {{ counts.missing === 1 ? 'key' : count(counts.missing) + ' keys' }} without a text
+          </label>
+          <hlm-field-description>
+            With an empty text, for a translator to fill in. An import leaves out those still empty.
+          </hlm-field-description>
+        </div>
+      </div>
+    }
+  }
+  @if (droppedKeys(); as dropped) {
+    <p role="status" class="rounded-lg border p-3 text-sm" data-testid="export-dropped">
+      Left out of the nested file: {{ dropped.total === 1 ? 'a key that is' : 'keys that are' }} both a text and a group.
+      @for (key of dropped.shown; track key; let last = $last) {
+        <code class="wrap-anywhere">{{ key }}</code
+        >{{ last ? '' : ', ' }}
+      }
+      @if (dropped.more) {
+        and {{ dropped.more }} more
+      }
+    </p>
   }
 </form>
 <hlm-dialog-footer>
   <button hlmBtn variant="outline" hlmDialogClose>Cancel</button>
-  <button hlmBtn [disabled]="!form.valid" (click)="save()">
+  <button hlmBtn [disabled]="!form.valid || reading() || exporting() === 0" (click)="save()">
     <ng-icon hlm size="sm" name="lucideCloudDownload" />
-    Export
+    {{ exportLabel() }}
   </button>
 </hlm-dialog-footer>

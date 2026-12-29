@@ -9,6 +9,7 @@ import { assets, contents, firebaseImports, schemas, tokens, translations, webho
 import { SECRET_BOX, type SecretBox } from '../src/infra/secrets/secret-box.js';
 import { FirebaseClient } from '../src/modules/firebase-import/utils/firebase-client.js';
 import { FirebaseImportRunner } from '../src/modules/firebase-import/workers/firebase-import.runner.js';
+import { ASSET_METADATA_VERSION } from '../src/shared/services/asset-metadata.service.js';
 import { toFirebaseImport } from '../src/shared/transformers/firebase-import.transformer.js';
 import { openWebhookHeaders, openWebhookSecret } from '../src/shared/utils/webhook-secrets.js';
 import { fakeFirebase, FakeFirebaseSpace } from './fake-firebase.js';
@@ -947,7 +948,10 @@ describe('Firebase import run', () => {
           doc: { locales: [{ id: 'en', name: 'English' }], createdAt: '2025-01-01T00:00:00.000Z' },
           assets: [
             { id: 'big', kind: 'FILE', name: 'recording', parentPath: '', extension: '.mov', type: 'video/quicktime', size: 108_726_933 },
-            { id: 'ok', kind: 'FILE', name: 'photo', parentPath: '', extension: '.jpg', type: 'image/jpeg', size: photo.length },
+            {
+              ...{ id: 'ok', kind: 'FILE', name: 'photo', parentPath: '', extension: '.jpg', type: 'image/jpeg', size: photo.length },
+              metadata: { type: 'image', width: 9, height: 9 },
+            },
             // A Firebase with the fix refuses a file over 31 MiB with 413: kept without it, the import goes on.
             { id: 'huge', kind: 'FILE', name: 'video', parentPath: '', extension: '.mp4', type: 'video/mp4', size: 108_726_933 },
           ],
@@ -983,6 +987,9 @@ describe('Firebase import run', () => {
         { name: 'recording', size: 15 },
         { name: 'video', size: 108_726_933 },
       ]);
+      // Firebase's own metadata is kept, without a version: the file is read again in the background.
+      expect(rows.find(it => it.name === 'photo')).toMatchObject({ metadata: { width: 9 }, metadataVersion: null });
+      expect(rows.find(it => it.name === 'recording')?.metadataVersion).toBe(ASSET_METADATA_VERSION);
       // No file stored for it: the row has no md5.
       expect(rows.find(it => it.name === 'video')?.md5).toBeNull();
     } finally {

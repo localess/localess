@@ -65,27 +65,28 @@ describe('app API: roles', () => {
 
   it('ANY_ROLE reads a space and what is in it; a user without a role gets the 404 of an unknown space', async () => {
     const readers = holders(EVERYWHERE);
-    for (const path of ['', '/overview', '/contents', '/translations', '/schemas', '/assets', '/locales', '/environments', '/tasks/active'])
+    for (const path of ['', '/overview', '/contents', '/translations', '/schemas', '/assets', '/locales', '/environments'])
       expect(await allowed(client => client.get(`${base}${path}`)), path).toEqual(readers);
   });
 
-  it('CONTENT_WRITERS edit contents, assets and translations, publish, translate and follow tasks', async () => {
+  it('CONTENT_WRITERS edit contents, assets and translations, publish and translate', async () => {
     const writers = holders(['admin', 'space_admin', 'developer', 'editor']);
     expect(await allowed((client, i) => client.post(`${base}/translations`, { key: `key-${i}`, locales: {} }))).toEqual(writers);
     expect(await allowed(client => client.put(`${base}/translations/${translationId}/locales/en`, { value: 'Hi' }))).toEqual(writers);
     expect(await allowed((client, i) => client.post(`${base}/assets/folders`, { name: `folder-${i}` }))).toEqual(writers);
     expect(await allowed(client => client.post(`${base}/translations/publish`))).toEqual(writers);
     expect(await allowed(client => client.post(`${base}/translate`, {}))).toEqual(writers);
+    expect(await allowed(client => client.post(`${base}/translations/translate`, {}))).toEqual(writers);
     expect(await allowed(client => client.get(`${base}/plugins/unsplash/search`))).toEqual(writers);
-    expect(await allowed(client => client.get(`${base}/tasks`))).toEqual(writers);
     expect(await allowed(client => client.post(`${base}/temporary-tokens`))).toEqual(writers);
   });
 
-  it('DEVELOPERS change schemas, and export translations', async () => {
+  it('DEVELOPERS change schemas, export and import translations', async () => {
     const developers = holders(['admin', 'space_admin', 'developer']);
     expect(await allowed((client, i) => client.post(`${base}/schemas`, { name: `schema${i}`, type: 'root' }))).toEqual(developers);
     expect(await allowed(client => client.get(`${base}/translations/export/en`))).toEqual(developers);
-    expect(await allowed(client => client.post(`${base}/tasks`, { kind: 'translation_export' }))).toEqual(developers);
+    expect(await allowed(client => client.post(`${base}/translations/import/check`, {}))).toEqual(developers);
+    expect(await allowed(client => client.post(`${base}/translations/import`, {}))).toEqual(developers);
   });
 
   it('SPACE_ADMINS change Space Settings, tokens, webhooks and members, and delete every translation', async () => {
@@ -96,7 +97,6 @@ describe('app API: roles', () => {
     expect(await allowed(client => client.post(`${base}/environments`, { name: 'E', url: 'https://example.com' }))).toEqual(spaceAdmins);
     for (const path of ['/tokens', '/webhooks', '/members'])
       expect(await allowed(client => client.get(`${base}${path}`)), path).toEqual(spaceAdmins);
-    expect(await allowed(client => client.post(`${base}/tasks`, { kind: 'asset_regen_metadata' }))).toEqual(spaceAdmins);
     expect(await allowed(client => client.delete(`${base}/translations`))).toEqual(spaceAdmins);
   });
 

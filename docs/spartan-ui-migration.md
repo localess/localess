@@ -937,45 +937,6 @@ Use `lucideUpload` on the Upload button and `lucideUploadCloud` on the dialog's 
 
 ---
 
-## Simple Confirmation Export Dialogs
-
-When an export dialog offers no filtering (export everything), it has no form — just a plain confirmation
-(e.g. `features/spaces/schemas/export-dialog/`):
-
-```html
-<hlm-dialog-header>
-  <h2 hlmDialogTitle>Schema Export</h2>
-</hlm-dialog-header>
-<p class="py-2">Export all schemas.</p>
-<hlm-dialog-footer>
-  <button hlmBtn variant="outline" hlmDialogClose>Cancel</button>
-  <button hlmBtn (click)="save()">
-    <ng-icon hlm size="sm" name="lucideCloudDownload" />
-    Export
-  </button>
-</hlm-dialog-footer>
-```
-
-`save()` closes with `{}`. Callers that read `it?.path` receive `undefined`, which triggers a full export.
-
-```typescript
-// Minimal component — no form, no service injection
-@Component({
-  host: { class: 'grid gap-4' },
-  imports: [HlmDialogImports, HlmButtonImports, HlmIconImports],
-  providers: [provideIcons({ lucideCloudDownload })],
-})
-export class ExportDialogComponent {
-  private readonly dialogRef = inject<BrnDialogRef<ExportDialogResult>>(BrnDialogRef);
-
-  save(): void {
-    this.dialogRef.close({});
-  }
-}
-```
-
----
-
 ## `MatButtonToggleModule` → `hlm-toggle-group`
 
 The toggle group uses two distinct selectors — the group wrapper and a directive on native `<button>` elements.

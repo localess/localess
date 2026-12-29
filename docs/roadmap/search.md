@@ -6,7 +6,7 @@
 
 Contents and Assets have no search. Their pages and the pickers (references, assets) load one folder at a time and page
 and sort it in the browser; finding a document or a file means knowing its folder. The other list pages (Schemas,
-Webhooks, Tokens, Locales, Tasks, Admin) filter what they already loaded, in the browser, with `ll-filter-toolbar`;
+Webhooks, Tokens, Locales, Admin) filter what they already loaded, in the browser, with `ll-filter-toolbar`;
 Translations has its own filter. None of that scales to thousands of documents or files in many folders.
 
 Superseded: these lists are paged, sorted and searched on the server now ([Pagination](../server/pagination.md)); see the next section for what Contents and Assets have.

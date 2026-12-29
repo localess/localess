@@ -57,7 +57,7 @@ Thank you for considering sponsoring us on GitHub!
 - Low code platform.
 - Publish your changes with instant application.
 - CDN-ready public API (versioned URLs and `Cache-Control` headers, so any CDN or caching proxy can serve it).
-- Easy way to migrate or back data with Import / Export feature.
+- Import and export a language of your translations as JSON; keep schemas and translations in your repository with the CLI.
 - User Management with roles; email + password sign-in.
 - Integration via API with any kind of application and language.
 
@@ -112,7 +112,7 @@ A pnpm workspace; every command runs from the root (see `package.json` scripts).
 | Path | Package | What lives there |
 |---|---|---|
 | [`apps/web`](apps/web/README.md) | `@localess/web` | Angular admin UI (`core/` app-wide state and API, `shared/` reusable UI, `features/` lazy routes) |
-| [`apps/server`](apps/server/README.md) | `@localess/server` | NestJS server: App API, CDN and Management API, auth, tasks, CLI; Drizzle migrations in `apps/server/drizzle` |
+| [`apps/server`](apps/server/README.md) | `@localess/server` | NestJS server: App API, CDN and Management API, auth, CLI; Drizzle migrations in `apps/server/drizzle` |
 | [`apps/e2e`](apps/e2e/README.md) | `@localess/e2e` | Playwright end-to-end tests: `pnpm e2e` builds the app and the server and runs them on a fresh database |
 | [`packages/shared`](packages/shared/README.md) | `@localess/shared` | Domain contract used by both apps: models, enums, roles, locales, zod validators |
 | [`packages/ui`](packages/ui/README.md) | `@localess/ui` | Spartan/Helm UI components (source), imported as `@spartan-ng/helm/*` |
@@ -136,7 +136,7 @@ A pnpm workspace; every command runs from the root (see `package.json` scripts).
 
 ## How it works
 
-**Localess** is one Node.js service: it serves the admin UI, the public API and runs background tasks.
+**Localess** is one Node.js service: it serves the admin UI and the public API.
 Data lives in PostgreSQL (external, or embedded in the container) and uploaded files on disk or in a bucket
 (AWS S3, Google Cloud Storage, Cloudflare R2).
 
@@ -151,7 +151,6 @@ flowchart LR
       ui["Admin UI"]
       api["CDN API<br/>/api/cdn/v1"]
       app["App API + Auth<br/>/api/app, /api/auth"]
-      worker["Task worker<br/>(exports, imports)"]
     end
     postgres[("PostgreSQL")]
     files[("File storage")]

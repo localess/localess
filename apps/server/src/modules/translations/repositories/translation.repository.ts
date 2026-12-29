@@ -1,6 +1,6 @@
-import type { TranslationNodePageable, TranslationPageable } from '@localess/shared';
+import type { TranslationImportResult, TranslationNodePageable, TranslationPageable, TranslationTranslate } from '@localess/shared';
 import { ConflictException, Inject, Injectable } from '@nestjs/common';
-import { and, arrayOverlaps, asc, desc, eq, ilike, inArray, or, type SQL, sql } from 'drizzle-orm';
+import { and, arrayOverlaps, asc, desc, eq, gt, ilike, inArray, not, or, type SQL, sql } from 'drizzle-orm';
 
 import { DATABASE, type Database } from '../../../infra/database/database.module.js';
 import { newUuid } from '../../../infra/database/id.js';
@@ -161,16 +161,85 @@ export class TranslationRepository {
     });
   }
 
-  /** One locale's value of several translations (by id), e.g. machine translations. */
-  updateLocaleValues(spaceId: string, locale: string, values: { id: string; value: string }[], tx?: Transaction): Promise<void> {
+  /** One locale's value of every key of the space; `''` for a key without one. */
+  async findLocaleValues(spaceId: string, locale: string): Promise<Map<string, string>> {
+    const rows = await this.db
+      .select({ key: translations.key, value: sql<string>`coalesce(${translations.locales} ->> ${locale}, '')` })
+      .from(translations)
+      .where(eq(translations.spaceId, spaceId));
+    return new Map(rows.map(it => [it.key, it.value]));
+  }
+
+  /**
+   * One locale's texts from a file, one change event for all of them: a missing key is created, a key without a text gets
+   * it, and one with another text only with `replace`. Decided per row as it is written, so a text someone saved
+   * meanwhile is kept without `replace`, and one in another locale always.
+   */
+  importLocale(
+    spaceId: string,
+    locale: string,
+    values: Record<string, string>,
+    replace: boolean,
+    tx?: Transaction,
+  ): Promise<TranslationImportResult> {
+    const text = sql`excluded.locales ->> ${locale}`;
     return this.write(spaceId, tx, async t => {
-      for (const { id, value } of values) {
-        await t
+      const result: TranslationImportResult = { added: 0, replaced: 0 };
+      for (const chunk of chunks(byKey(Object.entries(values), ([key]) => key))) {
+        const rows = await t
+          .insert(translations)
+          .values(chunk.map(([key, value]) => ({ id: newUuid(), spaceId, key, locales: { [locale]: value } })))
+          .onConflictDoUpdate({
+            target: [translations.spaceId, translations.key],
+            set: { locales: sql`${translations.locales} || excluded.locales` },
+            setWhere: replace ? sql`${translations.locales} ->> ${locale} IS DISTINCT FROM ${text}` : this.isEmpty(locale),
+          })
+          // `old` is the row before the update; all null for one just created.
+          .returning({ before: sql<string | null>`old.locales ->> ${locale}` });
+        for (const { before } of rows) {
+          if (before) result.replaced++;
+          else result.added++;
+        }
+      }
+      return { result, changed: result.added || result.replaced ? [{ op: 'updated' }] : [] };
+    });
+  }
+
+  /** The next `limit` translations Translate Locale has to go through (`translatable`), by id. */
+  findTranslatable(spaceId: string, query: TranslationTranslate, limit: number): Promise<TranslationEntity[]> {
+    return this.db.query.translations.findMany({
+      where: this.translatable(spaceId, query),
+      orderBy: [asc(translations.id)],
+      limit,
+    });
+  }
+
+  findTranslatableCount(spaceId: string, query: TranslationTranslate): Promise<number> {
+    return this.db.$count(translations, this.translatable(spaceId, query));
+  }
+
+  /**
+   * One locale's value of several translations, one change event for all of them. `onlyEmpty`: one whose value was filled
+   * meanwhile keeps it. Answers how many were written.
+   */
+  updateLocaleValues(
+    spaceId: string,
+    locale: string,
+    values: { id: string; key: string; value: string }[],
+    onlyEmpty: boolean,
+    tx?: Transaction,
+  ): Promise<number> {
+    return this.write(spaceId, tx, async t => {
+      let written = 0;
+      for (const { id, value } of byKey(values, it => it.key)) {
+        const rows = await t
           .update(translations)
           .set({ locales: this.localeValue(locale, value) })
-          .where(this.byId(spaceId, id));
+          .where(and(this.byId(spaceId, id), onlyEmpty ? this.isEmpty(locale) : undefined))
+          .returning({ id: translations.id });
+        written += rows.length;
       }
-      return { result: undefined, changed: values.map(it => ({ id: it.id, op: 'updated' as const })) };
+      return { result: written, changed: written ? [{ op: 'updated' }] : [] };
     });
   }
 
@@ -320,6 +389,20 @@ export class TranslationRepository {
       if (query.localeStatus.length === 1) conditions.push(query.localeStatus[0] === 'untranslated' ? blank : sql`NOT ${blank}`);
     }
     return and(...conditions);
+  }
+
+  /** With a source value and, unless `overwrite`, no target value; after `after`, in the order of the id. */
+  private translatable(spaceId: string, { sourceLocale, targetLocale, overwrite, after }: TranslationTranslate): SQL | undefined {
+    return and(
+      eq(translations.spaceId, spaceId),
+      after ? gt(translations.id, after) : undefined,
+      not(this.isEmpty(sourceLocale)),
+      overwrite ? undefined : this.isEmpty(targetLocale),
+    );
+  }
+
+  private isEmpty(locale: string): SQL {
+    return sql`coalesce(${translations.locales} ->> ${locale}, '') = ''`;
   }
 
   private byId(spaceId: string, id: string) {

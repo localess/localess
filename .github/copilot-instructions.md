@@ -122,7 +122,7 @@ Detailed documentation lives in `docs/`. Read the relevant file when working on 
 | Domain concepts (Space, Content, Schema, Translation, Asset) | [docs/concepts.md](../docs/concepts.md) | Any new feature, onboarding |
 | CDN caching, `cv` param, redirect logic, TTLs | [docs/cdn-caching.md](../docs/cdn-caching.md) | `apps/server/src/modules/*/controllers/*.cdn.controller.ts`, `apps/server/src/infra/http/v1/` |
 | V1 API — CDN API (`/api/cdn/v1`, legacy alias `/api/v1`) and Management API (`/api/management/v1`), endpoints, token types | [docs/v1-api.md](../docs/v1-api.md) | Any `*.cdn.controller.ts` / `*.management.controller.ts` or `apps/server/src/infra/http/v1/` |
-| Publish flow & cache invalidation | [docs/publish-flow.md](../docs/publish-flow.md) | Content/translation publish, tasks |
+| Publish flow & cache invalidation | [docs/publish-flow.md](../docs/publish-flow.md) | Content/translation publish, translation import |
 | Webhooks — events, payload, HMAC signing, logging | [docs/webhooks.md](../docs/webhooks.md) | `apps/server/src/modules/webhooks/`, webhook UI |
 | API token types (public, preview, management), values, guards | [docs/auth-tokens.md](../docs/auth-tokens.md) | Middleware, token management, public API |
 | Frontend architecture, routing, packages/ui | [docs/frontend-architecture.md](../docs/frontend-architecture.md) | Any Angular feature work |
@@ -148,7 +148,6 @@ Detailed documentation lives in `docs/`. Read the relevant file when working on 
 | Contents | [docs/features/spaces/contents.md](../docs/features/spaces/contents.md) | `features/spaces/contents/` |
 | Assets | [docs/features/spaces/assets.md](../docs/features/spaces/assets.md) | `features/spaces/assets/` |
 | Schemas | [docs/features/spaces/schemas.md](../docs/features/spaces/schemas.md) | `features/spaces/schemas/` |
-| Tasks | [docs/features/spaces/tasks.md](../docs/features/spaces/tasks.md) | `features/spaces/tasks/` |
 | Space Settings | [docs/features/spaces/settings.md](../docs/features/spaces/settings.md) | `features/spaces/settings/` |
 | **Feature modules — Me** | | |
 | Me / User profile | [docs/features/me.md](../docs/features/me.md) | `features/me/` |

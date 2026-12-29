@@ -71,7 +71,7 @@ Publishing a space with no translations is allowed and serves `{}`.
 
 Draft translations are snapshots built from the `translations` rows (`apps/server/src/modules/translations/repositories/translation-snapshot.repository.ts`). A write that changes what a draft would hold drops the space's draft snapshots in its own transaction; the first draft request after it builds every locale at once (one `built_at`, the new draft `cv`). The published `cv` doesn't move. Writes, publishes and draft builds of one space take the same lock (`pg_advisory_xact_lock` named for the space's translations; `lockTranslations` / `dropTranslationDrafts` in `apps/server/src/shared/data-rules/translation-drafts.ts`, which every module that writes translations or a space's locales calls), so a build never stores a map read before an edit that has since committed. The Firebase-era `translation-publishdraft` callable that the UI fired after every edit is gone.
 
-Writes that drop the drafts: every translation save, delete all, machine translation, the import task, the CLI push, and adding or removing a space locale or changing the default locale (a removed locale also loses its published snapshot).
+Writes that drop the drafts: every translation save, delete all, machine translation, an import, the CLI push, and adding or removing a space locale or changing the default locale (a removed locale also loses its published snapshot).
 
 ### Frontend saves (add / edit / rename / delete)
 
@@ -82,9 +82,9 @@ Writes that drop the drafts: every translation save, delete all, machine transla
 4. After commit: TRANSLATION_CHANGED webhook
 ```
 
-### Import Task (translation_import)
+### Import (POST /api/app/spaces/:spaceId/translations/import)
 
-A flat JSON import is the same `translation_import` task kind with `task.params.type` `'translation-json-flat'` (and `params.locale`); with `'translation-full'` it is a full import (`.localess.zip`, every locale). Both run in the task worker (`apps/server/src/modules/tasks/services/translation-transfer.service.ts`), write all rows in one transaction and drop the draft snapshots (`repositories/translation-transfer.repository.ts`).
+One locale from a flat or nested JSON, read by the browser. `TranslationService.import()` checks every key, then `TranslationRepository.importLocale()` writes all rows in one transaction and drops the draft snapshots; one TRANSLATION_CHANGED webhook after the commit, if anything was written.
 
 ### CLI push on the Management API (POST /api/management/v1/spaces/:spaceId/translations/:locale/create, …/:locale/update, …/translations/delete)
 
@@ -118,7 +118,7 @@ content_link_snapshots  PK (space_id, version)                      data json, b
 translation_snapshots   PK (space_id, version, locale)              data json, built_at (the translation cv)
 ```
 
-Only binary files are in storage (`spaces/{spaceId}/assets/...` and task files, in a folder or a bucket). The Firebase-era `contents/{id}/{locale}.json`, `draft/` and `cache.json` files are gone; an import from Firebase brings drafts only; the space is published again after the import.
+Only binary files are in storage (`spaces/{spaceId}/assets/...`, in a folder or a bucket). The Firebase-era `contents/{id}/{locale}.json`, `draft/` and `cache.json` files are gone; an import from Firebase brings drafts only; the space is published again after the import.
 
 ---
 
@@ -154,5 +154,5 @@ Do not reintroduce them into a response. `stripStorageIds` uses a rest-destructu
 - `apps/server/src/modules/contents/utils/content-extract.ts` — locale extraction (`buildDocumentStorage`)
 - `apps/server/src/modules/contents/services/content-delivery.service.ts` — published/draft document reads, `/links`, link/reference/asset resolution (queries and the draft and `/links` builds in `repositories/content-delivery.repository.ts`)
 - `apps/server/src/modules/translations/services/translation-delivery.service.ts` — published/draft translation reads and the Management API translation actions (the CLI push); `buildTranslationMap` in `utils/translation.utils.ts`
-- `apps/server/src/modules/tasks/services/*-transfer.service.ts` — imports; their `repositories/*-transfer.repository.ts` write each import in one transaction and drop the snapshots it makes stale (translations; there is no content import task)
+- `apps/server/src/modules/translations/services/translation.service.ts` — the App API's writes, the import included; `repositories/translation.repository.ts` writes each in one transaction and drops the snapshots it makes stale
 - `apps/server/src/modules/translations/controllers/translation.management.controller.ts` — translation actions (create, update, delete: the CLI translation push) on the Management API

@@ -1,13 +1,13 @@
 # Pagination
 
-> Part of the [server rules](README.md). Paged in two rounds (2026-10-18: Users, Spaces; 2026-10-19: Tasks, webhook
+> Part of the [server rules](README.md). Paged in two rounds (2026-10-18: Users, Spaces; 2026-10-19: webhook
 > logs, Assets, Contents).
 
 - **Rule:** a list that may grow is paged on the server: the endpoint answers `Page<T>` for a `Pageable` query, and the
   screen asks for one page at a time. Paging, sorting, search and filters all happen on the server.
 - **Why:** a screen costs the same however big the database grows; never load a whole table, never filter only the
   loaded page.
-- **Example:** Tasks (step by step [below](#adding-a-paged-list-step-by-step)).
+- **Example:** webhook logs (step by step [below](#adding-a-paged-list-step-by-step)).
 - **Don't:** answer an array and page in the browser; let a client sort by any column or ask for an unbounded size.
 
 ## The contract
@@ -29,7 +29,7 @@ interface Pageable<S> { page: number; size: number; sort: S; direction: 'asc' | 
 
 - No `totalPages`: `Math.ceil(total / size)`. A page past the end answers `items: []` with the real `total`.
 - **Ties never repeat or skip a row:** every order ends with the id.
-- **Several values for one filter repeat the parameter:** `status=error&status=finished` (Fastify reads an array, one
+- **Several values for one filter repeat the parameter:** `status=success&status=failure` (Fastify reads an array, one
   value a string; `zMultiValue` accepts both).
 - `search` is a case-insensitive "contains" over the fields the endpoint names, matched literally (`%` and `_` are
   text).
@@ -41,20 +41,20 @@ interface Pageable<S> { page: number; size: number; sort: S; direction: 'asc' | 
    `search: zSearch` (trimmed, at most 200, empty means no search), `zMultiValue(values)` for a repeated filter.
 
    ```ts
-   export const TASK_SORT_FIELDS = ['createdAt'] as const;
-   export const zTaskPageable = zPageable(TASK_SORT_FIELDS, 'createdAt', 'desc').extend({
+   export const WEBHOOK_LOG_SORT_FIELDS = ['createdAt'] as const;
+   export const zWebhookLogPageable = zPageable(WEBHOOK_LOG_SORT_FIELDS, 'createdAt', 'desc').extend({
+     event: zMultiValue(WEBHOOK_EVENTS).optional(),
+     status: zMultiValue(Object.values(WebhookStatus) as [WebhookStatus, ...WebhookStatus[]]).optional(),
      search: zSearch,
-     kind: zMultiValue(Object.values(TaskKind) as [TaskKind, ...TaskKind[]]).optional(),
-     status: zMultiValue(Object.values(TaskStatus) as [TaskStatus, ...TaskStatus[]]).optional(),
    });
-   export type TaskPageable = z.infer<typeof zTaskPageable>;
+   export type WebhookLogPageable = z.infer<typeof zWebhookLogPageable>;
    ```
 
 2. **Repository** `findAll(…, query): Promise<XSelect[]>` (a relational query: `where`, `orderBy` the sort column then
    the id, `limit: query.size`, `offset: offsetOf(query)`, `with` the relations the list shows) and
    `findAllCount(…, query): Promise<number>` (`this.db.$count(table, where)` with the same `where`, one private method
    building it for both). Search with `containsPattern(search)` and `ilike` (`shared/utils/paging.ts`). A sort or filter needs an index
-   when the table is large (`tasks_space_idx (space_id, created_at desc)`). Spaces follow this, and space locales, environments, tokens, webhooks, users and tasks.
+   when the table is large (`webhook_logs_webhook_idx (webhook_id, created_at desc)`). Spaces follow this, and space locales, environments, tokens, webhooks and users.
 3. **Service** `findAll(…, query): Promise<Page<T>>`: both reads, then `toPage(rows, total, query, toX)`.
 4. **Controller** `findAll(@Query({ schema: zXPageable }) query: XPageable)`.
 5. **Server test** (`apps/server/test/<entity>-paging.test.ts`): the first page and the total; the next page and past
@@ -72,11 +72,11 @@ interface Pageable<S> { page: number; size: number; sort: S; direction: 'asc' | 
   for the folder just left (cancelled at once, a red line in DevTools). Load with `pagedResource` (`core/utils/
   paged-resource.ts`), an `rxResource` over the service's live Observable:
   ```ts
-  readonly page = pagedResource({ list: this.list, load: params => this.service.findAll(this.spaceId(), params), error: 'Tasks can not be loaded.' });
+  readonly page = pagedResource({ list: this.list, load: params => this.service.findAll(this.spaceId(), params), error: 'Contents can not be loaded.' });
   ```
   One request per query (a newer one cancels the one in flight); `page.items()`, `page.total()`, `page.loading()`; the
   previous page stays shown while the next loads; a failed load is told and keeps the previous page; `onLoaded` moves to
-  the last page when the one shown emptied. Moved so far: Contents, Assets and their pickers, Tasks; the other paged screens
+  the last page when the one shown emptied. Moved so far: Contents, Assets and their pickers; the other paged screens
   still use `toObservable(list.params).pipe(switchMap(…))` until they move.
 - **Template:** `<ll-paginator [length]="page.total()" [(pageIndex)]="list.page" [(pageSize)]="list.size" />`;
   `(sortChange)="onSortChange($event)"` on `llTableSort` (a fixed default order: `llTableSortActive`,
@@ -91,15 +91,16 @@ interface Pageable<S> { page: number; size: number; sort: S; direction: 'asc' | 
 
 ## Adding a paged list, step by step
 
-The Tasks list is the reference; each step names the file.
+A webhook's delivery logs are the reference; each step names the file.
 
-1. `packages/shared/src/models/task.model.ts` (`TASK_SORT_FIELDS`) and `task.zod.ts` (`zTaskPageable`, `TaskPageable`).
-2. `modules/tasks/repositories/task.repository.ts`: `findAll(spaceId, kinds, query)` and `findAllCount(spaceId, kinds, query)` (`kinds`: those the user's role may read), one private `where`.
-3. `modules/tasks/services/task.service.ts`: `findAll(spaceId, query, user)` → `Page<Task>`.
-4. `modules/tasks/controllers/task.controller.ts`: `findAll(@Query({ schema: zTaskPageable }) query)`.
-5. `apps/server/test/tasks-paging.test.ts`.
-6. `apps/web/src/app/core/services/task.service.ts`: `findAll(spaceId, params)`, the controller's name.
-7. `apps/web/src/app/features/spaces/tasks/tasks.component.ts` and `.html`: `PagedList`, `pagedResource`, paginator, sort, filters.
+1. `packages/shared/src/models/webhook.model.ts` (`WEBHOOK_LOG_SORT_FIELDS`) and `webhook.zod.ts` (`zWebhookLogPageable`, `WebhookLogPageable`).
+2. `modules/webhooks/repositories/webhook-log.repository.ts`: `findAll(webhookId, query)` and `findAllCount(webhookId, query)`, one private `where`.
+3. `modules/webhooks/services/webhook-log.service.ts`: `findAll(spaceId, webhookId, query)` → `Page<WebhookLog>`.
+4. `modules/webhooks/controllers/webhook-log.controller.ts`: `findAll(@Query({ schema: zWebhookLogPageable }) query)`.
+5. `apps/server/test/webhook-logs-paging.test.ts`.
+6. `apps/web/src/app/features/spaces/settings/webhooks/webhook-log.service.ts`: `findAll(spaceId, webhookId, params)`, the controller's name.
+7. The screen: `PagedList`, paginator, sort, filters as in `webhooks/webhook-detail/webhook-detail.component.ts` and `.html`,
+   loaded with `pagedResource` as in `features/spaces/contents/contents.component.ts` (the logs still use `toObservable`).
 8. Their specs; the e2e helpers if they read the list (`everyPage`); the feature doc (`docs/features/…`).
 
 ## Translations: a paged list and a tree read by level

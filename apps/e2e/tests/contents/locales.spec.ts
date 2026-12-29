@@ -143,4 +143,71 @@ test.describe('Contents → locales', () => {
     await contents.blocks(contents.blockField('Cards')).first().click();
     await expect(contents.field('Heading')).toHaveValue(stubTranslation('First card', 'en', 'ro'));
   });
+
+  test('"Translate Locale" keeps the texts written by hand, unless asked to overwrite; a number is never touched', async ({
+    page,
+    api,
+    space,
+  }) => {
+    const schema = await pageSchema(api, space, [
+      { name: 'title', kind: 'text', displayName: 'Title', translatable: true },
+      { name: 'intro', kind: 'textarea', displayName: 'Intro', translatable: true },
+      { name: 'price', kind: 'number', displayName: 'Price', translatable: true },
+    ]);
+    const doc = await api.createDocument(space.id, { name: 'Offer', slug: 'offer', schema: schema.name });
+    await api.saveDocumentData(space.id, doc, {
+      title: 'Offer',
+      intro: 'Only today',
+      price: 5,
+      title_i18n_de: 'Von Hand',
+      price_i18n_de: 7,
+    });
+    const contents = new ContentsPage(page);
+    const stored = async () => (await contentById(api, space.id, doc.id)).data!;
+    const translate = async (overwrite: boolean) => {
+      await page.getByRole('button', { name: 'More', exact: true }).click();
+      await page.getByRole('menuitem', { name: 'Translate Locale' }).click();
+      const form = await dialog(page, 'Translate Locale');
+      await expect(form.getByLabel('Target Locale')).toContainText('German');
+      if (overwrite) await form.getByRole('checkbox', { name: 'Overwrite existing translations' }).click();
+      await expect(form).toContainText(
+        overwrite ? 'Existing German texts are replaced.' : 'Fields that already have a German value keep it.',
+      );
+      await expect(form).toContainText('the translations are only in this editor until you press Save');
+      await form.getByRole('button', { name: 'Translate' }).click();
+    };
+
+    // Pre-check
+    await contents.gotoDocument(space.id, doc.id);
+    await contents.editorLocale('German');
+    await expect(contents.field('Title')).toHaveValue('Von Hand');
+    await expect(contents.field('Intro')).toHaveValue('');
+
+    // Action 1: the empty one only. Post-check: in the form, stored with Save only.
+    await translate(false);
+    await expectToast(page, 'Translated 1 fields. Review them and press Save.');
+    await expect(contents.field('Title')).toHaveValue('Von Hand');
+    await expect(contents.field('Intro')).toHaveValue(stubTranslation('Only today', 'en', 'de'));
+    expect(await stored()).not.toHaveProperty('intro_i18n_de');
+    await contents.save();
+    expect(await stored()).toMatchObject({ title_i18n_de: 'Von Hand', intro_i18n_de: stubTranslation('Only today', 'en', 'de') });
+
+    // Action 2: again, nothing is missing.
+    await translate(false);
+    await expectToast(page, 'Nothing to translate: every English (Default) text already has a German translation.');
+
+    // Action 3: with overwrite. Post-check: the text by hand is replaced, the number stays.
+    await translate(true);
+    await expectToast(page, 'Translated 2 fields. Review them and press Save.');
+    await contents.save();
+    await page.reload();
+    await contents.editorLocale('German');
+    await expect(contents.field('Title')).toHaveValue(stubTranslation('Offer', 'en', 'de'));
+    expect(await stored()).toMatchObject({
+      title: 'Offer',
+      title_i18n_de: stubTranslation('Offer', 'en', 'de'),
+      price: 5,
+      price_i18n_de: 7,
+    });
+  });
 });

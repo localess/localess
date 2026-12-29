@@ -54,7 +54,7 @@ src/
   shared/       SharedModule (global): mail, webhook delivery; transformers, data rules, shared utils
   modules/      independent features, a folder per layer inside (controllers/, services/, repositories/,
                 utils/, workers/: docs/server/architecture.md) — spaces (+ locales, environments, API
-                tokens), integrations, schemas (+ OpenAPI), contents, translations, assets, webhooks, tasks,
+                tokens), integrations, schemas (+ OpenAPI), contents, translations, assets, webhooks,
                 plugins, users (+ me, first admin),
                 firebase-import, events (the SSE change stream)
   cli/          commands, check
@@ -77,7 +77,7 @@ is read with its own query); infrastructure modules (database, storage, events) 
 | `LOCALESS_R2_ACCESS_KEY_ID` / `LOCALESS_R2_SECRET_ACCESS_KEY` | – | The S3 credentials of an R2 API token; required with an R2 bucket |
 | `LOCALESS_STORAGE_DIR` | `$LOCALESS_DATA_DIR/storage` | That folder |
 | `LOCALESS_FFMPEG_PATH` | `ffmpeg` on PATH | ffmpeg binary for video thumbnails |
-| `LOCALESS_UPLOAD_MAX_MB` | `1024` | Largest asset / import upload |
+| `LOCALESS_UPLOAD_MAX_MB` | `1024` | Largest asset upload |
 | `DEEPL_API_KEY` | – | Machine translation via DeepL; locks DeepL in Admin → Settings → Integrations |
 | `LOCALESS_DEEPL_API_URL` | picked from the key | DeepL's API origin (proxies, tests) |
 | `GOOGLE_CLOUD_PROJECT` / `LOCALESS_GOOGLE_TRANSLATE_LOCATION` | – / `global` | Machine translation via Google Cloud Translation (credentials from ADC); locks Google there |
@@ -89,8 +89,6 @@ is read with its own query); infrastructure modules (database, storage, events) 
 | `LOCALESS_SECRET_KEY_PREVIOUS` | – | Keys from before a rotation, comma-separated (32+ characters each): they still decrypt, never encrypt |
 | `LOCALESS_WEBHOOK_ALLOW_INTERNAL` | `false` | Let webhooks reach private/loopback addresses (local development only) |
 | `LOCALESS_WEBHOOK_LOG_DAYS` | `30` | Days a webhook delivery log is kept |
-| `LOCALESS_TASK_WORKER` | `true` | Run export/import tasks on this instance |
-| `LOCALESS_TASK_CONCURRENCY` | `1` | Tasks one instance runs at once (a space never runs two) |
 | `LOCALESS_TEST_TEMPLATES` | `false` | Test-only space templates (development and e2e; `pnpm dev` turns them on in `dev.env`) |
 | `LOCALESS_STATIC_DIR` | `../web/dist/browser` (i.e. `apps/web/dist/browser`) | Angular build to serve; empty → API only |
 | `LOCALESS_LOG_LEVEL` | `log` | `fatal`…`verbose`; `debug` includes the embedded Postgres log |
@@ -154,30 +152,22 @@ over HTTPS every response carries HSTS (`infra/http/response-headers.ts`, see
 | Import from Firebase (admin) | `POST /api/app/admin/firebase-import/spaces` (list a Firebase environment's spaces), `POST /api/app/admin/firebase-import` (start, 202), `GET …` (runs), `GET …/:id` (stages), `POST …/:id/cancel` |
 | Schemas | `/api/app/spaces/:s/schemas` CRUD (`?type=`; `:schemaId` = UUID), `GET …/:schemaId/usage`, `PUT …/:schemaId/name` (rename); every route checks the space first |
 | Contents | `/api/app/spaces/:s/contents` list (paged: folders first; `?parentId=` (absent: root), `?deep=`, `?kind=`, `?search=`; no `data`), `GET …/folders` and `GET …/documents` (every folder, every document, light, for `SpaceStore`), `GET …/count?kind=`, get/create, `POST …/resolve` (the links, references and assets a live edit points to, as a CDN draft has them; every role), `PATCH …/:contentId` (rename/move), `PUT …/:contentId/data`, `POST …/:contentId/clone`, `POST …/:contentId/publish`, `POST …/:contentId/unpublish`, `DELETE` (`:contentId` = UUID); every route checks the space first |
-| Translations | `/api/app/spaces/:s/translations` CRUD (`GET` paged and filtered), `GET …/nodes` (one level of the key tree), `GET …/labels`, `PUT …/:translationId/locales/:localeId`, `PUT …/:translationId/key` (rename; `:translationId` = UUID), `POST …/publish`, `GET …/export/:locale` (one locale as a key-value JSON download), `DELETE` (all; Translate locale is a task: `translation_translate`); every route checks the space first |
+| Translations | `/api/app/spaces/:s/translations` CRUD (`GET` paged and filtered), `GET …/nodes` (one level of the key tree), `GET …/labels`, `PUT …/:translationId/locales/:localeId`, `PUT …/:translationId/key` (rename; `:translationId` = UUID), `POST …/publish`, `GET …/export/:locale?format=` (one locale as a flat or nested JSON download), `POST …/import/check` and `POST …/import` (what an import of one locale would change, and the import: developers and up), `POST …/translate` (one step of Translate Locale: the next 50 keys translated and saved), `DELETE` (all); every route checks the space first |
 | Machine translation | `POST /api/app/spaces/:s/translate` (`content` or `items`); whether it is configured: `GET /api/config` (`translate.enabled`) |
 | Assets | `/api/app/spaces/:s/assets` list (paged: folders first; `?parentId=` (absent: root), `?deep=`, `?kind=`, `?fileType=`, `?search=`), `GET …/folders` and `GET …/files` (every folder, every file, light, for `SpaceStore`), `count?kind=`/get, `GET …/:assetId/usage`, `GET …/:assetId/{thumbnail,preview,original,download}` (the bytes), `POST …/folders`, `POST …/files` (multipart, fields before file; an unknown field is a 400), `PUT …/:assetId/file` (the file of an asset imported without it), `PATCH …/:assetId` (rename and/or move: `parentId`, null is the root, as contents), `DELETE …/:assetId`. Every route checks the space first (404 "Space not found"), then the asset (404 "Asset not found"); ids that aren't UUIDs are 404s |
 | Tokens / webhooks | `/api/app/spaces/:s/tokens` (+ `POST …/:id/regenerate`), `POST /api/app/spaces/:s/temporary-tokens` (the caller's token for Links and the JSON items, for an hour, the same until 15 minutes before: content writers), `/api/app/spaces/:s/webhooks` (+ `PATCH …/:id/status`, `GET …/:id/logs`) |
-| Tasks | `/api/app/spaces/:s/tasks` list/get/`logs`/`download` (each role reads the kinds it may start), `GET …/active` (queued and running, every kind for every role), `POST` (exports, Translate Locale), `POST …/import` (multipart), `DELETE` |
 | Integrations (admin) | `/api/app/admin/integrations`: `GET`, `PUT/DELETE …/:id`, `PATCH …/:id/enabled`, `POST …/:id/test`, `PUT …/translate-primary` |
 | Misc | `GET /api/app/spaces/:s/plugins/unsplash/{search,random}` |
 
 Writes are transactional; change events, and dropping the snapshots a write makes stale (the next ones get a new `cv`),
 are part of the same transaction, and webhooks are sent only after it commits.
 
-## Background tasks
+## Background work
 
-`src/modules/tasks/`: Translations and Schemas export and import (`.localess.zip`: a manifest and JSON Lines,
-streamed both ways; old `.llt.zip` / `.lls.zip` still import; a key-value JSON into one locale), Translate Locale, and
-asset metadata regeneration ([docs/features/spaces/tasks.md](../../docs/features/spaces/tasks.md)). The `tasks` row is
-the queue: `TaskWorker` claims the oldest queued task of a space with no task in progress (`FOR UPDATE SKIP LOCKED`,
-and a partial unique index stops two instances racing), is woken by `tasks` change events and polls every 30 s, and
-runs `LOCALESS_TASK_CONCURRENCY` tasks at once (default 1). Jobs publish their progress as change events (at
-most once a second, never stored) and log what they did and why they failed; imports check every line, then write in one transaction (all or nothing). A busy instance refreshes its tasks' locks
-every minute; a task in_progress without a refresh for 5 minutes was interrupted and is marked error (not re-run). A
-queued or running task can't be deleted (409). `workers/` holds `TaskWorker` (the queue slots) and
-`TaskRunner` (dispatch by kind); each kind's job is a service (`*-transfer.service.ts`,
-`translation-translate.service.ts`) with its own repository.
+There is no task queue: what a user starts runs in its request, or in small steps the browser asks for (Translate Locale).
+In the background run the Firebase import (`modules/firebase-import/workers/`), reading asset metadata again after an
+upgrade (`AssetMetadataRefreshService`), webhook deliveries, mail and the hourly clean-ups. The
+clean-ups and the metadata run every hour or day, on one instance, through the table `background_jobs`: [Background jobs](../../docs/server/architecture.md#background-jobs).
 
 ## Migrating from a Firebase install
 

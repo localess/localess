@@ -10,7 +10,7 @@ import { EventStreamService } from '../services/event-stream.service.js';
 
 /**
  * Server-sent change events of one space (`new EventSource('/api/app/spaces/:spaceId/events')`, cookie-authenticated):
- * its contents, schemas, translations, assets, tasks, tokens, webhooks, and the space itself. 404 for an unknown space,
+ * its contents, schemas, translations, assets, tokens, webhooks, and the space itself. 404 for an unknown space,
  * from the pipe: once the handler returns, the stream's 200 is sent.
  */
 @Controller('api/app/spaces/:spaceId/events')

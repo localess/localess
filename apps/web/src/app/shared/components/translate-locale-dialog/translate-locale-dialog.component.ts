@@ -67,13 +67,14 @@ export class TranslateLocaleDialogComponent {
     const source = this.localeName(sourceLocale);
     const target = this.localeName(targetLocale);
     if (this.context.mode === 'review') {
-      return `The document's ${target} fields are filled from ${source}. Nothing is saved: review them, then press Save.`;
+      const existing = overwrite ? `Existing ${target} texts are replaced.` : `Fields that already have a ${target} value keep it.`;
+      return `The document's ${target} text fields are filled from ${source}. ${existing} Nothing is saved yet: the translations are only in this editor until you press Save.`;
     }
     const kept = overwrite ? '' : ` Keys that already have a ${target} value keep it.`;
-    return `Every key is translated from ${source} into ${target} and saved at once, as a task.${kept}`;
+    return `Every key is translated from ${source} into ${target} and saved in the space right away, step by step.${kept} Keep this tab open until it is done.`;
   });
 
-  /** Only where the overwrite is saved: replaced translations are gone, nothing undoes the task. */
+  /** Only where the overwrite is saved: replaced translations are gone, nothing undoes it. */
   readonly overwriteWarning = computed(() =>
     this.context.mode === 'save' && this.value().overwrite
       ? `Existing ${this.localeName(this.value().targetLocale)} translations will be replaced. This cannot be undone.`
