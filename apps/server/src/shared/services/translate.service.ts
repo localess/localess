@@ -202,7 +202,7 @@ export class TranslateService {
   ): Promise<string[]> {
     if (provider.id === 'deepl') {
       const deepl = (await this.client(provider)) as Translator;
-      const results = await deepl.translateText(contents, sourceLocale as never, targetLocale as never, deeplTranslateOptions(format));
+      const results = await deepl.translateText(contents, sourceLocale, targetLocale, deeplTranslateOptions(format));
       return results.map(it => it.text);
     }
     const google = (await this.client(provider)) as GoogleClient;
