@@ -20,4 +20,9 @@ export class WebhookLogService {
       this.http.get<Page<WebhookLog>>(`/api/app/spaces/${spaceId}/webhooks/${webhookId}/logs`, { params }),
     );
   }
+
+  /** Sends the log's event again, to the webhook as it is now: the new log, once the receiver has answered (or not, in 30 seconds). */
+  resend(spaceId: string, webhookId: string, logId: string): Observable<WebhookLog> {
+    return this.http.post<WebhookLog>(`/api/app/spaces/${spaceId}/webhooks/${webhookId}/logs/${logId}/resend`, null);
+  }
 }

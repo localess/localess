@@ -386,6 +386,7 @@ text file N is N bytes), `Nested/Deep`, `Empty`, a `Gallery` document (`support/
 | Webhooks: edit name, URL and events; deliveries go to the new URL only | UI + API + receiver | ✅ `space/webhooks` |
 | Webhooks: disable (no delivery), enable again; delete (no delivery) | UI + API + receiver | ✅ `space/webhooks` |
 | Webhooks: a failed delivery is logged with status code, error type and URL | UI + receiver answering 500 | ✅ `space/webhooks` |
+| Webhooks: a failed event sent again from its log: still failing (503 in the message), then delivered with the same id once the receiver works | UI + API + receiver answering 503, then 200 | ✅ `space/webhooks` |
 | Webhooks: signed delivery on publish (verified with the `standardwebhooks` library), logged | API + local receiver + UI | ✅ `space/webhooks` @smoke |
 | Webhooks: added signed, the secret shown once; regenerated (the old one stops); signing turned off (no signature) | UI + API + receiver | ✅ `space/webhooks` |
 | Webhooks: a custom header (Authorization) sent with every delivery, its value never answered nor in the form; kept on edit, removed | UI + API + receiver | ✅ `space/webhooks` |

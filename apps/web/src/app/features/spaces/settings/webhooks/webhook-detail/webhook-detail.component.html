@@ -137,6 +137,13 @@
           </ng-container>
           <ng-container llColumnDef="expandedDetail">
             <td llCell *llCellDef="let element" class="overflow-visible! p-4 whitespace-normal!" [attr.colspan]="displayedColumns.length">
+              <div class="mb-4 flex flex-wrap items-center gap-x-3 gap-y-2">
+                <button hlmBtn variant="outline" size="sm" [disabled]="!!resendingLog()" (click)="resend(element)">
+                  <ng-icon hlm size="sm" name="lucideSend" />
+                  {{ resendingLog() === element.id ? 'Sending...' : 'Send Again' }}
+                </button>
+                <p class="text-muted-foreground text-xs">Sends this event to the webhook with its current URL, headers and secret.</p>
+              </div>
               <dl class="grid grid-cols-1 gap-x-6 gap-y-3 text-sm sm:grid-cols-2 lg:grid-cols-3">
                 <div>
                   <dt class="text-muted-foreground flex items-center gap-1 text-xs font-medium">
@@ -152,7 +159,7 @@
                       hlm
                       size="xs"
                       name="lucideInfo"
-                      hlmTooltip="A unique ID assigned to each delivery attempt, useful for tracing a specific request end-to-end." />
+                      hlmTooltip="Sent to the receiver as webhook-id. An event sent again keeps it, so its log entries can be told together." />
                   </dt>
                   <dd class="font-mono text-xs break-all">{{ element.deliveryId ?? '—' }}</dd>
                 </div>

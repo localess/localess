@@ -164,6 +164,11 @@ export class AppApi {
     return this.everyPage<WebhookDto>(`/api/app/spaces/${spaceId}/webhooks`);
   }
 
+  /** A webhook's delivery logs, newest first (every page). */
+  findWebhookLogs(spaceId: string, webhookId: string): Promise<WebhookLogDto[]> {
+    return this.everyPage<WebhookLogDto>(`/api/app/spaces/${spaceId}/webhooks/${webhookId}/logs`);
+  }
+
   // --- Users ----------------------------------------------------------------------------------------------
 
   /** `passwordChangeRequired` is off unless asked for: most tests sign in as the user straight away. */
@@ -259,6 +264,14 @@ export interface WebhookDto {
   enabled: boolean;
   hasSecret: boolean;
   headerNames?: string[];
+}
+
+export interface WebhookLogDto {
+  id: string;
+  event: string;
+  status: 'success' | 'failure';
+  statusCode?: number;
+  deliveryId: string;
 }
 
 export interface EnvironmentDto {

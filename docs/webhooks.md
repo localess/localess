@@ -12,12 +12,12 @@ Webhooks deliver HTTP POST notifications to external URLs when content or transl
 webhooks       (id uuid, space_id, name, url, enabled, events text[], headers jsonb, secret, created_at, updated_at)
                 — secret and each header value encrypted (see "Encrypted at rest" below); header names as they are
 webhook_logs   (id uuid, webhook_id → webhooks on delete cascade, delivery fields, created_at)
-                — execution history (one row per delivery; pruned after `LOCALESS_WEBHOOK_LOG_DAYS`, see "Execution Logging")
+                — execution history (one row each time an event is sent; pruned after `LOCALESS_WEBHOOK_LOG_DAYS`, see "Execution Logging")
 ```
 
 Postgres tables defined in `apps/server/src/infra/database/schema.ts`. Enabled webhooks for an event are found with `events @> array[event]` among the space's webhooks (`WebhookDeliveryRepository.findTargets`; the only index is `webhooks_space_idx` on `space_id, name`, there is no GIN index on `events`).
 
-**Access control:** Space Admins and Admins (`@RequireRole(SPACE_ADMINS)` on `WebhookController` and `WebhookLogController`; the `webhooks` route has `roleGuard(SPACE_ADMINS)`, the `webhooks` / `webhook_logs` events go to the same roles). Logs are read-only through the API; only the server's dispatcher writes them.
+**Access control:** Space Admins and Admins (`@RequireRole(SPACE_ADMINS)` on `WebhookController` and `WebhookLogController`; the `webhooks` route has `roleGuard(SPACE_ADMINS)`, the `webhooks` / `webhook_logs` events go to the same roles). Logs can't be changed through the API; only the server's dispatcher writes them.
 
 App API (`apps/server/src/modules/webhooks/controllers/webhook.controller.ts`, the logs in `webhook-log.controller.ts`):
 
@@ -28,6 +28,7 @@ App API (`apps/server/src/modules/webhooks/controllers/webhook.controller.ts`, t
 | `PATCH` | `/api/app/spaces/:spaceId/webhooks/:webhookId/status` | `{ enabled }` |
 | `POST` / `DELETE` | `/api/app/spaces/:spaceId/webhooks/:webhookId/secret` | a new signing secret, answered once (`secret` in the webhook) / stop signing |
 | `GET` | `/api/app/spaces/:spaceId/webhooks/:webhookId/logs` | one page (`Page<WebhookLog>`, `zWebhookLogPageable`), newest first |
+| `POST` | `/api/app/spaces/:spaceId/webhooks/:webhookId/logs/:logId/resend` | sends the log's event again, waits for the answer: the new `WebhookLog` ([Send Again](#send-again)) |
 
 The list is paged on the server ([Pagination](server/pagination.md)): `?page=&size=&sort=&direction=`, sorts `name`
 (the default, case-insensitive), `enabled`, `updatedAt` (ties by id); `?enabled=true|false`; `?event=` (repeated: a
@@ -129,7 +130,7 @@ Every webhook dispatch sends:
 POST <webhook.url>
 Content-Type: application/json
 User-Agent: Localess-Webhook/1.0
-webhook-id: <uuid>                  ← unique per dispatch; same value as the log's deliveryId
+webhook-id: <uuid>                  ← the event's, for this webhook: kept when it is sent again; the log's deliveryId
 webhook-timestamp: <unix seconds>
 webhook-signature: v1,<base64>      ← only when the webhook is signed
 X-Webhook-Event: <event>
@@ -139,10 +140,24 @@ Body: JSON-serialised WebhookPayload
 ```
 
 - Timeout: **30 seconds**
-- Retries: **none**
+- Retries: **none by itself** ([planned](roadmap/webhook-retries.md)); a space admin can [send an event again](#send-again)
 - Redirects: **not followed.** A 3xx is logged as an `http` failure with its status code.
 - Response body: at most 4 KB is read, which is all that gets logged.
 - All enabled webhooks for an event fire concurrently via `Promise.allSettled()` (one failure does not block others). Each webhook signs its own copy of the payload, so no webhook ever sees another's signature.
+
+### Send Again
+
+A webhook's page, an opened log: **Send Again** sends that log's event once more, for example to see whether a receiver is
+fixed (`WebhookLogService.resend` → `WebhookDispatcher.resend`). It works for successful deliveries too.
+
+- **The same event:** its `event` and `data`, the same `webhook-id`, and as `timestamp` the time it was first sent (from its oldest log kept, so a
+  few milliseconds may differ). A receiver that ignores ids it has handled ignores a repeat of a delivery that succeeded.
+- **The webhook as it is now:** its current URL, headers and secret, with a new `webhook-timestamp` and signature. Also when it is disabled or no
+  longer listens to the event: someone asked for this one.
+- **The document is not read again:** a content that was moved or deleted meanwhile is sent with the slug it had.
+- The request waits for the receiver (30 seconds at most) and answers the new log, 201 also when the delivery failed; the page tells
+  how it went and shows the log. The log sent again stays as it was; both have the same `deliveryId`.
+- 404 when the space, webhook or log is not there; logs are kept `LOCALESS_WEBHOOK_LOG_DAYS`.
 
 ### Destination restrictions (SSRF protection)
 
@@ -220,7 +235,7 @@ interface WebhookLogBase {
   url: string;
   requestSize: number;
   data: ContentWebhookPayloadData | TranslationWebhookPayloadData;
-  deliveryId: string;
+  deliveryId: string;     // the webhook-id; the same in every log of an event sent again
   duration: number;       // milliseconds
   createdAt: string;      // ISO 8601
 }
@@ -291,7 +306,7 @@ Every delivery adds a row; `WebhookLogCleanupService` deletes rows older than `L
 
 Webhooks created in the app start enabled (`WebhookRepository.create` sets `enabled: true`); the column itself defaults to `false`, so a row written any other way (the Firebase import, a direct insert) sends nothing until it is enabled. `WebhooksComponent` (list view) shows one page from the server (`PagedList`, `ll-paginator`): the sort headers, the search box and the Status / Events filters change the query. Its columns: Name (and URL), Status, Signing ("Signed" / "Not signed", from `hasSecret`), Events, Updated At. It supports enable/disable toggle, edit, delete, and navigating into a webhook's detail page.
 
-`WebhookDetailComponent` shows a webhook's log history one page at a time from the server (`PagedList`, `ll-paginator`; a new delivery reloads the page shown): search by log id, filter by event/status, plus enable/disable, edit, and delete actions.
+`WebhookDetailComponent` shows a webhook's log history one page at a time from the server (`PagedList`, `ll-paginator`; a new delivery reloads the page shown): search by log id, filter by event/status, Send Again in an opened log, plus enable/disable, edit, and delete actions.
 
 ---
 

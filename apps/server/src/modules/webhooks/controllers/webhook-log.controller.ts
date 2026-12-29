@@ -1,6 +1,6 @@
 import { type Page, SPACE_ADMINS, type WebhookLog, type WebhookLogPageable } from '@localess/shared';
 import { zWebhookLogPageable } from '@localess/shared/zod';
-import { Controller, Get, Param, Query } from '@nestjs/common';
+import { Controller, Get, Param, Post, Query } from '@nestjs/common';
 
 import { RequireRole } from '../../../auth/decorators.js';
 import { UuidParamPipe } from '../../../infra/http/uuid-param.pipe.js';
@@ -20,5 +20,15 @@ export class WebhookLogController {
     @Query({ schema: zWebhookLogPageable }) query: WebhookLogPageable,
   ): Promise<Page<WebhookLog>> {
     return this.webhookLogService.findAll(spaceId, webhookId, query);
+  }
+
+  /** Sends the log's event again, to the webhook as it is now, and waits for the answer: the new log. */
+  @Post(':logId/resend')
+  resend(
+    @Param('spaceId', UuidParamPipe) spaceId: string,
+    @Param('webhookId', UuidParamPipe) webhookId: string,
+    @Param('logId', UuidParamPipe) logId: string,
+  ): Promise<WebhookLog> {
+    return this.webhookLogService.resend(spaceId, webhookId, logId);
   }
 }

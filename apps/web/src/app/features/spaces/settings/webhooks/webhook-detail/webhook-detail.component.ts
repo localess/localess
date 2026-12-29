@@ -14,6 +14,7 @@ import {
   lucideKeyRound,
   lucidePencil,
   lucideRefreshCw,
+  lucideSend,
   lucideWebhook,
   lucideWebhookOff,
 } from '@ng-icons/lucide';
@@ -35,7 +36,7 @@ import { HlmIconImports } from '@spartan-ng/helm/icon';
 import { HlmProgressImports } from '@spartan-ng/helm/progress';
 import { HlmTooltipImports } from '@spartan-ng/helm/tooltip';
 import { EMPTY, of } from 'rxjs';
-import { catchError, filter, switchMap, take } from 'rxjs/operators';
+import { catchError, filter, finalize, switchMap, take } from 'rxjs/operators';
 
 import { WebhookService } from '../webhook.service';
 import { WebhookDialogComponent } from '../webhook-dialog/webhook-dialog.component';
@@ -64,6 +65,7 @@ import { WebhookSecretDialogComponent, WebhookSecretDialogContext } from '../web
     provideIcons({
       lucideKeyRound,
       lucideRefreshCw,
+      lucideSend,
       lucideArrowLeft,
       lucidePencil,
       lucideChevronRight,
@@ -97,6 +99,8 @@ export class WebhookDetailComponent implements OnInit {
   displayedColumns: string[] = ['expand', 'id', 'event', 'status', 'duration', 'createdAt'];
 
   expandedLogs = signal<Set<string>>(new Set());
+  /** The log whose event is being sent again; the receiver may take up to 30 seconds. */
+  readonly resendingLog = signal<string | undefined>(undefined);
 
   protected readonly WebhookStatus = WebhookStatus;
 
@@ -274,6 +278,24 @@ export class WebhookDetailComponent implements OnInit {
           this.goBack();
         },
         error: () => this.notificationService.error(`Webhook '${webhook.name}' can not be deleted.`),
+      });
+  }
+
+  /** Sends a log's event again, to the webhook as it is now, and tells how it went; the list shows the new log by itself. */
+  resend(log: WebhookLog): void {
+    if (this.resendingLog()) return;
+    const spaceId = this.spaceStore.selectedSpaceId()!;
+    this.resendingLog.set(log.id);
+    this.webhookLogService
+      .resend(spaceId, this.webhookId(), log.id)
+      .pipe(finalize(() => this.resendingLog.set(undefined)))
+      .subscribe({
+        next: sent => {
+          const answer = sent.statusCode ? `${sent.statusCode} ${sent.statusText ?? ''}`.trim() : undefined;
+          if (sent.status === WebhookStatus.SUCCESS) this.notificationService.success(`Event has been sent again: ${answer}.`);
+          else this.notificationService.error(`Event has been sent again and failed: ${answer ?? sent.errorMessage ?? sent.errorType}.`);
+        },
+        error: () => this.notificationService.error('Event can not be sent again.'),
       });
   }
 

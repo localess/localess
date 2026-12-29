@@ -16,7 +16,7 @@ import { APP_CONFIG, type AppConfig } from '../../infra/config/config.js';
 import { newUuid } from '../../infra/database/id.js';
 import { SECRET_BOX, type SecretBox } from '../../infra/secrets/secret-box.js';
 import type { WebhookEntity } from '../entities/webhook.entity.js';
-import type { WebhookLogInsertEntity } from '../entities/webhook-log.entity.js';
+import type { WebhookLogEntity, WebhookLogInsertEntity } from '../entities/webhook-log.entity.js';
 import { WebhookDeliveryRepository } from '../repositories/webhook-delivery.repository.js';
 import { errorMessage } from '../utils/error-message.js';
 import { checkWebhookUrl, postWebhook, sanitizeWebhookHeaders } from '../utils/webhook-request.js';
@@ -29,13 +29,17 @@ const TIMEOUT_MS = 30_000;
 /** How long `dispatchLater` waits for the next change before it tells about all of them. */
 const LATER_MS = 10_000;
 
+/** The log of a POST, with the id it was given. */
+type SentLog = WebhookLogInsertEntity & { id: string };
+
 /**
  * Delivers webhook events (ported from functions/src/utils/webhook-utils.ts): one POST per enabled
  * webhook subscribed to the event, signed when it has a secret (Standard Webhooks: `webhook-id`,
  * `webhook-timestamp`, `webhook-signature`), SSRF-checked, logged to
  * `webhook_logs`. Deliveries run after the request that caused them has answered; shutdown waits for
  * the ones in flight. The secret and header values are opened just before the request; when this server can't open
- * them (the secret key changed), nothing is sent and the log says why (`secret`).
+ * them (the secret key changed), nothing is sent and the log says why (`secret`). A failed delivery is not tried again by
+ * itself (docs/roadmap/webhook-retries.md); `resend` does it when a space admin asks.
  */
 @Injectable()
 export class WebhookDispatcher implements OnApplicationShutdown {
@@ -77,6 +81,19 @@ export class WebhookDispatcher implements OnApplicationShutdown {
     this.later.set(key, { timer: setTimeout(send, LATER_MS).unref(), send });
   }
 
+  /**
+   * Sends the event of `log` again, to the webhook as it is now (URL, headers, secret), enabled or not: someone asked for
+   * it. The same event, data and `webhook-id`, so a receiver can tell it had it; the signature and its time are new.
+   * `occurredAt` is when the event was first sent. Waits for the answer; resolves with the id of the new log.
+   */
+  async resend(webhook: WebhookEntity, log: Pick<WebhookLogEntity, 'event' | 'data' | 'deliveryId'>, occurredAt: Date): Promise<string> {
+    const { event, data, deliveryId } = log;
+    const payload = { event, spaceId: webhook.spaceId, timestamp: occurredAt.toISOString(), data } as WebhookPayload;
+    const sent = await this.send(webhook, payload, deliveryId);
+    await this.webhookDeliveryRepository.saveLog(webhook.spaceId, sent);
+    return sent.id;
+  }
+
   /** Sends what waits, and resolves when every dispatched delivery has finished (tests, shutdown). */
   async whenIdle(): Promise<void> {
     for (const { timer, send } of [...this.later.values()]) {
@@ -96,8 +113,17 @@ export class WebhookDispatcher implements OnApplicationShutdown {
   }
 
   private async deliver(webhook: WebhookEntity, payload: WebhookPayload): Promise<void> {
+    const log = await this.send(webhook, payload, randomUUID());
+    try {
+      await this.webhookDeliveryRepository.saveLog(payload.spaceId, log);
+    } catch (error) {
+      this.logger.error(`Could not log webhook delivery ${log.deliveryId}: ${errorMessage(error)}`);
+    }
+  }
+
+  /** One POST; answers its log, for the caller to save. */
+  private async send(webhook: WebhookEntity, payload: WebhookPayload, deliveryId: string): Promise<SentLog> {
     const startTime = Date.now();
-    const deliveryId = randomUUID();
     const payloadJson = JSON.stringify(payload);
     const requestSize = Buffer.byteLength(payloadJson, 'utf8');
     const timestamp = Math.floor(startTime / 1000);
@@ -119,15 +145,14 @@ export class WebhookDispatcher implements OnApplicationShutdown {
       custom = openWebhookHeaders(this.secretBox, webhook);
     } catch {
       // Without its signature or credentials the request would be wrong: none is sent.
-      await this.saveLog(payload.spaceId, {
+      return {
         ...base,
         status: WebhookStatus.FAILURE,
         errorType: WebhookErrorType.SECRET,
         errorMessage:
           "The webhook's signing secret or a header value can't be decrypted on this server (the secret key changed): create a new secret, or enter the headers again",
         duration: Date.now() - startTime,
-      });
-      return;
+      };
     }
     const headers: Record<string, string> = {
       ...sanitizeWebhookHeaders(custom),
@@ -139,7 +164,6 @@ export class WebhookDispatcher implements OnApplicationShutdown {
     };
     if (secret) headers['webhook-signature'] = signWebhook(secret, deliveryId, timestamp, payloadJson);
 
-    let log: WebhookLogInsertEntity;
     try {
       const checked = checkWebhookUrl(webhook.url, this.config.webhookAllowInternal);
       if (!checked.ok) throw Object.assign(new Error(`Webhook URL is not allowed: ${checked.reason}`), { code: 'EBLOCKEDURL' });
@@ -152,7 +176,7 @@ export class WebhookDispatcher implements OnApplicationShutdown {
       });
       // A 3xx is a failure: redirects are not followed, so the log shows where it pointed.
       const ok = response.status >= 200 && response.status < 300;
-      log = {
+      return {
         ...base,
         status: ok ? WebhookStatus.SUCCESS : WebhookStatus.FAILURE,
         errorType: ok ? null : WebhookErrorType.HTTP,
@@ -164,22 +188,13 @@ export class WebhookDispatcher implements OnApplicationShutdown {
     } catch (error) {
       const err = error as Error;
       const isTimeout = err.name === 'TimeoutError' || err.name === 'AbortError';
-      log = {
+      return {
         ...base,
         status: WebhookStatus.FAILURE,
         errorType: isTimeout ? WebhookErrorType.TIMEOUT : WebhookErrorType.NETWORK,
         errorMessage: err.message,
         duration: Date.now() - startTime,
       };
-    }
-    await this.saveLog(payload.spaceId, log);
-  }
-
-  private async saveLog(spaceId: string, log: WebhookLogInsertEntity): Promise<void> {
-    try {
-      await this.webhookDeliveryRepository.saveLog(spaceId, log);
-    } catch (error) {
-      this.logger.error(`Could not log webhook delivery ${log.deliveryId}: ${errorMessage(error)}`);
     }
   }
 }
