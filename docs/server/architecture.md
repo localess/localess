@@ -174,7 +174,8 @@ stays technical (database connection, storage drivers, events, HTTP plumbing) an
 - **The first one gets it.** The job's row in `background_jobs` holds `next_run_at`. Every instance waits for that moment; the
   first one there moves it ahead by the interval, in one statement, and runs the job. The others find the new time and wait for it. A
   server that starts runs only what is due.
-- **A run that takes long** moves `next_run_at` on every 10 minutes, so no other starts beside it. One cut off by a
+- **A run that takes long** moves `next_run_at` on every 10 minutes, and holds it at least 20 minutes ahead (a job may be due
+  more often), so no other starts beside it. One cut off by a
   stopping server makes the job due at once, so the next start goes on (a server that runs on request may be up for minutes only).
   After a crash the job runs again at its next time.
 - **The row tells how it went:** `last_started_at`, `last_finished_at`, `last_error`. Started after it finished: it runs, or was cut
@@ -186,7 +187,7 @@ stays technical (database connection, storage drivers, events, HTTP plumbing) an
 |---|---|---|
 | `auth-cleanup` | Hour | Deletes expired sessions, reset links and temporary tokens |
 | `webhook-log-cleanup` | Day | Deletes webhook logs older than `LOCALESS_WEBHOOK_LOG_DAYS` |
-| `storage-sweep` | Hour | Deletes the stored files still queued in `storage_deletions` |
+| `storage-sweep` | Hour | Deletes the stored files still queued in `storage_deletions`, all that are due; five failures in a row end the run |
 | `asset-metadata-refresh` | Hour | Reads images and videos again whose metadata an older version read |
 
 - **Work that is a queue of rows** keeps its own table, taken row by row with `FOR UPDATE SKIP LOCKED`, so several instances can share
@@ -197,7 +198,7 @@ stays technical (database connection, storage drivers, events, HTTP plumbing) an
 - **Don't:** `@Interval`, `setInterval` or work in `onApplicationBootstrap` of a service's own; a flag in memory (it holds for one
   instance); a variable that says which instance does the work. (One is left: the Firebase import looks every minute for a run whose
   instance stopped.)
-- **Test:** `test/background-jobs.test.ts`; a job's own with `jobs.kick(name)` and `jobs.whenIdle()`, a second server on the same
+- **Test:** `test/background-jobs.test.ts`; a job's own calls the method its `run` calls (`service.refresh(signal)`), a second server on the same
   database with `createSecondInstance` (`test/test-app.ts`).
 
 ## Shutdown

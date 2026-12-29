@@ -81,14 +81,14 @@ export class BackgroundJobService implements OnApplicationBootstrap, BeforeAppli
 
   /** How long until the job is due again. */
   private async runIfDue(job: BackgroundJob): Promise<number> {
-    if (await this.backgroundJobRepository.claim(job.name, this.instance, everyMs(job))) await this.run(job);
+    if (await this.backgroundJobRepository.claim(job.name, this.instance, this.heldMs(job))) await this.run(job);
     return this.backgroundJobRepository.findDueIn(job.name);
   }
 
   private async run(job: BackgroundJob): Promise<void> {
     const lost = new AbortController();
     const postpone = setInterval(() => {
-      this.backgroundJobRepository.postpone(job.name, this.instance, everyMs(job)).then(
+      this.backgroundJobRepository.postpone(job.name, this.instance, this.heldMs(job)).then(
         claimed => {
           if (!claimed) lost.abort();
         },
@@ -105,7 +105,12 @@ export class BackgroundJobService implements OnApplicationBootstrap, BeforeAppli
       clearInterval(postpone);
     }
     // Stopped in the middle: the next server to start goes on at once. One that runs on request may be up for minutes only.
-    await this.backgroundJobRepository.finish(job.name, this.instance, failure, this.stopping.signal.aborted);
+    await this.backgroundJobRepository.finish(job.name, this.instance, failure, this.stopping.signal.aborted ? 0 : everyMs(job));
+  }
+
+  /** How far ahead the next run is while this one goes on: past the next postponing, also for a job that runs every few minutes. */
+  private heldMs(job: BackgroundJob): number {
+    return Math.max(everyMs(job), 2 * this.postponeMs);
   }
 }
 

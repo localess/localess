@@ -131,6 +131,25 @@ describe('background jobs', () => {
     expect(work.signals[0].aborted).toBe(false);
   });
 
+  it('a job due more often than a run is postponed does not start beside itself, and is due in its own interval after it', async () => {
+    const work = held();
+    const a = instance('often', work.run, 50);
+    a.postponeMs = 2000;
+    a.onApplicationBootstrap();
+    await work.started;
+    // Its interval is over several times; nothing has been postponed yet.
+    await new Promise(resolve => setTimeout(resolve, 200));
+    const b = instance('often', work.run, 50);
+    b.onApplicationBootstrap();
+    await b.whenIdle();
+    expect(work.run).toHaveBeenCalledOnce();
+
+    work.end();
+    await a.whenIdle();
+    const { nextRunAt, lastFinishedAt } = await row('often');
+    expect(nextRunAt.getTime() - lastFinishedAt!.getTime()).toBe(50);
+  });
+
   it('an instance that hung while another claimed the next run is told to stop, and leaves the row to it', async () => {
     const work = held();
     const a = instance('hung', work.run);

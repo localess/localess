@@ -155,6 +155,49 @@ describe('storage deletions', () => {
     await sweeper.whenIdle();
   });
 
+  /** Entries of deleted assets, without files. */
+  const enqueue = (count: number) =>
+    t.db.insert(storageDeletions).values(
+      Array.from({ length: count }, () => newUuid()).map(id => ({
+        prefix: `spaces/${S1}/assets/${id}/`,
+        spaceId: S1,
+        assetId: id,
+      })),
+    );
+
+  it('one sweep empties a long queue', async () => {
+    await enqueue(250);
+    expect(await sweeper.sweep()).toBe(250);
+    expect(await queue()).toEqual([]);
+  });
+
+  it('stops after 5 failures in a row: the storage is away; the others were not tried', async () => {
+    await enqueue(8);
+    const remove = vi.spyOn(storage, 'deletePrefix').mockRejectedValue(new Error('connection refused'));
+    await sweeper.sweep();
+    expect(remove).toHaveBeenCalledTimes(5);
+    expect((await queue()).map(it => it.attempts).sort()).toEqual([0, 0, 0, 1, 1, 1, 1, 1]);
+
+    remove.mockRestore();
+    await due();
+    await sweeper.sweep();
+    expect(await queue()).toEqual([]);
+  });
+
+  it('a stopping server ends its sweep after the entry at hand, and the rest stays queued', async () => {
+    await enqueue(5);
+    const stopping = new StorageSweeperService(t.app.get(StorageDeletionRepository), storage, t.app.get(BackgroundJobService));
+    const remove = vi.spyOn(storage, 'deletePrefix').mockImplementation(() => {
+      stopping.beforeApplicationShutdown();
+      return Promise.resolve();
+    });
+    stopping.kick();
+    await stopping.onApplicationShutdown();
+    expect(remove).toHaveBeenCalledOnce();
+    expect(await queue()).toHaveLength(4);
+    await sweeper.sweep();
+  });
+
   it('never lets two sweepers take the same entry', async () => {
     const ids = Array.from({ length: 6 }, () => newUuid());
     for (const id of ids) {

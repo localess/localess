@@ -1,4 +1,4 @@
-import { Inject, Injectable, Logger, OnApplicationShutdown, OnModuleInit } from '@nestjs/common';
+import { BeforeApplicationShutdown, Inject, Injectable, Logger, OnApplicationShutdown, OnModuleInit } from '@nestjs/common';
 
 import { STORAGE_DRIVER, type StorageDriver } from '../../infra/storage/storage.driver.js';
 import { StorageDeletionRepository } from '../repositories/storage-deletion.repository.js';
@@ -6,8 +6,8 @@ import { errorMessage } from '../utils/error-message.js';
 import { BackgroundJobService } from './background-job.service.js';
 
 const HOUR = 60 * 60 * 1000;
-/** Entries per sweep, one at a time. */
-const BATCH = 100;
+/** So many failures in a row: the storage is out of reach, and the sweep leaves the rest to a later one. */
+const MAX_FAILURES_IN_A_ROW = 5;
 /** After the 1st, 2nd, 3rd failure, then every 6 hours. */
 const RETRY_MS = [60 * 1000, 5 * 60 * 1000, 30 * 60 * 1000, 6 * HOUR];
 
@@ -18,10 +18,11 @@ const RETRY_MS = [60 * 1000, 5 * 60 * 1000, 30 * 60 * 1000, 6 * HOUR];
  * keeps two sweeps from taking the same entry.
  */
 @Injectable()
-export class StorageSweeperService implements OnModuleInit, OnApplicationShutdown {
+export class StorageSweeperService implements OnModuleInit, BeforeApplicationShutdown, OnApplicationShutdown {
   private readonly logger = new Logger(StorageSweeperService.name);
   private running: Promise<void> | undefined;
   private again = false;
+  private readonly stopping = new AbortController();
 
   constructor(
     private readonly storageDeletionRepository: StorageDeletionRepository,
@@ -42,8 +43,8 @@ export class StorageSweeperService implements OnModuleInit, OnApplicationShutdow
     this.running = (async () => {
       do {
         this.again = false;
-        await this.sweep().catch(error => this.logger.error(`Storage sweep failed: ${error}`));
-      } while (this.again);
+        await this.sweep(this.stopping.signal).catch(error => this.logger.error(`Storage sweep failed: ${error}`));
+      } while (this.again && !this.stopping.signal.aborted);
     })().finally(() => (this.running = undefined));
   }
 
@@ -52,14 +53,20 @@ export class StorageSweeperService implements OnModuleInit, OnApplicationShutdow
     while (this.running) await this.running;
   }
 
+  /** A sweep of thousands of files must not hold up the shutdown: the job goes on with the rest. */
+  beforeApplicationShutdown(): void {
+    this.stopping.abort();
+  }
+
   async onApplicationShutdown(): Promise<void> {
     await this.whenIdle();
   }
 
-  /** Up to a batch of due entries, one at a time; how many were taken. */
+  /** Every due entry, one at a time, until `signal` aborts; how many were taken. */
   async sweep(signal?: AbortSignal): Promise<number> {
     let taken = 0;
-    while (taken < BATCH && !signal?.aborted) {
+    let failures = 0;
+    while (failures < MAX_FAILURES_IN_A_ROW && !signal?.aborted) {
       let failure: { prefix: string; attempts: number; error: unknown } | undefined;
       const found = await this.storageDeletionRepository
         .next(async (entry, owned) => {
@@ -78,6 +85,7 @@ export class StorageSweeperService implements OnModuleInit, OnApplicationShutdow
         });
       if (!found) break;
       taken++;
+      failures = failure ? failures + 1 : 0;
       if (failure) {
         const message = errorMessage(failure.error);
         this.logger.warn(`Could not delete stored files under ${failure.prefix} (attempt ${failure.attempts + 1}): ${message}`);
