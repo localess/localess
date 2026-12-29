@@ -30,6 +30,15 @@ function messageEvent(data: unknown, options: { isTrusted?: boolean; origin?: st
 }
 
 describe('ContentPreviewComponent', () => {
+  // happy-dom gives an iframe no window unless it may load pages. These have no address, so nothing is requested.
+  const { settings } = (window as unknown as { happyDOM: { settings: { enableIframePageLoading: boolean } } }).happyDOM;
+  beforeAll(() => {
+    settings.enableIframePageLoading = true;
+  });
+  afterAll(() => {
+    settings.enableIframePageLoading = false;
+  });
+
   function setup(options: { selectedSpace?: Space; environment?: IdNameUrl; role?: UserRole } = {}) {
     const selectedSpace = options.selectedSpace ?? space();
     const changeEnvironment = vi.fn();

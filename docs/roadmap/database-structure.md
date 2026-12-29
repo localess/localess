@@ -387,13 +387,8 @@ error codes (`INVALID_ARGUMENT`, `NOT_FOUND`, …) are not one of these columns 
   (space create, templates, the Firebase import); the row lock covers it until then.
 - **Changing the default locale of a space with content:** move the values (bare ↔ `_i18n_<locale>`, published
   snapshots included) instead of only warning.
-- **Content data validated against its schema:** a `blockSchema(schema, { schemas, locales, defaultLocale })` in
-  `@localess/shared` that builds the zod rules of a block from its schema's fields, as the editor's form does (`text`
-  min/max length, `number` min/max, `color` `#rrggbb`, `date` `YYYY-MM-DD`, `datetime` `YYYY-MM-DDTHH:mm`, `option`/`options` values
-  of the source enum with min/max values, `link`/`reference`/`asset` shapes, `schema`/`schemas` blocks of the allowed schemas,
-  `{field}_i18n_{locale}` for translatable fields), used by the server on save and publish and by the editor in place of
-  `validateContent`. Open: `required` on save or only on publish; `richtext` `minLength`/`maxLength` (measured on the
-  TipTap JSON today); `datetime` stays local time without a timezone. The structural `ContentData` type comes first.
+- **Content data validated against its schema:** one set of rules in `@localess/shared` for the editor and the server, on save
+  and on publish: [Content validation](content-validation.md).
 - **Tokens — last used:** a `last_used_at` per token, to find stale ones; written throttled on the v1 hot path (like the
   session's `last_seen_at`).
 - **Table names:** singular instead of plural (`space`, `content`, …); `user` is a reserved word in Postgres.

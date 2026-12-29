@@ -13,7 +13,7 @@ pnpm start        # ng serve on :4200 alone, proxies /api to the server on :3000
 pnpm build        # development build
 pnpm build:prod   # production build → apps/web/dist/browser
 pnpm test         # Vitest + happy-dom via @angular/build:unit-test
-pnpm lint:fix     # ESLint + prettier
+pnpm lint:fix     # ESLint, then Prettier (the whole repository)
 ```
 
 All but `lint:fix` build `packages/visual-editor-sync` first: its `sync-v1.js` is copied into the app as `/scripts/sync-v1.js`.

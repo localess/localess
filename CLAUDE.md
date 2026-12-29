@@ -27,9 +27,9 @@ docker compose up      # Server (released image ghcr.io/localess/localess:<versi
 
 # Code quality
 pnpm lint              # ESLint check: web (angular-eslint), server, shared and e2e (typescript-eslint, type-aware, imports sorted); the server's also type-checks its tests
-pnpm lint:fix          # Auto-fix lint issues
+pnpm lint:fix          # Auto-fix lint issues (ESLint), then format the whole repository (Prettier)
 pnpm prettier          # Prettier check of the whole repository (CI); .prettierignore keeps docs, packages/ui and third-party copies out
-pnpm prettier:fix      # Format the whole repository
+pnpm prettier:fix      # Only the formatting
 
 # Testing
 pnpm test              # Vitest + happy-dom (via Angular's @angular/build:unit-test builder); specs use Jasmine-style describe/it
@@ -154,8 +154,7 @@ These apply to all Angular code in this project (from `.github/copilot-instructi
 After every code change, always run the following in order:
 
 1. `pnpm build` — verify the project compiles without errors
-2. `pnpm lint:fix` — auto-fix lint issues
-3. `pnpm prettier:fix` — format (the whole repository: server, shared, e2e and tools included)
+2. `pnpm lint:fix` — auto-fix lint issues, then format (the whole repository: server, shared, e2e and tools included)
 
 ## Environment & Local Setup
 
@@ -205,6 +204,7 @@ Detailed documentation lives in `docs/`. Read the relevant file when working on 
 | Search for contents and assets (TODO) — `?search=` on the paged App API lists today (contains; name and slug for contents, name for assets; `?name=` is gone); ranking, accents, more fields, the index to decide | [docs/roadmap/search.md](docs/roadmap/search.md) | Contents or Assets lists, the pickers, the `?search=` filter of the App API |
 | Reference field Path setting (done 2026-12) — the picker opens in the path's folder and offers only its documents; a path naming no folder offers the space, with a hint | [docs/roadmap/reference-path-filter.md](docs/roadmap/reference-path-filter.md) | Reference / References fields, the references picker dialog |
 | A node schema's usage doesn't count its blocks in documents (TODO) — rename/delete checks fields and `contents.schema` only; count the blocks, or offer the cleanup | [docs/roadmap/schema-usage-in-blocks.md](docs/roadmap/schema-usage-in-blocks.md) | Schema rename/delete, `findUsage`, `isListedBlock` |
+| Content checked against its schema on the server (TODO) — only the editor's Save checks the fields' rules today, Publish checks nothing; one set of rules in `@localess/shared` for both, on save and publish; what is decided and what is open | [docs/roadmap/content-validation.md](docs/roadmap/content-validation.md) | `validateContent`, `zContentData`, content save or publish, anything that checks a field's value |
 | Earliest and latest dates (TODO) — `minDate`/`maxDate` for `date` and `datetime` fields, on every path | [docs/roadmap/date-min-max.md](docs/roadmap/date-min-max.md) | `date` / `datetime` fields |
 | Count limits for list fields (TODO) — `minValues`/`maxValues` on `references`, `assets` and `schemas`, as `options` has | [docs/roadmap/list-count-limits.md](docs/roadmap/list-count-limits.md) | `references` / `assets` / `schemas` fields |
 | Social login (Google, Microsoft) — removed from the community edition in 5.0.0: what went, users without a password, how to bring it back | [docs/roadmap/social-login.md](docs/roadmap/social-login.md) | Sign-in, `apps/server/src/auth/`, the login page, Admin → Users |
