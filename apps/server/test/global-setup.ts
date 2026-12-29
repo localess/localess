@@ -14,11 +14,17 @@ declare module 'vitest' {
   }
 }
 
+/**
+ * Every test file runs its own app, each with a pool of up to 10 connections, and Vitest runs about one file per core:
+ * Postgres's default of 100 is too few on a machine with many cores ("too many clients already").
+ */
+const MAX_CONNECTIONS = 500;
+
 /** One throwaway Postgres cluster for the whole test run; `createTestDatabase()` carves a database per test file. */
 export default async function setup(project: TestProject): Promise<() => Promise<void>> {
   Logger.overrideLogger(['fatal', 'error', 'warn']);
   const dataDir = await mkdtemp(join(tmpdir(), 'localess-pg-'));
-  const pg = await startEmbeddedPostgres(join(dataDir, 'pgdata'), await freePort());
+  const pg = await startEmbeddedPostgres(join(dataDir, 'pgdata'), await freePort(), ['-c', `max_connections=${MAX_CONNECTIONS}`]);
   project.provide('pgAdminUrl', pg.connectionString);
   return async () => {
     await pg.stop();
