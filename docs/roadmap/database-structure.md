@@ -15,7 +15,7 @@ password_reset_tokens (token_hash PK, user_id → users CASCADE, indexed): expir
 
 | Column / rule | Decision |
 |---|---|
-| `sessions`, `password_reset_tokens` | **Cleaned up** by `AuthCleanupService` at start and every hour: sessions past `expires_at`, reset tokens used or expired over a day ago (a link that expired recently still answers "expired"). |
+| `sessions`, `password_reset_tokens` | **Cleaned up** by `AuthCleanupService` every hour: sessions past `expires_at`, reset tokens used or expired over a day ago (a link that expired recently still answers "expired"). |
 | `users.lock` (Firebase) | **Dropped in 5.0.0**: a locked user could sign in but not change their own profile, email or password, for a shared demo login. There is no column, no API and no UI for it. Blocking someone is `disabled` (no sign-in, sessions deleted); a shared login is better replaced by separate Viewer accounts, and an email or password change already needs the current password or a recent sign-in. |
 | `users.email_verified` | **Kept as information**: the address was confirmed by an identity provider (an OIDC sign-in, until 5.0.0) or set by the first-admin seed; an email change resets it. There is no verification email, and sign-in does not depend on it. |
 | `user_identities` (Google / Microsoft sign-in links) | **Dropped in 5.0.0** with social login, before the first release (not in `0000_init.sql`; no migration drops it). See [Social login](social-login.md). |
@@ -52,7 +52,7 @@ webhook_logs (id PK, webhook_id → webhooks CASCADE): event (CHECK), url, statu
 
 | Column / rule | Decision |
 |---|---|
-| `webhook_logs` retention | **Deleted after `LOCALESS_WEBHOOK_LOG_DAYS`** (30 by default) by `WebhookLogCleanupService`, at start and every hour. |
+| `webhook_logs` retention | **Deleted after `LOCALESS_WEBHOOK_LOG_DAYS`** (30 by default) by `WebhookLogCleanupService`, every hour. |
 | Logs listing | **Paged on the server**, newest first, filtered by `event`, `status` and `search` ([Pagination](../server/pagination.md)). |
 | `webhook_logs.event` | **CHECK** of the known events, like `status` and `error_type`. |
 | `webhook_logs.data` | Typed `WebhookPayloadData` (only the dispatcher writes it). |
@@ -264,12 +264,12 @@ assets PK (space_id, id): parent_id, kind folder|file, name, extension, type, si
 ## Background jobs
 
 ```
-background_jobs (name PK, locked_by null, locked_until null, last_started_at, last_finished_at, last_error)
+background_jobs (name PK, next_run_at, claimed_by, last_started_at, last_finished_at null, last_error null)
 ```
 
-One row per job the server starts by itself (clean-ups, reading asset metadata again), written at its first run. The row is a
-lease, so a job runs on one instance at a time, and it says how the last run went
-([Background jobs](../server/architecture.md#background-jobs)). Not a queue: what users start is not in it.
+One row per job the server starts by itself (clean-ups, reading asset metadata again), written at its first run. The
+first instance to move `next_run_at` an hour ahead runs the job, so it runs once an hour over all instances; the row also says how
+the last run went ([Background jobs](../server/architecture.md#background-jobs)). Not a queue: what users start is not in it.
 
 ## Storage deletions
 
@@ -287,7 +287,7 @@ them, so a crash or a storage failure between the row and the files never leaves
   transaction drops it. A request that dies in between leaves only the guard, which the sweeper clears an hour later.
   A space template's files do the same; the Firebase import does not need it (its space is new, and deleting a failed
   one queues the whole space).
-- **The sweeper** runs at start, then every hour (the background job `storage-sweep`), and a delete kicks it right after its commit,
+- **The sweeper** runs every hour (the background job `storage-sweep`), and a delete kicks it right after its commit,
   so files normally go at once. It takes one due entry at a time (`FOR UPDATE SKIP LOCKED`: several instances never
   take the same one), deletes the prefix only when nothing owns it any more (no asset row, or no space row; otherwise
   the entry just goes), and on a storage failure keeps the entry with its error, retried after 1 min, 5 min, 30 min,

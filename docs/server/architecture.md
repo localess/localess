@@ -169,16 +169,17 @@ stays technical (database connection, storage drivers, events, HTTP plumbing) an
   }
   ```
 
-  It runs at every start and then every hour, on every install without a setting, and **on one instance at a time**. The service does
-  the rest: the lock, the errors, the shutdown. A long run checks `signal.aborted` between two pieces of work and stops.
-- **The lock** is the job's row in `background_jobs`, a lease: an instance claims it with one statement (only one can win),
-  moves `locked_until` 2 minutes ahead every 30 seconds while it works, and clears it at the end. An instance that crashed
-  stops extending, so the job is free after 2 minutes; whoever was refused asks again then. One that hung and lost its lease
-  gets its `signal` aborted.
-- **The row tells how it went:** `last_started_at`, `last_finished_at`, `last_error`. Started after it finished and not locked: that
-  run was cut off.
-- **Between the end of a lease and the abort two runs can overlap** for a moment (a frozen container that wakes up), so a run must do no
-  harm then: delete what is older than, lock each row it takes, or write the same result twice.
+  It runs once an hour on every install, without a setting, and **on one instance**, however many there are. The service does the
+  rest: the time, the claim, the errors, the shutdown. A long run checks `signal.aborted` between two pieces of work and stops.
+- **The first one gets it.** The job's row in `background_jobs` holds `next_run_at`. Every instance waits for that moment; the
+  first one there moves it an hour ahead, in one statement, and runs the job. The others find the new time and wait for it. A
+  server that starts runs only what is due.
+- **A run that takes long** moves `next_run_at` an hour from now every 10 minutes, so no other starts beside it. One that crashed
+  doesn't: the job simply runs again when its hour is over.
+- **The row tells how it went:** `last_started_at`, `last_finished_at`, `last_error`. Started after it finished: it runs, or was cut
+  off.
+- **A container frozen for over an hour in the middle of a run** may wake up beside the next one (its `signal` is aborted then), so a
+  run must do no harm in that moment: delete what is older than, lock each row it takes, or write the same result twice.
 
 | Job | What it does |
 |---|---|

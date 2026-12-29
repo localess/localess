@@ -397,15 +397,15 @@ export const storageDeletions = pgTable(
 
 /**
  * The jobs the server starts by itself, a row each, written at the first run (shared/services/background-job.service.ts).
- * A lease, so a job runs on one instance at a time; one that crashed frees it by not extending `locked_until`.
+ * An instance claims a run by moving `next_run_at` an hour ahead: the first one gets it, the others wait for the new time.
  */
 export const backgroundJobs = pgTable('background_jobs', {
   name: text('name').primaryKey(),
-  // The running instance (an id it makes at start); null: not running.
-  lockedBy: uuid('locked_by'),
-  lockedUntil: timestamp('locked_until', { withTimezone: true }),
-  // Started after it finished, and no longer locked: that run was cut off.
-  lastStartedAt: timestamp('last_started_at', { withTimezone: true }),
+  nextRunAt: timestamp('next_run_at', { withTimezone: true }).notNull(),
+  // The instance that took the last run (an id it makes at start).
+  claimedBy: uuid('claimed_by').notNull(),
+  // Later than `last_finished_at`: running, or cut off.
+  lastStartedAt: timestamp('last_started_at', { withTimezone: true }).notNull(),
   lastFinishedAt: timestamp('last_finished_at', { withTimezone: true }),
   // Of the last run that ended; null when it went well.
   lastError: text('last_error'),

@@ -1,42 +1,39 @@
 import { BeforeApplicationShutdown, Injectable, Logger, OnApplicationBootstrap, OnApplicationShutdown } from '@nestjs/common';
-import { Interval } from '@nestjs/schedule';
 
 import { newUuid } from '../../infra/database/id.js';
 import { BackgroundJobRepository } from '../repositories/background-job.repository.js';
 import { errorMessage } from '../utils/error-message.js';
 
-const HOUR = 60 * 60 * 1000;
-const HEARTBEAT_MS = 30_000;
-/** An instance that crashed or lost the database keeps a job for this long, four missed heartbeats. */
-const LEASE_MS = 4 * HEARTBEAT_MS;
+const MINUTE = 60 * 1000;
 
 export interface BackgroundJob {
   /** Its row in `background_jobs`. Renamed, it is another job. */
   name: string;
   /**
-   * One run. It stops soon after `signal` aborts: the server is stopping, or another instance has taken the job over. What
-   * it throws is logged and stored as the job's last error; the next run comes all the same.
+   * One run. It stops soon after `signal` aborts: the server is stopping, or another instance has claimed a run. What it
+   * throws is logged and stored as the job's last error; the next run comes all the same.
    */
   run(signal: AbortSignal): Promise<unknown>;
 }
 
 /**
- * The jobs the server starts by itself (docs/server/architecture.md#background-jobs): each runs at start, then every hour,
- * on one instance at a time over all that share the database. An instance claims the job's row in `background_jobs`
- * for a short lease and extends it while the job runs; a crashed one stops extending, so another takes over.
+ * The jobs the server starts by itself (docs/server/architecture.md#background-jobs), each once an hour over all instances
+ * that share the database. `background_jobs.next_run_at` says when a job is due. Every instance waits for that moment; the
+ * first one there claims the run by moving `next_run_at` an hour ahead, and the others wait for the new time.
  */
 @Injectable()
 export class BackgroundJobService implements OnApplicationBootstrap, BeforeApplicationShutdown, OnApplicationShutdown {
   private readonly logger = new Logger(BackgroundJobService.name);
-  /** New at every start: a restarted server doesn't take the lease of its former self for its own. */
+  /** New at every start. */
   private readonly instance = newUuid();
   private readonly jobs = new Map<string, BackgroundJob>();
   private readonly running = new Map<string, Promise<void>>();
-  private readonly retries = new Map<string, NodeJS.Timeout>();
+  private readonly timers = new Map<string, NodeJS.Timeout>();
   private readonly stopping = new AbortController();
   /** Shorter in tests. */
-  heartbeatMs = HEARTBEAT_MS;
-  leaseMs = LEASE_MS;
+  everyMs = 60 * MINUTE;
+  /** A run that takes longer moves the next one on this often, so it never starts beside this one. */
+  postponeMs = 10 * MINUTE;
 
   constructor(private readonly backgroundJobRepository: BackgroundJobRepository) {}
 
@@ -47,25 +44,7 @@ export class BackgroundJobService implements OnApplicationBootstrap, BeforeAppli
   }
 
   onApplicationBootstrap(): void {
-    this.kickAll();
-  }
-
-  @Interval('background-jobs', HOUR)
-  hourly(): void {
-    this.kickAll();
-  }
-
-  /** Starts a run without waiting for it, unless this instance is on it already. */
-  kick(name: string): void {
-    const job = this.jobs.get(name);
-    if (!job) throw new Error(`No background job '${name}'`);
-    if (this.running.has(name) || this.stopping.signal.aborted) return;
-    clearTimeout(this.retries.get(name));
-    this.retries.delete(name);
-    const run = this.run(job)
-      .catch(error => this.logger.error(`Background job ${name}: ${errorMessage(error)}`))
-      .finally(() => this.running.delete(name));
-    this.running.set(name, run);
+    for (const job of this.jobs.values()) this.check(job);
   }
 
   /** Resolves when no job runs on this instance (tests, shutdown). */
@@ -76,32 +55,45 @@ export class BackgroundJobService implements OnApplicationBootstrap, BeforeAppli
   /** Told before HTTP closes, so a long job is already ending meanwhile. */
   beforeApplicationShutdown(): void {
     this.stopping.abort();
-    for (const timer of this.retries.values()) clearTimeout(timer);
+    for (const timer of this.timers.values()) clearTimeout(timer);
   }
 
   async onApplicationShutdown(): Promise<void> {
     await this.whenIdle();
   }
 
-  private kickAll(): void {
-    for (const name of this.jobs.keys()) this.kick(name);
+  /** Runs the job if it is due and no other instance was first, then waits for its next time. */
+  private check(job: BackgroundJob): void {
+    const checked = this.runIfDue(job)
+      .catch(error => {
+        this.logger.error(`Background job ${job.name}: ${errorMessage(error)}`);
+        return this.postponeMs;
+      })
+      .then(dueIn => {
+        this.running.delete(job.name);
+        if (this.stopping.signal.aborted) return;
+        // A second at least: a timer may fire a moment before the database's clock is there.
+        this.timers.set(job.name, setTimeout(() => this.check(job), Math.max(dueIn, 1000)).unref());
+      });
+    this.running.set(job.name, checked);
+  }
+
+  /** How long until the job is due again. */
+  private async runIfDue(job: BackgroundJob): Promise<number> {
+    if (await this.backgroundJobRepository.claim(job.name, this.instance, this.everyMs)) await this.run(job);
+    return this.backgroundJobRepository.findDueIn(job.name);
   }
 
   private async run(job: BackgroundJob): Promise<void> {
-    if (!(await this.backgroundJobRepository.claim(job.name, this.instance, this.leaseMs))) {
-      this.retryLater(job.name);
-      return;
-    }
     const lost = new AbortController();
-    const heartbeat = setInterval(() => {
-      this.backgroundJobRepository.extend(job.name, this.instance, this.leaseMs).then(
-        held => {
-          if (!held) lost.abort();
+    const postpone = setInterval(() => {
+      this.backgroundJobRepository.postpone(job.name, this.instance, this.everyMs).then(
+        claimed => {
+          if (!claimed) lost.abort();
         },
-        // The database is away for a moment, or for so long that the next heartbeat finds the job taken over.
-        error => this.logger.warn(`Background job ${job.name}: the heartbeat failed: ${errorMessage(error)}`),
+        error => this.logger.warn(`Background job ${job.name}: the next run could not be moved: ${errorMessage(error)}`),
       );
-    }, this.heartbeatMs);
+    }, this.postponeMs);
     let failure: string | null = null;
     try {
       await job.run(AbortSignal.any([this.stopping.signal, lost.signal]));
@@ -109,17 +101,8 @@ export class BackgroundJobService implements OnApplicationBootstrap, BeforeAppli
       failure = errorMessage(error);
       this.logger.error(`Background job ${job.name} failed: ${failure}`);
     } finally {
-      clearInterval(heartbeat);
+      clearInterval(postpone);
     }
-    await this.backgroundJobRepository.release(job.name, this.instance, failure);
-  }
-
-  /**
-   * Another run holds the job. It may be one that crashed, so this one asks again once that lease would be over: an instance
-   * that runs for less than an hour at a time (started on request) must not miss every run.
-   */
-  private retryLater(name: string): void {
-    if (this.stopping.signal.aborted) return;
-    this.retries.set(name, setTimeout(() => this.kick(name), this.leaseMs).unref());
+    await this.backgroundJobRepository.finish(job.name, this.instance, failure);
   }
 }

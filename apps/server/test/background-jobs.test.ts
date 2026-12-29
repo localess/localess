@@ -4,9 +4,11 @@ import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest
 import { backgroundJobs } from '../src/infra/database/schema.js';
 import { BackgroundJobRepository } from '../src/shared/repositories/background-job.repository.js';
 import { type BackgroundJob, BackgroundJobService } from '../src/shared/services/background-job.service.js';
-import { createTestApp, type TestApp } from './test-app.js';
+import { createSecondInstance, createTestApp, type TestApp } from './test-app.js';
 
-/** The jobs the server starts by itself run on one instance at a time (`background_jobs`). */
+const HOUR = 60 * 60 * 1000;
+
+/** The jobs the server starts by itself run once an hour over all instances (`background_jobs`). */
 describe('background jobs', () => {
   let t: TestApp;
   const instances: BackgroundJobService[] = [];
@@ -28,7 +30,7 @@ describe('background jobs', () => {
 
   afterAll(() => t?.close());
 
-  /** Another server on the same database, with this one job. */
+  /** Another server on the same database, with this one job; started by `onApplicationBootstrap()`. */
   function instance(name: string, run: BackgroundJob['run']): BackgroundJobService {
     const service = new BackgroundJobService(t.app.get(BackgroundJobRepository));
     service.register({ name, run });
@@ -37,6 +39,12 @@ describe('background jobs', () => {
   }
 
   const row = async (name: string) => (await t.db.select().from(backgroundJobs).where(eq(backgroundJobs.name, name)))[0];
+  /** Its hour is over. */
+  const makeDue = (name: string) =>
+    t.db
+      .update(backgroundJobs)
+      .set({ nextRunAt: sql`now()` })
+      .where(eq(backgroundJobs.name, name));
 
   /** A run that lasts until `end()`; `started` resolves once it is going. */
   function held() {
@@ -54,109 +62,121 @@ describe('background jobs', () => {
     return { run, started, end, signals };
   }
 
-  it('every job of the server ran at its start and is free again', async () => {
-    const rows = await t.db.select().from(backgroundJobs).orderBy(backgroundJobs.name);
-    expect(rows.map(it => it.name)).toEqual(['asset-metadata-refresh', 'auth-cleanup', 'storage-sweep', 'webhook-log-cleanup']);
-    for (const it of rows) {
-      expect(it).toMatchObject({ lockedBy: null, lockedUntil: null, lastError: null });
-      expect(it.lastFinishedAt!.getTime()).toBeGreaterThanOrEqual(it.lastStartedAt!.getTime());
+  it('every job of the server ran at its first start, and is due again in an hour: another server leaves them', async () => {
+    const jobs = () => t.db.select().from(backgroundJobs).orderBy(backgroundJobs.name);
+    const before = await jobs();
+    expect(before.map(it => it.name)).toEqual(['asset-metadata-refresh', 'auth-cleanup', 'storage-sweep', 'webhook-log-cleanup']);
+    for (const it of before) {
+      expect(it.lastError).toBeNull();
+      expect(it.lastFinishedAt!.getTime()).toBeGreaterThanOrEqual(it.lastStartedAt.getTime());
+      expect(it.nextRunAt.getTime() - it.lastStartedAt.getTime()).toBe(HOUR);
     }
+
+    const other = await createSecondInstance(t);
+    await other.close();
+    expect(await jobs()).toEqual(before);
   });
 
-  it('ten instances starting at once: one runs the job, the others leave it', async () => {
-    const work = held();
-    const all = Array.from({ length: 10 }, () => instance('ten', work.run));
-    for (const it of all) it.onApplicationBootstrap();
-    await work.started;
-    // Nine were refused and are idle; the one at work holds the lease.
-    let idle = 0;
-    for (const it of all) void it.whenIdle().then(() => idle++);
-    await vi.waitFor(() => expect(idle).toBe(9));
-    expect(work.run).toHaveBeenCalledOnce();
-    expect(await row('ten')).toMatchObject({ lockedBy: expect.any(String), lastFinishedAt: null });
-
-    work.end();
-    await Promise.all(all.map(it => it.whenIdle()));
-    expect(await row('ten')).toMatchObject({ lockedBy: null, lockedUntil: null, lastFinishedAt: expect.any(Date) });
-  });
-
-  it('the next run comes after the first is over, on any instance', async () => {
+  it('ten instances starting at once: the first gets the job, the others wait for the next hour', async () => {
     const run = vi.fn(() => Promise.resolve());
-    const [a, b] = [instance('again', run), instance('again', run)];
-    a.kick('again');
-    await a.whenIdle();
-    b.hourly();
-    await b.whenIdle();
+    const all = Array.from({ length: 10 }, () => instance('ten', run));
+    for (const it of all) it.onApplicationBootstrap();
+    await Promise.all(all.map(it => it.whenIdle()));
+    expect(run).toHaveBeenCalledOnce();
+  });
+
+  it('when the job is due again, one of the waiting instances runs it', async () => {
+    const run = vi.fn(() => Promise.resolve());
+    const all = Array.from({ length: 5 }, () => instance('hourly', run));
+    for (const it of all) {
+      it.everyMs = 1200;
+      it.onApplicationBootstrap();
+    }
+    await Promise.all(all.map(it => it.whenIdle()));
+    expect(run).toHaveBeenCalledOnce();
+    await vi.waitFor(() => expect(run).toHaveBeenCalledTimes(2), { timeout: 3000 });
+    // Everyone's timer has gone off by now; the next hour is not there yet.
+    await new Promise(resolve => setTimeout(resolve, 300));
     expect(run).toHaveBeenCalledTimes(2);
   });
 
-  it('a long run keeps its lease', async () => {
-    const work = held();
-    const [a, b] = [instance('long', work.run), instance('long', work.run)];
-    Object.assign(a, { leaseMs: 300, heartbeatMs: 50 });
-    a.kick('long');
-    await work.started;
-    const first = (await row('long')).lockedUntil!;
-    await vi.waitFor(async () => expect((await row('long')).lockedUntil!.getTime()).toBeGreaterThan(first.getTime() + 300));
+  it('a server that starts after the hour is over runs the job, one that starts before does not', async () => {
+    const run = vi.fn(() => Promise.resolve());
+    const start = async () => {
+      const service = instance('restarted', run);
+      service.onApplicationBootstrap();
+      await service.whenIdle();
+    };
+    await start();
+    await start();
+    expect(run).toHaveBeenCalledOnce();
+    // The same after a crash: its run counts, the next one comes when it is due.
+    await makeDue('restarted');
+    await start();
+    expect(run).toHaveBeenCalledTimes(2);
+  });
 
-    b.kick('long');
+  it('a run longer than the hour moves the next one on, so no other starts beside it', async () => {
+    const work = held();
+    const a = instance('long', work.run);
+    Object.assign(a, { everyMs: 400, postponeMs: 50 });
+    a.onApplicationBootstrap();
+    await work.started;
+    const { lastStartedAt } = await row('long');
+    await vi.waitFor(async () => expect((await row('long')).nextRunAt.getTime() - lastStartedAt.getTime()).toBeGreaterThan(900), {
+      timeout: 3000,
+    });
+    const b = instance('long', work.run);
+    b.onApplicationBootstrap();
     await b.whenIdle();
     expect(work.run).toHaveBeenCalledOnce();
     expect(work.signals[0].aborted).toBe(false);
-    work.end();
-    await a.whenIdle();
   });
 
-  it('a crashed instance frees the job when its lease ends: the one refused before takes it over by itself', async () => {
-    // The row a server leaves that was killed in the middle of a run.
-    await t.app.get(BackgroundJobRepository).claim('crashed', '00000000-0000-7000-8000-0000000000ff', 250);
-    const run = vi.fn(() => Promise.resolve());
-    const b = instance('crashed', run);
-    b.leaseMs = 300;
-    b.onApplicationBootstrap();
-    await b.whenIdle();
-    expect(run).not.toHaveBeenCalled();
-    await vi.waitFor(() => expect(run).toHaveBeenCalledOnce(), { timeout: 3000 });
-  });
-
-  it('an instance that lost its lease is told to stop, and does not free the job of the one that took over', async () => {
+  it('an instance that hung while another claimed the next run is told to stop, and leaves the row to it', async () => {
     const work = held();
-    const a = instance('lost', work.run);
-    a.heartbeatMs = 30;
-    a.kick('lost');
+    const a = instance('hung', work.run);
+    a.postponeMs = 30;
+    a.onApplicationBootstrap();
     await work.started;
-    // It hung for longer than its lease, and another one started the job.
-    await t.db
-      .update(backgroundJobs)
-      .set({ lockedUntil: sql`now() - interval '1 second'` })
-      .where(eq(backgroundJobs.name, 'lost'));
     const other = '00000000-0000-7000-8000-0000000000fe';
-    await t.db
-      .update(backgroundJobs)
-      .set({ lockedBy: other, lockedUntil: sql`now() + interval '1 minute'` })
-      .where(eq(backgroundJobs.name, 'lost'));
+    await t.db.update(backgroundJobs).set({ claimedBy: other }).where(eq(backgroundJobs.name, 'hung'));
 
     await vi.waitFor(() => expect(work.signals[0].aborted).toBe(true));
     work.end();
     await a.whenIdle();
-    expect(await row('lost')).toMatchObject({ lockedBy: other, lastFinishedAt: null });
+    expect(await row('hung')).toMatchObject({ claimedBy: other, lastFinishedAt: null });
   });
 
-  it('a failed run says why, frees the job, and the next good one clears the error', async () => {
+  it('a failed run says why, and the next good one clears the error', async () => {
     const run = vi.fn<BackgroundJob['run']>().mockRejectedValueOnce(new Error('no space left on device')).mockResolvedValue(undefined);
     const a = instance('failing', run);
-    a.kick('failing');
+    a.onApplicationBootstrap();
     await a.whenIdle();
-    expect(await row('failing')).toMatchObject({ lockedBy: null, lastError: 'no space left on device', lastFinishedAt: expect.any(Date) });
-    a.kick('failing');
-    await a.whenIdle();
+    expect(await row('failing')).toMatchObject({ lastError: 'no space left on device', lastFinishedAt: expect.any(Date) });
+    await makeDue('failing');
+    const b = instance('failing', run);
+    b.onApplicationBootstrap();
+    await b.whenIdle();
+    expect(run).toHaveBeenCalledTimes(2);
     expect((await row('failing')).lastError).toBeNull();
+  });
+
+  it('a database that is away for a moment does not end the job for good', async () => {
+    const run = vi.fn(() => Promise.resolve());
+    const a = instance('away', run);
+    a.postponeMs = 50;
+    vi.spyOn(t.app.get(BackgroundJobRepository), 'claim').mockRejectedValueOnce(new Error('connection refused'));
+    a.onApplicationBootstrap();
+    await a.whenIdle();
+    expect(run).not.toHaveBeenCalled();
+    await vi.waitFor(() => expect(run).toHaveBeenCalledOnce(), { timeout: 3000 });
   });
 
   it('a stopping server tells its job, waits for it, and starts none', async () => {
     const work = held();
     const a = instance('stopping', work.run);
-    a.kick('stopping');
+    a.onApplicationBootstrap();
     await work.started;
     a.beforeApplicationShutdown();
     expect(work.signals[0].aborted).toBe(true);
@@ -166,10 +186,7 @@ describe('background jobs', () => {
     expect(stopped).toBe(false);
     work.end();
     await shutdown;
-    expect(await row('stopping')).toMatchObject({ lockedBy: null, lockedUntil: null });
-    a.kick('stopping');
-    await a.whenIdle();
-    expect(work.run).toHaveBeenCalledOnce();
+    expect((await row('stopping')).lastFinishedAt).not.toBeNull();
   });
 
   it('a name is registered once', () => {

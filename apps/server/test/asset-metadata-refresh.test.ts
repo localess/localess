@@ -9,12 +9,11 @@ import { assets } from '../src/infra/database/schema.js';
 import { EventService } from '../src/infra/events/event.service.js';
 import { STORAGE_DRIVER, type StorageDriver } from '../src/infra/storage/storage.driver.js';
 import { AssetMetadataRepository } from '../src/modules/assets/repositories/asset-metadata.repository.js';
+import { AssetMetadataRefreshService } from '../src/modules/assets/services/asset-metadata-refresh.service.js';
 import { ASSET_METADATA_VERSION, AssetMetadataService } from '../src/shared/services/asset-metadata.service.js';
-import { BackgroundJobService } from '../src/shared/services/background-job.service.js';
 import { SPACE_A, SPACE_B } from './ids.js';
 import { createSecondInstance, createTestApp, insertSpace, type TestApp } from './test-app.js';
 
-const JOB = 'asset-metadata-refresh';
 const en = { id: 'en', name: 'English' };
 /** What an older extraction could have left. */
 const known = { type: 'image', format: 'jpg', width: 640, height: 480 };
@@ -23,12 +22,12 @@ const UPDATED = new Date('2026-01-02T03:04:05Z');
 describe('asset metadata read again after its extraction changed', () => {
   let t: TestApp;
   let storage: StorageDriver;
-  let jobs: BackgroundJobService;
+  let refresh: AssetMetadataRefreshService;
 
   beforeAll(async () => {
     t = await createTestApp();
     storage = t.app.get<StorageDriver>(STORAGE_DRIVER);
-    jobs = t.app.get(BackgroundJobService);
+    refresh = t.app.get(AssetMetadataRefreshService);
     for (const id of [SPACE_A, SPACE_B]) await insertSpace(t.db, { id, name: id, locales: [en], defaultLocale: en });
   });
 
@@ -54,10 +53,7 @@ describe('asset metadata read again after its extraction changed', () => {
 
   const row = async (id: string) => (await t.db.select().from(assets).where(eq(assets.id, id)))[0];
 
-  async function run(): Promise<void> {
-    jobs.kick(JOB);
-    await jobs.whenIdle();
-  }
+  const run = (service = refresh) => service.refresh(new AbortController().signal);
 
   it('reads outdated images and videos of every space, and nothing else about them changes', async () => {
     const photo = await file('photo.jpg', 'image/jpeg', await sample('photo-turned.jpg'), { metadata: known, metadataVersion: 0 });
@@ -171,7 +167,6 @@ describe('asset metadata read again after its extraction changed', () => {
   it('two servers at once: the second one stops while the first works, and each file is read once', async () => {
     const other = await createSecondInstance(t);
     try {
-      const otherJobs = other.get(BackgroundJobService);
       const ids: string[] = [];
       for (let i = 0; i < 5; i++) ids.push(await file(`p${i}.png`, 'image/png', await sample('transparent.png')));
 
@@ -188,28 +183,19 @@ describe('asset metadata read again after its extraction changed', () => {
       });
       const there = vi.spyOn(other.get(AssetMetadataService), 'extract');
 
-      jobs.kick(JOB);
+      const first = run();
       await started;
-      otherJobs.kick(JOB);
-      await otherJobs.whenIdle();
+      await run(other.get(AssetMetadataRefreshService));
       expect(there).not.toHaveBeenCalled();
 
       // Both run on from here, whichever gets each file.
       goOn();
-      otherJobs.kick(JOB);
-      await Promise.all([jobs.whenIdle(), otherJobs.whenIdle()]);
+      await Promise.all([first, run(other.get(AssetMetadataRefreshService))]);
       const read = [...here.mock.calls, ...there.mock.calls].map(([key]) => key.split('/')[3]);
       expect(read.sort()).toEqual([...ids].sort());
       for (const id of ids) expect((await row(id)).metadataVersion).toBe(ASSET_METADATA_VERSION);
     } finally {
       await other.close();
     }
-  });
-
-  it('starts by itself with the server', async () => {
-    const next = vi.spyOn(t.app.get(AssetMetadataRepository), 'next');
-    jobs.onApplicationBootstrap();
-    await jobs.whenIdle();
-    expect(next).toHaveBeenCalled();
   });
 });

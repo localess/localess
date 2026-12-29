@@ -8,12 +8,12 @@ WHERE "kind" NOT IN ('asset_regen_metadata', 'translation_translate')
 ON CONFLICT ("prefix") DO NOTHING;--> statement-breakpoint
 DROP TABLE "task_logs" CASCADE;--> statement-breakpoint
 DROP TABLE "tasks" CASCADE;--> statement-breakpoint
--- What the server does by itself: one row per job, so it runs on one instance at a time.
+-- What the server does by itself: one row per job, with the time of its next run. The first instance there claims it.
 CREATE TABLE "background_jobs" (
 	"name" text PRIMARY KEY NOT NULL,
-	"locked_by" uuid,
-	"locked_until" timestamp with time zone,
-	"last_started_at" timestamp with time zone,
+	"next_run_at" timestamp with time zone NOT NULL,
+	"claimed_by" uuid NOT NULL,
+	"last_started_at" timestamp with time zone NOT NULL,
 	"last_finished_at" timestamp with time zone,
 	"last_error" text
 );--> statement-breakpoint

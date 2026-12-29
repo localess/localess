@@ -42,7 +42,7 @@ The database is billed all the time in either mode, unless its provider can paus
 - **Uptime monitors** that call it.
 
 **What stops with it:** an import from Firebase runs in the background. Keep its dialog open until it is done (the tab may
-be hidden); one cut off by a stop is marked as failed and has to be started again. The hourly clean-ups also run at each start, so they need no
+be hidden); one cut off by a stop is marked as failed and has to be started again. A clean-up that is due runs at the next start, so they need no
 running container.
 
 **Which one:** on request for test installations and small teams; always running when sites read content without a CDN in

@@ -220,7 +220,7 @@ spaces                            default_locale_id
     webhook_logs
   firebase_imports  (id)                    one run per imported space
 storage_deletions (prefix)        stored files waiting to be deleted, no foreign keys
-background_jobs (name)            the jobs the server starts by itself: who runs each now, how it last went
+background_jobs (name)            the jobs the server starts by itself: when each runs next, how it last went
 ```
 
 Storage (a folder, or the bucket of `LOCALESS_STORAGE_URL`) holds only binaries, under the same names in both:
