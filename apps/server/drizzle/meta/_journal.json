@@ -19,15 +19,8 @@
     {
       "idx": 2,
       "version": "7",
-      "when": 1798478559954,
-      "tag": "0002_space_members",
-      "breakpoints": true
-    },
-    {
-      "idx": 3,
-      "version": "7",
       "when": 1798485773958,
-      "tag": "0003_token_creators",
+      "tag": "0002_space_permissions",
       "breakpoints": true
     }
   ]
