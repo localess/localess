@@ -9,6 +9,54 @@ import { WhatsNewRelease } from './whats-new.model';
  */
 export const WHATS_NEW: WhatsNewRelease[] = [
   {
+    version: '5.3.0',
+    date: '2026-12-30',
+    description: 'Importing, exporting and translating texts now happen right in the dialog, and your website shows every change at once.',
+    items: [
+      {
+        label: 'new',
+        title: 'Import and export translations as JSON',
+        description:
+          'Export one language as a JSON file, with the keys that still need a text if you like. Import shows what will change before anything is saved. For files over 5 MB, use the CLI.',
+      },
+      {
+        label: 'improved',
+        title: 'Translate Locale',
+        description:
+          'You see the progress while it runs, and you can cancel it. What is already translated stays saved. Keep the tab open until it is done.',
+      },
+      {
+        label: 'new',
+        title: 'A warning for changed placeholders',
+        description:
+          'When a translation has other placeholders than the original, such as {{name}}, you see it while you type, when you import, and after Translate Locale.',
+      },
+      {
+        label: 'fixed',
+        title: 'Pages show changes at once',
+        description:
+          'When you publish a page, move it or change an image, the pages that use it on your website now show the change too, usually within a minute.',
+      },
+      {
+        label: 'new',
+        title: 'Send a webhook again',
+        description: 'After you fix the receiver of a webhook, send a past event again from the log of the webhook.',
+      },
+      {
+        label: 'improved',
+        title: 'Easier editing',
+        description:
+          'A click on an error takes you to its field, menus stay open while others work in the same list, files and folders can have names of 1 to 250 characters, and grey text is easier to read.',
+      },
+      {
+        label: 'improved',
+        title: 'Fewer things to look after',
+        description:
+          'The Tasks page, the zip exports and imports, and Regenerate Metadata are gone. To copy schemas to another space, use the CLI.',
+      },
+    ],
+  },
+  {
     version: '5.2.0',
     date: '2026-12-29',
     description:

@@ -96,14 +96,14 @@ release into an empty directory (no clone needed):
 
 ```bash
 mkdir localess && cd localess
-curl -fsSLO https://raw.githubusercontent.com/localess/localess/v5.2.0/docker-compose.yml
+curl -fsSLO https://raw.githubusercontent.com/localess/localess/v5.3.0/docker-compose.yml
 ```
 
 It defines two services:
 
 | Service | Image | State | Notes |
 |---------|-------|-------|-------|
-| `localess` | `ghcr.io/localess/localess:5.2.0` | volume `localess-data` → `/data` (files) | Port `3000:3000`; `DATABASE_URL=postgres://localess:localess@postgres:5432/localess` |
+| `localess` | `ghcr.io/localess/localess:5.3.0` | volume `localess-data` → `/data` (files) | Port `3000:3000`; `DATABASE_URL=postgres://localess:localess@postgres:5432/localess` |
 | `postgres` | `postgres:18` | its own volume | The database |
 
 `localess` waits for Postgres to report healthy, and both restart `unless-stopped`. The Postgres port
@@ -149,7 +149,7 @@ docker run -d --name localess \
   -p 3000:3000 \
   -v localess-data:/data \
   -e LOCALESS_PUBLIC_URL=https://cms.example.com \
-  ghcr.io/localess/localess:5.2.0
+  ghcr.io/localess/localess:5.3.0
 docker logs localess                         # the first admin's email and generated password
 ```
 
