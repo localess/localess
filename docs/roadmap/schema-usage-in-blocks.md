@@ -1,8 +1,8 @@
-# A node schema's blocks in documents (usage done, warning TODO)
+# A node schema's blocks in documents (done)
 
-> Status: part 1 done (2026-12, for 5.4.0): the blocks count as usage. Part 2, the warning when a field stops allowing a
-> node, to do. Related: [Schemas](../features/spaces/schemas.md) · [Contents](../features/spaces/contents.md) ·
-> [Database structure](database-structure.md#schemas)
+> Status: done (2026-12, for 5.4.0): the blocks count as usage (part 1), and the schema editor warns before a change takes
+> content off the site (part 2). The CLI's push does not warn yet. Related: [Schemas](../features/spaces/schemas.md) ·
+> [Contents](../features/spaces/contents.md) · [Database structure](database-structure.md#schemas)
 
 ## The problem
 
@@ -30,10 +30,30 @@ refused (409), and the two dialogs list the documents.
 So whatever counts can be removed in the editor, and nobody gets stuck. Only the app renames and deletes schemas: the
 CLI's push creates and updates, and is not concerned.
 
-## Part 2: say it when a field stops allowing a node (to do)
+## Part 2: a warning before content leaves the site (done)
 
-Step 1 is where content leaves the site. On the save of a schema that takes a node off a list, or drops a block field,
-say how many documents hold its blocks there, and which, before saving: a warning, not a refusal (it is often on
-purpose). To decide: whether the CLI's push reports it too.
+Step 1 is where content leaves the site. Before the schema editor saves, it asks the server what the new fields take out of
+the documents (`POST …/schemas/:id/losses`, body `{ fields }`, developers and up, changes nothing). Nothing: it saves, as
+before. Something: a dialog lists each loss with its documents (how many, the first five by path). **Cancel** keeps the
+unsaved change in the editor, **Save Anyway** saves it. A warning, never a refusal: it is often on purpose.
 
-Not planned: removing the blocks from every document at once.
+| The change (`fieldLosses()`, stored fields against new ones) | Counts the documents that serve (`lossesIn()`) |
+|---|---|
+| `field-removed`: a field is deleted or renamed (a new name starts empty), of any kind | a value or a block in it, in any locale |
+| `schema-unlisted`: a `schema` / `schemas` field no longer allows a node | a block of that node **in that field**; one in another field that still allows it does not count |
+| `kind-changed`: a field changes between a value, a block and a list of blocks | a value or a block in it |
+
+- Only what is **served today** counts, at any depth (`isListedBlock`, `servedValue` in `packages/shared/src/content.ts`):
+  an empty text or list, a link without a target, or a block the field did not allow before is no loss.
+- Drafts are read, not published snapshots: a document never published counts too.
+- The comparison is with the schema **as stored**, so a field a colleague added since the editor was opened counts too.
+- The documents are read as for the usage: the ones naming the schema, 100 at a time, and none when no field is lost.
+- When the count fails, the dialog says so and still offers Save Anyway; it only opens if the editor sees a loss itself.
+
+Not covered, all smaller: turning **Translatable** off (the other locales' values are no longer served), one kind of value
+changed to another (a text to a number: the old value is still served as it is), and an enum's deleted values (the
+editor flags those as [stale values](../features/spaces/contents.md)).
+
+To do: the CLI's `schema push` does not report it yet, see
+[Management API](management-api.md#say-what-a-schema-push-takes-off-the-site-todo). Not planned: removing the blocks from
+every document at once.

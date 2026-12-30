@@ -23,6 +23,7 @@ export * from './models/unsplash.model.js';
 export * from './models/user.model.js';
 export * from './models/webhook.model.js';
 export * from './roles.js';
+export * from './schema-loss.js';
 export * from './search-text.js';
 
 // The types of the App API requests, inferred from their schemas in '@localess/shared/zod' (one definition for the
@@ -41,7 +42,7 @@ export type {
 } from './models/content.zod.js';
 export type { FirebaseImportConnection, FirebaseImportStart } from './models/firebase-import.zod.js';
 export type { IntegrationEnabledUpdate, IntegrationSave, IntegrationTest, TranslatePrimaryUpdate } from './models/integration.zod.js';
-export type { SchemaCreate, SchemaRename, SchemaTypeFilter, SchemaUpdate } from './models/schema.zod.js';
+export type { SchemaCreate, SchemaLossCheck, SchemaRename, SchemaTypeFilter, SchemaUpdate } from './models/schema.zod.js';
 export type {
   SpaceCreate,
   SpaceDefaultLocaleUpdate,

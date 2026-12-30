@@ -1,4 +1,13 @@
-import { isSchemaInUse, type Schema, type SchemaExport, type SchemaField, SchemaType, type SchemaUsage } from '@localess/shared';
+import {
+  fieldLosses,
+  isSchemaInUse,
+  type Schema,
+  type SchemaExport,
+  type SchemaField,
+  type SchemaLoss,
+  SchemaType,
+  type SchemaUsage,
+} from '@localess/shared';
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 
 import type { SchemaEntity } from '../../../shared/entities/schema.entity.js';
@@ -50,6 +59,16 @@ export class SchemaService {
   /** What uses the schema by name: while anything does, it can be neither renamed nor deleted. */
   async findUsage(spaceId: string, schemaId: string): Promise<SchemaUsage> {
     return this.schemaRepository.findUsage(spaceId, (await this.requireSchema(spaceId, schemaId)).name);
+  }
+
+  /**
+   * What the website loses once `fields` are saved: compared with the fields as stored, a colleague's change since the
+   * editor read them included. For the editor to say before it saves; the update itself takes any valid fields.
+   */
+  async findLosses(spaceId: string, schemaId: string, fields: SchemaField[]): Promise<SchemaLoss[]> {
+    const schema = await this.requireSchema(spaceId, schemaId);
+    const losses = schema.type === SchemaType.ENUM ? [] : fieldLosses(schema.fields ?? [], fields);
+    return losses.length ? this.schemaRepository.findLosses(spaceId, schema.name, losses) : [];
   }
 
   /** Refused (409) when the name is taken, or takes the type name of another schema (`schemaTypeName`). */

@@ -7,6 +7,7 @@ import { NotificationService } from '@core/services/notification.service';
 import { PlatformService } from '@core/services/platform.service';
 import { SchemaService } from '@core/services/schema.service';
 import { SpaceStore } from '@core/stores/space.store';
+import { HlmDialogService } from '@spartan-ng/helm/dialog';
 import { BehaviorSubject, filter, NEVER, Observable, of, Subject, throwError } from 'rxjs';
 import { vi } from 'vitest';
 
@@ -39,6 +40,9 @@ describe('EditCompComponent', () => {
     const schemas = signal(allSchemas);
     const findOne = vi.fn().mockReturnValue(entity$ ?? of(entity));
     const update = vi.fn().mockReturnValue(of(entity));
+    const findLosses = vi.fn().mockReturnValue(of([]));
+    const answer = new Subject<true | undefined>();
+    const open = vi.fn().mockReturnValue({ closed$: answer });
     const success = vi.fn();
     const error = vi.fn();
     const navigate = vi.fn();
@@ -46,18 +50,19 @@ describe('EditCompComponent', () => {
     TestBed.overrideComponent(EditCompComponent, { set: { template: '<div></div>' } });
     TestBed.configureTestingModule({
       providers: [
-        { provide: SchemaService, useValue: { findOne, update } },
+        { provide: SchemaService, useValue: { findOne, update, findLosses } },
         { provide: SpaceStore, useValue: { schemas, schemasLoaded: signal(true) } },
         { provide: NotificationService, useValue: { success, error } },
         { provide: PlatformService, useValue: { isActionSave: vi.fn().mockReturnValue(isActionSave) } },
         { provide: Router, useValue: { navigate } },
+        { provide: HlmDialogService, useValue: { open } },
       ],
     });
     const fixture = TestBed.createComponent(EditCompComponent);
     fixture.componentRef.setInput('spaceId', 'space-1');
     fixture.componentRef.setInput('schemaId', 'root1');
     fixture.detectChanges();
-    return { component: fixture.componentInstance, update, findOne, schemas, success, error, navigate };
+    return { fixture, component: fixture.componentInstance, findLosses, open, answer, update, findOne, schemas, success, error, navigate };
   }
 
   it('loads the schema and populates the form on init', () => {
@@ -353,6 +358,130 @@ describe('EditCompComponent', () => {
     expect(component.isSaveLoading()).toBe(true);
     await vi.advanceTimersByTimeAsync(1000);
     expect(component.isSaveLoading()).toBe(false);
+  });
+
+  describe('save() when the website would lose content', () => {
+    const title = { name: 'title', kind: SchemaFieldKind.TEXT, displayName: 'Title' };
+    const body = { name: 'body', kind: SchemaFieldKind.SCHEMAS, displayName: 'Body', schemas: ['banner'] };
+    const documents = { count: 1, first: [{ name: 'Home', fullSlug: 'home' }] };
+    const banner = rootSchema({ id: 'b', name: 'banner', type: SchemaType.NODE, displayName: 'Banner' });
+
+    /** The editor of a schema with both fields, `title` deleted and `banner` taken off `body`. */
+    function edited() {
+      const it = setup(rootSchema({ fields: [title, body] as never }), [banner], true);
+      it.component.removeComponent(new MouseEvent('click'), 0);
+      it.component.fieldControlAt(0, 'schemas')?.setValue([]);
+      return it;
+    }
+
+    it('asks the server with the new fields, and saves without a question when nothing is lost', () => {
+      const { component, findLosses, open, update } = edited();
+
+      component.save();
+
+      expect(findLosses).toHaveBeenCalledWith('space-1', 'root1', [expect.objectContaining({ name: 'body', schemas: [] })]);
+      expect(open).not.toHaveBeenCalled();
+      expect(update).toHaveBeenCalledTimes(1);
+    });
+
+    it('asks by display names, and saves what was checked once confirmed', () => {
+      const { component, findLosses, open, answer, update } = edited();
+      findLosses.mockReturnValue(
+        of([
+          { reason: 'field-removed', field: 'title', documents },
+          { reason: 'schema-unlisted', field: 'body', schema: 'banner', documents },
+        ]),
+      );
+
+      component.save();
+
+      expect(open.mock.calls[0][1].context).toEqual({
+        items: [
+          { label: 'Deleted or renamed field Title', documents },
+          { label: 'Banner, in the field Body', documents },
+        ],
+      });
+      expect(update).not.toHaveBeenCalled();
+      expect(component.isSaveLoading()).toBe(true);
+
+      answer.next(true);
+
+      expect(update.mock.calls[0][2].fields).toEqual(findLosses.mock.calls[0][2]);
+    });
+
+    it('keeps the unsaved changes when cancelled, and Save asks again', () => {
+      const { component, findLosses, open, answer, update } = edited();
+      findLosses.mockReturnValue(of([{ reason: 'field-removed', field: 'title', documents }]));
+
+      component.save();
+      answer.next(undefined);
+
+      expect(update).not.toHaveBeenCalled();
+      expect(component.isFormDirty).toBe(true);
+      expect(component.fields.length).toBe(1);
+      expect(component.isSaveLoading()).toBe(false);
+      component.save();
+      expect(open).toHaveBeenCalledTimes(2);
+    });
+
+    it('Ctrl+S opens no second question while one is open', () => {
+      const { component, findLosses, open } = edited();
+      findLosses.mockReturnValue(of([{ reason: 'field-removed', field: 'title', documents }]));
+      const event = { preventDefault: vi.fn() } as unknown as KeyboardEvent;
+
+      component.captureKeyboard(event);
+      component.captureKeyboard(event);
+
+      expect(findLosses).toHaveBeenCalledTimes(1);
+      expect(open).toHaveBeenCalledTimes(1);
+    });
+
+    it('asks, uncounted, when the server can not say and the editor sees a loss itself', () => {
+      const { component, findLosses, open, answer, update } = edited();
+      findLosses.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 500 })));
+
+      component.save();
+
+      expect(open.mock.calls[0][1].context.items).toEqual([
+        { label: 'Deleted or renamed field Title', documents: undefined },
+        { label: 'Banner, in the field Body', documents: undefined },
+      ]);
+      answer.next(true);
+      expect(update).toHaveBeenCalledTimes(1);
+    });
+
+    it('saves without a question when the server can not say and no field changed', () => {
+      const { component, findLosses, open, update } = setup(rootSchema({ fields: [title] as never }));
+      findLosses.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 500 })));
+
+      component.save();
+
+      expect(open).not.toHaveBeenCalled();
+      expect(update).toHaveBeenCalledTimes(1);
+    });
+
+    it('leaves fields the server refuses to the save, which says why', () => {
+      const { component, findLosses, open, update } = edited();
+      findLosses.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 400 })));
+
+      component.save();
+
+      expect(open).not.toHaveBeenCalled();
+      expect(update).toHaveBeenCalledTimes(1);
+    });
+
+    it('asks and saves nothing once the editor was left', () => {
+      const { fixture, component, findLosses, open, update } = edited();
+      const losses = new Subject<never[]>();
+      findLosses.mockReturnValue(losses);
+
+      component.save();
+      fixture.destroy();
+      losses.next([]);
+
+      expect(open).not.toHaveBeenCalled();
+      expect(update).not.toHaveBeenCalled();
+    });
   });
 
   it('back() navigates to the schemas list', () => {

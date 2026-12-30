@@ -1,8 +1,13 @@
 import {
+  type ContentData,
   holdsBlockOf,
   isSchemaInUse,
+  lossesIn,
+  type Schema,
   type SchemaField,
   SchemaFieldKind,
+  type SchemaFieldLoss,
+  type SchemaLoss,
   SchemaType,
   schemaTypeNameClash,
   type SchemaUsage,
@@ -29,12 +34,21 @@ export type SchemaColumns = Pick<
 >;
 export type NewSchema = { name: string } & SchemaColumns;
 
-/** Documents read at a time when looking for blocks: their whole data is loaded. */
-const BLOCK_SCAN_PAGE = 100;
+/** Documents read at a time when their data is walked: all of it is loaded. */
+const DOCUMENT_PAGE = 100;
 
 type PlacedDocument = { name: string; parentId: string | null; slug: string };
 
 type Change = { id: string; op: 'created' | 'updated' | 'deleted' };
+
+/** Paths are computed (content-tree.query.ts): the first five by path in byte order, as `collate "C"` sorted them. */
+function usageDocuments(documents: PlacedDocument[], folders: Map<string, string>): SchemaUsageDocuments {
+  const first = withPaths(documents, folders)
+    .sort((a, b) => (a.fullSlug < b.fullSlug ? -1 : a.fullSlug > b.fullSlug ? 1 : 0))
+    .slice(0, 5)
+    .map(it => ({ name: it.name, fullSlug: it.fullSlug }));
+  return { count: documents.length, first };
+}
 
 /** `fields` with every block reference to `from` (the schema itself) renamed to `to`. */
 function renameSelfReferences(fields: SchemaField[], from: string, to: string): SchemaField[] {
@@ -103,24 +117,48 @@ export class SchemaRepository {
       columns: { name: true, parentId: true, slug: true },
       where: and(eq(contents.spaceId, spaceId), eq(contents.schema, name)),
     });
+    const byName = await this.findAllByName(executor, spaceId);
+    const holders: PlacedDocument[] = [];
+    if (byName.get(name)?.type === SchemaType.NODE) {
+      for await (const { data, ...document } of this.documentsNaming(executor, spaceId, name)) {
+        if (holdsBlockOf(data, name, byName)) holders.push(document);
+      }
+    }
+    const folders = await folderPaths(executor, spaceId);
     return {
       fields: referring.flatMap(row =>
         (row.fields ?? []).filter(field => fieldRefersTo(field, name)).map(field => ({ schema: row.name, field: field.name })),
       ),
-      contents: await this.usageDocuments(executor, spaceId, documents),
-      blocks: await this.usageDocuments(executor, spaceId, await this.findBlockHolders(executor, spaceId, name)),
+      contents: usageDocuments(documents, folders),
+      blocks: usageDocuments(holders, folders),
     };
   }
 
+  /** Which of `losses` (`fieldLosses` of schema `name`) take something out of the space's drafts, and of which documents. */
+  async findLosses(spaceId: string, name: string, losses: SchemaFieldLoss[]): Promise<SchemaLoss[]> {
+    const byName = await this.findAllByName(this.db, spaceId);
+    const documents = new Map(losses.map(it => [it, [] as PlacedDocument[]]));
+    for await (const { data, ...document } of this.documentsNaming(this.db, spaceId, name)) {
+      for (const loss of lossesIn(data, name, losses, byName)) documents.get(loss)?.push(document);
+    }
+    const folders = await folderPaths(this.db, spaceId);
+    return [...documents].filter(([, held]) => held.length).map(([loss, held]) => ({ ...loss, documents: usageDocuments(held, folders) }));
+  }
+
+  private async findAllByName(executor: Database | Transaction, spaceId: string): Promise<Map<string, Schema>> {
+    return schemasByName(await executor.query.schemas.findMany({ where: eq(schemas.spaceId, spaceId) }));
+  }
+
   /**
-   * The documents whose draft holds a block of the NODE `name` where the editor shows it (`holdsBlockOf`). The database
-   * picks those with the name as a `_schema` (or the legacy `schema`) at any depth; their data is then walked, a page of
-   * documents at a time. Published snapshots don't count: the next publish builds them from the draft.
+   * The documents whose draft names schema `name` as a `_schema` (or the legacy `schema`) at any depth, the document's own
+   * included, with their data: for the caller to walk, since the name alone does not say where it is. Read a page at a
+   * time. Published snapshots don't matter: the next publish builds them from the draft.
    */
-  private async findBlockHolders(executor: Database | Transaction, spaceId: string, name: string): Promise<PlacedDocument[]> {
-    const byName = schemasByName(await executor.query.schemas.findMany({ where: eq(schemas.spaceId, spaceId) }));
-    if (byName.get(name)?.type !== SchemaType.NODE) return [];
-    const holders: PlacedDocument[] = [];
+  private async *documentsNaming(
+    executor: Database | Transaction,
+    spaceId: string,
+    name: string,
+  ): AsyncGenerator<PlacedDocument & { data: ContentData }> {
     let after: string | undefined;
     for (;;) {
       const page = await executor.query.contents.findMany({
@@ -132,26 +170,12 @@ export class SchemaRepository {
           sql`jsonb_path_exists(${contents.data}, 'lax $.** ? (@._schema == $name || @.schema == $name)', jsonb_build_object('name', ${name}::text))`,
         ),
         orderBy: [asc(contents.id)],
-        limit: BLOCK_SCAN_PAGE,
+        limit: DOCUMENT_PAGE,
       });
-      for (const { data, ...document } of page) if (data && holdsBlockOf(data, name, byName)) holders.push(document);
-      if (page.length < BLOCK_SCAN_PAGE) return holders;
+      for (const { data, ...document } of page) if (data) yield { ...document, data };
+      if (page.length < DOCUMENT_PAGE) return;
       after = page.at(-1)?.id;
     }
-  }
-
-  /** Paths are computed (content-tree.query.ts): the first five by path in byte order, as `collate "C"` sorted them. */
-  private async usageDocuments(
-    executor: Database | Transaction,
-    spaceId: string,
-    documents: PlacedDocument[],
-  ): Promise<SchemaUsageDocuments> {
-    if (!documents.length) return { count: 0, first: [] };
-    const first = withPaths(documents, await folderPaths(executor, spaceId))
-      .sort((a, b) => (a.fullSlug < b.fullSlug ? -1 : a.fullSlug > b.fullSlug ? 1 : 0))
-      .slice(0, 5)
-      .map(it => ({ name: it.name, fullSlug: it.fullSlug }));
-    return { count: documents.length, first };
   }
 
   /** Answers the new schema's id; 409 when the name, or its type name, is taken. */

@@ -28,6 +28,7 @@ apps/web/src/app/features/spaces/schemas/
   edit-enum/                         ← enum values editor (routed)
   add-dialog/                        ← create new schema
   edit-id-dialog/                    ← rename schema ID (its `name`)
+  loss-dialog/                       ← asks before a save that takes content off the website, used by edit-comp
   shared/
     edit-field/                      ← EditFieldComponent (`ll-schema-field-edit`), one field of a root/node schema, used by edit-comp
     edit-value/                      ← EditValueComponent (`ll-schema-value-edit`), one enum value, used by edit-enum
@@ -49,11 +50,18 @@ Displays all schemas in an `ll-table` (see [Table](../../components/table.md)), 
 - `openAddDialog()` — create a new schema (pick type: Root / Node / Enum)
 - `schemasInUse` — the schemas other schemas' fields use (a `schemas` list, an option `source`): their **Edit ID** and **Delete** are disabled, the row menu's tooltip naming those schemas ("Used by : …"). A schema only documents use (created with it, or holding its blocks) keeps both items; the dialogs below then say where it is used. Either way **a schema in use, a root schema with documents or a node whose blocks sit in documents included, can be neither renamed nor deleted**: the server refuses with a 409, and checks again under the row's lock
 - `openEditIdDialog(event, schema)` — takes the row-action `MouseEvent` (default prevented, propagation stopped so the row click doesn't fire); rename schema ID: changes the schema's `name` (shown as its ID), addressed by its UUID `id`. Before opening the dialog it reads `GET …/schemas/:schemaId/usage` (`{ fields, contents, blocks }`, see [Schemas](../../roadmap/database-structure.md#schemas)); while the schema is in use the dialog lists where (`describeSchemaUsage`, `shared/schema-usage.ts`) and Save stays disabled. A failed read opens the dialog without it; the server refuses a rename of a schema in use with a 409, whose message the error toast shows
-- `openDeleteDialog(event, schema)` — same `MouseEvent` handling; reads the usage first: in use → a `ConfirmationDialog` with `confirmable: false` (only Close) listing where; unused → the usual destructive confirmation. A 409 from the server shows its message in the error toast. `blocks` are the documents whose draft holds a block of a node where the editor shows it, so each one can be removed there; a warning when a field stops allowing a node is still to do ([roadmap](../../roadmap/schema-usage-in-blocks.md))
+- `openDeleteDialog(event, schema)` — same `MouseEvent` handling; reads the usage first: in use → a `ConfirmationDialog` with `confirmable: false` (only Close) listing where; unused → the usual destructive confirmation. A 409 from the server shows its message in the error toast. `blocks` are the documents whose draft holds a block of a node where the editor shows it, so each one can be removed there ([how they are counted](../../roadmap/schema-usage-in-blocks.md))
 
 ## EditCompComponent (routed)
 
 Full field editor for `root` and `node` schemas. Fields can be added, reordered, and configured. Protected by `isFormDirtyGuard`. Field names are unique (the new-field and name inputs refuse a taken one); the Preview Field select offers the fields of a previewable kind (`SCHEMA_PREVIEW_FIELD_KINDS`), and removing that field clears it; block pickers list node schemas, option sources enum schemas. The server checks the same rules on save (see [Schemas](../../roadmap/database-structure.md#schemas)) and a refusal (400/409) shows its reason in the error toast.
+
+**A save that takes content off the website asks first.** `save()` sends the new fields to `POST …/schemas/:schemaId/losses`
+(`SchemaService.findLosses`, changes nothing). When documents hold content in a field that was deleted, renamed or changed
+to or from blocks, or blocks of a node the field no longer allows, `LossDialogComponent` lists them ("Banner, in the field
+Body", 7 documents, the first five): Cancel keeps the unsaved change, Save Anyway saves it. When they can't be counted, the
+dialog says so. The content stays in the drafts; the site loses it at each document's next publish. What counts, and what does
+not: [roadmap](../../roadmap/schema-usage-in-blocks.md).
 
 Both editors read their schema live (`SchemaService.findOne`) and the space's other schemas from `SpaceStore.schemas()` (what a block picker or an option source offers); a change elsewhere keeps unsaved edits. Save sends `SchemaUpdate` built from the form (only the settings: the server refuses other keys) and shows the schema the server answers, unless the form changed while it saved.
 
@@ -117,7 +125,7 @@ discriminators map it to the component.
 
 | Service | Purpose |
 |---------|---------|
-| `SchemaService` | `findAll` (every schema, for `SpaceStore`), `findOne` (live), `findUsage`, `create`, `update` (a component's or an enum's settings: `SchemaUpdate`), `rename`, `remove` |
+| `SchemaService` | `findAll` (every schema, for `SpaceStore`), `findOne` (live), `findUsage`, `findLosses` (what new fields take off the website), `create`, `update` (a component's or an enum's settings: `SchemaUpdate`), `rename`, `remove` |
 | `NotificationService` | Toast feedback |
 
 ## Schemas as Code

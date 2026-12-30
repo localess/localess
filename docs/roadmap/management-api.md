@@ -36,6 +36,21 @@ new strings, publish, deploy" stops there and waits for a person.
 - Whether a read-only management token (planned separately) may publish: probably not, publishing is a write.
 - Publishing per locale: the app publishes all locales together today; keep the API the same unless the app changes.
 
+## Say what a schema push takes off the site (TODO)
+
+**Problem.** The schema editor warns before it saves a change that takes content off the website: a field deleted or
+renamed, a node taken off a list ([how it counts](schema-usage-in-blocks.md#part-2-a-warning-before-content-leaves-the-site-done)).
+`localess schema push` makes the same change without a word.
+
+**Proposal.** To be built with [Publish translations](#publish-translations-todo), so the CLI changes once for both.
+
+- **Server:** a read-only route beside the push, taking the schemas about to be pushed and answering the losses of each
+  (`SchemaLoss`: `reason`, `field`, `schema`, `documents`), from the same `fieldLosses()` / `SchemaRepository.findLosses()`.
+  The push has no dry run on the server: the CLI plans it.
+- **CLI:** asks before it sends, and prints the losses, with `--dry-run` too.
+
+**To decide.** Whether the push then only warns (a pipeline has nobody to ask), or stops unless a flag allows it.
+
 ## Delete schemas from the API and the CLI (TODO)
 
 **Problem.** The schema push creates and updates only. `localess schema push --delete` (a `sync` push that deleted the

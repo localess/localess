@@ -3,7 +3,7 @@ import { inject, Injectable } from '@angular/core';
 import { ChangeEventsService } from '@core/api/change-events.service';
 import { liveQueryWith } from '@core/api/live-query';
 import { ObjectUtils } from '@core/utils/object-utils.service';
-import { Schema, SchemaCreate, SchemaRename, SchemaType, SchemaUpdate, SchemaUsage } from '@localess/shared';
+import { Schema, SchemaCreate, SchemaLoss, SchemaLossCheck, SchemaRename, SchemaType, SchemaUpdate, SchemaUsage } from '@localess/shared';
 import { Observable } from 'rxjs';
 
 /** Schemas of a space (`/api/app/spaces/:spaceId/schemas`); reads are live. */
@@ -49,6 +49,16 @@ export class SchemaService {
     const sent = structuredClone(body);
     ObjectUtils.clean(sent);
     return this.http.put<Schema>(`${this.base(spaceId)}/${schemaId}`, sent satisfies SchemaUpdate);
+  }
+
+  /**
+   * What the website loses once `fields` are saved (compared with the stored ones), and out of which documents: changes
+   * nothing. Sent as `update` sends them.
+   */
+  findLosses(spaceId: string, schemaId: string, fields: SchemaUpdate['fields']): Observable<SchemaLoss[]> {
+    const sent = structuredClone({ fields });
+    ObjectUtils.clean(sent);
+    return this.http.post<SchemaLoss[]>(`${this.base(spaceId)}/${schemaId}/losses`, sent satisfies SchemaLossCheck);
   }
 
   /** Changes the name; the id, fields and timestamps are kept. Refused (409) while the schema is in use. */

@@ -304,6 +304,28 @@ export function isSchemaInUse(usage: SchemaUsage): boolean {
   return usage.fields.length > 0 || usage.contents.count > 0 || usage.blocks.count > 0;
 }
 
+/** Something a change of a schema's fields no longer serves (`fieldLosses`). */
+export interface SchemaFieldLoss {
+  /**
+   * `field-removed`: the field is gone, deleted or renamed; `kind-changed`: it holds a value, a block or a list of blocks
+   * where it held another of them; `schema-unlisted`: it no longer allows blocks of `schema`.
+   */
+  reason: 'field-removed' | 'kind-changed' | 'schema-unlisted';
+  /** The field's name, as saved. */
+  field: string;
+  /** The block schema's name (`schema-unlisted` only). */
+  schema?: string;
+}
+
+/**
+ * App API `POST …/schemas/:id/losses`: what saving other fields takes out of the documents the website gets, each at its
+ * next publish. The draft keeps it.
+ */
+export interface SchemaLoss extends SchemaFieldLoss {
+  /** The documents whose draft serves it today, at least one. */
+  documents: SchemaUsageDocuments;
+}
+
 const SCHEMA_FIELD_RANGES = [
   ['minLength', 'maxLength', true],
   ['minValue', 'maxValue', false],

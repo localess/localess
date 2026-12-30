@@ -159,6 +159,12 @@ export class SchemasPage {
     await expectToast(this.page, 'Schema has been updated.');
   }
 
+  /** Save, when documents hold content the change leaves out: the open question. */
+  async saveAsking(): Promise<Locator> {
+    await this.saveButton.click();
+    return dialog(this.page, 'Content will disappear from your website');
+  }
+
   async tab(name: 'Fields' | 'Values' | 'Settings'): Promise<void> {
     await this.page.getByRole('tab', { name }).click();
   }
@@ -230,6 +236,15 @@ export class SchemasPage {
         await expect(sheet.getByText(schema, { exact: true })).toBeVisible({ timeout: 1_000 });
       }).toPass({ timeout: 15_000 });
     }
+    await this.closeSheet();
+  }
+
+  /** Takes an allowed node schema (by its display name) off a Schema / Schemas field, in its Edit Field panel. */
+  async disallowSchema(field: string, schema: string): Promise<void> {
+    await this.item(field).click();
+    await expect(this.sheetTitle).toHaveText('Edit Field');
+    await this.sheet.getByRole('button', { name: `Remove ${schema}`, exact: true }).click();
+    await expect(this.sheet.getByText(schema, { exact: true })).toHaveCount(0);
     await this.closeSheet();
   }
 

@@ -223,6 +223,8 @@ schema's effect shows). Specs in `tests/schemas/`.
 | Edit a field (kind, display name, required, translatable, description): the content editor shows the label, a number input, the required rule, German only for the translatable field | UI + API + content editor | ✅ `schemas/fields` |
 | Invalid field names refused (uppercase start, 1 character, `_id`, a duplicate, `_i18n_`, leading digit) | UI | ✅ `schemas/fields` |
 | Delete a field; the content editor no longer shows it | UI + API + content editor | ✅ `schemas/fields` |
+| A field deleted and a node taken off a list that documents hold: Save asks first, naming the documents (not a field no document fills); Cancel keeps the unsaved change and stores nothing, Save Anyway stores it; the CDN loses it at the next publish, the draft keeps it | UI + API + CDN | ✅ `schemas/losses` |
+| Deleting a field no document fills asks nothing | UI + API | ✅ `schemas/losses` |
 | Reorder fields by drag and drop; the content editor follows | UI + API + content editor | ✅ `schemas/fields` |
 | Leaving with unsaved changes asks first; Save keeps them | UI + API | ✅ `schemas/fields` |
 | Unsaved changes survive a colleague saving another schema | UI + API | ✅ `schemas/fields` |

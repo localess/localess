@@ -1,0 +1,42 @@
+<hlm-dialog-header>
+  <h2 hlmDialogTitle>Content {{ uncounted ? 'may' : 'will' }} disappear from your website</h2>
+  <p hlmDialogDescription>
+    @if (uncounted) {
+      The documents that hold content this change leaves out could not be counted. If there are any, your website loses it the next time
+      each document is published.
+    } @else {
+      Documents hold content that this change leaves out. Your website loses it the next time each document is published.
+    }
+  </p>
+</hlm-dialog-header>
+<ul class="flex max-h-[50vh] flex-col gap-2 overflow-y-auto text-sm">
+  @for (item of items; track $index) {
+    <li class="rounded-md border px-3 py-2">
+      <div class="flex justify-between gap-3 font-medium">
+        <span class="min-w-0 break-words">{{ item.label }}</span>
+        @if (item.documents; as documents) {
+          <span class="text-muted-foreground shrink-0 font-normal">
+            {{ documents.count }} {{ documents.count === 1 ? 'document' : 'documents' }}
+          </span>
+        }
+      </div>
+      @if (item.documents; as documents) {
+        <ul class="mt-1 list-disc pl-5">
+          @for (document of documents.first; track document.fullSlug) {
+            <li class="break-words">
+              {{ document.name }} <span class="text-muted-foreground">({{ document.fullSlug }})</span>
+            </li>
+          }
+          @if (documents.count > documents.first.length) {
+            <li class="text-muted-foreground">and {{ documents.count - documents.first.length }} more</li>
+          }
+        </ul>
+      }
+    </li>
+  }
+</ul>
+<p class="text-muted-foreground text-sm">The content stays in the drafts. Undo the change in the schema and it is back.</p>
+<hlm-dialog-footer>
+  <button hlmBtn variant="outline" hlmDialogClose>Cancel</button>
+  <button hlmBtn (click)="save()">Save Anyway</button>
+</hlm-dialog-footer>

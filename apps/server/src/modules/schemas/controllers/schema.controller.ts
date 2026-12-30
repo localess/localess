@@ -3,12 +3,14 @@ import {
   DEVELOPERS,
   type Schema,
   type SchemaCreate,
+  type SchemaLoss,
+  type SchemaLossCheck,
   type SchemaRename,
   SchemaType,
   type SchemaUpdate,
   type SchemaUsage,
 } from '@localess/shared';
-import { zSchemaCreate, zSchemaRename, zSchemaTypeFilter, zSchemaUpdate } from '@localess/shared/zod';
+import { zSchemaCreate, zSchemaLossCheck, zSchemaRename, zSchemaTypeFilter, zSchemaUpdate } from '@localess/shared/zod';
 import { Body, Controller, Delete, Get, HttpCode, Param, Post, Put, Query } from '@nestjs/common';
 
 import { RequireRole } from '../../../auth/decorators.js';
@@ -55,6 +57,18 @@ export class SchemaController {
     @Body({ schema: zSchemaUpdate }) body: SchemaUpdate,
   ): Promise<Schema> {
     return this.schemaService.update(spaceId, schemaId, body);
+  }
+
+  /** Reads only: a POST for its body. */
+  @Post(':schemaId/losses')
+  @HttpCode(200)
+  @RequireRole(DEVELOPERS)
+  findLosses(
+    @Param('spaceId', UuidParamPipe) spaceId: string,
+    @Param('schemaId', UuidParamPipe) schemaId: string,
+    @Body({ schema: zSchemaLossCheck }) body: SchemaLossCheck,
+  ): Promise<SchemaLoss[]> {
+    return this.schemaService.findLosses(spaceId, schemaId, body.fields ?? []);
   }
 
   @Put(':schemaId/name')

@@ -1,0 +1,164 @@
+import { ANY_ROLE, type SchemaField } from '@localess/shared';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+
+import { newUuid } from '../src/infra/database/id.js';
+import { contents } from '../src/infra/database/schema.js';
+import { api, createTestApp, TestApp, userWithAccess } from './test-app.js';
+
+/** What the editor asks before it saves a schema: which documents the website loses content of (`POST …/losses`). */
+describe('app API: what new fields of a schema take off the website', () => {
+  let t: TestApp;
+  let admin: ReturnType<typeof api>;
+  let spaceId: string;
+  let base: string;
+  let ids: Record<string, string>;
+
+  const title = { name: 'title', kind: 'text', translatable: true } as SchemaField;
+  const body = (schemas: string[]) => ({ name: 'body', kind: 'schemas', schemas }) as SchemaField;
+  const banner = () => ({ _id: newUuid(), _schema: 'banner' });
+  const home = { count: 1, first: [{ name: 'HOME', fullSlug: 'home' }] };
+  const losses = async (name: string, fields?: SchemaField[]) => {
+    const response = await admin.post(`${base}/${ids[name]}/losses`, { fields });
+    expect(response.statusCode, response.body).toBe(200);
+    return response.json();
+  };
+
+  async function addDocument(slug: string, data: Record<string, unknown>, parentId: string | null = null): Promise<string> {
+    const id = newUuid();
+    await t.db.insert(contents).values({
+      spaceId,
+      id,
+      parentId,
+      kind: 'document',
+      name: slug.toUpperCase(),
+      slug,
+      schema: 'page',
+      data: { _id: id, _schema: 'page', ...data },
+    });
+    return id;
+  }
+
+  beforeAll(async () => {
+    t = await createTestApp();
+    admin = api(t, await userWithAccess(t, 'admin@example.com', { role: 'admin' }));
+  });
+
+  // `page` with a title and a body of cards and banners; a card holds banners too.
+  beforeEach(async () => {
+    spaceId = (await admin.post('/api/app/spaces', { name: 'One' })).json().id;
+    base = `/api/app/spaces/${spaceId}/schemas`;
+    ids = {};
+    for (const [name, type] of [
+      ['banner', 'node'],
+      ['card', 'node'],
+      ['page', 'root'],
+      ['colors', 'enum'],
+    ])
+      ids[name] = (await admin.post(base, { name, type })).json().id;
+    for (const [name, fields] of [
+      ['card', [title, body(['banner'])]],
+      ['page', [title, body(['card', 'banner'])]],
+    ] as const)
+      expect((await admin.put(`${base}/${ids[name]}`, { fields })).statusCode).toBe(200);
+  });
+
+  afterAll(() => t?.close());
+
+  it('answers each loss with its documents, only those some document has, and changes nothing', async () => {
+    await addDocument('home', { title: 'Hello', body: [banner(), banner()] });
+    await addDocument('empty', { title: '' });
+
+    expect(await losses('page', [title, body(['card'])])).toEqual([
+      { reason: 'schema-unlisted', field: 'body', schema: 'banner', documents: home },
+    ]);
+    // Nobody holds a card: not a word about it.
+    expect(await losses('page', [title, body(['banner'])])).toEqual([]);
+    expect(await losses('page', [{ ...title, name: 'headline' }, { name: 'body', kind: 'text' } as SchemaField])).toEqual([
+      { reason: 'field-removed', field: 'title', documents: home },
+      { reason: 'kind-changed', field: 'body', documents: home },
+    ]);
+    expect((await losses('page')).map((it: { field: string }) => it.field)).toEqual(['title', 'body']);
+    expect((await admin.get(`${base}/${ids['page']}`)).json().fields).toEqual([title, body(['card', 'banner'])]);
+  });
+
+  it('says what the CDN then leaves out, at the next publish of the document', async () => {
+    const id = await addDocument('home', { title: 'Hello', body: [banner(), { _id: 'c', _schema: 'card' }] });
+    const { token } = (await admin.post(`/api/app/spaces/${spaceId}/tokens`, { name: 'Site', type: 'public' })).json();
+    const published = async () => {
+      expect((await admin.post(`/api/app/spaces/${spaceId}/contents/${id}/publish`)).statusCode).toBeLessThan(300);
+      const redirect = await t.request({ method: 'GET', url: `/api/cdn/v1/spaces/${spaceId}/contents/${id}?token=${token}` });
+      const { data } = (await t.request({ method: 'GET', url: redirect.headers.location })).json();
+      return { title: data.title, body: data.body?.map((it: { _schema: string }) => it._schema) };
+    };
+    const fields = [body(['card'])];
+
+    expect(await published()).toEqual({ title: 'Hello', body: ['banner', 'card'] });
+    expect(await losses('page', fields)).toEqual([
+      { reason: 'field-removed', field: 'title', documents: home },
+      { reason: 'schema-unlisted', field: 'body', schema: 'banner', documents: home },
+    ]);
+    expect((await admin.put(`${base}/${ids['page']}`, { fields })).statusCode).toBe(200);
+    expect(await published()).toEqual({ title: undefined, body: ['card'] });
+    // Undone, it is all back: the draft kept it.
+    await admin.put(`${base}/${ids['page']}`, { fields: [title, body(['card', 'banner'])] });
+    expect(await published()).toEqual({ title: 'Hello', body: ['banner', 'card'] });
+  });
+
+  it('answers none for the same fields, more of them, or an enum', async () => {
+    await addDocument('home', { title: 'Hello', body: [banner()] });
+
+    expect(await losses('page', [body(['banner', 'card']), title])).toEqual([]);
+    expect(await losses('page', [title, body(['card', 'banner']), { name: 'lead', kind: 'text' } as SchemaField])).toEqual([]);
+    expect(await losses('colors', [title])).toEqual([]);
+  });
+
+  it('looks into blocks of the schema at any depth, not at the same loss in another schema', async () => {
+    await addDocument('home', { body: [{ _id: 'c', _schema: 'card', title: 'Card', body: [banner()] }] });
+
+    expect(await losses('card', [title])).toEqual([{ reason: 'field-removed', field: 'body', documents: home }]);
+    // The banner sits in the card, which still allows it.
+    expect(await losses('page', [title, body(['card'])])).toEqual([]);
+  });
+
+  it('compares with the stored fields, as a colleague left them', async () => {
+    await addDocument('home', { title: 'Hello', lead: 'Added meanwhile' });
+    const lead = { name: 'lead', kind: 'text' } as SchemaField;
+    await admin.put(`${base}/${ids['page']}`, { fields: [title, body(['card', 'banner']), lead] });
+
+    expect(await losses('page', [title, body(['card', 'banner'])])).toEqual([{ reason: 'field-removed', field: 'lead', documents: home }]);
+  });
+
+  it('counts every document past one page of the search, the first five by path; not those of another space', async () => {
+    const folder = newUuid();
+    await t.db.insert(contents).values({ spaceId, id: folder, kind: 'folder', name: 'A', slug: 'a' });
+    const slugs = Array.from({ length: 205 }, (_, i) => `d-${String(i).padStart(3, '0')}`);
+    for (const slug of slugs.toReversed()) await addDocument(slug, { title: slug }, folder);
+    const other = (await admin.post('/api/app/spaces', { name: 'Two' })).json().id;
+    const id = newUuid();
+    const data = { _id: id, _schema: 'page', title: 'x' };
+    await t.db.insert(contents).values({ spaceId: other, id, kind: 'document', name: 'X', slug: 'x', schema: 'page', data });
+
+    expect(await losses('page', [body(['card', 'banner'])])).toEqual([
+      {
+        reason: 'field-removed',
+        field: 'title',
+        documents: { count: 205, first: slugs.slice(0, 5).map(slug => ({ name: slug.toUpperCase(), fullSlug: `a/${slug}` })) },
+      },
+    ]);
+  });
+
+  it('refuses fields the update refuses, and unknown keys', async () => {
+    const url = `${base}/${ids['page']}/losses`;
+    expect((await admin.post(url, { fields: [{ name: 'x', kind: 'nothing' }] })).statusCode).toBe(400);
+    expect((await admin.post(url, { fields: [], displayName: 'Page' })).statusCode).toBe(400);
+  });
+
+  it('is for those who may change schemas', async () => {
+    const answers: Record<string, number> = {};
+    for (const role of ANY_ROLE) {
+      const client = api(t, await userWithAccess(t, `${role}@losses.example.com`, { role }));
+      answers[role] = (await client.post(`${base}/${ids['page']}/losses`, { fields: [] })).statusCode;
+    }
+    expect(answers).toEqual({ admin: 200, space_admin: 200, developer: 200, editor: 403, viewer: 403 });
+  });
+});

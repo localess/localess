@@ -95,7 +95,7 @@ export function isEmptyPointer(field: SchemaField, value: unknown): boolean {
 }
 
 /** A field's value as served: none for an empty pointer (`isEmptyPointer`), and options only their enum still has. */
-function servedValue(field: SchemaField, value: unknown, schemas: Map<string, Schema>): unknown {
+export function servedValue(field: SchemaField, value: unknown, schemas: Map<string, Schema>): unknown {
   return isEmptyPointer(field, value) ? undefined : listedOptionValue(field, value, schemas);
 }
 

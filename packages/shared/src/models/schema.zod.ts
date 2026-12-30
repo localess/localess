@@ -322,6 +322,10 @@ export const zSchemaUpdate = z
   });
 export type SchemaUpdate = z.infer<typeof zSchemaUpdate>;
 
+/** `POST …/schemas/:schemaId/losses`: the fields about to be saved (none: all go), as `zSchemaUpdate` takes them. */
+export const zSchemaLossCheck = z.strictObject({ fields: z.array(schemaFieldSchema).optional() });
+export type SchemaLossCheck = z.infer<typeof zSchemaLossCheck>;
+
 /** `PUT …/schemas/:schemaId/name`. */
 export const zSchemaRename = z.strictObject({ name: zSchemaName });
 export type SchemaRename = z.infer<typeof zSchemaRename>;

@@ -17,10 +17,13 @@ import { formValueKey } from '@core/utils/form-value';
 import {
   assetFieldFileType,
   AssetFileType,
+  fieldLosses,
   Schema,
   SCHEMA_PREVIEW_FIELD_KINDS,
   SchemaField,
   SchemaFieldKind,
+  SchemaFieldLoss,
+  SchemaLoss,
   SchemaType,
   SchemaUpdate,
 } from '@localess/shared';
@@ -51,12 +54,14 @@ import {
   lucideType,
 } from '@ng-icons/lucide';
 import { tablerMarkdown, tablerNumber } from '@ng-icons/tabler-icons';
+import { DIALOG_WIDTH_LG } from '@shared/components/dialog/dialog-width';
 import { assetFileTypeDescriptions, schemaFieldKindDescriptions } from '@shared/models/schema.model';
 import { CommonValidator } from '@shared/validators/common.validator';
 import { LabelValidator } from '@shared/validators/label.validator';
 import { HlmAccordionImports } from '@spartan-ng/helm/accordion';
 import { HlmBadgeImports } from '@spartan-ng/helm/badge';
 import { HlmButtonImports } from '@spartan-ng/helm/button';
+import { HlmDialogService } from '@spartan-ng/helm/dialog';
 import { HlmFieldImports } from '@spartan-ng/helm/field';
 import { HlmIconImports } from '@spartan-ng/helm/icon';
 import { HlmInputImports } from '@spartan-ng/helm/input';
@@ -72,8 +77,9 @@ import { HlmTabsImports } from '@spartan-ng/helm/tabs';
 import { HlmTextareaImports } from '@spartan-ng/helm/textarea';
 import { HlmTooltipImports } from '@spartan-ng/helm/tooltip';
 import { NgScrollbarModule } from 'ngx-scrollbar';
-import { combineLatest, filter } from 'rxjs';
+import { catchError, combineLatest, filter, map, Observable, of, switchMap, take } from 'rxjs';
 
+import { describeLoss, LossDialogComponent, LossDialogContext, LossDialogResult } from '../loss-dialog';
 import { EditFieldComponent } from '../shared/edit-field/edit-field.component';
 import { SchemaValidator } from '../shared/schema.validator';
 
@@ -152,6 +158,7 @@ export class EditCompComponent implements OnInit, DirtyFormGuardComponent {
     computed(() => (this.spaceStore.schemasLoaded() ? this.spaceStore.schemas() : undefined)),
   ).pipe(filter(it => it !== undefined));
   private readonly notificationService = inject(NotificationService);
+  private readonly dialog = inject(HlmDialogService);
 
   readonly PREVIEW_TYPES = SCHEMA_PREVIEW_FIELD_KINDS;
 
@@ -463,12 +470,55 @@ export class EditCompComponent implements OnInit, DirtyFormGuardComponent {
     };
   }
 
+  /** From Save until its question, if there is one, is answered: Ctrl+S asks no second one meanwhile. */
+  private asking = false;
+
+  /** Saves the form as it is now, once what the change takes off the website is accepted (`confirmLosses`). */
   save(): void {
-    //console.group('save')
+    if (this.asking) return;
+    this.asking = true;
     this.isSaveLoading.set(true);
 
     const sent = formValueKey(this.form.value);
-    this.schemaService.update(this.spaceId(), this.schemaId(), this.body()).subscribe({
+    const body = this.body();
+    this.confirmLosses(body.fields ?? [])
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe(confirmed => {
+        this.asking = false;
+        if (confirmed) this.update(body, sent);
+        else this.isSaveLoading.set(false);
+      });
+  }
+
+  /**
+   * Whether to save `fields`: asks when documents hold content the website would lose, saying which. The server compares
+   * with the stored schema (a colleague's change included); when it can't say, only a loss the editor sees itself is
+   * asked about, uncounted.
+   */
+  private confirmLosses(fields: SchemaField[]): Observable<boolean> {
+    const entity = this.entity;
+    const before = entity && entity.type !== SchemaType.ENUM ? (entity.fields ?? []) : [];
+    return this.schemaService.findLosses(this.spaceId(), this.schemaId(), fields).pipe(
+      catchError((err: unknown): Observable<(SchemaFieldLoss & Partial<SchemaLoss>)[]> => {
+        // Fields the server refuses: so will the save, with the reason.
+        const refused = err instanceof HttpErrorResponse && err.status === 400;
+        return of(refused ? [] : fieldLosses(before, fields));
+      }),
+      switchMap(losses => {
+        if (!losses.length) return of(true);
+        const items = losses.map(it => ({ label: describeLoss(it, before, fields, this.schemas), documents: it.documents }));
+        return this.dialog
+          .open<LossDialogResult, LossDialogContext>(LossDialogComponent, { context: { items }, contentClass: DIALOG_WIDTH_LG })
+          .closed$.pipe(
+            take(1),
+            map(it => it === true),
+          );
+      }),
+    );
+  }
+
+  private update(body: SchemaUpdate, sent: string): void {
+    this.schemaService.update(this.spaceId(), this.schemaId(), body).subscribe({
       next: schema => {
         this.savedOver = this.entity?.updatedAt;
         this.notificationService.success('Schema has been updated.');
@@ -492,8 +542,6 @@ export class EditCompComponent implements OnInit, DirtyFormGuardComponent {
       },
       complete: () => this.stopSaveLoading(),
     });
-
-    //console.groupEnd()
   }
 
   /** After a save, failed or not (an error ends the request without `complete`): Save works again. */

@@ -5,7 +5,7 @@ import { ChangeEvent, ChangeEventsService } from '@core/api/change-events.servic
 import { firstValueFrom, Subject } from 'rxjs';
 import { vi } from 'vitest';
 
-import { Schema, SchemaType, SchemaUpdate } from '@localess/shared';
+import { Schema, SchemaFieldKind, SchemaType, SchemaUpdate } from '@localess/shared';
 import { SchemaService } from './schema.service';
 
 describe('SchemaService', () => {
@@ -78,6 +78,17 @@ describe('SchemaService', () => {
     const body = { fields: [{ schema: 'page', field: 'items' }], contents: { count: 0, first: [] }, blocks: home };
     http.expectOne('/api/app/spaces/space-1/schemas/uuid-1/usage').flush(body);
     expect(await usage).toEqual(body);
+  });
+
+  it('findLosses() posts the fields as update() sends them, without empty values', async () => {
+    const service = setup();
+    const fields = [{ name: 'title', kind: SchemaFieldKind.TEXT, displayName: null }] as unknown as SchemaUpdate['fields'];
+    const losses = firstValueFrom(service.findLosses('space-1', 'uuid-1', fields));
+    const request = http.expectOne({ method: 'POST', url: '/api/app/spaces/space-1/schemas/uuid-1/losses' });
+    expect(request.request.body).toEqual({ fields: [{ name: 'title', kind: 'text' }] });
+    const body = [{ reason: 'field-removed', field: 'body', documents: { count: 1, first: [{ name: 'Home', fullSlug: 'home' }] } }];
+    request.flush(body);
+    expect(await losses).toEqual(body);
   });
 
   it('rename() renames on the server, addressing the schema by id', async () => {
