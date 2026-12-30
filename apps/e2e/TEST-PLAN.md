@@ -179,9 +179,10 @@ stub provider, so translated values are exact (`Hello : en -> de`). Specs in `te
 | Search + label + status combined | UI | ✅ `translations/search` |
 | **Translate** one value into German and Romanian (saved only with Save); from another source; not into itself | UI + API | ✅ `translations/translate` |
 | "Translate Locale" fills only missing values; nothing left; with overwrite replaces all; the toast says how many | UI + API | ✅ `translations/translate` |
+| Changed placeholders: a warning in the editor while typing, Save still works; after "Translate Locale" the texts to check in the header, each a link that opens it in that locale, from another page too | UI + API | ✅ `translations/translate` |
 | A long "Translate Locale" (10,000 keys, `translations_large`): progress in the header, not started twice, goes on while another page is open; Cancel ends it with the number saved, and exactly those stay | UI + API | ✅ `translations/translate` |
 | **List view**: key and value per row, opening a key, 120 keys in the virtual list, live updates | UI + API | ✅ `translations/views` |
-| **Tree view**: groups by dots, expand / collapse, selection shown, the first key shown is selected (not one in a closed group), a selected key outside the search stays open with a note, search filters the tree, layout kept after reload | UI | ✅ `translations/views` |
+| **Tree view**: groups by dots, expand / collapse, selection shown, a key that is also a group opened by its name (its arrow only opens and closes), the first key shown is selected (not one in a closed group), a selected key outside the search stays open with a note, search filters the tree, layout kept after reload | UI | ✅ `translations/views` |
 | **Export** one locale as flat JSON: downloads at once, its draft values; the dialog counts the keys without a text and includes them as empty texts, or not | UI + download + API | ✅ `translations/import-export` |
 | Export as nested JSON: the dialog names the key a nested file leaves out (`nav` next to `nav.home`); the file imports into another locale as it is | UI + download + API | ✅ `translations/import-export` |
 | **Import** a JSON into one locale (`ro.json` picks Romanian): the review lists Changed (old and new value), New text, New key (a typo shows) and Unchanged; Cancel saves nothing; Import saves exactly that, other locales and keys untouched | UI + API | ✅ `translations/import-export` |
@@ -279,6 +280,7 @@ receives). Specs in `tests/contents/`.
 | **Validation**: required fields of several kinds block Save, listed under Errors | UI + API | ✅ `contents/validation` @smoke |
 | Min/max length, min/max value (0 included), min/max number of options | UI + API | ✅ `contents/validation` |
 | An error in another locale found on Save | UI | ✅ `contents/validation` |
+| An item of the Errors list opens its locale, its block (any depth) and its field: text, rich text, asset | UI | ✅ `contents/validation` |
 | **Locales** (en / de / ro): translatable per locale, shared read-only elsewhere; CDN per locale with fallback | UI + API + CDN | ✅ `contents/locales` @smoke |
 | Translate one field from its menu (stub) | UI + API | ✅ `contents/locales` |
 | Translate Locale for the whole document, block fields included | UI + API | ✅ `contents/locales` |
@@ -327,8 +329,9 @@ English, German and French, files and reference targets, nothing published (`sup
 ### 9. Assets
 
 Pre-check → action → post-check (the list, the breadcrumb, after a reload, the App API, the CDN API). Specs in
-`tests/assets/`. The name rules that differ between upload, dialogs and server are a roadmap to-do:
-[docs/roadmap/asset-names.md](../../docs/roadmap/asset-names.md); the tests marked "roadmap check" pin today's behaviour.
+`tests/assets/`. Names may repeat in a folder; a duplicate check is a roadmap to-do
+([docs/roadmap/asset-names.md](../../docs/roadmap/asset-names.md), N2): the test marked "roadmap check" pins today's
+behaviour.
 
 | Scenario | How | Status |
 |---|---|---|
@@ -341,12 +344,13 @@ Pre-check → action → post-check (the list, the breadcrumb, after a reload, t
 | **Create folder**, a folder inside it, the breadcrumb back | UI + API | ✅ `assets/folders` @smoke |
 | Opening a folder or going back: one read of its page, none for the folder left nor cancelled | UI (requests) | ✅ `assets/folders` |
 | A name the folder has (folder or file) accepted: duplicates are allowed (the list is paged) | UI + API | ✅ `assets/folders` (roadmap N2) |
-| Under 3 characters, spaces around refused; cancel creates nothing | UI + API | ✅ `assets/folders` |
+| An empty name or one of spaces only refused; cancel creates nothing | UI + API | ✅ `assets/folders` |
 | **Rename** a file: extension kept, same id, the download uses the new name | UI + API + CDN | ✅ `assets/rename` @smoke |
 | Alt text of an image | UI + API | ✅ `assets/rename` |
 | Rename a folder; its files stay inside | UI + API | ✅ `assets/rename` |
 | A name another asset in the folder has accepted (another extension, a folder's); cancel keeps the name | UI + API | ✅ `assets/rename` (roadmap N2) |
-| A short file name blocks Edit; Edit Folder stops at 100 characters | UI | ✅ `assets/rename` (roadmap N1, N3) |
+| A file with a one-letter name, or with spaces around it, takes an alt text without a new name; the spaces go on Save | UI + API | ✅ `assets/rename` |
+| A folder's name: up to 250 characters, a long one can be edited | UI + API | ✅ `assets/rename` |
 | **Delete** a file: gone from the list, the API, the CDN (404) | UI + API + CDN | ✅ `assets/delete` @smoke |
 | Delete a folder with a subfolder and files: all gone, the file outside stays | UI + API + CDN | ✅ `assets/delete` |
 | Delete a folder three levels deep with a file at every level: originals and thumbnails 404, the sibling folder stays | UI + API + CDN | ✅ `assets/delete` |
@@ -434,6 +438,7 @@ text file N is N bytes), `Nested/Deep`, `Empty`, a `Gallery` document (`support/
 | Accessibility scan of the Visual Editor (not the customer site in it), a webhook's page, Danger Zone, Forgot password and the reset-link page | `a11y/pages` | ✅ `a11y/pages` |
 | Cancelling a destructive confirmation changes nothing: Delete All Translations, Regenerate / Delete Token, Delete Locale, Change Default Locale, Delete Environment, Delete Webhook, Disable User, Delete Folder (contents, assets), Unpublish Document | UI (Cancel) → reload, API equal to the pre-check (and the CDN) | ✅ `confirmations/cancel` |
 | Cancelling a form dialog saves nothing: Token Edit, Webhook Edit, Edit Environment, Add Locale, User Edit, Update Email, Edit Translation | UI → reload, API | ✅ `confirmations/cancel` |
+| An open row menu stays open while someone else changes another row, or the row itself (its new data shows, the menu's options follow, the row may move), and closes when the row is deleted: Contents, Assets, Schemas, Locales, Visual Editor, Webhooks, Users | API change → UI | ✅ `lists/row-menus` |
 | Firefox and WebKit | Extra Playwright projects, nightly | ⬜ |
 | Visual regression of key pages | `toHaveScreenshot`, fixed data, one OS | ⬜ |
 | Dark theme renders | UI: theme switch + screenshot | ⬜ |
@@ -458,6 +463,8 @@ regression test.
 | The webhook detail page threw NG0951 and never paginated its logs | The paginator query is optional and wired when it appears |
 | Translation labels: the label rules were applied to the list, not each label: a single label made Save disabled (no message), while duplicates, labels with spaces and 1-character labels were accepted | Each label is checked when it is entered, with the reason shown; the list only keeps the server's limit (Add and Edit dialogs) |
 | Tree view of translations never showed the selected key (and never the saving spinner): it was given the translation's id, the nodes are keyed by key | The list passes the selected key |
+| Tree view: a key that is also the start of other keys (`home` next to `home.title`) was only a group, so its translation couldn't be opened in the tree | Its name opens the key and the group, its arrow only the group |
+| The Errors list on Save went nowhere: its items had no action, and only fields with a plain input could be focused (from the preview too) | An item opens its locale, block and field; every kind of field can be focused; a removed block's errors leave the list |
 | Schema editors: unsaved changes were wiped whenever anyone saved any other schema of the space (the live schema list reloaded the form) | The form reloads only without unsaved changes; Save shows the schema the server answered, and not over edits made since |
 | Content editor: the chosen locale jumped back to the default whenever any space changed (the live space list) | The chosen locale is kept while the space has it |
 | Edit Field: a Schema / Schemas field could allow no schema at all: the picker selected nothing (its value started as `undefined`) | The allowed schemas start as an empty list |
@@ -493,6 +500,8 @@ regression test.
 | The Content Security Policy (report-only) allowed one script hash, but the build's inline critical-CSS loader (`data-beasties-media`) has another: enforced, the policy would have blocked it | The hashes of the built `index.html`'s inline scripts are read at startup and the policy is enforced (`apps/server/src/infra/static/static-site.ts`); the error guard fails a test on a violation |
 | Enum values were sorted by name in the content editor, whatever their order in the enum (which the enum editor lets you change by drag), and the sort mutated the shared schema objects | The enum's own order, unchanged (`schemas/references`) |
 | Reference / References: the field's Path ("Path to be filtered by") was stored but never used: the picker offered every document | The picker opens in the path's folder and offers only its documents ([reference-path-filter.md](../../docs/roadmap/reference-path-filter.md)); e2e still to write |
+| An open row menu closed whenever anything in its list changed: a list read again drew every row anew | `ll-table` tracks rows by their id (`lists/row-menus`) |
+| Text under WCAG AA's contrast (4.5:1) in the light theme: keyboard hints, the description on a selected choice card, destructive buttons, and the Danger Zone tab when not selected | A darker grey and red than Spartan's theme (`apps/web/src/styles.css`), the tab at 80 % instead of 60 % (`a11y/pages`) |
 
 The suite also caught bugs that were being fixed at the same time on `refactor/monorepo-structure`; their tests now
 guard those fixes: new tokens locked to Public and "Add Webhook" titled "Edit Webhook" (`b7dfc4ec`), inviting a Custom
@@ -503,12 +512,8 @@ including for a user without a role (`b2e0382d`), and "NaN characters left" in t
 
 | Finding | Where |
 |---|---|
-| Lists that update live re-render their rows and close an open row menu | Page objects retry opening (`rowMenu`, `expectRowMenu`) |
-| Tree view: a key that is also the prefix of other keys (`home` next to `home.title`) is a group node and can't be selected, so that translation can't be opened in the tree | Product decision; not asserted |
 | Key uniqueness: the UI refuses a key in any letter case, the server only the exact key (via the API `Home.Title` and `home.title` can both exist) | Not asserted |
 | Content rules (required, lengths, limits) are checked in the browser only: the API stores content that breaks them | `contents/validation` pins today's behaviour |
-| The Errors list on Save doesn't jump to the field | Not asserted (a Schemas field's blocks are validated: `content-helper.service.spec.ts`) |
-| Color contrast: keyboard hints (`kbd`: the theme's muted text on muted, 4.34:1), the inactive Danger Zone tab (destructive at 60 %, 3.06:1), a choice card's description on the selected card (token type, space template: 4.27:1) and destructive buttons (a confirmation's OK) are under WCAG AA's 4.5:1 | Theme decision; `a11y/pages` skips only their contrast |
 | Admin → Users: an admin's own row offers Delete but not Disable. The server deletes them while another active admin remains, and refuses the last one (409) | Product decision; `apps/server/test/users.test.ts` ("the last active admin") pins the refusal, `admin/users` asserts only that Disable is not offered |
 | Deleting a locale keeps its stored values (translations, content): the CDN no longer serves them, but adding the locale again brings the old values back | Product decision; `space/locales` pins today's behaviour |
-| Asset names: a short file name blocks Edit; duplicates allowed on upload and move but refused (more broadly) in the dialogs; Edit Folder stops at 100 characters | Roadmap to-do [asset-names.md](../../docs/roadmap/asset-names.md); "roadmap check" tests pin today's behaviour |
+| Asset names may repeat in a folder (upload, Move, the dialogs) | Roadmap to-do [asset-names.md](../../docs/roadmap/asset-names.md), N2; a "roadmap check" test pins today's behaviour |
