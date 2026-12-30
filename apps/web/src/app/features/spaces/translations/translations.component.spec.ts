@@ -1,6 +1,7 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { TRANSLATE_NOT_CONFIGURED } from '@core/utils/translate-error';
 import { TestBed } from '@angular/core/testing';
+import { ActivatedRoute, Router } from '@angular/router';
 import { HlmDialogService } from '@spartan-ng/helm/dialog';
 import { Locale, Space, Translation } from '@localess/shared';
 import { NotificationService } from '@core/services/notification.service';
@@ -46,6 +47,8 @@ describe('TranslationsComponent', () => {
     const resolvedSpace = selectedSpace === NO_SPACE ? undefined : selectedSpace;
     const findLabels = vi.fn().mockReturnValue(of(labels));
     const findOne = vi.fn((_spaceId: string, id: string) => of(translation({ id, locales: { en: 'Fresh' } })));
+    const findByKey = vi.fn((_spaceId: string, key: string) => of<Translation | undefined>(translation({ id: 't9', key })));
+    const navigate = vi.fn();
     const isKeyTaken = vi.fn().mockReturnValue(of(false));
     const create = vi.fn().mockReturnValue(of(undefined));
     const publish = vi.fn().mockReturnValue(of(undefined));
@@ -59,6 +62,7 @@ describe('TranslationsComponent', () => {
     const temporaryToken = vi.fn().mockReturnValue(of('token1'));
     const success = vi.fn();
     const error = vi.fn();
+    const info = vi.fn();
     const open = vi.fn();
 
     TestBed.overrideComponent(TranslationsComponent, { set: { template: '<div></div>' } });
@@ -66,11 +70,13 @@ describe('TranslationsComponent', () => {
       providers: [
         {
           provide: TranslationService,
-          useValue: { findLabels, findOne, isKeyTaken, create, publish, updateLocale, exportLocaleUrl },
+          useValue: { findLabels, findOne, findByKey, isKeyTaken, create, publish, updateLocale, exportLocaleUrl },
         },
+        { provide: Router, useValue: { navigate } },
+        { provide: ActivatedRoute, useValue: {} },
         { provide: HlmDialogService, useValue: { open } },
         { provide: TranslateLocaleService, useValue: { start, running: signal(false) } },
-        { provide: NotificationService, useValue: { success, error } },
+        { provide: NotificationService, useValue: { success, error, info } },
         { provide: TranslateService, useValue: { translate } },
         { provide: SpaceTokenService, useValue: { temporaryToken } },
         {
@@ -88,6 +94,10 @@ describe('TranslationsComponent', () => {
     fixture.detectChanges();
     return {
       component: fixture.componentInstance,
+      fixture,
+      findByKey,
+      navigate,
+      info,
       findLabels,
       findOne,
       isKeyTaken,
@@ -150,6 +160,36 @@ describe('TranslationsComponent', () => {
     TestBed.tick();
 
     expect(component.selectedTranslation()).toEqual(translation({ id: 't2' }));
+  });
+
+  describe('a link to a key (?key=&locale=)', () => {
+    it('opens the key to edit that locale, and leaves the URL clean', () => {
+      const { component, fixture, findByKey, navigate } = setup();
+      component.onFirstTranslation(translation({ id: 't1' }));
+      TestBed.tick();
+
+      fixture.componentRef.setInput('key', 'home.title');
+      fixture.componentRef.setInput('locale', 'de');
+      fixture.detectChanges();
+
+      expect(findByKey).toHaveBeenCalledExactlyOnceWith('space-1', 'home.title');
+      expect(component.selectedTranslation()?.id).toBe('t9');
+      expect(component.openLocale()?.id).toBe('de');
+      expect(navigate).toHaveBeenCalledWith([], expect.objectContaining({ queryParams: {}, replaceUrl: true }));
+    });
+
+    it('says so when the key is gone, and keeps the selected one', () => {
+      const { component, fixture, findByKey, info } = setup();
+      component.selectTranslation(translation({ id: 't1' }));
+      TestBed.tick();
+      findByKey.mockReturnValue(of(undefined));
+
+      fixture.componentRef.setInput('key', 'home.gone');
+      fixture.detectChanges();
+
+      expect(info).toHaveBeenCalledWith('The key "home.gone" no longer exists.');
+      expect(component.selectedTranslation()?.id).toBe('t1');
+    });
   });
 
   it('asks the server whether a key is taken (the add and rename dialogs)', () => {

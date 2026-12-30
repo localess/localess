@@ -135,6 +135,7 @@
             [selectedLabels]="filterCriteria()?.labels || []"
             [isLocaleUpdateLoading]="isLocaleUpdateLoading()"
             [outsideFilter]="selectedOutsideFilter()"
+            [openLocale]="openLocale()"
             (save)="updateLocale($event.translation, $event.locale, $event.value)" />
         } @else {
           <!-- Nothing selected: the tree with every group closed shows no key, or the list matched none. -->

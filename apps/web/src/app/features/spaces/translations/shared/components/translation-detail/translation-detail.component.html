@@ -120,6 +120,15 @@
         </div>
         <div class="p-2">
           <ll-translation-string-edit [(value)]="selectedTranslationLocaleValue" />
+          <!-- Always there, so a screen reader hears the warning when it comes. It never stops Save. -->
+          <div role="status" data-testid="placeholder-warning">
+            @if (placeholderDifference(); as difference) {
+              <div class="mt-2 flex gap-2 text-sm">
+                <ng-icon hlm size="sm" name="lucideTriangleAlert" class="mt-0.5 shrink-0 text-amber-700 dark:text-amber-400" />
+                <ll-placeholder-difference [difference]="difference" />
+              </div>
+            }
+          </div>
         </div>
         <hlm-separator />
         <div class="flex flex-row-reverse p-2">

@@ -39,6 +39,11 @@ export interface PlaceholderDifference {
   unknown: string[];
 }
 
+/** A key whose text has other placeholders than the text it translates. */
+export interface TranslationPlaceholderDifference extends PlaceholderDifference {
+  key: string;
+}
+
 /** Undefined when both texts have the same placeholders, in any order and number. */
 export function comparePlaceholders(original: string, text: string): PlaceholderDifference | undefined {
   const [expected, actual] = [readPlaceholders(original), readPlaceholders(text)];

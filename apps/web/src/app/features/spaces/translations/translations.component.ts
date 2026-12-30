@@ -13,6 +13,7 @@ import {
   untracked,
 } from '@angular/core';
 import { takeUntilDestroyed, toObservable } from '@angular/core/rxjs-interop';
+import { ActivatedRoute, Router } from '@angular/router';
 import { NotificationService } from '@core/services/notification.service';
 import { SpaceTokenService } from '@core/services/space-token.service';
 import { TranslateService } from '@core/services/translate.service';
@@ -111,9 +112,14 @@ export class TranslationsComponent implements OnInit {
   private readonly cd = inject(ChangeDetectorRef);
   private readonly translateService = inject(TranslateService);
   private readonly spaceTokenService = inject(SpaceTokenService);
+  private readonly router = inject(Router);
+  private readonly route = inject(ActivatedRoute);
 
   // Input
   spaceId = input.required<string>();
+  /** `?key=home.title&locale=de` opens that key, to edit that locale (the list Translate Locale leaves links here). */
+  readonly key = input<string>();
+  readonly locale = input<string>();
 
   selectedSpace = computed(() => this.spaceStore.selectedSpace());
   // Locales
@@ -165,12 +171,18 @@ export class TranslationsComponent implements OnInit {
   private readonly missingId = signal<string | undefined>(undefined);
   /** The selected key doesn't match the filter: it stays in the editor, which says so. */
   readonly selectedOutsideFilter = signal(false);
+  /** The locale the link that opened the key asked for. */
+  readonly openLocale = signal<Locale | undefined>(undefined);
 
   constructor() {
     effect(() => {
       const first = this.firstShown();
       if (this.selectedId() !== undefined || !first || first.id === this.missingId()) return;
       untracked(() => this.selectTranslation(first));
+    });
+    effect(() => {
+      const key = this.key();
+      if (key) untracked(() => this.openKey(key, this.locale()));
     });
   }
 
@@ -346,6 +358,26 @@ export class TranslationsComponent implements OnInit {
       .subscribe(({ sourceLocale, targetLocale, overwrite }) =>
         this.translateLocale.start(this.spaceId(), { sourceLocale, targetLocale, overwrite }),
       );
+  }
+
+  /** Selects a key by its name. The parameters leave the URL at once: the same link works again, and a reload doesn't repeat it. */
+  private openKey(key: string, localeId: string | undefined): void {
+    this.router.navigate([], { relativeTo: this.route, queryParams: {}, replaceUrl: true });
+    this.translationService
+      .findByKey(this.spaceId(), key)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: translation => {
+          if (!translation) {
+            this.notificationService.info(`The key "${key}" no longer exists.`);
+            return;
+          }
+          const locale = this.availableLocales().find(it => it.id === localeId);
+          this.openLocale.set(locale && { ...locale });
+          this.selectTranslation(translation);
+        },
+        error: () => this.notificationService.error('Translation can not be opened.'),
+      });
   }
 
   selectTranslation(translation: Translation): void {

@@ -1,5 +1,5 @@
 import type { Timestamp } from './timestamp.js';
-import type { PlaceholderDifference } from './translation-placeholders.js';
+import type { TranslationPlaceholderDifference } from './translation-placeholders.js';
 
 /**
  * A translation key: a letter first, then letters, digits, `-`, `_` or `.`, ending in a letter or digit (the nested
@@ -79,7 +79,7 @@ export interface TranslationImportCheckResult {
    * Of `changed` and `added`, the texts with other placeholders than the original: the text in the space's default locale,
    * or the one replaced when that is the locale imported. A warning only.
    */
-  placeholders: ({ key: string } & PlaceholderDifference)[];
+  placeholders: TranslationPlaceholderDifference[];
   /** Keys the space doesn't have and can't get: they break the key rule (`isTranslationKey`). An import is refused with them. */
   invalid: string[];
 }

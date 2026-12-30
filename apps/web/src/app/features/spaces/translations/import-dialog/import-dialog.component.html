@@ -173,18 +173,7 @@
                     }
                   </p>
                   @if (row.placeholders && (row.current === undefined || replace())) {
-                    <p class="wrap-anywhere text-amber-700 dark:text-amber-400">
-                      @for (name of row.placeholders.missing; track name) {
-                        <span class="mr-2"
-                          ><code>{{ name }}</code> is missing.</span
-                        >
-                      }
-                      @for (name of row.placeholders.unknown; track name) {
-                        <span class="mr-2"
-                          ><code>{{ name }}</code> is not in the original.</span
-                        >
-                      }
-                    </p>
+                    <ll-placeholder-difference [difference]="row.placeholders" />
                   }
                 </li>
               } @empty {

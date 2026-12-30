@@ -18,9 +18,9 @@ import { TranslationService } from '@core/services/translation.service';
 import { SpaceStore } from '@core/stores/space.store';
 import { ObjectUtils } from '@core/utils/object-utils.service';
 import { translateErrorMessage } from '@core/utils/translate-error';
-import { CONTENT_WRITERS, DEFAULT_LOCALE, hasRole, Locale, Translation, TranslationUpdate } from '@localess/shared';
+import { comparePlaceholders, CONTENT_WRITERS, DEFAULT_LOCALE, hasRole, Locale, Translation, TranslationUpdate } from '@localess/shared';
 import { provideIcons } from '@ng-icons/core';
-import { lucideArrowRight, lucideInfo, lucideLanguages, lucideSave } from '@ng-icons/lucide';
+import { lucideArrowRight, lucideInfo, lucideLanguages, lucideSave, lucideTriangleAlert } from '@ng-icons/lucide';
 import {
   CONFIRMATION_DIALOG_CONTENT_CLASS,
   ConfirmationDialogComponent,
@@ -29,6 +29,7 @@ import {
 } from '@shared/components/confirmation-dialog';
 import { DIALOG_WIDTH_SM } from '@shared/components/dialog/dialog-width';
 import { LocaleIconComponent } from '@shared/components/locale-icon';
+import { PlaceholderDifferenceComponent } from '@shared/components/placeholder-difference';
 import { HlmButtonImports } from '@spartan-ng/helm/button';
 import { HlmDialogService } from '@spartan-ng/helm/dialog';
 import { HlmFieldImports } from '@spartan-ng/helm/field';
@@ -73,6 +74,7 @@ import { TranslationStringViewComponent } from '../translation-string-view/trans
     HlmSeparatorImports,
     HlmKbdImports,
     LocaleIconComponent,
+    PlaceholderDifferenceComponent,
   ],
   providers: [
     provideIcons({
@@ -80,6 +82,7 @@ import { TranslationStringViewComponent } from '../translation-string-view/trans
       lucideInfo,
       lucideLanguages,
       lucideSave,
+      lucideTriangleAlert,
     }),
   ],
 })
@@ -105,13 +108,15 @@ export class TranslationDetailComponent {
   readonly spaceId = input.required<string>();
   readonly availableLocales = input.required<Locale[]>();
   readonly defaultLocale = input<Locale | undefined>(undefined);
-  /** Keys already taken, for the rename dialog. */
   /** Whether the space has a key (the rename dialog's check). */
   readonly isKeyTaken = input.required<(key: string) => Observable<boolean>>();
   readonly selectedLabels = input<string[]>([]);
   readonly isLocaleUpdateLoading = input(false);
   /** The key doesn't match the list's filter: it stays here, with a note saying so. */
   readonly outsideFilter = input(false);
+
+  /** The locale to edit, asked for from outside (a key opened from the Translate Locale list): a new object asks again. */
+  readonly openLocale = input<Locale | undefined>(undefined);
 
   // Outputs
   readonly save = output<{ translation: Translation; locale: Locale; value: string }>();
@@ -132,8 +137,20 @@ export class TranslationDetailComponent {
   );
 
   selectedSourceLocale = linkedSignal(() => this.initialLocale());
-  selectedTargetLocale = linkedSignal(() => this.initialLocale());
+  selectedTargetLocale = linkedSignal(() => this.openLocale() ?? this.initialLocale());
   selectedTranslationLocaleValue = linkedSignal(() => this.storedValue().value);
+
+  /**
+   * The placeholders the text being edited lacks or adds, against the original: the text in the space's default locale.
+   * Nothing to compare in that locale itself, without an original, or before there is a text.
+   */
+  readonly placeholderDifference = computed(() => {
+    const defaultLocale = this.defaultLocale()?.id;
+    const text = this.selectedTranslationLocaleValue();
+    if (!defaultLocale || !text || this.selectedTargetLocale().id === defaultLocale) return undefined;
+    const original = this.translation()?.locales[defaultLocale];
+    return original ? comparePlaceholders(original, text) : undefined;
+  });
 
   isTranslateLoading = signal(false);
 

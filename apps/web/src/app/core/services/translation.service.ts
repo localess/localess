@@ -58,11 +58,16 @@ export class TranslationService {
     );
   }
 
-  /** Whether the space has a translation with exactly this key (the add and rename dialogs). */
-  isKeyTaken(spaceId: string, key: string): Observable<boolean> {
+  /** The translation with exactly this key, read once. */
+  findByKey(spaceId: string, key: string): Observable<Translation | undefined> {
     return this.http
       .get<Page<Translation>>(this.base(spaceId), { params: new HttpParams().set('key', key).set('size', 1) })
-      .pipe(map(page => page.total > 0));
+      .pipe(map(page => page.items[0]));
+  }
+
+  /** Whether the space has a translation with exactly this key (the add and rename dialogs). */
+  isKeyTaken(spaceId: string, key: string): Observable<boolean> {
+    return this.findByKey(spaceId, key).pipe(map(it => it !== undefined));
   }
 
   create(spaceId: string, entity: TranslationCreate): Observable<void> {

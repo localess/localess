@@ -53,6 +53,17 @@ describe('TranslationService', () => {
     expect(await result).toEqual(['cta', 'form']);
   });
 
+  it('findByKey() answers the translation with exactly that key, or none', async () => {
+    const service = setup();
+    const found = firstValueFrom(service.findByKey('space-1', 'home.title'));
+    http.expectOne(`${BASE}?key=home.title&size=1`).flush(page([{ id: 'x' } as Translation]));
+    expect(await found).toEqual({ id: 'x' });
+
+    const gone = firstValueFrom(service.findByKey('space-1', 'home.gone'));
+    http.expectOne(`${BASE}?key=home.gone&size=1`).flush(page([], 0));
+    expect(await gone).toBeUndefined();
+  });
+
   it('isKeyTaken() asks for that exact key, one row at most', async () => {
     const service = setup();
     const taken = firstValueFrom(service.isKeyTaken('space-1', 'home.title'));

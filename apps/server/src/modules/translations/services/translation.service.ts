@@ -189,13 +189,14 @@ export class TranslationService {
    * no provider can serve it (412, 424); a key it could not translate is in `failed` and the next step goes on after it.
    */
   async translate(spaceId: string, input: TranslationTranslate): Promise<TranslationTranslateResult> {
-    requireSpaceLocales(await this.requireSpace(spaceId), [input.sourceLocale, input.targetLocale]);
+    const space = await this.requireSpace(spaceId);
+    requireSpaceLocales(space, [input.sourceLocale, input.targetLocale]);
     await this.translateService.requireProvider();
     const { sourceLocale, targetLocale, overwrite } = input;
     const rows = await this.translationRepository.findTranslatable(spaceId, input, TRANSLATE_STEP_SIZE);
     let length = 0;
     const step = rows.filter((row, i) => (length += row.locales[sourceLocale].length) <= TRANSLATE_REQUEST_LENGTH || i === 0);
-    if (!step.length) return { translated: 0, failed: [], processed: 0, remaining: 0 };
+    if (!step.length) return { translated: 0, failed: [], placeholders: [], processed: 0, remaining: 0 };
 
     const result = await this.translateService.translateItems(
       step.map(row => ({ id: row.id, content: row.locales[sourceLocale] })),
@@ -203,6 +204,7 @@ export class TranslationService {
       targetLocale,
     );
     const keyOf = new Map(step.map(row => [row.id, row.key]));
+    const originalOf = new Map(targetLocale === space.defaultLocaleId ? [] : step.map(row => [row.id, row.locales[space.defaultLocaleId]]));
     const translated = result.items.filter(it => it.content);
     const failed = [
       ...result.failed,
@@ -221,6 +223,11 @@ export class TranslationService {
     return {
       translated: saved,
       failed: failed.map(it => ({ key: keyOf.get(it.id)!, reason: it.reason })),
+      placeholders: translated.flatMap(it => {
+        const original = originalOf.get(it.id);
+        const difference = original ? comparePlaceholders(original, it.content) : undefined;
+        return difference ? [{ key: keyOf.get(it.id)!, ...difference }] : [];
+      }),
       processed: step.length,
       remaining,
       ...(remaining ? { next: after } : {}),
