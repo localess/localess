@@ -226,7 +226,7 @@ Replace `content_published` and `spaces.content_version`, following the [transla
 what the public API serves for content is stored.
 
 - **`cv` of the documents = `content_versions.changed_at`** in epoch milliseconds (`timestamp(3)`), one for the drafts and
-  one for the published documents of a space (migration `0004`, 5.3.0). A document's answer can hold what it references,
+  one for the published documents of a space (migration `0003`, 5.3.0). A document's answer can hold what it references,
   links to and shows, so a version of its own (its `built_at`, until 5.3.0) kept old targets in caches for up to a week.
   A fingerprint of everything a page resolves was the other way: it refreshes fewer pages, but every request would have
   to resolve the page first. No row per locale: the locale is in the URL, and a publish writes all of them. What moves

@@ -1,5 +1,5 @@
 {
-  "id": "14244412-d901-47a4-9593-2e68570f6872",
+  "id": "47819c7b-cff3-41bd-a31e-4e05c3be2ff3",
   "prevId": "81e41e25-b9b3-487d-993f-ebde8a3c06cb",
   "version": "7",
   "dialect": "postgresql",
@@ -504,6 +504,64 @@
         "content_snapshots_version_check": {
           "name": "content_snapshots_version_check",
           "value": "\"content_snapshots\".\"version\" in ('draft', 'published')"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.content_versions": {
+      "name": "content_versions",
+      "schema": "",
+      "columns": {
+        "space_id": {
+          "name": "space_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "version": {
+          "name": "version",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "changed_at": {
+          "name": "changed_at",
+          "type": "timestamp (3) with time zone",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "content_versions_space_id_spaces_id_fk": {
+          "name": "content_versions_space_id_spaces_id_fk",
+          "tableFrom": "content_versions",
+          "tableTo": "spaces",
+          "columnsFrom": [
+            "space_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "content_versions_space_id_version_pk": {
+          "name": "content_versions_space_id_version_pk",
+          "columns": [
+            "space_id",
+            "version"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "content_versions_version_check": {
+          "name": "content_versions_version_check",
+          "value": "\"content_versions\".\"version\" in ('draft', 'published')"
         }
       },
       "isRLSEnabled": false

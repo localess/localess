@@ -53,8 +53,8 @@ still running 5.0.0, and going back to an older version. Tell your users to relo
 
 **5.3.0** imports and exports translations in the dialog itself, removes the zip exports and imports and the Regenerate
 Metadata button, and runs Translate Locale from the browser. With nothing left to run as a task, the **Tasks page is
-gone**. Published pages now show changes to the pages, links and images they use at once. Migrations `0003` and `0004`
-apply on boot.
+gone**. Published pages now show changes to the pages, links and images they use at once. Migration `0003`
+applies on boot.
 
 - **Before the upgrade, download the exports you still need:** the migration deletes the whole history of tasks, every
   past export and import with its log and its stored file. What was imported or translated stays, of course. A task still waiting or
