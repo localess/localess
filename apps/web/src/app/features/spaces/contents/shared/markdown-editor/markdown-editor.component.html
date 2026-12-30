@@ -11,7 +11,13 @@
       @if (field.translatable) {
         <ng-icon hlm size="sm" name="lucideLanguages" hlmTooltip="The field is translatable" />
       }
+      @if (field.deprecated) {
+        <ll-deprecated-badge />
+      }
     </label>
+    @if (field.deprecated && field.deprecatedDescription; as message) {
+      <ll-deprecation-message hlmFieldDescription [message]="message" />
+    }
     <div hlmInputGroup>
       @if (mode() === 'wysiwyg' && editor(); as editor) {
         <tiptap-editor [id]="'schema-field-' + field.name" class="block w-full" [editor]="editor"></tiptap-editor>

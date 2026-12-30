@@ -1,10 +1,12 @@
 import {
   CONTENT_DEFAULT_LOCALE,
   ContentData,
+  isEmptyPointer,
   isFieldTranslatable,
   isSchemaArray,
   Schema,
   SchemaComponent,
+  SchemaField,
   SchemaFieldKind,
   SchemaType,
 } from '@localess/shared';
@@ -34,6 +36,17 @@ export function isEmptyRichText(value: unknown): boolean {
   if (value === undefined || value === null || value === '') return true;
   if (typeof value !== 'object') return false;
   return ((value as JSONContent).content ?? []).every(it => it.type === 'paragraph' && !it.content?.length);
+}
+
+/** Whether `data` stores anything under `field`, in any locale, served or not: an emptied field is none. */
+export function hasStoredValue(data: ContentData, field: SchemaField): boolean {
+  const localised = `${field.name}_i18n_`;
+  return Object.keys(data).some(key => {
+    if (key !== field.name && !key.startsWith(localised)) return false;
+    const value: unknown = data[key];
+    if (value === undefined || value === null || value === '' || (Array.isArray(value) && !value.length)) return false;
+    return !isEmptyPointer(field, value) && !(field.kind === SchemaFieldKind.RICH_TEXT && isEmptyRichText(value));
+  });
 }
 
 /** Whether a TipTap document carries any text worth translating. */

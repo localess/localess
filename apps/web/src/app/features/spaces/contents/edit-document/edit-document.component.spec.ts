@@ -928,8 +928,8 @@ describe('EditDocumentComponent', () => {
       { _id: 'c', _schema: 'child1' },
     ];
 
-    function setupList() {
-      const result = setup(documentOf({ _id: 'root-id', _schema: 'root1', children: children() }), { schemas: [listSchema, childSchema] });
+    function setupList(list = listSchema) {
+      const result = setup(documentOf({ _id: 'root-id', _schema: 'root1', children: children() }), { schemas: [list, childSchema] });
       const sendEvent = vi.fn();
       vi.spyOn(result.component, 'previewComponent').mockReturnValue({
         sendEvent,
@@ -967,6 +967,24 @@ describe('EditDocumentComponent', () => {
       expect(after[1]).toBe('b');
       expect(after[2]).not.toBe('b');
       expect(component.documentBlockIds().has(after[2])).toBe(true);
+    });
+
+    it('says why a block of a deprecated field gets no copy; it can still be moved and removed', () => {
+      const deprecating = {
+        ...listSchema,
+        fields: [{ ...(listSchema as unknown as { fields: object[] }).fields[0], deprecated: true }],
+      } as unknown as Schema;
+      const { component, warning, select, ids } = setupList(deprecating);
+      select('b');
+
+      component.onPreviewBlockAction({ id: 'b', action: 'duplicate' });
+
+      expect(ids()).toEqual(['a', 'b', 'c']);
+      expect(component.isFormDirty).toBe(false);
+      expect(warning).toHaveBeenCalledWith('Block can not be duplicated: its field is deprecated.');
+
+      component.onPreviewBlockAction({ id: 'b', action: 'moveUp' });
+      expect(ids()).toEqual(['b', 'a', 'c']);
     });
 
     it('removes the selected block and selects the block that held it', () => {

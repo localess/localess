@@ -11,7 +11,7 @@ import {
 } from '@localess/shared';
 import { describe, expect, it } from 'vitest';
 
-import { collectTranslatableFields, extractSchemaContent, isEmptyRichText, richTextLength } from './content.utils';
+import { collectTranslatableFields, extractSchemaContent, hasStoredValue, isEmptyRichText, richTextLength } from './content.utils';
 
 function field(partial: Partial<SchemaField> & Pick<SchemaField, 'name' | 'kind'>): SchemaField {
   return partial as SchemaField;
@@ -22,6 +22,30 @@ function rootSchema(fields: SchemaField[], id = 'root-1'): SchemaComponent {
 }
 
 describe('content utils', () => {
+  describe('hasStoredValue', () => {
+    const stores = (kind: SchemaFieldKind, values: Record<string, unknown>) =>
+      hasStoredValue({ _id: '1', _schema: 'root-1', ...values } as ContentData, field({ name: 'old', kind }));
+
+    it('takes an emptied field as none', () => {
+      expect(stores(SchemaFieldKind.TEXT, {})).toBe(false);
+      expect(stores(SchemaFieldKind.TEXT, { old: '' })).toBe(false);
+      expect(stores(SchemaFieldKind.REFERENCES, { old: [] })).toBe(false);
+      expect(stores(SchemaFieldKind.LINK, { old: { kind: 'LINK', type: 'url', target: '_self' } })).toBe(false);
+      expect(stores(SchemaFieldKind.RICH_TEXT, { old: { type: 'doc', content: [{ type: 'paragraph' }] } })).toBe(false);
+    });
+
+    it('finds a value in any locale, a switch that is off, a zero and a block no schema serves', () => {
+      expect(stores(SchemaFieldKind.TEXT, { old: '', old_i18n_fr: 'Bonjour' })).toBe(true);
+      expect(stores(SchemaFieldKind.BOOLEAN, { old: false })).toBe(true);
+      expect(stores(SchemaFieldKind.NUMBER, { old: 0 })).toBe(true);
+      expect(stores(SchemaFieldKind.SCHEMAS, { old: [{ _id: '2', _schema: 'gone' }] })).toBe(true);
+    });
+
+    it('leaves a field whose name only starts the same alone', () => {
+      expect(stores(SchemaFieldKind.TEXT, { older: 'x' })).toBe(false);
+    });
+  });
+
   describe('extractSchemaContent', () => {
     it('reads the default-locale value for non-translatable fields regardless of locale', () => {
       const schema = rootSchema([field({ name: 'title', kind: SchemaFieldKind.TEXT, translatable: false })]);

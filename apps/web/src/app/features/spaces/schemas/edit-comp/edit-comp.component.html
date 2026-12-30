@@ -79,6 +79,16 @@
                       @if (field.value.required) {
                         <span hlmBadge variant="outline">Required</span>
                       }
+                      @if (field.value.deprecated) {
+                        <span hlmBadge variant="outline" [class]="deprecatedBadge" [hlmTooltip]="field.value.deprecatedDescription || ''">
+                          Deprecated
+                        </span>
+                        @if (documentsLeft().get(field.value.name); as left) {
+                          <span hlmBadge variant="outline">{{ left }} {{ left === 1 ? 'document' : 'documents' }} left</span>
+                        } @else if (documentsLeft().has(field.value.name)) {
+                          <span hlmBadge variant="outline">Not used any more, can be deleted</span>
+                        }
+                      }
                       @if (field.value.fileType) {
                         @let ftDescriptor = fileTypeDescription(field.value.fileType);
                         <span hlmBadge variant="outline" [hlmTooltip]="ftDescriptor.description"> File Type: {{ ftDescriptor.name }} </span>

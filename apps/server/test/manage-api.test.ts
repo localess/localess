@@ -4,7 +4,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, MockInstance, vi
 
 import serverPackage from '../package.json' with { type: 'json' };
 import { newUuid } from '../src/infra/database/id.js';
-import { schemas, tokens, translations } from '../src/infra/database/schema.js';
+import { contents, schemas, tokens, translations } from '../src/infra/database/schema.js';
 import { EventService } from '../src/infra/events/event.service.js';
 import { SchemaRepository } from '../src/modules/schemas/repositories/schema.repository.js';
 import { SchemaService } from '../src/modules/schemas/services/schema.service.js';
@@ -491,6 +491,71 @@ describe('management API', () => {
       expect(response.statusCode).toBe(400);
     });
   });
+  describe('what a push takes off the website', () => {
+    const other = newUuid();
+    const token = newApiToken(TokenType.MANAGEMENT);
+    const url = `/api/management/v1/spaces/${other}/schemas`;
+    const title = { name: 'title', kind: 'text' };
+    const body = { name: 'body', kind: 'schemas', schemas: ['banner'] };
+    const page = (...fields: object[]) => ({ id: 'page', type: 'root', fields });
+    const losses = async (...pushed: object[]) => (await post(`${url}/losses`, { schemas: pushed }, token)).json();
+    const stored = async () => (await get(url, token)).json();
+
+    beforeAll(async () => {
+      await insertSpace(t.db, { id: other, name: 'Losses', locales: [{ id: 'en', name: 'English' }] });
+      await t.db.insert(tokens).values(tokenRow(other, TokenType.MANAGEMENT, token, 'management'));
+      const banner = { id: 'banner', type: 'node', fields: [title] };
+      expect((await post(url, { schemas: [banner, page(title, body)] }, token)).statusCode).toBe(200);
+      await t.db.insert(contents).values({
+        id: newUuid(),
+        spaceId: other,
+        kind: 'document',
+        name: 'Home',
+        slug: 'home',
+        schema: 'page',
+        data: { _id: 'r', _schema: 'page', title: 'Hi', body: [{ _id: 'b', _schema: 'banner', title: 'Sale' }] },
+      });
+    });
+
+    it('answers the losses of each schema it updates, and writes nothing', async () => {
+      const before = await stored();
+      const documents = { count: 1, first: [{ name: 'Home', fullSlug: 'home' }] };
+
+      expect(await losses(page(), { id: 'banner', type: 'node', fields: [] }, { id: 'fresh', type: 'node', fields: [title] })).toEqual([
+        { id: 'banner', losses: [{ reason: 'field-removed', field: 'title', documents }] },
+        {
+          id: 'page',
+          losses: [
+            { reason: 'field-removed', field: 'title', documents },
+            { reason: 'field-removed', field: 'body', documents },
+          ],
+        },
+      ]);
+      expect(await stored()).toEqual(before);
+    });
+
+    it('answers none for a push that loses nothing: a deprecated field is still there', async () => {
+      expect(await losses()).toEqual([]);
+      expect(
+        await losses(page(body, { ...title, deprecated: true, deprecatedDescription: 'Use lead' }, { name: 'lead', kind: 'text' })),
+      ).toEqual([]);
+    });
+
+    it('checks the token and the body as the push does', async () => {
+      expect((await post(`${url}/losses`, { schemas: [] }, TOKEN_MANAGEMENT)).statusCode).toBe(401);
+      const refused = await post(`${url}/losses`, { schemas: [{ id: 'page' }] }, token);
+      expect(refused.statusCode).toBe(400);
+      expect(refused.headers['cache-control']).toBe('no-store');
+    });
+
+    it('exports a deprecated field as it was pushed', async () => {
+      const deprecated = { ...title, deprecated: true, deprecatedDescription: 'Use lead' };
+      await post(url, { schemas: [page(deprecated, body)] }, token);
+
+      expect((await stored()).find((it: { id: string }) => it.id === 'page').fields[0]).toEqual(deprecated);
+    });
+  });
+
   describe('authentication', () => {
     const unauthenticated = { message: 'Missing or invalid API token', status: 'UNAUTHENTICATED' };
 

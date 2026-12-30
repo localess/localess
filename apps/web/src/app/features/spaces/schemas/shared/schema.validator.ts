@@ -84,6 +84,10 @@ export class SchemaValidator {
 
   public static FIELD_DESCRIPTION: ValidatorFn[] = [Validators.maxLength(250)];
 
+  public static FIELD_DEPRECATED: ValidatorFn[] = [];
+
+  public static FIELD_DEPRECATED_DESCRIPTION: ValidatorFn[] = [Validators.maxLength(250)];
+
   public static FIELD_MIN_VALUE: ValidatorFn[] = [];
 
   public static FIELD_MAX_VALUE: ValidatorFn[] = [];

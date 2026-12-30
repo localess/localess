@@ -63,13 +63,20 @@ Body", 7 documents, the first five): Cancel keeps the unsaved change, Save Anywa
 dialog says so. The content stays in the drafts; the site loses it at each document's next publish. What counts, and what does
 not: [roadmap](../../roadmap/schema-usage-in-blocks.md).
 
+**A field on its way out is marked Deprecated**, with a message for the editors, while its content is moved elsewhere (the box at
+the end of the Edit Field panel, apart from the field's rules). The website still gets it, nobody has to fill it any more, and the content editor hides it where it is empty. Its row shows the badge and
+the documents left (`documentsLeft`, counted with `findLosses` when the schema is loaded or saved, not for an unsaved change),
+then "Not used any more, can be deleted". `body()` sends neither key for a field that is not deprecated. The rules:
+[roadmap](../../roadmap/schema-usage-in-blocks.md#part-3-deprecated-fields-done).
+
 Both editors read their schema live (`SchemaService.findOne`) and the space's other schemas from `SpaceStore.schemas()` (what a block picker or an option source offers); a change elsewhere keeps unsaved edits. Save sends `SchemaUpdate` built from the form (only the settings: the server refuses other keys) and shows the schema the server answers, unless the form changed while it saved.
 
 Supported field kinds:
 `text`, `textarea`, `richtext`, `markdown`, `number`, `color`, `date`, `datetime`, `boolean`, `option`, `options`, `schema` (embed node), `schemas` (array of nodes), `link`, `reference`, `references`, `asset`, `assets`
 
 Every field has a name (2 to 30 characters: a lower-case letter first, then letters, digits and `_`, a letter or digit
-last; never holding `_i18n_`), a display name (up to 30), a description (up to 250) and `required`. The rest depends on
+last; never holding `_i18n_`), a display name (up to 30), a description (up to 250), `required`, `deprecated` and
+`deprecatedDescription` (up to 250). The rest depends on
 its kind (`packages/shared/src/models/schema.model.ts`):
 
 | Setting | Kinds |
@@ -134,6 +141,6 @@ To copy schemas to another space or install, or keep them in a repository, use t
 ([Import / Export](../../roadmap/import-export.md)). Schemas can be managed code-first with `@localess/schema` + `@localess/cli`:
 
 - `localess schema pull` — generates TypeScript definition files from the space (`GET /api/management/v1/spaces/:spaceId/schemas`, management token in `Authorization: Bearer`).
-- `localess schema push` — writes code-defined schemas back (`POST /api/management/v1/spaces/:spaceId/schemas`, management token in `Authorization: Bearer`): creates and updates only, schemas left out of the code are kept (delete them here, in the app). `--dry-run` is checked and printed by the CLI and sends nothing. A push that changed something refreshes open schema views (one `schemas` change event).
+- `localess schema push` — writes code-defined schemas back (`POST /api/management/v1/spaces/:spaceId/schemas`, management token in `Authorization: Bearer`): creates and updates only, schemas left out of the code are kept (delete them here, in the app). When documents hold content the push takes off the website, it lists them and asks (`--yes` skips it, a pipeline without it stops). `--dry-run` is checked and printed by the CLI and writes nothing. A push that changed something refreshes open schema views (one `schemas` change event).
 
 See [V1 API](../../v1-api.md) for the endpoint contract.

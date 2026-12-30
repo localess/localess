@@ -14,7 +14,7 @@ const NO_STORE = 'no-store';
 
 /**
  * Schemas on the Management API (`Authorization: Bearer` with a management token), for the CLI: the OpenAPI document,
- * the schema export and the schema push (create and update).
+ * the schema export, the schema push (create and update) and what a push takes off the website.
  */
 @ManagementToken()
 @Controller(MANAGEMENT_SPACE_ROUTE)
@@ -44,6 +44,27 @@ export class SchemaManagementController {
       return;
     }
     void reply.send(exported);
+  }
+
+  /**
+   * What the website loses once these schemas are pushed (`SchemaPushLosses[]`), for the CLI to say before it pushes.
+   * Reads only: a POST for its body, the push's. What the push would refuse is left to the push.
+   */
+  @Post('schemas/losses')
+  @HttpCode(200)
+  async findLosses(@Req() request: FastifyRequest, @Res() reply: FastifyReply): Promise<void> {
+    const { spaceId } = request.params as Params;
+    const body = zSchemaPush.safeParse(request.body);
+    if (!body.success) {
+      sendV1Error(reply, 400, 'invalid-argument', 'Bad request body', { details: bodyIssues(body.error) });
+      return;
+    }
+    const plan = await this.schemaService.planPush(spaceId, body.data.schemas);
+    if (!plan) {
+      sendV1Error(reply, 404, 'not-found', 'Not found');
+      return;
+    }
+    void reply.send(await this.schemaService.findPushLosses(spaceId, plan));
   }
 
   /** Creates and updates schemas (schemas left out are kept); all or nothing. */

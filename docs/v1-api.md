@@ -118,6 +118,7 @@ ignored and the untransformed image was returned; it now returns `400 invalid-ar
 | `GET`  | `/api/management/v1/spaces/:spaceId/open-api`             | OpenAPI 3.0 JSON spec generated from schemas |
 | `GET`  | `/api/management/v1/spaces/:spaceId/schemas`              | `SchemaExport[]` (id + type-specific fields, no timestamps) |
 | `POST` | `/api/management/v1/spaces/:spaceId/schemas`              | `zSchemaPush` → `SchemaPushResponse` (schema push, below): creates and updates |
+| `POST` | `/api/management/v1/spaces/:spaceId/schemas/losses`       | `zSchemaPush` → `SchemaPushLosses[]` (below): what that push would take off the website; writes nothing. Since 5.4.0 |
 | `GET`  | `/api/management/v1/spaces/:spaceId/translations/keys`   | `string[]`: every key of the space, in byte order, whatever its form. `404` for an unknown space |
 | `GET`  | `/api/management/v1/spaces/:spaceId/translations/:locale` | `Record<string, string>`: the values stored for `locale`, **without** fallback filling (keys with no or an empty value are absent); used by `localess translation pull`, `diff` and `push`. `400` for a locale not in the space. Any query parameter is ignored (`?version` was removed before 5.0.0: read the CDN API for the file sites are served) |
 | `POST` | `/api/management/v1/spaces/:spaceId/translations/:locale/create` | `zTranslationValuesCreate` → `TranslationActionResponse` (translation actions, below) |
@@ -269,6 +270,28 @@ without an id, so every open schema view refetches: the space's schema list (`Sp
 Schemas page and any open schema editor. A push that changes nothing writes nothing and publishes nothing. There is no
 schema webhook. It moves no content `cv` (a content draft keeps the schemas it was built with until its document
 changes). It answers `200` (not Nest's POST default of `201`), as the Express app did.
+
+### What a push takes off the website (`POST …/schemas/losses`)
+
+Takes the body of the push, writes nothing, and answers each schema the push would **update** whose documents hold content
+the new fields no longer serve, by name; `[]` when nothing is lost. The CLI asks before it pushes when there is any.
+
+```typescript
+{
+  id: string; // the schema's name
+  losses: {
+    reason: 'field-removed' | 'kind-changed' | 'schema-unlisted';
+    field: string;
+    schema?: string; // the node no longer allowed, for `schema-unlisted`
+    documents: { count: number; first: { name: string; fullSlug: string }[] }; // the first five by path
+  }[];
+}[]
+```
+
+What counts: [how it is counted](roadmap/schema-usage-in-blocks.md#part-2-a-warning-before-content-leaves-the-site-done), as in the
+schema editor. A body that breaks a rule is refused as the push refuses it (`400`), an unknown space is a `404`. Problems
+only the push checks (a type change, a missing reference) are not reported here. A Localess before 5.4.0 answers `404`: it
+does not know `deprecated` fields either, and drops the keys from a push.
 
 ---
 

@@ -1,13 +1,16 @@
 <div hlmFieldGroup>
   <fieldset hlmFieldSet class="gap-2">
     <legend hlmFieldLegend class="flex w-full justify-between">
-      <span>
+      <span class="flex items-center gap-2">
         {{ component().displayName || component().name }}
         @if (required()) {
           <span class="text-destructive" aria-hidden="true">*</span><span class="sr-only">(required)</span>
         }
         @if (component().translatable) {
           <ng-icon hlm size="sm" name="lucideLanguages" hlmTooltip="The field is translatable" />
+        }
+        @if (component().deprecated) {
+          <ll-deprecated-badge />
         }
       </span>
       <button
@@ -21,6 +24,9 @@
         <ng-icon hlm size="sm" name="lucideFilePlusCorner" />
       </button>
     </legend>
+    @if (component().deprecated && component().deprecatedDescription; as message) {
+      <ll-deprecation-message hlmFieldDescription [message]="message" />
+    }
     @if (component().description; as description) {
       <p hlmFieldDescription class="line-clamp-2">{{ description }}</p>
     }

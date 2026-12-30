@@ -127,6 +127,18 @@ export interface SchemaFieldBase {
   displayName?: string;
   required?: boolean;
   description?: string;
+  /**
+   * The field is on its way out: its content is being moved elsewhere, and the field deleted afterwards. The API serves it
+   * as before; the editor marks it, no longer asks for a value (`isFieldRequired`), and hides it where there is none.
+   */
+  deprecated?: boolean;
+  /** What editors and developers are told while it is `deprecated`, e.g. what to use instead. */
+  deprecatedDescription?: string;
+}
+
+/** Whether a field must have a value: never while it is deprecated, so that it can be emptied. */
+export function isFieldRequired(field: Pick<SchemaFieldBase, 'required' | 'deprecated'>): boolean {
+  return field.required === true && field.deprecated !== true;
 }
 
 /**
@@ -302,6 +314,12 @@ export interface SchemaFieldRef {
 /** Whether anything uses the schema. */
 export function isSchemaInUse(usage: SchemaUsage): boolean {
   return usage.fields.length > 0 || usage.contents.count > 0 || usage.blocks.count > 0;
+}
+
+/** One schema of a push (its name as `id`) and what pushing it takes out of the documents (`SchemaLoss`), at least one. */
+export interface SchemaPushLosses {
+  id: string;
+  losses: SchemaLoss[];
 }
 
 /** Something a change of a schema's fields no longer serves (`fieldLosses`). */

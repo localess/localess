@@ -10,6 +10,9 @@ export function sortSchema(a: Schema, b: Schema): number {
   }
 }
 
+/** Classes of the "Deprecated" badge, on `hlmBadge variant="outline"`: the variants have no amber. */
+export const DEPRECATED_BADGE = 'border-amber-600/30! text-amber-700! dark:border-amber-400/30! dark:text-amber-400!';
+
 export interface FieldTypeDescription {
   name: string;
   description: string;

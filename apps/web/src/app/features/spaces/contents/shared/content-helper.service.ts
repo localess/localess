@@ -5,6 +5,7 @@ import {
   ContentAsset,
   ContentData,
   ContentReference,
+  isFieldRequired,
   isFieldTranslatable,
   isListedBlock,
   Schema,
@@ -140,7 +141,7 @@ export class ContentHelperService {
             } else {
               // Work around for Form Array required
               if (control instanceof FormArray) {
-                if (isDefaultLocale && component?.required) {
+                if (isDefaultLocale && component && isFieldRequired(component)) {
                   if (control.length === 0) {
                     errors.push({
                       contentId: selectedContent._id,
@@ -159,7 +160,7 @@ export class ContentHelperService {
         // SCHEMAS has no control in the form (its blocks are edited one by one), so `required` is checked here.
         if (isDefaultLocale) {
           for (const field of schema.fields ?? []) {
-            if (field.kind !== SchemaFieldKind.SCHEMAS || !field.required) continue;
+            if (field.kind !== SchemaFieldKind.SCHEMAS || !isFieldRequired(field)) continue;
             const blocks = liveValue(field, selectedContent[field.name], staleTargets);
             if (!Array.isArray(blocks) || blocks.length === 0) {
               errors.push({
@@ -195,7 +196,7 @@ export class ContentHelperService {
     for (const field of schema.fields || []) {
       const validators: ValidatorFn[] = [];
       // Mark required only in default locale
-      if (isDefaultLocale && field.required) {
+      if (isDefaultLocale && isFieldRequired(field)) {
         validators.push(Validators.required);
       }
       // translatable + isDefaultLocale => disabled = false
@@ -207,7 +208,7 @@ export class ContentHelperService {
         case SchemaFieldKind.RICH_TEXT: {
           // The value is a TipTap document: emptiness and length are its text's (ContentValidator).
           const richText = validators.filter(it => it !== Validators.required);
-          if (isDefaultLocale && field.required) richText.push(ContentValidator.richTextRequired);
+          if (isDefaultLocale && isFieldRequired(field)) richText.push(ContentValidator.richTextRequired);
           richText.push(ContentValidator.richTextLength(field.minLength, field.maxLength));
           form.setControl(field.name, this.fb.control<unknown>({ value: undefined, disabled: disabled }, richText));
           break;
@@ -366,7 +367,7 @@ export class ContentHelperService {
           break;
         }
         case SchemaFieldKind.REFERENCES: {
-          if (isDefaultLocale && field.required) {
+          if (isDefaultLocale && isFieldRequired(field)) {
             validators.push(CommonValidator.minLength(1));
           }
           form.setControl(field.name, this.fb.array([], validators));
@@ -389,7 +390,7 @@ export class ContentHelperService {
           break;
         }
         case SchemaFieldKind.ASSETS: {
-          if (isDefaultLocale && field.required) {
+          if (isDefaultLocale && isFieldRequired(field)) {
             validators.push(CommonValidator.minLength(1));
           }
           form.setControl(field.name, this.fb.array([], validators));

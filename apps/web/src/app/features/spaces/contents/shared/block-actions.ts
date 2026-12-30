@@ -46,14 +46,22 @@ export function findBlock(root: ContentData, id: string, schemas: ReadonlyMap<st
   return undefined;
 }
 
-/** The actions a block allows: a block in a single field can only be removed. */
-export function blockActions(location: BlockLocation): BlockAction[] {
+/** The actions a block allows: one in a single field can only be removed, and one in a deprecated field gets no copy. */
+export function blockActions(location: BlockLocation, schemas: ReadonlyMap<string, Schema>): BlockAction[] {
   if (!isInList(location)) return ['remove'];
   const actions: BlockAction[] = [];
   if (location.index > 0) actions.push('moveUp');
   if (location.index < listOf(location).length - 1) actions.push('moveDown');
-  actions.push('duplicate', 'remove');
+  if (!isInDeprecatedField(location, schemas)) actions.push('duplicate');
+  actions.push('remove');
   return actions;
+}
+
+/** Whether the field that holds the block is deprecated. */
+export function isInDeprecatedField(location: BlockLocation, schemas: ReadonlyMap<string, Schema>): boolean {
+  const schema = schemas.get(location.parent._schema);
+  if (!schema || schema.type === SchemaType.ENUM) return false;
+  return schema.fields?.find(it => it.name === location.field)?.deprecated === true;
 }
 
 /** Swaps the block with the one before it; nothing happens for the first block. */

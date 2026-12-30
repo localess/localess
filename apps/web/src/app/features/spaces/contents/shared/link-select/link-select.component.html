@@ -13,7 +13,13 @@
           @if (component().translatable) {
             <ng-icon hlm size="sm" name="lucideLanguages" hlmTooltip="The field is translatable" />
           }
+          @if (component().deprecated) {
+            <ll-deprecated-badge />
+          }
         </label>
+        @if (component().deprecated && component().deprecatedDescription; as message) {
+          <ll-deprecation-message hlmFieldDescription [message]="message" />
+        }
         <div class="flex items-center gap-2">
           <button
             hlmBtn
@@ -50,7 +56,7 @@
                   type="url"
                   formControlName="uri"
                   autocomplete="off"
-                  [required]="component().required || false"
+                  [required]="required()"
                   [placeholder]="default()?.uri || 'https://'" />
               }
             }

@@ -11,6 +11,8 @@ export interface LossDialogItem {
 /** Asks before a schema is saved whose new fields take content off the website. */
 export interface LossDialogContext {
   items: LossDialogItem[];
+  /** Whether to point at deprecating instead: a field goes that never was deprecated. */
+  offerDeprecation?: boolean;
 }
 
 /** `true`: save it anyway. Closed in any other way: don't. */

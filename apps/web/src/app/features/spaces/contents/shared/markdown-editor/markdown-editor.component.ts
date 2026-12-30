@@ -18,6 +18,8 @@ import { HlmTooltipImports } from '@spartan-ng/helm/tooltip';
 import { Editor } from '@tiptap/core';
 import { TiptapEditorDirective } from 'ngx-tiptap';
 
+import { DeprecatedBadgeComponent } from '../deprecated/deprecated-badge.component';
+import { DeprecationMessageComponent } from '../deprecated/deprecation-message.component';
 import { EditorToolbarComponent } from '../editor-toolbar/editor-toolbar.component';
 import { TranslateMenuComponent } from '../translate-menu/translate-menu.component';
 import { createMarkdownExtensions, hasUnsupportedMarkdown, toMarkdown } from './markdown-extensions';
@@ -38,6 +40,8 @@ import { createMarkdownExtensions, hasUnsupportedMarkdown, toMarkdown } from './
     HlmSeparatorImports,
     EditorToolbarComponent,
     TranslateMenuComponent,
+    DeprecatedBadgeComponent,
+    DeprecationMessageComponent,
   ],
   providers: [
     provideIcons({

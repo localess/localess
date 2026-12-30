@@ -100,6 +100,7 @@ import {
   blockActions,
   duplicateBlock,
   findBlock,
+  isInDeprecatedField,
   isInList,
   moveBlockDown,
   moveBlockUp,
@@ -691,7 +692,14 @@ export class EditDocumentComponent implements OnInit, DirtyFormGuardComponent {
     const path = this.schemaPath();
     if (path.length < 2 || path.at(-1)?.contentId !== event.id) return;
     const location = findBlock(this.documentData, event.id, this.schemaMapByName());
-    if (!location || !blockActions(location).includes(event.action)) return;
+    if (!location) return;
+    if (!blockActions(location, this.schemaMapByName()).includes(event.action)) {
+      // The page's toolbar does not know the schemas: it offers this in every list.
+      if (event.action === 'duplicate' && isInDeprecatedField(location, this.schemaMapByName())) {
+        this.notificationService.warning('Block can not be duplicated: its field is deprecated.');
+      }
+      return;
+    }
     if (event.action === 'remove') {
       removeBlock(location);
       // The form showed the removed block, so it goes up to the block that held it.

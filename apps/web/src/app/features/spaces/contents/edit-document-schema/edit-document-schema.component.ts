@@ -31,6 +31,7 @@ import {
   ContentReference,
   ContentValue,
   isEmptyPointer,
+  isFieldRequired,
   isFieldTranslatable,
   listedOptionValue,
   Locale,
@@ -73,8 +74,10 @@ import { v4 } from 'uuid';
 import { AssetSelectComponent } from '../shared/asset-select/asset-select.component';
 import { AssetsSelectComponent } from '../shared/assets-select/assets-select.component';
 import { duplicateBlock, removeBlock } from '../shared/block-actions';
-import { extractSchemaContent, isEmptyRichText } from '../shared/content.utils';
+import { extractSchemaContent, hasStoredValue, isEmptyRichText } from '../shared/content.utils';
 import { ContentHelperService } from '../shared/content-helper.service';
+import { DeprecatedBadgeComponent } from '../shared/deprecated/deprecated-badge.component';
+import { DeprecationMessageComponent } from '../shared/deprecated/deprecation-message.component';
 import { LinkSelectComponent } from '../shared/link-select/link-select.component';
 import { MarkdownEditorComponent } from '../shared/markdown-editor/markdown-editor.component';
 import { ReferenceSelectComponent } from '../shared/reference-select/reference-select.component';
@@ -118,6 +121,8 @@ const isBlock = (value: unknown): value is ContentData =>
     AssetsSelectComponent,
     DragDropModule,
     HlmFieldImports,
+    DeprecatedBadgeComponent,
+    DeprecationMessageComponent,
     HlmButtonImports,
     HlmTooltipImports,
     HlmIconImports,
@@ -181,15 +186,24 @@ export class EditDocumentSchemaComponent {
     return typeof value === 'string' && value ? value : undefined;
   }
 
+  protected showHiddenFields(): void {
+    this.shownFor.set(this.documentId());
+  }
+
+  /** Whether a deprecated switch holds a value to remove: off is one too, and nothing else empties a switch. */
+  protected canRemoveSwitch(field: SchemaField): boolean {
+    return field.kind === SchemaFieldKind.BOOLEAN && this.isDefaultLocale() && !this.readOnly() && field.name in this.data();
+  }
+
   /** In another locale, what a translatable BOOLEAN field falls back to while it has no value of its own. */
   booleanDefaultHint(field: SchemaField): string | undefined {
     if (this.isDefaultLocale() || !isFieldTranslatable(field)) return undefined;
     return this.data()[field.name] === true ? 'Default: on' : 'Default: off';
   }
 
-  /** Whether the form marks the field required: `required` is checked in the default locale only. */
+  /** Whether the form marks the field required: checked in the default locale only, never for a deprecated field. */
   isRequiredHere(field: SchemaField): boolean {
-    return this.isDefaultLocale() && !!field.required;
+    return this.isDefaultLocale() && isFieldRequired(field);
   }
 
   /**
@@ -241,6 +255,12 @@ export class EditDocumentSchemaComponent {
       .find(it => it.name === this.data()?._schema),
   );
   documentId = computed(() => this.data()._id);
+  /** The deprecated fields without a value when the form was built: one emptied since stays until the next form. */
+  private readonly unusedFields = signal<ReadonlySet<string>>(new Set());
+  /** The document or block whose unused deprecated fields were asked for (`showHiddenFields`). */
+  private readonly shownFor = signal<string | undefined>(undefined);
+  protected readonly hiddenFields = computed(() => (this.shownFor() === this.documentId() ? new Set<string>() : this.unusedFields()));
+  protected readonly visibleFields = computed(() => (this.rootSchema()?.fields ?? []).filter(it => !this.hiddenFields().has(it.name)));
   schemaMapByName = computed(() => new Map<string, Schema>(this.schemas().map(it => [it.name, it])));
   schemaCompNodeList = computed(() =>
     this.schemas()
@@ -323,6 +343,11 @@ export class EditDocumentSchemaComponent {
       const request = this.clickSchemaField();
       if (!element || !request || request === this.answeredFocus || request.id !== this.documentId()) return;
       this.answeredFocus = request;
+      untracked(() => {
+        if (!this.hiddenFields().has(request.field)) return;
+        this.showHiddenFields();
+        this.cd.detectChanges();
+      });
       this.focusField(element, request.field);
     });
   }
@@ -351,6 +376,8 @@ export class EditDocumentSchemaComponent {
     this.cd.detectChanges();
     this.generateForm();
     this.formPatch();
+    const unused = (this.rootSchema()?.fields ?? []).filter(it => it.deprecated && !hasStoredValue(this.data(), it));
+    this.unusedFields.set(new Set(unused.map(it => it.name)));
     if (this.readOnly()) {
       // Never subscribed: the pickers fill in their empty groups on their own, and nothing may reach the document.
       this.form.disable({ emitEvent: false });
@@ -420,6 +447,8 @@ export class EditDocumentSchemaComponent {
       // A link, reference or asset picker nobody filled still gives its group's object: stored as no value.
       const emptyPointer = isEmptyPointer(field, value);
       if (this.isDefaultLocale()) {
+        // A deprecated switch nobody turned on gets no value: it would never run out of documents.
+        if (field.kind === SchemaFieldKind.BOOLEAN && field.deprecated && value === false && !(field.name in this.data())) continue;
         // check everything
         if (value === null || emptyRichText || emptyPicker || emptyPointer) {
           delete this.data()[field.name];

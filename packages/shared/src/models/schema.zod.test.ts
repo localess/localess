@@ -50,6 +50,16 @@ describe('zSchemaExportArraySchema', () => {
 });
 
 describe('zSchemaPush', () => {
+  it('keeps a deprecated field and its message, of every kind', () => {
+    const field = { name: 'old', kind: 'text', deprecated: true, deprecatedDescription: 'Use title' };
+    const push = (it: object) => zSchemaPush.safeParse({ schemas: [{ id: 'page', type: 'root', fields: [it] }] });
+
+    expect(push(field).data?.schemas[0]).toMatchObject({ fields: [field] });
+    expect(push({ ...field, kind: 'schemas', schemas: ['card'] }).data?.schemas[0]).toMatchObject({ fields: [{ deprecated: true }] });
+    expect(push({ ...field, deprecatedDescription: 'x'.repeat(251) }).success).toBe(false);
+    expect(push({ ...field, deprecated: 'yes' }).success).toBe(false);
+  });
+
   it('accepts a list of schemas, an empty one included', () => {
     expect(zSchemaPush.safeParse({ schemas: [] }).success).toBe(true);
     expect(zSchemaPush.safeParse({ schemas: valid }).success).toBe(true);

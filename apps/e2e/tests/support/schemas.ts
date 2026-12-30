@@ -9,6 +9,8 @@ export interface SchemaFieldDto {
   description?: string;
   source?: string;
   schemas?: string[];
+  deprecated?: boolean;
+  deprecatedDescription?: string;
 }
 
 export interface SchemaDto {

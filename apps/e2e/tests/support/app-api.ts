@@ -307,6 +307,8 @@ export interface SchemaFieldInput {
   source?: string;
   /** SCHEMA / SCHEMAS: allowed node schema names. */
   schemas?: string[];
+  deprecated?: boolean;
+  deprecatedDescription?: string;
   /** asset / assets: the file type the picker offers (`image`, `video`, …). */
   fileType?: string;
   minLength?: number;

@@ -46,6 +46,13 @@ describe('LossDialogComponent', () => {
     expect(text).toContain('Deleted or renamed field Teaser');
   });
 
+  it('points at deprecating when asked to', () => {
+    const items = [{ label: 'x' }];
+    expect(setup({ items }).text).not.toContain('deprecated');
+    TestBed.resetTestingModule();
+    expect(setup({ items, offerDeprecation: true }).text).toContain('mark the field as deprecated instead of deleting it');
+  });
+
   it('answers true only on Save Anyway', () => {
     const { element, close } = setup({ items: [{ label: 'x' }] });
     const buttons = [...element.querySelectorAll('button')];

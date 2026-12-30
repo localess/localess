@@ -34,6 +34,9 @@ export interface FieldInput {
   required?: boolean;
   translatable?: boolean;
   description?: string;
+  deprecated?: boolean;
+  /** Shown only while the field is deprecated. */
+  deprecationMessage?: string;
   /** For Option / Options: the enum schema's name. */
   source?: string;
   /** For Schema / Schemas: allowed node schemas, by the display name the picker shows. */
@@ -224,6 +227,8 @@ export class SchemasPage {
     if (input.description !== undefined) await sheet.getByLabel('Description').fill(input.description);
     if (input.required !== undefined) await this.setSwitch(sheet, 'Required', input.required);
     if (input.translatable !== undefined) await this.setSwitch(sheet, 'Translatable', input.translatable);
+    if (input.deprecated !== undefined) await this.setSwitch(sheet, 'Deprecated', input.deprecated);
+    if (input.deprecationMessage !== undefined) await sheet.getByLabel('Message for editors').fill(input.deprecationMessage);
     // Source options read `name`, or `name (Display Name)`.
     if (input.source)
       await choose(this.page, sheet.getByLabel('Source', { exact: true }), new RegExp(`^${escapeRegExp(input.source)}(\\s|$)`));
@@ -248,7 +253,7 @@ export class SchemasPage {
     await this.closeSheet();
   }
 
-  private async setSwitch(sheet: Locator, label: 'Required' | 'Translatable', on: boolean): Promise<void> {
+  private async setSwitch(sheet: Locator, label: 'Required' | 'Translatable' | 'Deprecated', on: boolean): Promise<void> {
     const control = sheet.getByRole('switch', { name: label, exact: true });
     if ((await control.getAttribute('aria-checked')) !== String(on)) await control.click();
     await expect(control).toHaveAttribute('aria-checked', String(on));

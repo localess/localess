@@ -19,6 +19,8 @@ import { Editor, generateHTML, JSONContent } from '@tiptap/core';
 import { TiptapEditorDirective } from 'ngx-tiptap';
 
 import { richTextLength } from '../content.utils';
+import { DeprecatedBadgeComponent } from '../deprecated/deprecated-badge.component';
+import { DeprecationMessageComponent } from '../deprecated/deprecation-message.component';
 import { EditorToolbarComponent } from '../editor-toolbar/editor-toolbar.component';
 import { TranslateMenuComponent } from '../translate-menu/translate-menu.component';
 import { createRichTextExtensions } from './rich-text-extensions';
@@ -39,6 +41,8 @@ import { createRichTextExtensions } from './rich-text-extensions';
     HlmSeparatorImports,
     EditorToolbarComponent,
     TranslateMenuComponent,
+    DeprecatedBadgeComponent,
+    DeprecationMessageComponent,
   ],
   providers: [
     provideIcons({

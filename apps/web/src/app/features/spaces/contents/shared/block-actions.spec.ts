@@ -47,13 +47,28 @@ describe('findBlock', () => {
 });
 
 describe('blockActions', () => {
+  it('offers no copy of a block in a deprecated field', () => {
+    const deprecating = {
+      ...schemas.get('page'),
+      fields: [{ name: 'body', kind: SchemaFieldKind.SCHEMAS, deprecated: true }],
+    } as unknown as Schema;
+
+    expect(blockActions({ parent: page(), field: 'body', index: 0 }, new Map([...schemas, ['page', deprecating]]))).toEqual([
+      'moveDown',
+      'remove',
+    ]);
+  });
+
   it('offers only the moves a block can make', () => {
     const data = page();
 
-    expect(blockActions({ parent: data, field: 'hero' })).toEqual(['remove']);
-    expect(blockActions({ parent: data, field: 'body', index: 0 })).toEqual(['moveDown', 'duplicate', 'remove']);
-    expect(blockActions({ parent: data, field: 'body', index: 1 })).toEqual(['moveUp', 'duplicate', 'remove']);
-    expect(blockActions({ parent: (data['body'] as ContentData[])[0], field: 'cards', index: 0 })).toEqual(['duplicate', 'remove']);
+    expect(blockActions({ parent: data, field: 'hero' }, schemas)).toEqual(['remove']);
+    expect(blockActions({ parent: data, field: 'body', index: 0 }, schemas)).toEqual(['moveDown', 'duplicate', 'remove']);
+    expect(blockActions({ parent: data, field: 'body', index: 1 }, schemas)).toEqual(['moveUp', 'duplicate', 'remove']);
+    expect(blockActions({ parent: (data['body'] as ContentData[])[0], field: 'cards', index: 0 }, schemas)).toEqual([
+      'duplicate',
+      'remove',
+    ]);
   });
 });
 

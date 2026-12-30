@@ -14,7 +14,8 @@ import { LossDialogContext, LossDialogResult } from './loss-dialog.model';
 })
 export class LossDialogComponent {
   private readonly dialogRef = inject<BrnDialogRef<LossDialogResult>>(BrnDialogRef);
-  protected readonly items = injectBrnDialogContext<LossDialogContext>().items;
+  protected readonly context = injectBrnDialogContext<LossDialogContext>();
+  protected readonly items = this.context.items;
   /** The server could not say which documents. */
   protected readonly uncounted = this.items.some(it => !it.documents);
 

@@ -291,6 +291,44 @@ describe('generateOpenApi', () => {
     expect(pattern(dateTime).test('2026-05-05T18:00Z')).toBe(false);
   });
 
+  it('marks a deprecated field, says what its message says, and never requires it', () => {
+    const page = {
+      id: 'page',
+      name: 'Page',
+      type: SchemaType.ROOT,
+      fields: [
+        { name: 'title', kind: SchemaFieldKind.TEXT, required: true },
+        {
+          name: 'old',
+          kind: SchemaFieldKind.TEXT,
+          required: true,
+          description: 'The title',
+          deprecated: true,
+          deprecatedDescription: 'Use title',
+        },
+        { name: 'color', kind: SchemaFieldKind.OPTION, source: 'colors', deprecated: true },
+      ],
+    } as unknown as Schema;
+    const colors = { id: 'colors', name: 'Colors', type: SchemaType.ENUM, values: [{ name: 'Red', value: 'red' }] } as unknown as Schema;
+    const document = generateOpenApi(
+      new Map([
+        ['page', page],
+        ['colors', colors],
+      ]),
+    );
+    const component = document.components?.schemas?.['Page'] as { required: string[]; properties: Record<string, object> };
+
+    expect(component.required).toEqual(['_id', '_schema', 'title']);
+    expect(component.properties['title']).not.toHaveProperty('deprecated');
+    expect(component.properties['old']).toMatchObject({
+      type: 'string',
+      deprecated: true,
+      description: 'The title\n\nDeprecated: Use title',
+    });
+    // OpenAPI 3.0 ignores what stands next to a $ref.
+    expect(component.properties['color']).toEqual({ deprecated: true, allOf: [{ $ref: '#/components/schemas/Colors' }] });
+  });
+
   it('is a well-formed OpenAPI 3.0 document', () => {
     expect(doc.openapi).toMatch(/^3\.0/);
     expect(doc.info?.title).toBeTruthy();

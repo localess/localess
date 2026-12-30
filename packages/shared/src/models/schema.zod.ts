@@ -102,6 +102,8 @@ export const schemaFieldBaseSchema = z.object({
   displayName: z.string().max(30).optional(),
   required: z.boolean().optional(),
   description: z.string().max(250).optional(),
+  deprecated: z.boolean().optional(),
+  deprecatedDescription: z.string().max(250).optional(),
 });
 
 // Mirrors SchemaFieldTranslatable: only these kinds carry `translatable`. On REFERENCE/REFERENCES/SCHEMA/SCHEMAS

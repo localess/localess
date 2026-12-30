@@ -5,6 +5,7 @@ import {
   type SchemaExport,
   type SchemaField,
   type SchemaLoss,
+  type SchemaPushLosses,
   SchemaType,
   type SchemaUsage,
 } from '@localess/shared';
@@ -66,9 +67,7 @@ export class SchemaService {
    * editor read them included. For the editor to say before it saves; the update itself takes any valid fields.
    */
   async findLosses(spaceId: string, schemaId: string, fields: SchemaField[]): Promise<SchemaLoss[]> {
-    const schema = await this.requireSchema(spaceId, schemaId);
-    const losses = schema.type === SchemaType.ENUM ? [] : fieldLosses(schema.fields ?? [], fields);
-    return losses.length ? this.schemaRepository.findLosses(spaceId, schema.name, losses) : [];
+    return this.lossesOf(spaceId, await this.requireSchema(spaceId, schemaId), fields);
   }
 
   /** Refused (409) when the name is taken, or takes the type name of another schema (`schemaTypeName`). */
@@ -130,12 +129,30 @@ export class SchemaService {
     return planSchemaPush(schemasByName(await this.schemaRepository.findAllInByteOrder(spaceId)), pushed);
   }
 
+  /** What the website loses once the plan is applied (`findLosses`), of each schema it updates; those that lose nothing left out. */
+  async findPushLosses(spaceId: string, plan: SchemaPushPlan): Promise<SchemaPushLosses[]> {
+    const updated = new Map(plan.updates.map(it => [it.id, it]));
+    const found: SchemaPushLosses[] = [];
+    for (const stored of await this.schemaRepository.findAllInByteOrder(spaceId)) {
+      const pushed = updated.get(stored.name);
+      if (!pushed || pushed.type === SchemaType.ENUM) continue;
+      const losses = await this.lossesOf(spaceId, toSchema(stored), pushed.fields ?? []);
+      if (losses.length) found.push({ id: stored.name, losses });
+    }
+    return found;
+  }
+
   /**
    * The errors when the plan no longer holds (nothing is written then): since it was made a new name was taken, or a
    * schema its fields refer to went.
    */
   applyPush(spaceId: string, plan: SchemaPushPlan): Promise<string[]> {
     return this.schemaRepository.applyPushPlan(spaceId, plan);
+  }
+
+  private async lossesOf(spaceId: string, stored: Schema, fields: SchemaField[]): Promise<SchemaLoss[]> {
+    const losses = stored.type === SchemaType.ENUM ? [] : fieldLosses(stored.fields ?? [], fields);
+    return losses.length ? this.schemaRepository.findLosses(spaceId, stored.name, losses) : [];
   }
 
   /** 404 "Space not found" when the space is not there: every App API route checks it first. */

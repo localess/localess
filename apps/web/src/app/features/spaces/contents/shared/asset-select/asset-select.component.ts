@@ -24,6 +24,8 @@ import { HlmTooltipImports } from '@spartan-ng/helm/tooltip';
 import { take } from 'rxjs/operators';
 
 import { AssetsSelectDialogComponent, AssetsSelectDialogContext } from '../assets-select-dialog';
+import { DeprecatedBadgeComponent } from '../deprecated/deprecated-badge.component';
+import { DeprecationMessageComponent } from '../deprecated/deprecation-message.component';
 
 @Component({
   selector: 'll-asset-select',
@@ -42,6 +44,8 @@ import { AssetsSelectDialogComponent, AssetsSelectDialogContext } from '../asset
     HlmItemImports,
     HlmSeparatorImports,
     HlmAccordionImports,
+    DeprecatedBadgeComponent,
+    DeprecationMessageComponent,
   ],
   providers: [
     provideIcons({

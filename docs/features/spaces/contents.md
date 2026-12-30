@@ -120,6 +120,12 @@ Full schema-driven editor for a single `ContentDocument`. Loaded via `documentRe
   values blocks the save, like an empty one. A list with something else left, and an optional field, do not. The blocks of a
   deleted or unlisted schema are not validated. A save that keeps stale values says so instead of the success toast:
   "Saved in draft. N values point to deleted content …" (`findStaleValues()`, every locale, listed blocks only).
+- **Deprecated fields** (`field.deprecated`) show a "Deprecated" badge at the name (`ll-deprecated-badge`) and the schema's
+  message under it (`ll-deprecation-message`: amber with an icon and always in full, to tell it from the description; above
+  the description where that is text too: blocks, assets, references). They are never required (`isFieldRequired()`), and are hidden while they store nothing in any locale (`hasStoredValue()`; a stale value counts, so it
+  can be removed), with "N deprecated fields without a value are hidden. **Show**". Which ones is decided when the form is built:
+  one being emptied stays. A block field takes no new blocks and no copies (the page's toolbar is refused `duplicate` too); a
+  switch that nobody turned on gets no `false`, and one with a value has **Remove Value**.
 - A refused Save lists its errors under **Errors**. An item opens its field (`onErrorSelect()`): the error's locale, then its
   block (`onPreviewSchemaSelect()`, as a click on the page does), then the field, scrolled into view and focused
   (`clickSchemaField`, answered once by `EditDocumentSchemaComponent`): a rich text's or Markdown's text, else the first
@@ -230,7 +236,7 @@ A block is an object with an `_id`, so the script needs no schemas:
 
 | Block in…                  | Actions                                                                                      |
 |----------------------------|----------------------------------------------------------------------------------------------|
-| a list (`schemas` field)   | `moveUp` (not on the first item), `moveDown` (not on the last), `duplicate`, `remove`        |
+| a list (`schemas` field)   | `moveUp` (not on the first item), `moveDown` (not on the last), `duplicate` (not in a deprecated field), `remove` |
 | a single `schema` field    | `remove`                                                                                     |
 | the root, or not found     | none: no toolbar                                                                             |
 

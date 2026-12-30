@@ -36,6 +36,9 @@
   }
 </ul>
 <p class="text-muted-foreground text-sm">The content stays in the drafts. Undo the change in the schema and it is back.</p>
+@if (context.offerDeprecation) {
+  <p class="text-sm">Still moving the content? Cancel, and mark the field as deprecated instead of deleting it.</p>
+}
 <hlm-dialog-footer>
   <button hlmBtn variant="outline" hlmDialogClose>Cancel</button>
   <button hlmBtn (click)="save()">Save Anyway</button>

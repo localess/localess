@@ -19,6 +19,8 @@ function baseForm(fb: FormBuilder): FormGroup {
     displayName: [''],
     required: [false],
     description: [''],
+    deprecated: [false],
+    deprecatedDescription: [''],
   });
 }
 
@@ -50,6 +52,8 @@ describe('EditFieldComponent', () => {
         displayName: [null],
         required: [false],
         description: [null],
+        deprecated: [null],
+        deprecatedDescription: [null],
       }),
     );
     fixture.detectChanges();
@@ -57,6 +61,26 @@ describe('EditFieldComponent', () => {
     const text = (fixture.nativeElement as HTMLElement).textContent ?? '';
     expect(text).not.toContain('NaN');
     expect(text).toContain('250 characters left');
+  });
+
+  it('asks for the deprecation message only while the field is deprecated, and keeps both when the kind changes', () => {
+    const { host, editField, fixture } = setup();
+    const host$ = fixture.nativeElement as HTMLElement;
+    expect(host$.querySelector('#deprecatedDescription')).toBeNull();
+
+    editField.selectFieldKind(SchemaFieldKind.TEXT);
+    host.form().patchValue({ kind: SchemaFieldKind.TEXT, deprecatedDescription: 'Use title' });
+    host$.querySelector<HTMLElement>('hlm-switch:has(#deprecated) button, button#deprecated')!.click();
+    fixture.detectChanges();
+    expect(host$.querySelector<HTMLTextAreaElement>('#deprecatedDescription')?.value).toBe('Use title');
+    expect(host$.textContent).toContain('241 characters left');
+    // Its box comes last, after the settings of the kind.
+    const controls = [...host$.querySelectorAll('input[id], textarea[id]')].map(it => it.id);
+    expect(controls.at(-1)).toBe('deprecatedDescription');
+    expect(controls).toContain('maxLength');
+
+    editField.selectFieldKind(SchemaFieldKind.NUMBER);
+    expect(host.form().value).toMatchObject({ deprecated: true, deprecatedDescription: 'Use title' });
   });
 
   describe('form input propagation (reference identity)', () => {

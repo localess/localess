@@ -36,11 +36,11 @@ describe('EditCompComponent', () => {
     vi.useRealTimers();
   });
 
-  function setup(entity: Schema, allSchemas: Schema[] = [], isActionSave = false, entity$?: Observable<Schema>) {
+  function setup(entity: Schema, allSchemas: Schema[] = [], isActionSave = false, entity$?: Observable<Schema>, losses = () => of([])) {
     const schemas = signal(allSchemas);
     const findOne = vi.fn().mockReturnValue(entity$ ?? of(entity));
     const update = vi.fn().mockReturnValue(of(entity));
-    const findLosses = vi.fn().mockReturnValue(of([]));
+    const findLosses = vi.fn().mockImplementation(losses);
     const answer = new Subject<true | undefined>();
     const open = vi.fn().mockReturnValue({ closed$: answer });
     const success = vi.fn();
@@ -360,6 +360,61 @@ describe('EditCompComponent', () => {
     expect(component.isSaveLoading()).toBe(false);
   });
 
+  describe('deprecated fields', () => {
+    const title = { name: 'title', kind: SchemaFieldKind.TEXT };
+    const old = { name: 'old', kind: SchemaFieldKind.TEXT, deprecated: true, deprecatedDescription: 'Use title' };
+    const older = { name: 'older', kind: SchemaFieldKind.TEXT, deprecated: true };
+    const left = (component: EditCompComponent) => [...component['documentsLeft']()];
+
+    it('counts the documents each is left in: what deleting them would lose', () => {
+      const losses = new Subject<unknown[]>();
+      const entity = rootSchema({ fields: [title, old, older] as never });
+      const { component, findLosses } = setup(entity);
+      expect(findLosses).toHaveBeenCalledExactlyOnceWith('space-1', 'root1', [title]);
+      expect(left(component)).toEqual([
+        ['old', 0],
+        ['older', 0],
+      ]);
+
+      findLosses.mockReturnValue(losses);
+      component.save();
+      losses.next([]); // The question before the save, which finds nothing.
+      losses.next([{ reason: 'field-removed', field: 'old', documents: { count: 7, first: [] } }]);
+
+      expect(left(component)).toEqual([
+        ['old', 7],
+        ['older', 0],
+      ]);
+    });
+
+    it('asks nothing without one, and shows no count when the server can not say', () => {
+      const { findLosses } = setup(rootSchema({ fields: [title] as never }));
+      expect(findLosses).not.toHaveBeenCalled();
+      TestBed.resetTestingModule();
+
+      vi.spyOn(console, 'error').mockImplementation(() => undefined);
+      const { component } = setup(rootSchema({ fields: [old] as never }), [], false, undefined, () =>
+        throwError(() => new HttpErrorResponse({ status: 500 })),
+      );
+      expect(left(component)).toEqual([]);
+    });
+
+    it('sends both keys while it is on, neither once it is off', () => {
+      const { component, update } = setup(rootSchema({ fields: [title, old, older] as never }), [], true);
+      component.fieldControlAt(2, 'deprecated')?.setValue(false);
+      component.fieldControlAt(2, 'deprecatedDescription')?.setValue('Never sent');
+
+      component.save();
+
+      const [sentTitle, sentOld, sentOlder] = update.mock.calls[0][2].fields;
+      expect(sentOld).toMatchObject({ deprecated: true, deprecatedDescription: 'Use title' });
+      for (const it of [sentTitle, sentOlder]) {
+        expect(it).not.toHaveProperty('deprecated');
+        expect(it).not.toHaveProperty('deprecatedDescription');
+      }
+    });
+  });
+
   describe('save() when the website would lose content', () => {
     const title = { name: 'title', kind: SchemaFieldKind.TEXT, displayName: 'Title' };
     const body = { name: 'body', kind: SchemaFieldKind.SCHEMAS, displayName: 'Body', schemas: ['banner'] };
@@ -400,6 +455,7 @@ describe('EditCompComponent', () => {
           { label: 'Deleted or renamed field Title', documents },
           { label: 'Banner, in the field Body', documents },
         ],
+        offerDeprecation: true,
       });
       expect(update).not.toHaveBeenCalled();
       expect(component.isSaveLoading()).toBe(true);
@@ -407,6 +463,21 @@ describe('EditCompComponent', () => {
       answer.next(true);
 
       expect(update.mock.calls[0][2].fields).toEqual(findLosses.mock.calls[0][2]);
+    });
+
+    it('points at deprecating only for a deleted field that was not deprecated', () => {
+      const losing = (deprecated: boolean, reason: string) => {
+        const it = setup(rootSchema({ fields: [{ ...title, deprecated }, body] as never }), [banner], true);
+        it.component.removeComponent(new MouseEvent('click'), 0);
+        it.findLosses.mockReturnValue(of([{ reason, field: 'title', documents }]));
+        it.component.save();
+        TestBed.resetTestingModule();
+        return it.open.mock.calls[0][1].context.offerDeprecation;
+      };
+
+      expect(losing(false, 'field-removed')).toBe(true);
+      expect(losing(true, 'field-removed')).toBe(false);
+      expect(losing(false, 'kind-changed')).toBe(false);
     });
 
     it('keeps the unsaved changes when cancelled, and Save asks again', () => {

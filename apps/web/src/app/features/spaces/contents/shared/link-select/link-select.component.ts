@@ -22,6 +22,9 @@ import { HlmSwitchImports } from '@spartan-ng/helm/switch';
 import { HlmTooltipImports } from '@spartan-ng/helm/tooltip';
 import { map, startWith, switchMap } from 'rxjs';
 
+import { DeprecatedBadgeComponent } from '../deprecated/deprecated-badge.component';
+import { DeprecationMessageComponent } from '../deprecated/deprecation-message.component';
+
 @Component({
   selector: 'll-link-select',
   templateUrl: './link-select.component.html',
@@ -40,6 +43,8 @@ import { map, startWith, switchMap } from 'rxjs';
     HlmComboboxImports,
     HlmAccordionImports,
     HlmItemImports,
+    DeprecatedBadgeComponent,
+    DeprecationMessageComponent,
   ],
   providers: [
     provideIcons({

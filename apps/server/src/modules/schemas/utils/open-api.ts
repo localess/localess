@@ -1,4 +1,4 @@
-import { Schema, SchemaField, SchemaFieldKind, SchemaType, schemaTypeName } from '@localess/shared';
+import { isFieldRequired, Schema, SchemaField, SchemaFieldKind, SchemaType, schemaTypeName } from '@localess/shared';
 import { OpenAPIObject, ReferenceObject, SchemaObject } from 'openapi3-ts/oas30';
 
 import { SERVER_VERSION } from '../../../infra/build-info.js';
@@ -1262,7 +1262,7 @@ export function schemaToOpenApiSchemaDefinition(
   }
   if (schema.type === SchemaType.NODE || schema.type === SchemaType.ROOT) {
     const required = ['_id', '_schema'];
-    schema.fields?.filter(it => it.required === true).forEach(it => required.push(it.name));
+    schema.fields?.filter(isFieldRequired).forEach(it => required.push(it.name));
     const schemasDefinition: Record<string, SchemaObject | ReferenceObject> = {
       _id: {
         type: 'string',
@@ -1278,7 +1278,7 @@ export function schemaToOpenApiSchemaDefinition(
     };
     for (const item of schema.fields?.sort((a, b) => a.name.localeCompare(b.name)) || []) {
       const [name, schema] = fieldToOpenApiSchemaDefinition(item, nameOf);
-      schemasDefinition[name] = schema;
+      schemasDefinition[name] = item.deprecated ? deprecatedDefinition(schema, item) : schema;
     }
     return [
       pascalName,
@@ -1296,6 +1296,17 @@ export function schemaToOpenApiSchemaDefinition(
       type: 'string',
     },
   ];
+}
+
+/**
+ * A field's definition marked `deprecated`, its message after the description. A `$ref` moves into `allOf`: OpenAPI 3.0
+ * ignores everything next to one.
+ */
+function deprecatedDefinition(definition: SchemaObject | ReferenceObject, field: SchemaField): SchemaObject {
+  const message = field.deprecatedDescription && `Deprecated: ${field.deprecatedDescription}`;
+  const description = [field.description, message].filter(Boolean).join('\n\n') || undefined;
+  if ('$ref' in definition) return { deprecated: true, description, allOf: [{ $ref: definition.$ref }] };
+  return { ...definition, deprecated: true, description };
 }
 
 /**

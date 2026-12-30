@@ -42,6 +42,15 @@ describe('ContentHelperService', () => {
       expect(notRequiredOnNonDefault.controls['title'].errors).toBeNull();
     });
 
+    it('requires no value of a deprecated field, whatever its kind', () => {
+      const { service } = setup();
+      const kinds = Object.values(SchemaFieldKind);
+      const schema = rootSchema(kinds.map(kind => field({ name: kind, kind, required: true, deprecated: true })));
+
+      expect(service.generateSchemaForm(schema, true).valid).toBe(true);
+      expect(service.validateContent({ _id: '1', _schema: 'root-1' }, [schema], CONTENT_DEFAULT_LOCALE.id)).toEqual([]);
+    });
+
     it('applies minLength/maxLength validators for text-like fields', () => {
       const { service } = setup();
       const schema = rootSchema([field({ name: 'title', kind: SchemaFieldKind.TEXT, minLength: 3, maxLength: 5 })]);

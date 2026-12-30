@@ -20,6 +20,8 @@ import { HlmSeparatorImports } from '@spartan-ng/helm/separator';
 import { HlmTooltipImports } from '@spartan-ng/helm/tooltip';
 import { take } from 'rxjs';
 
+import { DeprecatedBadgeComponent } from '../deprecated/deprecated-badge.component';
+import { DeprecationMessageComponent } from '../deprecated/deprecation-message.component';
 import { DocumentStatusComponent } from '../document-status/document-status.component';
 import { ReferencesSelectDialogComponent, ReferencesSelectDialogContext } from '../references-select-dialog';
 
@@ -39,6 +41,8 @@ import { ReferencesSelectDialogComponent, ReferencesSelectDialogContext } from '
     DocumentStatusComponent,
     HlmSeparatorImports,
     HlmAccordionImports,
+    DeprecatedBadgeComponent,
+    DeprecationMessageComponent,
   ],
   providers: [
     provideIcons({
