@@ -157,7 +157,7 @@ fixed (`WebhookLogService.resend` → `WebhookDispatcher.resend`). It works for 
 - **The document is not read again:** a content that was moved or deleted meanwhile is sent with the slug it had.
 - The request waits for the receiver (30 seconds at most) and answers the new log, 201 also when the delivery failed; the page tells
   how it went and shows the log. The log sent again stays as it was; both have the same `deliveryId`.
-- 404 when the space, webhook or log is not there; logs are kept `LOCALESS_WEBHOOK_LOG_DAYS`.
+- 404 when the space, webhook or log is not there, also when the webhook is deleted while its receiver answers (the event was sent then); logs are kept `LOCALESS_WEBHOOK_LOG_DAYS`.
 
 ### Destination restrictions (SSRF protection)
 

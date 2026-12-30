@@ -1,3 +1,4 @@
+import { HttpErrorResponse } from '@angular/common/http';
 import { TestBed } from '@angular/core/testing';
 import { HlmDialogService } from '@spartan-ng/helm/dialog';
 import { Router } from '@angular/router';
@@ -188,6 +189,11 @@ describe('WebhookDetailComponent', () => {
     resend.mockReturnValueOnce(throwError(() => new Error('boom')));
     component.resend({ id: 'l1' } as WebhookLog);
     expect(error).toHaveBeenLastCalledWith('Event can not be sent again.');
+
+    const deleted = new HttpErrorResponse({ status: 404, error: { message: 'Webhook not found' } });
+    resend.mockReturnValueOnce(throwError(() => deleted));
+    component.resend({ id: 'l1' } as WebhookLog);
+    expect(error).toHaveBeenLastCalledWith('Webhook no longer exists.');
     expect(success).not.toHaveBeenCalled();
     expect(component.resendingLog()).toBeUndefined();
   });

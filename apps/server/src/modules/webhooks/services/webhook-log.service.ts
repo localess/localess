@@ -39,7 +39,15 @@ export class WebhookLogService {
     const first = (await this.webhookLogRepository.findFirstSent(webhook.id, log.deliveryId)) ?? log;
     // A log is written once the answer is there.
     const occurredAt = new Date(first.createdAt.getTime() - first.duration);
-    return toWebhookLog(await this.findLog(webhook.id, await this.webhookDispatcher.resend(webhook, log, occurredAt)));
+    let sentId: string;
+    try {
+      sentId = await this.webhookDispatcher.resend(webhook, log, occurredAt);
+    } catch (error) {
+      // Deleted while its receiver was answering: the event went out, but there is no webhook left to log it for.
+      if (!(await this.webhookRepository.findOne(spaceId, webhookId))) throw new NotFoundException('Webhook not found');
+      throw error;
+    }
+    return toWebhookLog(await this.findLog(webhook.id, sentId));
   }
 
   private async findLog(webhookId: string, logId: string): Promise<WebhookLogEntity> {

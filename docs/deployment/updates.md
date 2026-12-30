@@ -75,6 +75,9 @@ applies on boot.
   all documents of a space share one cache version: a publish, a moved page or a changed image reaches every page once the
   redirect expires (the token's Cache TTL, a minute by default). Caches ask for each page once more after the upgrade and
   after each publish. Sites need no change.
+- **Several instances:** stop those on 5.2.0 before the first one on 5.3.0 starts. A page published through an old one while a new one
+  already answers can stay in caches with its old version for up to a week. If you could not stop them, publish
+  something in each space once only 5.3.0 is running.
 - **Webhooks → Send Again:** a webhook's log has a button that sends its event again, to check a receiver that was fixed.
 - **`LOCALESS_TASK_WORKER` and `LOCALESS_TASK_CONCURRENCY`** do nothing any more: remove them. The little background work that
   is left needs no setting: each job runs on one instance at a time.

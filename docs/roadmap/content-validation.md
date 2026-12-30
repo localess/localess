@@ -44,6 +44,9 @@ hold; Save does not let an incomplete document through (considered, as other CMS
 - `required` for documents and files that were deleted: the server has to look them up on save and publish.
 - Documents imported from Firebase, cloned ones and the space templates write drafts of their own: unchecked, until their
   first save or publish.
+- **Very deep documents:** rich text or blocks nested about 800 levels deep overflow the stack in `zContentValue`, and the
+  save answers 500 (the server goes on). No real document comes near. Proposed: refuse more than 200 levels where
+  `hasMoreValuesThan` (`infra/http/json-body.ts`) counts the values, with the same 413.
 - `datetime` stays local time without a timezone.
 - Mock-ups of the publish errors and the folder's result come before building. Related limits, not part of this:
   [earliest and latest dates](date-min-max.md), [count limits for lists](list-count-limits.md).

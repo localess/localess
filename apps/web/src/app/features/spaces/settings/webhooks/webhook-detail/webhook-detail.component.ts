@@ -1,4 +1,5 @@
 import { CommonModule } from '@angular/common';
+import { HttpErrorResponse } from '@angular/common/http';
 import { ChangeDetectionStrategy, Component, DestroyRef, inject, Injector, input, OnInit, signal } from '@angular/core';
 import { takeUntilDestroyed, toObservable } from '@angular/core/rxjs-interop';
 import { Router } from '@angular/router';
@@ -295,7 +296,11 @@ export class WebhookDetailComponent implements OnInit {
           if (sent.status === WebhookStatus.SUCCESS) this.notificationService.success(`Event has been sent again: ${answer}.`);
           else this.notificationService.error(`Event has been sent again and failed: ${answer ?? sent.errorMessage ?? sent.errorType}.`);
         },
-        error: () => this.notificationService.error('Event can not be sent again.'),
+        error: (error: unknown) => {
+          // Deleted by someone else, perhaps while the receiver was answering: the event may have been sent.
+          const deleted = error instanceof HttpErrorResponse && error.status === 404 && error.error?.message === 'Webhook not found';
+          this.notificationService.error(deleted ? 'Webhook no longer exists.' : 'Event can not be sent again.');
+        },
       });
   }
 

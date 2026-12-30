@@ -18,10 +18,15 @@ describe('app API: a webhook event sent again from its log', () => {
   let manager: ReturnType<typeof api>;
   let receiver: Awaited<ReturnType<typeof fakeServer>>;
   let status: number;
+  /** What happens while the receiver has the event and has not answered yet. */
+  let meanwhile: (() => Promise<unknown>) | undefined;
   let hook: { id: string; secret: string };
 
   beforeAll(async () => {
-    receiver = await fakeServer(() => ({ status, body: 'ok' }));
+    receiver = await fakeServer(async () => {
+      await meanwhile?.();
+      return { status, body: 'ok' };
+    });
     t = await createTestApp({ LOCALESS_WEBHOOK_ALLOW_INTERNAL: 'true' });
     for (const id of [S1, S2]) await insertSpace(t.db, { id, name: 'S', locales: [{ id: 'en', name: 'English' }] });
     manager = api(t, await userWithAccess(t, 'manager@example.com', { role: 'space_admin' }));
@@ -36,6 +41,7 @@ describe('app API: a webhook event sent again from its log', () => {
     await t.db.delete(webhooks);
     receiver.requests.length = 0;
     status = 503;
+    meanwhile = undefined;
     hook = (await manager.post(BASE, { name: 'Site', url: `${receiver.url}/hook`, events: ['content.changed'], signed: true })).json();
     t.app.get(WebhookDispatcher).dispatch(S1, WebhookEvent.CONTENT_CHANGED, DATA);
     await t.app.get(WebhookDispatcher).whenIdle();
@@ -90,6 +96,17 @@ describe('app API: a webhook event sent again from its log', () => {
     expect(response.statusCode).toBe(201);
     expect(response.json()).toMatchObject({ status: 'failure', errorType: 'http', statusCode: 503, url: `${receiver.url}/fixed` });
     expect(receiver.requests.map(it => it.url)).toEqual(['/hook', '/fixed']);
+  });
+
+  it('is a 404 when the webhook is deleted while its receiver answers', async () => {
+    const [failed] = await logs();
+    meanwhile = () => manager.delete(`${BASE}/${hook.id}`);
+
+    const response = await resend(failed.id);
+
+    expect(receiver.requests).toHaveLength(2);
+    expect(response.statusCode, response.body).toBe(404);
+    expect(response.json().message).toBe('Webhook not found');
   });
 
   it('is a 404 for a log, webhook or space that is not there or not its own, a 403 below space admin; nothing is sent', async () => {
