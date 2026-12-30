@@ -5,7 +5,7 @@ import { DATABASE, type Database } from '../../../infra/database/database.module
 import { spaceEnvironments, spaceLocales, spaces } from '../../../infra/database/schema.js';
 import { type Transaction, transaction } from '../../../infra/database/transaction.js';
 import { EventService } from '../../../infra/events/event.service.js';
-import { dropContentDrafts, dropContentLinks } from '../../../shared/data-rules/content-snapshots.js';
+import { dropContentDrafts, dropContentLinks, moveContentVersions } from '../../../shared/data-rules/content-snapshots.js';
 import type { SpaceInsertEntity } from '../../../shared/entities/space.entity.js';
 import type { SpaceEnvironmentInsertEntity } from '../../../shared/entities/space-environment.entity.js';
 import { FirebaseImportRepository } from './firebase-import.repository.js';
@@ -49,6 +49,7 @@ export class SpaceImportRepository {
     return transaction(this.db, tx, async t => {
       await dropContentDrafts(t, spaceId);
       await dropContentLinks(t, spaceId);
+      await moveContentVersions(t, spaceId, { published: true });
     });
   }
 

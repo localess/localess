@@ -1,11 +1,16 @@
-import { Locale } from '@localess/shared';
+import { Locale, PlaceholderDifference } from '@localess/shared';
 
 export interface ImportDialogContext {
+  spaceId: string;
   locales: Locale[];
 }
 
-/** The file; with a locale for a key-value JSON (a `.localess.zip` says what it holds). */
-export interface ImportDialogResult {
-  file: File;
-  locale?: string;
+/** One key of the file, as the review lists it. */
+export interface ImportRow {
+  key: string;
+  /** The text the locale has now, when the file has another one. */
+  current?: string;
+  value: string;
+  /** Other placeholders than the original has. */
+  placeholders?: PlaceholderDifference;
 }

@@ -5,6 +5,7 @@ import {
   contentLinkSnapshots,
   contents,
   contentSnapshots,
+  contentVersions,
   firebaseImports,
   integrationSettings,
   locales,
@@ -15,8 +16,6 @@ import {
   spaceLocales,
   spaceMembers,
   spaces,
-  taskLogs,
-  tasks,
   temporaryTokens,
   tokens,
   translations,
@@ -37,7 +36,6 @@ export const usersRelations = relations(users, ({ one, many }) => ({
   sessions: many(sessions),
   passwordResetTokens: many(passwordResetTokens),
   spaceMembers: many(spaceMembers),
-  tasks: many(tasks),
   tokens: many(tokens),
   temporaryTokens: many(temporaryTokens),
 }));
@@ -65,11 +63,11 @@ export const spacesRelations = relations(spaces, ({ one, many }) => ({
   spaceMembers: many(spaceMembers),
   contents: many(contents),
   contentLinkSnapshots: many(contentLinkSnapshots),
+  contentVersions: many(contentVersions),
   assets: many(assets),
   schemas: many(schemas),
   translations: many(translations),
   translationSnapshots: many(translationSnapshots),
-  tasks: many(tasks),
   tokens: many(tokens),
   temporaryTokens: many(temporaryTokens),
   webhooks: many(webhooks),
@@ -108,6 +106,10 @@ export const contentSnapshotsRelations = relations(contentSnapshots, ({ one }) =
   }),
 }));
 
+export const contentVersionsRelations = relations(contentVersions, ({ one }) => ({
+  space: one(spaces, { fields: [contentVersions.spaceId], references: [spaces.id] }),
+}));
+
 export const contentLinkSnapshotsRelations = relations(contentLinkSnapshots, ({ one }) => ({
   space: one(spaces, { fields: [contentLinkSnapshots.spaceId], references: [spaces.id] }),
 }));
@@ -132,16 +134,6 @@ export const translationsRelations = relations(translations, ({ one }) => ({
 
 export const translationSnapshotsRelations = relations(translationSnapshots, ({ one }) => ({
   space: one(spaces, { fields: [translationSnapshots.spaceId], references: [spaces.id] }),
-}));
-
-export const tasksRelations = relations(tasks, ({ one, many }) => ({
-  space: one(spaces, { fields: [tasks.spaceId], references: [spaces.id] }),
-  logs: many(taskLogs),
-  createdBy: one(users, { fields: [tasks.createdById], references: [users.id] }),
-}));
-
-export const taskLogsRelations = relations(taskLogs, ({ one }) => ({
-  task: one(tasks, { fields: [taskLogs.taskId], references: [tasks.id] }),
 }));
 
 export const tokensRelations = relations(tokens, ({ one }) => ({

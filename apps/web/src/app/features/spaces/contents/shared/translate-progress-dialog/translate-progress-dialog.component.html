@@ -1,0 +1,12 @@
+<hlm-dialog-header>
+  <h2 hlmDialogTitle>Translating the document</h2>
+</hlm-dialog-header>
+<hlm-progress class="h-1.5" [value]="percent()" aria-label="Translation progress">
+  <hlm-progress-indicator />
+</hlm-progress>
+<p class="text-muted-foreground text-sm tabular-nums">{{ context.done() | number }} / {{ context.total | number }} fields</p>
+<hlm-dialog-footer>
+  <button hlmBtn variant="outline" [disabled]="context.cancelled()" (click)="context.cancel()">
+    {{ context.cancelled() ? 'Cancelling…' : 'Cancel' }}
+  </button>
+</hlm-dialog-footer>

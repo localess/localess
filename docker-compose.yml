@@ -5,7 +5,7 @@ services:
     # The released image. To upgrade, change the version and run `docker compose pull && docker compose up -d`
     # (back up first: docs/deployment/updates.md). To build from a clone of the repository instead, replace
     # `image:` with `build: .` and start with `docker compose up -d --build`.
-    image: ghcr.io/localess/localess:5.2.0
+    image: ghcr.io/localess/localess:5.3.0
     ports:
       - '3000:3000'
     environment:

@@ -1,23 +1,39 @@
 import { WebhookEvent } from '@localess/shared';
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import type { WebhookDispatcher } from './webhook-dispatcher.service.js';
+import { loadConfig } from '../../infra/config/config.js';
+import type { SecretBox } from '../../infra/secrets/secret-box.js';
+import type { WebhookDeliveryRepository } from '../repositories/webhook-delivery.repository.js';
+import { WebhookDispatcher } from './webhook-dispatcher.service.js';
 
-/**
- * Each event with its data, checked by the compiler (`pnpm lint` type-checks the tests): the `@ts-expect-error` lines
- * fail the check if they ever compile.
- */
-function signatures(dispatcher: WebhookDispatcher): void {
-  dispatcher.dispatch('s1', WebhookEvent.CONTENT_PUBLISHED, { id: 'c1', fullSlug: 'blog/post' });
-  dispatcher.dispatch('s1', WebhookEvent.TRANSLATION_CHANGED);
-  // @ts-expect-error a content event needs the content's id and full slug
-  dispatcher.dispatch('s1', WebhookEvent.CONTENT_CHANGED);
-  // @ts-expect-error a translation event carries no data
-  dispatcher.dispatch('s1', WebhookEvent.TRANSLATION_PUBLISHED, { id: 'c1', fullSlug: 'blog/post' });
-}
+describe('WebhookDispatcher.dispatchLater', () => {
+  const findTargets = vi.fn(() => Promise.resolve([]));
+  let dispatcher: WebhookDispatcher;
 
-describe('WebhookDispatcher.dispatch', () => {
-  it('pairs each event with its data (a compile-time check)', () => {
-    expect(signatures).toBeTypeOf('function');
+  beforeEach(() => {
+    vi.useFakeTimers();
+    findTargets.mockClear();
+    dispatcher = new WebhookDispatcher(loadConfig({}), { findTargets } as unknown as WebhookDeliveryRepository, {} as SecretBox);
+  });
+  afterEach(() => vi.useRealTimers());
+
+  it('sends one event for a series of changes, ten seconds after the last, per space', () => {
+    for (let i = 0; i < 5; i++) {
+      dispatcher.dispatchLater('s1', WebhookEvent.TRANSLATION_CHANGED);
+      vi.advanceTimersByTime(4_000);
+    }
+    dispatcher.dispatchLater('s2', WebhookEvent.TRANSLATION_CHANGED);
+    expect(findTargets).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(6_000);
+    expect(findTargets.mock.calls).toEqual([['s1', WebhookEvent.TRANSLATION_CHANGED]]);
+    vi.advanceTimersByTime(60_000);
+    expect(findTargets).toHaveBeenCalledTimes(2);
+  });
+
+  it('sends what waits at shutdown, once', async () => {
+    dispatcher.dispatchLater('s1', WebhookEvent.TRANSLATION_CHANGED);
+    await dispatcher.onApplicationShutdown();
+    vi.advanceTimersByTime(60_000);
+    expect(findTargets).toHaveBeenCalledTimes(1);
   });
 });

@@ -3,16 +3,18 @@ import { Module } from '@nestjs/common';
 import { AssetCdnController } from './controllers/asset.cdn.controller.js';
 import { AssetController } from './controllers/asset.controller.js';
 import { AssetRepository } from './repositories/asset.repository.js';
+import { AssetMetadataRepository } from './repositories/asset-metadata.repository.js';
 import { AssetService } from './services/asset.service.js';
 import { AssetDeliveryService } from './services/asset-delivery.service.js';
+import { AssetMetadataRefreshService } from './services/asset-metadata-refresh.service.js';
 
 /**
  * Layered (docs/server/architecture.md): its own controllers, services and repositories; no other feature module.
- * Reading a stored file's metadata is shared (SharedModule's AssetMetadataService), as tasks and the Firebase import
- * use it too.
+ * Reading a stored file's metadata is shared (SharedModule's AssetMetadataService), as spaces (templates) and the
+ * Firebase import use it too.
  */
 @Module({
   controllers: [AssetController, AssetCdnController],
-  providers: [AssetService, AssetDeliveryService, AssetRepository],
+  providers: [AssetService, AssetDeliveryService, AssetMetadataRefreshService, AssetRepository, AssetMetadataRepository],
 })
 export class AssetModule {}

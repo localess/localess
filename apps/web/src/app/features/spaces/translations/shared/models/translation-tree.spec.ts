@@ -46,6 +46,7 @@ describe('TranslationTree', () => {
     expect(findNodes).toHaveBeenCalledTimes(1);
     expect(shape(tree.rows())).toEqual([{ checkout: ['…loading'] }, { home: ['…loading'] }]);
     expect(tree.rows()[1].translation?.key).toBe('home');
+    expect(tree.rows().map(row => row.selectable)).toEqual([false, true]);
     expect(tree.mode()).toBe('lazy');
   });
 

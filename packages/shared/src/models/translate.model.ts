@@ -1,3 +1,10 @@
+import type { TranslationPlaceholderDifference } from './translation-placeholders.js';
+
+/** Most texts the browser asks for in one step of a Translate Locale (translation keys or a document's fields). */
+export const TRANSLATE_STEP_SIZE = 50;
+/** Most characters in one provider request: Google Cloud Translation recommends at most 30,000; the margin covers the envelope. */
+export const TRANSLATE_REQUEST_LENGTH = 27_000;
+
 /** How `content` should be interpreted by the translation provider. */
 export type TranslateFormat = 'text' | 'html';
 
@@ -49,6 +56,28 @@ export interface TranslateItem {
   id: string;
   content: string;
   format?: TranslateFormat;
+}
+
+/**
+ * One step of Translate Locale on the translation keys (`POST /api/app/spaces/:spaceId/translations/translate`): what it
+ * saved, and where the next step starts.
+ */
+export interface TranslationTranslateResult {
+  /** Keys whose value it saved. */
+  translated: number;
+  /** Keys it could not translate, which keep the value they had. */
+  failed: { key: string; reason: string }[];
+  /**
+   * Of the translated, the texts with other placeholders than the original, the text in the space's default locale. They are
+   * saved all the same: a warning only.
+   */
+  placeholders: TranslationPlaceholderDifference[];
+  /** Keys it went through, saved or not. */
+  processed: number;
+  /** Keys still to go through. */
+  remaining: number;
+  /** Sent back as `after` for the next step; absent when nothing is left. */
+  next?: string;
 }
 
 /** Result of a single translation (`POST /api/app/spaces/:spaceId/translate` with `content`). */

@@ -19,6 +19,7 @@ export interface StoredTemplateFile {
   size: number;
   md5: string;
   metadata: Record<string, unknown> | null;
+  metadataVersion: number | null;
 }
 
 /** Rows per insert: well under Postgres' 65,535 bind parameters (a translation row binds 7). */
@@ -112,6 +113,7 @@ export class SpaceTemplateRepository {
                 size: stored.size,
                 md5: stored.md5,
                 metadata: stored.metadata,
+                metadataVersion: stored.metadataVersion,
               }
             : {}),
         };

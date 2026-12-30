@@ -58,8 +58,8 @@ export async function choose(page: Page, trigger: Locator, option: string | RegE
 }
 
 /**
- * Opens a row's menu and picks an item. Lists update live (other tests, other users), and a re-rendered row
- * closes its open menu, so opening is retried until the item can be clicked.
+ * Opens a row's menu and picks an item. A list still loading or changing its page replaces its rows, and their menus with
+ * them, so opening is retried until the item can be clicked. A live update keeps an open menu (`lists/row-menus`).
  */
 export async function rowMenu(page: Page, row: Locator, item: string): Promise<void> {
   await expect(async () => {
@@ -90,7 +90,7 @@ export async function openRowMenu(page: Page, row: Locator): Promise<Locator> {
   return menu;
 }
 
-/** Opens a row's menu and runs checks on it; both are retried together, as a re-render can close the menu between. */
+/** Opens a row's menu and runs checks on it; both are retried together, as a row replaced between closes its menu. */
 export async function expectRowMenu(page: Page, row: Locator, check: (menu: Locator) => Promise<void>): Promise<void> {
   await expect(async () => {
     // Another row's menu, left open, would answer for this row's.

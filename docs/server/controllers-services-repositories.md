@@ -7,13 +7,12 @@
 
 - **Rule:** a module holds one controller, one service and one repository per entity it serves, and one set per
   sub-entity: what is addressed under another entity's id and has rows of its own (`/spaces/:spaceId/locales`,
-  `/webhooks/:webhookId/logs`, `/tasks/:id/logs`). A service may use any repository of its module; a sub-entity's service
+  `/webhooks/:webhookId/logs`). A service may use any repository of its module; a sub-entity's service
   reads the parent through the parent's repository (404 when it is not there): `exists` when the check is all it
   needs, `findOne` only when a rule reads the parent (`space.spaceLocales`).
 - **Why:** each file is about one thing, small enough to read; a sub-entity's methods are the plain ones (`create`,
   `remove`, `move`) instead of `addLocale`, `removeEnvironment` on the parent.
-- **Example:** spaces: `space`, `space-locale`, `space-environment`, `space-token`; webhooks: `webhook`, `webhook-log`; tasks: `task`,
-  `task-log`.
+- **Example:** spaces: `space`, `space-locale`, `space-environment`, `space-token`; webhooks: `webhook`, `webhook-log`.
 - **Don't:** one controller for the entity and everything under it.
 
 **Not a sub-entity:**
@@ -53,7 +52,7 @@ repositories call it.
 - **Rule:** a service holds every business rule: checks against the domain (a locale must be one of the space's),
   orchestration of the module's repositories, external providers, side effects after the commit (webhooks), the 404
   for a missing row (`NotFoundException` when a repository answers `undefined`), and the mapping to the API model
-  through a transformer (`toSpace`, `toPage(rows, total, query, toTask)`).
+  through a transformer (`toSpace`, `toPage(rows, total, query, toWebhook)`).
 - **Why:** one place for the rules, whichever route or worker calls them.
 - **Example:** `modules/spaces/services/space-locale.service.ts`.
 - **Don't:** write a query, know the request or the reply, return a database entity to a controller.
@@ -112,6 +111,6 @@ injected as `spaceLookupRepository`): `exists(spaceId, tx?)` and `findOne(spaceI
     `zTranslateData satisfies z.ZodType<TranslateData>` (its `?: never` members refuse `content` with `items`).
 - **Why:** the server and the web cannot drift: a field added to the schema is a compile error in the web until it
   sends it.
-- **Example:** `packages/shared/src/models/task.zod.ts`, used by `modules/tasks/controllers/task.controller.ts` and
-  the web's `core/services/task.service.ts`.
+- **Example:** `packages/shared/src/models/webhook.zod.ts`, used by `modules/webhooks/controllers/webhook.controller.ts` and
+  the web's `features/spaces/settings/webhooks/webhook.service.ts`.
 - **Don't:** a schema in the server (the architecture test refuses one), an interface that repeats a request.

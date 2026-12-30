@@ -7,7 +7,7 @@ import { webhookLogs } from '../../../infra/database/schema.js';
 import type { WebhookLogEntity } from '../../../shared/entities/webhook-log.entity.js';
 import { containsPattern, offsetOf } from '../../../shared/utils/paging.js';
 
-/** Webhook delivery logs: one row per delivery, written by `WebhookDispatcher` (shared), deleted after some days. */
+/** Webhook delivery logs: one row each time an event is sent, written by `WebhookDispatcher` (shared), deleted after some days. */
 @Injectable()
 export class WebhookLogRepository {
   constructor(@Inject(DATABASE) private readonly db: Database) {}
@@ -26,6 +26,18 @@ export class WebhookLogRepository {
   /** How many of the webhook's logs match the query's filters and search. */
   findAllCount(webhookId: string, query: WebhookLogPageable): Promise<number> {
     return this.db.$count(webhookLogs, this.where(webhookId, query));
+  }
+
+  findOne(webhookId: string, logId: string): Promise<WebhookLogEntity | undefined> {
+    return this.db.query.webhookLogs.findFirst({ where: and(eq(webhookLogs.webhookId, webhookId), eq(webhookLogs.id, logId)) });
+  }
+
+  /** The oldest log kept of a delivery: the event as it was first sent. */
+  findFirstSent(webhookId: string, deliveryId: string): Promise<WebhookLogEntity | undefined> {
+    return this.db.query.webhookLogs.findFirst({
+      where: and(eq(webhookLogs.webhookId, webhookId), eq(webhookLogs.deliveryId, deliveryId)),
+      orderBy: [asc(webhookLogs.createdAt), asc(webhookLogs.id)],
+    });
   }
 
   /** Deletes the delivery logs written before `before`, of every webhook. */

@@ -1,14 +1,4 @@
-import {
-  ADMINS,
-  ANY_ROLE,
-  hasRole,
-  highestRole,
-  SPACE_ADMINS,
-  type SpaceRole,
-  TASK_KIND_ROLES,
-  type TaskKind,
-  type UserRole,
-} from '@localess/shared';
+import { ADMINS, ANY_ROLE, hasRole, highestRole, SPACE_ADMINS, type SpaceRole, type UserRole } from '@localess/shared';
 
 import type { ChangeEvent } from '../../../infra/events/event.service.js';
 
@@ -49,13 +39,6 @@ export function canReceive(listener: Listener, event: ChangeEvent): boolean {
   if (!spaceId) return hasRole(listener, ADMINS);
   const user = { role: highestRole(listener.role, listener.spaceRoles.get(spaceId)) };
   if (!hasRole(user, ANY_ROLE)) return false;
-  // A task's row and progress: every role, so a screen tells everyone a task is about to change its data (`GET …/tasks/active`).
-  if (event.entity === 'tasks') return true;
-  // A task's logs: the roles that may start its kind, as their reads; no kind: admins.
-  if (event.entity === 'task_logs') {
-    const roles = event.kind ? TASK_KIND_ROLES[event.kind as TaskKind] : undefined;
-    return hasRole(user, roles ?? ADMINS);
-  }
   return hasRole(user, READ_ROLES[event.entity] ?? ADMINS);
 }
 

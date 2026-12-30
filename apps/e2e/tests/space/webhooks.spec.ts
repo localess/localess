@@ -349,4 +349,45 @@ test.describe('Space settings → Webhooks', () => {
     await expect(detail.logField('Error Type')).toHaveText(/^\s*http\s*$/i);
     await expect(detail.logField('Target URL')).toHaveText(receiver.url);
   });
+
+  test('a failed event is sent again from its log: still failing, then delivered once the receiver works', async ({ page, api, space }) => {
+    const webhook = await api.createWebhook(space.id, {
+      name: 'Repaired',
+      url: receiver.url,
+      events: ['translation.published'],
+      signed: true,
+    });
+    receiver.status = 503;
+    await publish(api, space.id);
+    await expect.poll(() => receiver.requests.length).toBe(1);
+
+    // Pre-check: one failed log, in the UI and the API.
+    const detail = new WebhooksPage(page);
+    await detail.gotoDetail(space.id, webhook.id);
+    await expect(detail.logs).toHaveCount(1);
+    await expect(detail.logs.first()).toContainText('Failure');
+    const [failed] = await api.findWebhookLogs(space.id, webhook.id);
+    expect(failed).toMatchObject({ status: 'failure', statusCode: 503 });
+    await detail.logs.first().click();
+
+    // Action → post-check: the receiver is still broken, which the message says.
+    await detail.sendAgain('Event has been sent again and failed: 503 Service Unavailable.');
+    await expect(detail.logs).toHaveCount(2);
+    await expect(detail.logs.first()).toContainText('Failure');
+
+    // Action → post-check: repaired, the same event arrives, signed, with the id it had.
+    receiver.status = 200;
+    await detail.sendAgain('Event has been sent again: 200 OK.');
+    await expect(detail.logs).toHaveCount(3);
+    await expect(detail.logs.first()).toContainText('Success');
+    await page.reload();
+    await expect(detail.logs).toHaveCount(3);
+    await expect(detail.logs.first()).toContainText('Success');
+    const logs = await api.findWebhookLogs(space.id, webhook.id);
+    expect(logs.map(it => it.status)).toEqual(['success', 'failure', 'failure']);
+    expect(new Set(logs.map(it => it.deliveryId)).size).toBe(1);
+    expect(receiver.requests).toHaveLength(3);
+    expect(receiver.requests[2].headers['webhook-id']).toBe(failed.deliveryId);
+    expect(verify(webhook.secret!, receiver.requests[2])).toMatchObject({ event: 'translation.published', spaceId: space.id });
+  });
 });

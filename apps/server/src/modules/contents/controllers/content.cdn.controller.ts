@@ -37,8 +37,8 @@ type ResolveFlags = Record<(typeof RESOLVE_FLAGS)[number], boolean>;
 /**
  * Content on the CDN API (`?token=` with a public or preview token, checked by `@CdnToken`; cached behind `cv`): links, documents by slug or id, with optional
  * reference/link/asset resolution. Ported from functions/src/v1/cdn.ts; URLs, query parameters, status codes,
- * bodies and Cache-Control values are unchanged. Each document and each links list answers to its own `cv`, the
- * `built_at` of its snapshot; `/links` lists published documents only, unless `version=draft` is given.
+ * bodies and Cache-Control values are unchanged. The documents of a space answer to one `cv` per version (an answer can
+ * hold others), a links list to its own; `/links` lists published documents only, unless `version=draft` is given.
  */
 @CdnToken({
   published: TokenType.PUBLIC,
@@ -91,6 +91,7 @@ export class ContentCdnController {
     const fullSlug = params['*'] ?? '';
     const flags = readQueryFlags(request.query as Query, RESOLVE_FLAGS);
 
+    const current = await this.contentDeliveryService.findDocumentsVersion(spaceId, (request.query as Query).version);
     const space = await this.contentDeliveryService.findSpace(spaceId);
     if (!requireV1Space(reply, space)) return;
     const contentId = await this.contentDeliveryService.findContentIdByFullSlug(spaceId, fullSlug);
@@ -99,7 +100,7 @@ export class ContentCdnController {
       return;
     }
     const path = `${cdnBase(request)}/spaces/${spaceId}/contents/slugs/${fullSlug.split('/').map(q).join('/')}`;
-    await this.sendContent(request, reply, token, space, contentId, path, flags);
+    await this.sendContent(request, reply, token, space, contentId, path, flags, current);
   }
 
   @Get('contents/:contentId')
@@ -107,6 +108,7 @@ export class ContentCdnController {
     const { spaceId, contentId } = request.params as Params;
     const flags = readQueryFlags(request.query as Query, RESOLVE_FLAGS);
 
+    const current = await this.contentDeliveryService.findDocumentsVersion(spaceId, (request.query as Query).version);
     const space = await this.contentDeliveryService.findSpace(spaceId);
     if (!requireV1Space(reply, space)) return;
     await this.sendContent(
@@ -117,6 +119,7 @@ export class ContentCdnController {
       contentId,
       `${cdnBase(request)}/spaces/${spaceId}/contents/${q(contentId)}`,
       flags,
+      current,
     );
   }
 
@@ -128,6 +131,7 @@ export class ContentCdnController {
     contentId: string,
     path: string,
     { resolveReference, resolveLink, resolveAsset }: ResolveFlags,
+    current: number,
   ): Promise<void> {
     const { cv, locale, version, token: tokenId } = request.query as Query;
     const actualLocale = identifySpaceLocale(space, locale);
@@ -139,7 +143,6 @@ export class ContentCdnController {
       });
       return;
     }
-    const current = found.builtAt.getTime();
     if (needsRedirect(cv, current)) {
       let url = `${path}?cv=${current}`;
       if (locale) url += `&locale=${q(locale)}`;

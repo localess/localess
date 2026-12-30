@@ -17,7 +17,7 @@ export const CONTENT_WRITERS = ['admin', 'space_admin', 'developer', 'editor'] a
 /** Schemas (the section), import and export of schemas and translations. */
 export const DEVELOPERS = ['admin', 'space_admin', 'developer'] as const satisfies readonly UserRole[];
 
-/** Space Settings (name, locales, environments, API tokens, members), webhooks, regenerating asset metadata. */
+/** Space Settings (name, locales, environments, API tokens, members), webhooks. */
 export const SPACE_ADMINS = ['admin', 'space_admin'] as const satisfies readonly UserRole[];
 
 /** Users, creating and deleting spaces, integrations, the Firebase import. */

@@ -1,4 +1,5 @@
 import type { Timestamp } from './timestamp.js';
+import type { TranslationPlaceholderDifference } from './translation-placeholders.js';
 
 /**
  * A translation key: a letter first, then letters, digits, `-`, `_` or `.`, ending in a letter or digit (the nested
@@ -26,9 +27,6 @@ export interface Translation {
   createdAt: Timestamp;
   updatedAt: Timestamp;
 }
-
-// Import and Export: a translation is identified by its key, carried as `id`; the row UUID never leaves the App API.
-export type TranslationExport = Omit<Translation, 'id' | 'key' | 'createdAt' | 'updatedAt'> & { /** The key. */ id: string };
 
 // App API requests: translation.zod.ts
 
@@ -67,4 +65,27 @@ export interface TranslationActionResponse {
   keys: string[];
   /** The keys sent but not written (already there, unknown, unchanged, or changed concurrently), in the order sent. */
   skipped: string[];
+}
+
+/** What an import of a file would do to a locale (`POST …/translations/import/check`). Keys in no list have the text already. */
+export interface TranslationImportCheckResult {
+  /** Keys with another text in the locale, and that text; in the file's order. */
+  changed: { key: string; value: string }[];
+  /** Keys of the space without a text in the locale; in the file's order. */
+  added: string[];
+  /** Keys the space doesn't have: the import creates them; in the file's order. */
+  created: string[];
+  /**
+   * Of `changed` and `added`, the texts with other placeholders than the original: the text in the space's default locale,
+   * or the one replaced when that is the locale imported. A warning only.
+   */
+  placeholders: TranslationPlaceholderDifference[];
+  /** Keys the space doesn't have and can't get: they break the key rule (`isTranslationKey`). An import is refused with them. */
+  invalid: string[];
+}
+
+/** What an import wrote; `added` counts the texts of new keys too. */
+export interface TranslationImportResult {
+  added: number;
+  replaced: number;
 }

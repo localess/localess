@@ -3,7 +3,15 @@ import { Inject, Injectable } from '@nestjs/common';
 import { and, asc, eq, inArray, isNotNull, or } from 'drizzle-orm';
 
 import { DATABASE, type Database } from '../../../infra/database/database.module.js';
-import { assets, contentLinkSnapshots, contents, contentSnapshots, schemas, type SnapshotVersion } from '../../../infra/database/schema.js';
+import {
+  assets,
+  contentLinkSnapshots,
+  contents,
+  contentSnapshots,
+  contentVersions,
+  schemas,
+  type SnapshotVersion,
+} from '../../../infra/database/schema.js';
 import { type Transaction, transaction } from '../../../infra/database/transaction.js';
 import { lockContents } from '../../../shared/data-rules/content-snapshots.js';
 import type { AssetEntity } from '../../../shared/entities/asset.entity.js';
@@ -14,7 +22,7 @@ import { toContentMetadata } from '../../../shared/transformers/content.transfor
 import { schemasByName } from '../../../shared/transformers/schema.transformer.js';
 import { buildDocumentStorage } from '../utils/content-extract.js';
 
-export type StoredContentSnapshot = Pick<ContentSnapshotEntity, 'contentId' | 'data' | 'builtAt'>;
+export type StoredContentSnapshot = Pick<ContentSnapshotEntity, 'contentId' | 'data'>;
 
 /**
  * The reads of the public v1 content API: the stored snapshots (`content_snapshots`, `content_link_snapshots`), built
@@ -24,6 +32,15 @@ export type StoredContentSnapshot = Pick<ContentSnapshotEntity, 'contentId' | 'd
 @Injectable()
 export class ContentDeliveryRepository {
   constructor(@Inject(DATABASE) private readonly db: Database) {}
+
+  /** When the space's documents, or what they point to, last changed in `version`; absent: not since the space was made. */
+  async findChangedAt(spaceId: string, version: SnapshotVersion): Promise<Date | undefined> {
+    const row = await this.db.query.contentVersions.findFirst({
+      columns: { changedAt: true },
+      where: and(eq(contentVersions.spaceId, spaceId), eq(contentVersions.version, version)),
+    });
+    return row?.changedAt;
+  }
 
   /** The item at `fullSlug`, by its path segments (content-tree.query.ts). */
   findIdByFullSlug(spaceId: string, fullSlug: string): Promise<string | undefined> {
@@ -113,7 +130,7 @@ export class ContentDeliveryRepository {
   ): Promise<StoredContentSnapshot[]> {
     if (!ids.length) return [];
     return executor
-      .select({ contentId: contentSnapshots.contentId, data: contentSnapshots.data, builtAt: contentSnapshots.builtAt })
+      .select({ contentId: contentSnapshots.contentId, data: contentSnapshots.data })
       .from(contentSnapshots)
       .where(
         and(

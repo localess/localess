@@ -27,9 +27,9 @@ docker compose up      # Server (released image ghcr.io/localess/localess:<versi
 
 # Code quality
 pnpm lint              # ESLint check: web (angular-eslint), server, shared and e2e (typescript-eslint, type-aware, imports sorted); the server's also type-checks its tests
-pnpm lint:fix          # Auto-fix lint issues
+pnpm lint:fix          # Auto-fix lint issues (ESLint), then format the whole repository (Prettier)
 pnpm prettier          # Prettier check of the whole repository (CI); .prettierignore keeps docs, packages/ui and third-party copies out
-pnpm prettier:fix      # Format the whole repository
+pnpm prettier:fix      # Only the formatting
 
 # Testing
 pnpm test              # Vitest + happy-dom (via Angular's @angular/build:unit-test builder); specs use Jasmine-style describe/it
@@ -38,6 +38,7 @@ pnpm server:test       # Server vitest suite (real embedded Postgres, one databa
 pnpm shared:test       # packages/shared: type-check + vitest (models, zod validators, roles, locales)
 pnpm e2e               # Playwright end-to-end tests (apps/e2e): builds SPA + server, runs them on a fresh embedded Postgres
 pnpm e2e:run           # same, against the existing builds; `pnpm e2e:install` once to download Chromium
+pnpm e2e:upgrade       # upgrade test (Docker): the last release and 5.0.0, filled with data, then this code on it; differences on purpose go in apps/e2e/upgrade/changes.ts
 pnpm e2e:smoke         # only the @smoke critical path (~30 s), against the existing builds
 pnpm demos             # product videos for the website (apps/e2e/demos) into apps/e2e/demo-videos (WebM; MP4 + poster with ffmpeg)
 
@@ -101,7 +102,7 @@ apps/web/src/app/
 │   └── pipes/, directives/, validators/ (cross-feature validators only)
 ├── features/      # Lazy-loaded feature routes; each owns the services, validators and models only it uses
 │   ├── admin/     # Space & user administration
-│   ├── spaces/    # Main workspace: contents, translations, schemas, assets, tasks, settings (webhooks included), dashboard
+│   ├── spaces/    # Main workspace: contents, translations, schemas, assets, settings (webhooks included), dashboard
 │   └── me/, welcome/, whats-new/  # Own profile, the page without a space, the What's New dialog
 ├── auth/          # Auth: login (email + password), reset, first-sign-in password change
 └── app.config.ts  # Root provider configuration (HTTP, interceptors, runtime config)
@@ -153,8 +154,7 @@ These apply to all Angular code in this project (from `.github/copilot-instructi
 After every code change, always run the following in order:
 
 1. `pnpm build` — verify the project compiles without errors
-2. `pnpm lint:fix` — auto-fix lint issues
-3. `pnpm prettier:fix` — format (the whole repository: server, shared, e2e and tools included)
+2. `pnpm lint:fix` — auto-fix lint issues, then format (the whole repository: server, shared, e2e and tools included)
 
 ## Environment & Local Setup
 
@@ -171,7 +171,7 @@ Detailed documentation lives in `docs/`. Read the relevant file when working on 
 | Domain concepts (Space, Content, Schema, Translation, Asset), **how localised values are stored** | [docs/concepts.md](docs/concepts.md) | Any new feature, onboarding, anything reading/writing a localised field |
 | CDN caching, `cv` param, redirect logic, TTLs | [docs/cdn-caching.md](docs/cdn-caching.md) | `apps/server/src/modules/*/controllers/*.cdn.controller.ts`, `apps/server/src/infra/http/v1/` |
 | V1 API — CDN API (`/api/cdn/v1`, legacy alias `/api/v1`) and Management API (`/api/management/v1`), endpoints, token types | [docs/v1-api.md](docs/v1-api.md) | Any `*.cdn.controller.ts` / `*.management.controller.ts` or `apps/server/src/infra/http/v1/` |
-| Publish flow & cache invalidation | [docs/publish-flow.md](docs/publish-flow.md) | Content/translation publish, tasks |
+| Publish flow & cache invalidation | [docs/publish-flow.md](docs/publish-flow.md) | Content/translation publish, translation import |
 | Webhooks — events, payload, HMAC signing, logging | [docs/webhooks.md](docs/webhooks.md) | `apps/server/src/modules/webhooks/`, webhook UI |
 | API token types (public, preview, management), temporary tokens (Links, Draft / Published JSON: for an hour, the same one until 15 minutes before), who created a token and the reminder when they lose access, values, guards | [docs/auth-tokens.md](docs/auth-tokens.md) | Middleware, token management, public API |
 | Frontend architecture, routing, packages/ui | [docs/frontend-architecture.md](docs/frontend-architecture.md) | Any Angular feature work |
@@ -182,26 +182,29 @@ Detailed documentation lives in `docs/`. Read the relevant file when working on 
 | **Shared components** (`ll-table`, `ll-paginator`, `ll-tree`, `ll-filter-toolbar`, `ll-upload-queue`) — index, required doc structure | [docs/components/README.md](docs/components/README.md) | Anything in `apps/web/src/app/shared/components/`; read before adding or changing one |
 | **Firebase → NestJS/Postgres migration** — plan, phases, progress log | [docs/roadmap/firebase-to-nestjs-postgres.md](docs/roadmap/firebase-to-nestjs-postgres.md), [apps/server/README.md](apps/server/README.md) | Anything in `apps/server/`, or replacing a Firebase dependency |
 | Repository layout, workspaces, structure refactoring phases | [docs/roadmap/monorepo-structure.md](docs/roadmap/monorepo-structure.md) | Moving files between apps/packages, workspace scripts, Dockerfile |
-| Import / Export — Translations and Schemas only (`.localess.zip`: manifest + JSON Lines; one locale as key-value JSON is a direct download); why Contents and Assets move with the full export; the Tasks engine (one task per space, progress, result, all-or-nothing, roles by kind) | [docs/roadmap/import-export.md](docs/roadmap/import-export.md), [docs/features/spaces/tasks.md](docs/features/spaces/tasks.md) | Translations/Schemas import or export, Translate Locale, the Tasks page, `apps/server/src/modules/tasks/` |
+| Import / Export — one locale of the translations as flat or nested JSON, in the dialog (review, then save; 5 MB); the zip exports and imports are removed, the CLI's pull / push carries schemas and translations; why Contents and Assets move with the full export; why the Tasks engine is gone (no `tasks` table, no worker; the jobs the server starts by itself are `background_jobs`) | [docs/roadmap/import-export.md](docs/roadmap/import-export.md) | Translations import or export, anything that would need a background job |
 | **Server rules** — index of the normative server docs, how a rule is written, what checks them (`apps/server/test/architecture.test.ts`) | [docs/server/README.md](docs/server/README.md) | Before any server change |
-| **Pagination** — `Page<T>` / `Pageable` (`@localess/shared`), `zPageable` (default direction per endpoint), `zMultiValue` (`status=A&status=B`), repository `findAll` + `findAllCount`, web `PagedList`, the step-by-step for a new paged list (Tasks) | [docs/server/pagination.md](docs/server/pagination.md) | Any list endpoint or table that may grow: page it on the server the same way |
+| **Pagination** — `Page<T>` / `Pageable` (`@localess/shared`), `zPageable` (default direction per endpoint), `zMultiValue` (`status=A&status=B`), repository `findAll` + `findAllCount`, web `PagedList`, the step-by-step for a new paged list (webhook logs) | [docs/server/pagination.md](docs/server/pagination.md) | Any list endpoint or table that may grow: page it on the server the same way |
 | **Server architecture** — modules and layers (controller, service, transformer, repository), auth, transactions, the shared module, data rules, database entities (`shared/entities/<entity>.entity.ts`: `<Entity>Entity`, `<Entity>InsertEntity`, `<Entity>Select` with the relations of `infra/database/relations.ts`; never sent to the web) | [docs/server/architecture.md](docs/server/architecture.md) | Any code in `apps/server/src/`; read before adding or moving server code |
+| **Background jobs** — what the server does by itself (clean-ups, asset metadata): registered with `BackgroundJobService`, once an hour (or in its own interval) on one instance: the first to move `next_run_at` ahead in the table `background_jobs`; never `@Interval` or `setInterval` in a service of its own | [docs/server/architecture.md](docs/server/architecture.md#background-jobs) | Any recurring or start-up work in `apps/server/src/` |
 | **Controllers, services, repositories** — one set per entity and sub-entity (`space`, `space-locale`, `space-environment`), what each layer does, validation (`@Body({ schema: zX })`, the 400 body), request models defined once in `@localess/shared` (`<entity>.zod.ts`: `zX` + `X`, the web sends `X`), repositories that only query (`findAll` / `findAllCount` / `findOne`, relational first, writes answer nothing), `SpaceLookupRepository` for reading a space from any module | [docs/server/controllers-services-repositories.md](docs/server/controllers-services-repositories.md) | Adding or splitting a controller, service or repository |
 | **Naming** — singular files and classes (`space-locale.service.ts` / `SpaceLocaleService`), NestJS method names (`findAll`, `findOne`, `find<What>`, `create`, `update`, `remove`), repository names (`findPage`, `delete`), request models `zX` / `X` (`<Entity>Create`, `<Entity>Update`, `<Entity><Action>`, `<Entity>Pageable`), response models mirroring their entity with optional relations, declared return types (Spaces so far) | [docs/server/naming.md](docs/server/naming.md) | Naming any server file, class, method or model |
 | **Content and asset trees** — `parent_id` with cascade, slugs unique per parent, paths computed (`content-tree.query.ts`), the editor's folder map | [docs/roadmap/content-asset-tree.md](docs/roadmap/content-asset-tree.md) | Anything that creates, moves or deletes contents or assets, or needs a `fullSlug` |
 | Contents in `SpaceStore` patched from change events (TODO) — the light list of every folder and document is read again on each change today; patch it from the event when spaces grow | [docs/roadmap/content-store-patch.md](docs/roadmap/content-store-patch.md) | `SpaceStore` contents, breadcrumbs, Move dialog, Link / References fields, change events |
 | Live edits with resolved links, references and assets (done 2026-12) — `links`, `references` and `assets` in the Visual Editor's `input` / `change` events, `POST …/contents/resolve`, what the SDK does with them | [docs/roadmap/F28-live-edit-resolved-maps.md](docs/roadmap/F28-live-edit-resolved-maps.md) | Visual Editor live edits, `live-edit.service.ts`, `packages/visual-editor-sync` |
-| Asset name rules (TODO) — upload vs dialogs vs server: short names, duplicates, Edit Folder length | [docs/roadmap/asset-names.md](docs/roadmap/asset-names.md) | Asset upload, folder or file dialogs, asset name validation |
+| Asset name rules — upload vs dialogs vs server: 1–250 characters in the dialogs, spaces around removed on Save; names may repeat, a duplicate check is TODO | [docs/roadmap/asset-names.md](docs/roadmap/asset-names.md) | Asset upload, folder or file dialogs, asset name validation |
 | Space templates on the server (one create transaction), test templates (`LOCALESS_TEST_TEMPLATES`: "Translations (large)", 10,000 generated keys; "Contents (all fields)", every field kind, files, nested blocks; "Assets (large)", 1,000 files in one folder; "Contents (large)", 2,000 documents) for prepared e2e spaces | [docs/roadmap/space-templates.md](docs/roadmap/space-templates.md), [docs/roadmap/contents-template.md](docs/roadmap/contents-template.md), [docs/roadmap/assets-template.md](docs/roadmap/assets-template.md), [docs/roadmap/contents-large-template.md](docs/roadmap/contents-large-template.md) | Space creation, `apps/server/src/modules/spaces/templates/`, the Create Space dialog, e2e test data (`spaceTemplate` fixture option) |
 | Screen scenarios and recordings for the documentation (TODO) — a scenario and video per feature, doc screenshots, one realistic "Acme" space for every recording; kept apart from the e2e tests | [docs/roadmap/documentation-media.md](docs/roadmap/documentation-media.md) | The product videos (`apps/e2e/demos/`), docs media |
-| Space export and backups (TODO) — a whole space as one `.localess.zip` (entity state, no published versions) vs in-app backups with restore points; both on the Tasks engine, one task per space; what is decided and what is open | [docs/roadmap/space-export-backup.md](docs/roadmap/space-export-backup.md) | Exporting or importing a whole space, backups, restore |
+| Space export and backups (TODO) — a whole space as one `.localess.zip` (entity state, no published versions) vs in-app backups with restore points; both need a job runner (the Tasks engine is gone); what is decided and what is open | [docs/roadmap/space-export-backup.md](docs/roadmap/space-export-backup.md) | Exporting or importing a whole space, backups, restore |
 | Confirming a new email address (TODO) — a profile email change applies at once (current password, other sessions end, the old address told); no link to the new address yet, `email_verified` only shown; the SMTP and no-SMTP flows to decide | [docs/roadmap/email-confirmation.md](docs/roadmap/email-confirmation.md) | Me → email change, `PUT /api/app/me/email`, `email_verified`, password reset mails |
+| Webhook retries and failure notices (TODO) — an event is sent once, a space admin sends it again from its log ("Send Again", 5.3.0); automatic retries (events saved with the change, tries over a day), the "Failing" badge and the email, as proposed | [docs/roadmap/webhook-retries.md](docs/roadmap/webhook-retries.md) | `WebhookDispatcher`, webhook logs, anything that notifies about failures |
 | Management API, what is planned (TODO) — publish translations from the API and the CLI (`POST …/translations/publish`, `localess translation publish`); later items added one section each | [docs/roadmap/management-api.md](docs/roadmap/management-api.md) | `*.management.controller.ts`, management tokens, the CLI's commands |
 | Token types, the record (done 2026-10) — why three token types and two public APIs; what changed in the CLI and the SDKs (`localess-js`). The paths in the first are the ones decided at the time; today's are in docs/v1-api.md | [docs/roadmap/api-token-types.md](docs/roadmap/api-token-types.md), [docs/roadmap/cli-token-types.md](docs/roadmap/cli-token-types.md) | Background on tokens and the CDN / Management split |
 | Storage drivers — local disk by default; AWS S3, Google Cloud Storage, Cloudflare R2 named by one URL (`LOCALESS_STORAGE_URL`), files still served by Localess; the `StorageDriver` interface, the contract tests every driver passes (`apps/server/test/storage-driver-contract.ts`), the local stand-ins and the run against a real bucket | [docs/roadmap/storage-drivers.md](docs/roadmap/storage-drivers.md) | `apps/server/src/infra/storage/`, asset delivery, anything that reads or writes stored files |
 | Search for contents and assets (TODO) — `?search=` on the paged App API lists today (contains; name and slug for contents, name for assets; `?name=` is gone); ranking, accents, more fields, the index to decide | [docs/roadmap/search.md](docs/roadmap/search.md) | Contents or Assets lists, the pickers, the `?search=` filter of the App API |
 | Reference field Path setting (done 2026-12) — the picker opens in the path's folder and offers only its documents; a path naming no folder offers the space, with a hint | [docs/roadmap/reference-path-filter.md](docs/roadmap/reference-path-filter.md) | Reference / References fields, the references picker dialog |
 | A node schema's usage doesn't count its blocks in documents (TODO) — rename/delete checks fields and `contents.schema` only; count the blocks, or offer the cleanup | [docs/roadmap/schema-usage-in-blocks.md](docs/roadmap/schema-usage-in-blocks.md) | Schema rename/delete, `findUsage`, `isListedBlock` |
+| Content checked against its schema on the server (TODO) — only the editor's Save checks the fields' rules today, Publish checks nothing; one set of rules in `@localess/shared` for both, on save and publish; what is decided and what is open | [docs/roadmap/content-validation.md](docs/roadmap/content-validation.md) | `validateContent`, `zContentData`, content save or publish, anything that checks a field's value |
 | Earliest and latest dates (TODO) — `minDate`/`maxDate` for `date` and `datetime` fields, on every path | [docs/roadmap/date-min-max.md](docs/roadmap/date-min-max.md) | `date` / `datetime` fields |
 | Count limits for list fields (TODO) — `minValues`/`maxValues` on `references`, `assets` and `schemas`, as `options` has | [docs/roadmap/list-count-limits.md](docs/roadmap/list-count-limits.md) | `references` / `assets` / `schemas` fields |
 | Social login (Google, Microsoft) — removed from the community edition in 5.0.0: what went, users without a password, how to bring it back | [docs/roadmap/social-login.md](docs/roadmap/social-login.md) | Sign-in, `apps/server/src/auth/`, the login page, Admin → Users |
@@ -226,11 +229,10 @@ Detailed documentation lives in `docs/`. Read the relevant file when working on 
 | **Feature modules — Spaces** | | |
 | Spaces overview | [docs/features/spaces/overview.md](docs/features/spaces/overview.md) | Any space feature |
 | Dashboard | [docs/features/spaces/dashboard.md](docs/features/spaces/dashboard.md) | `features/spaces/dashboard/` |
-| Translations | [docs/features/spaces/translations.md](docs/features/spaces/translations.md) | `features/spaces/translations/` |
+| Translations (Translate Locale included: run by the browser in small saved steps; Import and Export of one locale, flat or nested) | [docs/features/spaces/translations.md](docs/features/spaces/translations.md) | `features/spaces/translations/`, `translate-locale.service.ts` |
 | Contents | [docs/features/spaces/contents.md](docs/features/spaces/contents.md) | `features/spaces/contents/` |
-| Assets | [docs/features/spaces/assets.md](docs/features/spaces/assets.md) | `features/spaces/assets/` |
+| Assets (metadata extraction: raise `ASSET_METADATA_VERSION` when it changes) | [docs/features/spaces/assets.md](docs/features/spaces/assets.md) | `features/spaces/assets/`, `asset-metadata.service.ts` |
 | Schemas | [docs/features/spaces/schemas.md](docs/features/spaces/schemas.md) | `features/spaces/schemas/` |
-| Tasks | [docs/features/spaces/tasks.md](docs/features/spaces/tasks.md) | `features/spaces/tasks/` |
 | Space Settings | [docs/features/spaces/settings.md](docs/features/spaces/settings.md) | `features/spaces/settings/` |
 | **Feature modules — Me** | | |
 | Me / User profile | [docs/features/me.md](docs/features/me.md) | `features/me/` |

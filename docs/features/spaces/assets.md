@@ -1,6 +1,6 @@
 # Spaces — Assets Module
 
-> Parent: [Spaces Overview](overview.md) · Related: [Tasks](tasks.md) · [Concepts — Asset](../../concepts.md) · [CDN & Caching](../../cdn-caching.md)
+> Parent: [Spaces Overview](overview.md) · Related: [Concepts — Asset](../../concepts.md) · [CDN & Caching](../../cdn-caching.md)
 
 > **Import and Export** of assets are removed: assets move with the full export ([Space export and backups](../../roadmap/space-export-backup.md), [why](../../roadmap/import-export.md#why-contents-and-assets-are-not-here)).
 
@@ -29,11 +29,10 @@ apps/web/src/app/features/spaces/assets/
 
 File/folder browser driven by `SpaceStore.assetFolderId` (`null`: the root). Every folder of the space comes from `SpaceStore.assetFolders()` (`GET …/assets/folders`, live) as a map `id → folder`; the breadcrumbs are built from it (`@core/utils/folder-tree`). Supports two layout modes (**list** and **grid**) persisted in `LocalSettingsStore.assetLayout`. On a narrow screen the table drops its optional columns first (type and dates below `@md/table`, size and preview below `@lg/table`), the toolbar wraps, and the grid fits two cards of 160 px a row; the picker does the same.
 
-**Injected services:** `AssetService`, `HlmDialogService`, `TaskService`, `TaskNotifierService`, `UnsplashService`, `NotificationService`, `SpaceStore`, `LocalSettingsStore`
+**Injected services:** `AssetService`, `HlmDialogService`, `UnsplashService`, `NotificationService`, `SpaceStore`, `LocalSettingsStore`
 
 **Key behaviour:**
 
-- The action bar starts with `ll-active-tasks` for Regenerate Asset Metadata: while it is queued or running, everyone on the screen sees it, its progress and that it may overwrite metadata changed meanwhile (see [Tasks → Active tasks on a screen](tasks.md#active-tasks-on-a-screen)). Nothing is blocked.
 - One page of the current folder (`SpaceStore.assetFolderId`, `null` at the root), paged, sorted and searched on the
   server (`AssetService.findAll()`, `GET …/assets`, live: it refetches on `assets` change events), in both layouts.
   Its query is a `FolderList` (`@core/utils/folder-list.ts`, the folder read from the store, so opening one sends one
@@ -54,13 +53,38 @@ File/folder browser driven by `SpaceStore.assetFolderId` (`null`: the root). Eve
 - `openUrlPrompt()` — prompts for a URL and uploads the remote file as an asset
 - `openAddFolderDialog()` — creates a new folder (`POST …/assets/folders` takes `parentId` and `name` only: file fields are refused with `400`, and a folder takes no alt text). A name the folder already has is accepted here and in the Edit dialogs: the folder's list is paged, so the dialogs can't know every name ([asset names, N2](../../roadmap/asset-names.md))
 - `openEditDialog(asset)` — dispatches to `openEditFileDialog()` or `openEditFolderDialog()` by `kind`
-- `openEditFileDialog(asset)` — edit metadata: display name, alt text
+- `openEditFileDialog(asset)` — edit metadata: display name, alt text. The three name dialogs share `AssetValidator.NAME`: 1–250 characters, so any uploaded name can be saved as it is; spaces around are removed by the server, a name of spaces only is refused
 - `openEditFolderDialog(asset)` — rename folder
 - `openDeleteDialog(asset)` — delete file or folder (with cascade for folders, done by the server: the rows go in the transaction, which queues their stored files and renditions in `storage_deletions`; the storage sweeper deletes them right after the commit and retries if storage fails — see [Storage deletions](../../roadmap/database-structure.md#storage-deletions)). Before asking, it reads `GET …/assets/:assetId/usage` (`{ contents }`: how many contents' draft data holds `{ kind: 'asset', uri }` for the file, or any file under the folder) and, when some do, says "It is used by N contents, which will show it as missing." Deleting stays allowed; a failed count just leaves the warning out
 - `openMoveDialog(asset)` — moves a file or a folder (with everything under it) into another folder (`AssetService.move()`: `PATCH /api/app/spaces/:s/assets/:assetId { parentId }`, `null`: the root; the same route renames, as for contents): one row on the server. The dialog is a folder tree (`ll-tree` with `selectGroups`, as the Contents Move dialog): the root and every folder from `SpaceStore.assetFolders()`, the path to where the asset is open and marked "(current)" (not a target); for a folder, itself and everything under it are left out (400 "A folder cannot be moved into itself" on the server). The filter matches a folder's name or path and keeps its parents
-- `openRegenerateMetadataDialog()` — space admins only: confirms, then creates an `asset_regen_metadata` Task (`TaskService.createAssetRegenerateMetadata()`) that reads every file's metadata again, shown in the action bar (`ll-active-tasks`) while it runs, a toast when it ends ([Tasks](tasks.md))
 - `onDownload(asset)` — opens the asset `/download` route to force a browser download
 - `openUnsplashDialog()` — Unsplash integration, shown only when `UnsplashService.enabled()` (the runtime `plugins.unsplash` flag from `GET /api/config`, true when the Unsplash integration is on: `UNSPLASH_API_KEY`, or a key saved in Admin → Settings → Integrations; it updates live on an `integrations` change event) — opens `UnsplashAssetsSelectDialogComponent`. The `GET /api/app/plugins/unsplash/{search,random}` endpoints it uses require a content writer (`@RequireRole(CONTENT_WRITERS)`), because they spend the operator's Unsplash quota. `perPage` is capped at 30, Unsplash's own maximum (`apps/server/src/modules/plugins/utils/unsplash-paging.ts`)
+
+## Metadata
+
+What the server reads from an image or a video (`AssetMetadataService`, exiftool and sharp): format, dimensions,
+orientation, duration, animation frames, transparency. It is read at upload and nobody edits it. `assets.metadata_version`
+says which version of the extraction read it.
+
+**When the extraction changes, raise `ASSET_METADATA_VERSION`** (`apps/server/src/shared/services/asset-metadata.service.ts`).
+Every install then reads its images and videos of an older version again by itself (`AssetMetadataRefreshService`, a
+[background job](../../server/architecture.md#background-jobs) that runs every hour):
+
+- One file at a time over all instances, nothing on screen; the server log has a line with the counts at the end. A
+  run cut off goes on at the next one, and people can edit an asset meanwhile.
+- A damaged or missing file keeps the metadata it has, is named in the log, and waits for the next version.
+- **A file that could not be read** (its copy does not fit into the temp folder) is tried again by a later run, three times at
+  most; then it is treated like a damaged one. `assets.metadata_tries` counts the tries in the database, each before it
+  begins, so a restart does not forget them, and a file that takes the server down with it is not tried for ever.
+- Files not tried yet go first and five failures in a row stop the run, so every run gets further. When the storage does not
+  answer, no try is counted.
+- Only the metadata changes: a caption in the file does not become the alt text, which someone may have removed.
+- With a bucket, a new version downloads every image and video once (one that cannot be read up to three times): raise it only for a change worth that.
+- Assets from Firebase that came with Firebase's own metadata have no version, so they are read once within an hour of the import.
+
+`asset-metadata.service.test.ts` keeps what each version reads from the sample files in `apps/server/test/fixtures/metadata`: a
+change in our code, exiftool or sharp that shows there fails it until the version is raised. A new field needs a
+sample that has it.
 
 ## CDN Asset Endpoint
 
@@ -294,7 +318,7 @@ back-filled with the default, for the same reason.
 
 **Assets with no recorded dimensions are served as requested.** `metadata.width`/`height` is
 optional, and when absent the server cannot know the source size, so it honours the request
-rather than guessing — older assets keep their previous behaviour until metadata is regenerated.
+rather than guessing — an image that could not be read has none.
 
 Separately, `MAX_OUTPUT_DIMENSION` (8192 px) bounds the request itself and is a **rejection**:
 `?w=9000` returns `400` before any redirect is considered. That ceiling exists for memory rather
@@ -353,7 +377,7 @@ The Asset/Assets content fields show thumbnails for images and videos (`filePrev
 | `MoveDialogComponent` | Move a file or folder to another folder |
 | `UnsplashAssetsSelectDialogComponent`* | Browse and import from Unsplash |
 | `ImagePreviewDialogComponent`* | Full-size image preview |
-| `ConfirmationDialogComponent` | Delete / regenerate-metadata confirmation |
+| `ConfirmationDialogComponent` | Delete confirmation |
 
 \* Shared/global components (`apps/web/src/app/shared/components/unsplash-assets-select-dialog/`, `apps/web/src/app/shared/components/image-preview-dialog/`) — not local to `assets/`.
 
@@ -362,7 +386,6 @@ The Asset/Assets content fields show thumbnails for images and videos (`filePrev
 | Service | Purpose |
 |---------|---------|
 | `AssetService` | `/api/app/spaces/:s/assets`: live reads, folder create, multipart file upload, rename/edit, move, delete |
-| `TaskService` | Create the Regenerate Metadata task |
 | `UnsplashService` | Unsplash search/random via `/api/app/plugins/unsplash/*` |
 | `NotificationService` | Toast feedback |
 | `SpaceStore` | Current space + `assetFolderId` (the folder shown) |

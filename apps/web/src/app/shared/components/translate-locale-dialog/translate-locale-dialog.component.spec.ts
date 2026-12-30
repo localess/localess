@@ -96,7 +96,7 @@ describe('TranslateLocaleDialogComponent', () => {
 
       expect(component.submitLabel).toBe('Translate and Save');
       expect(component.explanation()).toBe(
-        'Every key is translated from English into German and saved at once, as a task. Keys that already have a German value keep it.',
+        'Every key is translated from English into German and saved in the space right away, step by step. Keys that already have a German value keep it. Keep this tab open until it is done.',
       );
       expect(component.overwriteWarning()).toBeUndefined();
     });
@@ -106,7 +106,9 @@ describe('TranslateLocaleDialogComponent', () => {
 
       component.form.controls['overwrite'].setValue(true);
 
-      expect(component.explanation()).toBe('Every key is translated from English into German and saved at once, as a task.');
+      expect(component.explanation()).toBe(
+        'Every key is translated from English into German and saved in the space right away, step by step. Keep this tab open until it is done.',
+      );
       expect(component.overwriteWarning()).toBe('Existing German translations will be replaced. This cannot be undone.');
     });
 
@@ -122,12 +124,13 @@ describe('TranslateLocaleDialogComponent', () => {
     it('says the review mode saves nothing, and does not warn about overwriting', () => {
       const { component } = setup({ mode: 'review', locales: [en, de] });
 
-      component.form.controls['overwrite'].setValue(true);
-
       expect(component.submitLabel).toBe('Translate');
       expect(component.explanation()).toBe(
-        "The document's German fields are filled from English. Nothing is saved: review them, then press Save.",
+        "The document's German text fields are filled from English. Fields that already have a German value keep it. Nothing is saved yet: the translations are only in this editor until you press Save.",
       );
+
+      component.form.controls['overwrite'].setValue(true);
+      expect(component.explanation()).toContain('Existing German texts are replaced. Nothing is saved yet');
       expect(component.overwriteWarning()).toBeUndefined();
     });
   });

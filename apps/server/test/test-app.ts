@@ -18,7 +18,11 @@ import * as schema from '../src/infra/database/schema.js';
 import { TranslationSnapshotRepository } from '../src/modules/translations/repositories/translation-snapshot.repository.js';
 import type { SpaceInsertEntity } from '../src/shared/entities/space.entity.js';
 import type { UserEntity } from '../src/shared/entities/user.entity.js';
+import { BackgroundJobService } from '../src/shared/services/background-job.service.js';
 import { createTestDatabase, TestDatabase } from './database.js';
+
+/** Set, so no test generates secret.key in the repository's .data. */
+const TEST_SECRET_KEY = 'test-secret-key-test-secret-key-0123';
 
 export interface TestApp {
   app: NestFastifyApplication;
@@ -41,14 +45,15 @@ export async function createTestApp(env: Record<string, string> = {}, options: {
     LOCALESS_STATIC_DIR: '',
     LOCALESS_STORAGE_DIR: storageDir,
     LOCALESS_LOG_LEVEL: 'error',
-    // Never generate secret.key in the repository's .data.
-    LOCALESS_SECRET_KEY: 'test-secret-key-test-secret-key-0123',
+    LOCALESS_SECRET_KEY: TEST_SECRET_KEY,
     ...env,
   });
   const firstAdmin = options.firstAdmin ?? Boolean(env['LOCALESS_ADMIN_EMAIL'] || env['LOCALESS_ADMIN_PASSWORD']);
   const app = await createApp(firstAdmin ? config : { ...config, firstAdmin: undefined });
   await app.init();
   await app.getHttpAdapter().getInstance().ready();
+  // The jobs that run at start are over, so none works on the test's rows meanwhile.
+  await app.get(BackgroundJobService).whenIdle();
   const pool = new pg.Pool({ connectionString: database.url });
   // `pool.end()` resolves once each client is asked to disconnect, not once it has: `close()` then drops the database
   // WITH (FORCE), which can terminate a client still disconnecting (57P01). Nobody listens to that client any more, so
@@ -68,6 +73,21 @@ export async function createTestApp(env: Record<string, string> = {}, options: {
       await rm(storageDir, { recursive: true, force: true });
     },
   };
+}
+
+/** A second server on the database and files of `t`, as when several instances run; closed before `t`. */
+export async function createSecondInstance(t: TestApp): Promise<NestFastifyApplication> {
+  const config = loadConfig({
+    DATABASE_URL: t.database.url,
+    LOCALESS_STATIC_DIR: '',
+    LOCALESS_STORAGE_DIR: t.storageDir,
+    LOCALESS_LOG_LEVEL: 'error',
+    LOCALESS_SECRET_KEY: TEST_SECRET_KEY,
+  });
+  const app = await createApp({ ...config, firstAdmin: undefined });
+  await app.init();
+  await app.get(BackgroundJobService).whenIdle();
+  return app;
 }
 
 /**

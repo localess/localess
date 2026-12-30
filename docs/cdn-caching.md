@@ -16,49 +16,76 @@ Every CDN endpoint follows this flow:
 
 ```
 Client request (no cv or stale cv)
-  → Server finds the snapshot it would serve
-  → 302 redirect to same URL + ?cv=<built_at>      ← cached 60s by default (per-token override)
+  → Server finds the current version of what it would serve
+  → 302 redirect to same URL + ?cv=<version>       ← cached 60s by default (per-token override)
   → Client follows redirect
   → Server returns actual JSON                     ← cached 7 days (browser and shared CDN)
 ```
 
-The `cv` value is the `built_at` of the snapshot served, in epoch milliseconds, separately per stage (draft /
-published):
-- Content:     per document and locale (`content_snapshots`); per `/links` list (`content_link_snapshots`). See
-  [Content](#content-cv-the-snapshots-built_at).
-- Translation: per locale (`translation_snapshots`). See [Translations](#translation-cv-the-snapshots-built_at).
+The `cv` value is a time in epoch milliseconds. Each kind of answer has its own, separately for draft and published
+(`version`; a request without it asks for the published one):
 
-Nothing is versioned per space: a write moves only the `cv` of what it changed. (The Firebase-era `cv` was the GCS
-generation number of a `cache.json` marker file, and until the snapshots a counter on the space row that every content,
-schema and asset write moved; values changed once, which only costs each client one extra redirect.)
+| Answer | One `cv` per | Where it is kept |
+|---|---|---|
+| Documents | space and version | `content_versions.changed_at` ([Content](#content-cv-one-for-the-documents-of-a-space)) |
+| `/links` | space, version | `content_link_snapshots.built_at` |
+| Translations | space, version and locale | `translation_snapshots.built_at` ([Translations](#translation-cv-the-snapshots-built_at)) |
 
-### Content `cv`: the snapshot's `built_at`
+(The Firebase-era `cv` was the GCS generation number of a `cache.json` marker file.)
 
-Each document the API serves is a row of `content_snapshots` (`space_id, content_id, version, locale`), and each
-`/links` list a row of `content_link_snapshots` (`space_id, version`); the `cv` is the row's `built_at`:
+### Content `cv`: one for the documents of a space
 
-- A **publish** writes the published snapshot of every space locale of the document, all with one new `built_at`: its
-  published `cv` moves, its draft `cv` doesn't. A folder publish does it per document that changed since its publish.
+Every document of a space answers to the same `cv`: one for the drafts, one for the published documents
+(`content_versions`, `space_id, version`). A document's answer holds more than the document: with `resolveReference`,
+`resolveLink` and `resolveAsset` also the documents it references, the names and paths of the pages it links to, and its
+files' alt text and metadata. With one version for all of them, a change to any shows on every page that uses it, once
+the cached redirect has expired (60 s by default). Until 5.3.0 a document answered to its own `built_at`, and such a page
+stayed as it was for up to 7 days, until it was published again itself.
+
+The price: after a publish, caches ask for each page of the space once more. It is one read of stored rows per page.
+
+There is no version per locale: the locale is in the URL already, and a publish writes every locale at once.
+
+| Change | Draft `cv` | Published `cv` |
+|---|---|---|
+| Create or save a document | moves | – |
+| Publish, unpublish (a document or a folder) | moves (a draft's links and references name the publish time) | moves, when a document was published or taken down |
+| Rename, move or delete of a published document, or of a folder | moves | moves |
+| Rename, move or delete of a document that is not published | moves | – |
+| A file's name, alt text, source or bytes changed, its metadata read anew with another result, the file deleted (alone or with its folder) | moves | moves |
+| A file uploaded, an asset folder created or renamed | – | – |
+| Default locale changed, a locale removed | moves | moves |
+| A locale added | moves | – |
+| Import from Firebase finished | moves | moves |
+| Schema edit | – | – |
+
+- The write and the new version commit together (`moveContentVersions()` in
+  `apps/server/src/shared/data-rules/content-snapshots.ts`), and the version always moves ahead, even when the clock was
+  set back.
+- The CDN reads the `cv` **before** the document. A write in between then puts a newer document under the old `cv`, which
+  nobody is sent to any more; the other way round an old document would stay under the new one for a week.
+- A **database restore** goes back to an earlier `cv` that stood for the same data.
+- One value may lag: the `updatedAt` of a linked page in a published document's `links` also changes with a save, which
+  does not move the published `cv`. It is right again after the next publish in the space.
+
+**What is stored.** Each document the API serves is a row of `content_snapshots` (`space_id, content_id, version,
+locale`), and each `/links` list a row of `content_link_snapshots` (`space_id, version`):
+
+- A **publish** writes the published snapshot of every space locale of the document. A folder publish does it for each
+  document that changed since its publish.
 - A **write of a document** (data, rename, move, a folder's move for everything under it) drops its drafts; the first
-  draft request for a locale after it builds that locale's, with a new `built_at`. Published URLs stay cached while a
-  team edits.
+  draft request for a locale after it builds that locale's.
 - A **rename or move** also rewrites the path (`slug`, `fullSlug`, `parentSlug`) in the published snapshots of the
-  document, or of every published document under the folder, with a new `built_at`: their published `cv` moves, so the
-  body agrees with the path the CDN found it at and with `/links`. Nothing else in them changes: unpublished edits stay
-  unpublished.
-- **Schema and asset writes move no `cv`.** A draft keeps the schemas it was built with until its document changes.
+  document, or of every published document under the folder, so the body agrees with the path the CDN found it at and
+  with `/links`. Nothing else in them changes: unpublished edits stay unpublished.
+- **Schema writes** drop nothing: a draft keeps the schemas it was built with until its document changes.
 - **Space locales:** removing one deletes its snapshots (draft and published); changing the default locale drops every
   draft; adding one stores nothing (published requests get the default locale's snapshot until the next publish).
 - **`/links`**: lists every folder and the published documents, or with `version=draft` (preview token) every folder and
   document. Any content write (data, publish and unpublish included) drops both lists; the next request builds its
-  list with a new `built_at`.
-- The redirect names the `built_at` of the row that will be served: for an unknown locale, or a locale never
-  published, the default locale's row and its `cv`. A document with nothing to serve answers 404 without a redirect.
-- A `built_at` always names the same data, so a **database restore** never makes a `cv` that caches still hold serve
-  other data.
-- `resolveReference` / `resolveLink` / `resolveAsset` are resolved per request and cached under the document's `cv`
-  (the query string is part of the cache key); a target changed later is not part of that `cv` yet (see the
-  [To do](roadmap/database-structure.md#to-do)).
+  list with a new `built_at`, the list's `cv`.
+- For an unknown locale, or a locale never published, the default locale's row is served. A document with nothing to
+  serve answers 404 without a redirect.
 
 Writes that drop snapshots and the builds of one space take the same lock (`lockContents()` in
 `apps/server/src/shared/data-rules/content-snapshots.ts`), so a build never stores a document read before a write that
@@ -129,8 +156,8 @@ Content, translation and links JSON responses carry no `ETag` and never answer `
 |----------|------|-----------|
 | `GET /api/cdn/v1/spaces/:spaceId/translations/:locale` | Token (`public`; `version=draft`: `preview`) | `translation_snapshots.built_at` of the map served |
 | `GET /api/cdn/v1/spaces/:spaceId/links` | Token (`public`; `version=draft`: `preview`) | `content_link_snapshots.built_at` of the list served |
-| `GET /api/cdn/v1/spaces/:spaceId/contents/slugs/*slug` | Token (`public`; `version=draft`: `preview`) | `content_snapshots.built_at` of the document served |
-| `GET /api/cdn/v1/spaces/:spaceId/contents/:contentId` | Token (`public`; `version=draft`: `preview`) | `content_snapshots.built_at` of the document served |
+| `GET /api/cdn/v1/spaces/:spaceId/contents/slugs/*slug` | Token (`public`; `version=draft`: `preview`) | `content_versions.changed_at` of the space and version |
+| `GET /api/cdn/v1/spaces/:spaceId/contents/:contentId` | Token (`public`; `version=draft`: `preview`) | `content_versions.changed_at` of the space and version |
 | `GET /api/cdn/v1/spaces/:spaceId/assets/:assetId` | None | N/A (no cv) |
 | `GET /api/cdn/v1/spaces/:spaceId/assets/:assetId/original` | None | N/A (no cv) |
 | `GET /api/cdn/v1/spaces/:spaceId/assets/:assetId/download` | None | N/A (no cv) |
@@ -261,7 +288,7 @@ When content is published all consumers have a stale `cv`. Without a cached redi
 - `apps/server/src/infra/http/v1/cache-control.ts` — cache TTL constants
 - `apps/server/src/auth/guards/cdn-token.guard.ts`, `apps/server/src/auth/services/token-auth.service.ts` — token check per request, the 5-minute token cache
 - `apps/server/src/modules/assets/services/asset-delivery.service.ts` — transforms, the platform thumbnail and preview; `controllers/asset.cdn.controller.ts` — ETag/304, Range, Cache-Control
-- `apps/server/src/shared/data-rules/content-snapshots.ts` — the contents lock, dropping drafts, `/links` lists and a removed locale's snapshots (every module that writes contents or a space's locales)
+- `apps/server/src/shared/data-rules/content-snapshots.ts` — the contents lock, moving the documents' `cv`, dropping drafts, `/links` lists and a removed locale's snapshots (every module that writes contents, assets or a space's locales)
 - `apps/server/src/modules/contents/repositories/content-delivery.repository.ts` — content snapshots: draft and `/links` builds
 - `apps/server/src/modules/translations/repositories/translation-snapshot.repository.ts` — translation snapshots: publish, draft build
 - `apps/server/src/shared/data-rules/translation-drafts.ts` — the translations lock, dropping the drafts (every module that writes translations or a space's locales)

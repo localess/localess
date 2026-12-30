@@ -1,3 +1,4 @@
+import { HttpErrorResponse } from '@angular/common/http';
 import { TestBed } from '@angular/core/testing';
 import { HlmDialogService } from '@spartan-ng/helm/dialog';
 import { Router } from '@angular/router';
@@ -7,7 +8,7 @@ import { WebhookLogService } from '../webhook-log.service';
 import { WebhookService } from '../webhook.service';
 import { SpaceStore } from '@core/stores/space.store';
 import { signal } from '@angular/core';
-import { of, throwError } from 'rxjs';
+import { of, Subject, throwError } from 'rxjs';
 import { vi } from 'vitest';
 
 import { WebhookSecretDialogComponent } from '../webhook-secret-dialog/webhook-secret-dialog.component';
@@ -40,6 +41,7 @@ describe('WebhookDetailComponent', () => {
     const deleteWebhook = vi.fn().mockReturnValue(of(undefined));
     const createSecret = vi.fn().mockReturnValue(of({ ...found, hasSecret: true, secret: 'whsec_new' }));
     const removeSecret = vi.fn().mockReturnValue(of(undefined));
+    const resend = vi.fn();
     const navigate = vi.fn();
     const success = vi.fn();
     const error = vi.fn();
@@ -54,7 +56,7 @@ describe('WebhookDetailComponent', () => {
         },
         {
           provide: WebhookLogService,
-          useValue: { findAll: findLogs },
+          useValue: { findAll: findLogs, resend },
         },
         { provide: NotificationService, useValue: { success, error } },
         { provide: Router, useValue: { navigate } },
@@ -74,6 +76,7 @@ describe('WebhookDetailComponent', () => {
       deleteWebhook,
       createSecret,
       removeSecret,
+      resend,
       navigate,
       success,
       error,
@@ -154,6 +157,45 @@ describe('WebhookDetailComponent', () => {
     component.removeSecret();
     expect(removeSecret).toHaveBeenCalledWith('space-1', 'w1');
     expect(success).toHaveBeenCalledWith("Webhook 'Slack' no longer signs its deliveries.");
+  });
+
+  it('resend() sends one event at a time and tells the answer it got', () => {
+    const { component, resend, success, error } = setup(webhook());
+    const answer = new Subject<WebhookLog>();
+    resend.mockReturnValueOnce(answer);
+
+    component.resend({ id: 'l1' } as WebhookLog);
+    component.resend({ id: 'l2' } as WebhookLog);
+    expect(resend.mock.calls).toEqual([['space-1', 'w1', 'l1']]);
+    expect(component.resendingLog()).toBe('l1');
+
+    answer.next({ id: 'l3', status: WebhookStatus.SUCCESS, statusCode: 200, statusText: 'OK' } as WebhookLog);
+    answer.complete();
+    expect(success).toHaveBeenCalledWith('Event has been sent again: 200 OK.');
+    expect(error).not.toHaveBeenCalled();
+    expect(component.resendingLog()).toBeUndefined();
+  });
+
+  it('resend() tells why the event failed again, and when it could not be sent at all', () => {
+    const { component, resend, success, error } = setup(webhook());
+    resend.mockReturnValueOnce(of({ status: WebhookStatus.FAILURE, statusCode: 503, statusText: 'Service Unavailable' }));
+    component.resend({ id: 'l1' } as WebhookLog);
+    expect(error).toHaveBeenLastCalledWith('Event has been sent again and failed: 503 Service Unavailable.');
+
+    resend.mockReturnValueOnce(of({ status: WebhookStatus.FAILURE, errorType: 'network', errorMessage: 'connect ECONNREFUSED' }));
+    component.resend({ id: 'l1' } as WebhookLog);
+    expect(error).toHaveBeenLastCalledWith('Event has been sent again and failed: connect ECONNREFUSED.');
+
+    resend.mockReturnValueOnce(throwError(() => new Error('boom')));
+    component.resend({ id: 'l1' } as WebhookLog);
+    expect(error).toHaveBeenLastCalledWith('Event can not be sent again.');
+
+    const deleted = new HttpErrorResponse({ status: 404, error: { message: 'Webhook not found' } });
+    resend.mockReturnValueOnce(throwError(() => deleted));
+    component.resend({ id: 'l1' } as WebhookLog);
+    expect(error).toHaveBeenLastCalledWith('Webhook no longer exists.');
+    expect(success).not.toHaveBeenCalled();
+    expect(component.resendingLog()).toBeUndefined();
   });
 
   it('isLogExpanded()/toggleLogExpanded() track expanded log ids', () => {

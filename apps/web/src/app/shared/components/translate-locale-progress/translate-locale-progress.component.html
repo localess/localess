@@ -1,0 +1,105 @@
+@if (service.run(); as run) {
+  <hlm-popover #popover="brnPopover" sideOffset="5" align="end">
+    <button
+      hlmPopoverTrigger
+      hlmBtn
+      size="sm"
+      variant="outline"
+      class="relative overflow-hidden"
+      data-testid="translate-locale"
+      [attr.aria-label]="
+        run.status !== 'ended'
+          ? 'Translate Locale is running'
+          : run.failed.length
+            ? 'Translate Locale: keys not translated'
+            : 'Translate Locale: texts to check'
+      ">
+      @if (run.status === 'ended') {
+        @if (run.failed.length) {
+          <ng-icon hlm size="sm" name="lucideCircleAlert" class="text-destructive" />
+        } @else {
+          <ng-icon hlm size="sm" name="lucideTriangleAlert" class="text-amber-700 dark:text-amber-400" />
+        }
+        <span>Translate Locale</span>
+        @if (run.failed.length) {
+          <span hlmBadge variant="destructive">{{ run.failed.length | number }} failed</span>
+        }
+        @if (run.placeholders.length) {
+          <span hlmBadge variant="outline" class="border-amber-600/50! text-amber-700! dark:text-amber-400!"
+            >{{ run.placeholders.length | number }} to check</span
+          >
+        }
+      } @else {
+        <hlm-spinner class="size-4" />
+        <span>Translating</span>
+        @if (run.total !== undefined) {
+          <span class="text-muted-foreground tabular-nums">{{ run.processed | number }} / {{ run.total | number }}</span>
+        }
+        <hlm-progress class="absolute inset-x-0 bottom-0 h-0.5 rounded-none" [value]="service.percent()" aria-label="Translation progress">
+          <hlm-progress-indicator />
+        </hlm-progress>
+      }
+    </button>
+    <div *hlmPopoverPortal hlmPopoverContent class="grid w-96 gap-3">
+      <div class="flex items-center justify-between gap-2">
+        <span class="font-medium">Translate Locale</span>
+        <span class="text-muted-foreground text-sm">{{ run.sourceLocale }} → {{ run.targetLocale }}</span>
+      </div>
+      @if (run.status !== 'ended') {
+        <hlm-progress class="h-1.5" [value]="service.percent()" aria-label="Translation progress">
+          <hlm-progress-indicator />
+        </hlm-progress>
+        <p class="text-muted-foreground text-sm">
+          Keep this tab open until it is done; you can go on working in it. What is translated is saved already.
+        </p>
+      }
+      @if (run.failed.length) {
+        <p class="text-sm">{{ run.failed.length | number }} could not be translated:</p>
+        <ul class="-mx-1 grid max-h-80 gap-2 overflow-y-auto px-1 text-sm" aria-label="Keys not translated">
+          @for (item of run.failed; track item.key) {
+            <li class="min-w-0">
+              <ng-container [ngTemplateOutlet]="keyLink" [ngTemplateOutletContext]="{ key: item.key }" />
+              <span class="text-destructive block text-xs">{{ item.reason }}</span>
+            </li>
+          }
+        </ul>
+      }
+      @if (run.placeholders.length) {
+        <p class="text-sm">
+          {{ run.placeholders.length | number }} {{ run.placeholders.length === 1 ? 'was' : 'were' }} saved with changed placeholders:
+        </p>
+        <ul class="-mx-1 grid max-h-80 gap-2 overflow-y-auto px-1 text-sm" aria-label="Texts to check">
+          @for (item of run.placeholders; track item.key) {
+            <li class="min-w-0">
+              <ng-container [ngTemplateOutlet]="keyLink" [ngTemplateOutletContext]="{ key: item.key }" />
+              <ll-placeholder-difference class="text-xs" [difference]="item" />
+            </li>
+          }
+        </ul>
+      }
+      <ng-template #keyLink let-key="key">
+        <a
+          class="focus-visible:ring-ring/50 block truncate rounded-sm underline underline-offset-4 outline-none focus-visible:ring-[3px]"
+          [title]="key"
+          [routerLink]="['/features', 'spaces', run.spaceId, 'translations']"
+          [queryParams]="{ key, locale: run.targetLocale }"
+          (click)="popover.close()"
+          >{{ key }}</a
+        >
+      </ng-template>
+      @if (run.status === 'ended') {
+        <button hlmBtn size="sm" variant="outline" class="justify-self-end" (click)="service.dismiss()">Dismiss</button>
+      } @else {
+        <button
+          hlmBtn
+          size="sm"
+          variant="outline"
+          class="justify-self-end"
+          [disabled]="run.status === 'cancelling'"
+          (click)="service.cancel()">
+          {{ run.status === 'cancelling' ? 'Cancelling…' : 'Cancel' }}
+        </button>
+      }
+    </div>
+  </hlm-popover>
+}

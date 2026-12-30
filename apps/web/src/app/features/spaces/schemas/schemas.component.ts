@@ -16,25 +16,19 @@ import {
 import { Router } from '@angular/router';
 import { NotificationService } from '@core/services/notification.service';
 import { SchemaService } from '@core/services/schema.service';
-import { TaskService } from '@core/services/task.service';
-import { TaskNotifierService } from '@core/services/task-notifier.service';
 import { SpaceStore } from '@core/stores/space.store';
-import { apiErrorMessage } from '@core/utils/api-error';
 import { FilterPredicateUtils } from '@core/utils/filter-predicate-utils.service';
-import { Schema, SchemaCreate, SchemaFieldKind, SchemaType, TaskKind } from '@localess/shared';
+import { Schema, SchemaCreate, SchemaFieldKind, SchemaType } from '@localess/shared';
 import { provideIcons } from '@ng-icons/core';
 import {
-  lucideCloudDownload,
   lucideEllipsisVertical,
   lucideFileBox,
   lucideList,
   lucidePlus,
   lucideReplace,
   lucideTrash,
-  lucideUploadCloud,
   lucideWorkflow,
 } from '@ng-icons/lucide';
-import { ActiveTasksComponent } from '@shared/components/active-tasks';
 import {
   CONFIRMATION_DIALOG_CONTENT_CLASS,
   ConfirmationDialogComponent,
@@ -64,10 +58,6 @@ import { catchError, filter, map, switchMap, take } from 'rxjs/operators';
 import { AddDialogComponent } from './add-dialog/add-dialog.component';
 import { AddDialogContext } from './add-dialog/add-dialog.model';
 import { EditIdDialogComponent, EditIdDialogContext, EditIdDialogResult } from './edit-id-dialog';
-import { ExportDialogComponent } from './export-dialog/export-dialog.component';
-import { ExportDialogResult } from './export-dialog/export-dialog.model';
-import { ImportDialogComponent } from './import-dialog/import-dialog.component';
-import { ImportDialogResult } from './import-dialog/import-dialog.model';
 import { describeSchemaUsage } from './shared/schema-usage';
 
 @Component({
@@ -86,14 +76,11 @@ import { describeSchemaUsage } from './shared/schema-usage';
     HlmProgressImports,
     HlmTooltipImports,
     HlmBadgeImports,
-    ActiveTasksComponent,
   ],
   providers: [
     provideIcons({
       lucidePlus,
       lucideEllipsisVertical,
-      lucideCloudDownload,
-      lucideUploadCloud,
       lucideTrash,
       lucideReplace,
       lucideList,
@@ -105,8 +92,6 @@ import { describeSchemaUsage } from './shared/schema-usage';
 export class SchemasComponent implements OnInit, AfterViewInit {
   private readonly router = inject(Router);
   private readonly schemaService = inject(SchemaService);
-  private readonly taskService = inject(TaskService);
-  private readonly taskNotifier = inject(TaskNotifierService);
   private readonly dialog = inject(HlmDialogService);
   private readonly notificationService = inject(NotificationService);
   private readonly injector = inject(Injector);
@@ -117,9 +102,6 @@ export class SchemasComponent implements OnInit, AfterViewInit {
 
   // Inputs
   spaceId = input.required<string>();
-
-  /** The tasks that change (or read) the schemas shown: told in the action bar while queued or running. */
-  readonly schemaTaskKinds: readonly TaskKind[] = [TaskKind.SCHEMA_IMPORT, TaskKind.SCHEMA_EXPORT];
 
   /** A schema type's name, icon and description (typed key: the table and the select hand over untyped values). */
   protected readonly schemaTypeDescription = (type: SchemaType) => schemaTypeDescriptions[type];
@@ -276,34 +258,6 @@ export class SchemasComponent implements OnInit, AfterViewInit {
           console.error(err);
           this.notifyError(`Schema '${element.name}' can not be deleted.`, err);
         },
-      });
-  }
-
-  openImportDialog() {
-    this.dialog
-      .open<ImportDialogResult>(ImportDialogComponent, { contentClass: DIALOG_WIDTH_SM })
-      .closed$.pipe(
-        take(1),
-        filter(it => it !== undefined),
-        switchMap(it => this.taskService.createSchemaImport(this.spaceId(), it.file)),
-      )
-      .subscribe({
-        next: task => this.taskNotifier.watch(this.spaceId(), task),
-        error: (err: unknown) => this.notificationService.error(apiErrorMessage(err, 'Schemas can not be imported.')),
-      });
-  }
-
-  openExportDialog() {
-    this.dialog
-      .open<ExportDialogResult>(ExportDialogComponent, { contentClass: DIALOG_WIDTH_SM })
-      .closed$.pipe(
-        take(1),
-        filter(it => it !== undefined),
-        switchMap(() => this.taskService.createSchemaExport(this.spaceId())),
-      )
-      .subscribe({
-        next: task => this.taskNotifier.watch(this.spaceId(), task),
-        error: (err: unknown) => this.notificationService.error(apiErrorMessage(err, 'Schemas can not be exported.')),
       });
   }
 

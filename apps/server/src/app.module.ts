@@ -1,5 +1,4 @@
 import { DynamicModule, Module } from '@nestjs/common';
-import { ScheduleModule } from '@nestjs/schedule';
 
 import { AuthModule } from './auth/auth.module.js';
 import { AppConfig } from './infra/config/config.js';
@@ -17,7 +16,6 @@ import { IntegrationModule } from './modules/integrations/integration.module.js'
 import { PluginModule } from './modules/plugins/plugin.module.js';
 import { SchemaModule } from './modules/schemas/schema.module.js';
 import { SpaceModule } from './modules/spaces/space.module.js';
-import { TaskModule } from './modules/tasks/task.module.js';
 import { TranslationModule } from './modules/translations/translation.module.js';
 import { UserModule } from './modules/users/user.module.js';
 import { WebhookModule } from './modules/webhooks/webhook.module.js';
@@ -30,7 +28,6 @@ export class AppModule {
       module: AppModule,
       imports: [
         ConfigModule.forRoot(config),
-        ScheduleModule.forRoot(),
         DatabaseModule,
         StorageModule,
         EventModule,
@@ -45,7 +42,6 @@ export class AppModule {
         ContentModule,
         TranslationModule,
         AssetModule,
-        TaskModule,
         FirebaseImportModule,
         EventStreamModule,
         PluginModule,

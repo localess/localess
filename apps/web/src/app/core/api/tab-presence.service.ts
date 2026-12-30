@@ -16,7 +16,7 @@ const INPUT_EVENTS = ['pointermove', 'pointerdown', 'wheel', 'keydown'] as const
  * once. What talks to the server by itself stops meanwhile (the live updates): a forgotten tab must not
  * keep a server running that starts and stops on request.
  *
- * A task keeps the tab from going away: the server may be stopped once no tab is connected, and would cut it off.
+ * Work the tab does (Translate Locale) keeps it from going away: the server may be stopped once no tab is connected.
  */
 @Injectable({ providedIn: 'root' })
 export class TabPresenceService {
@@ -48,14 +48,9 @@ export class TabPresenceService {
     this.update();
   }
 
-  /** While true (a task the user started runs), the tab doesn't go away. */
+  /** While true (the tab runs Translate Locale), the tab doesn't go away. */
   setBusy(busy: boolean): void {
     this.busy = busy;
-  }
-
-  /** The server is working on something (a task reported progress): at least five more minutes. */
-  serverActive(): void {
-    if (!this.state.value) this.deadline = Math.max(this.deadline, Date.now() + AWAY_AFTER_MS);
   }
 
   /** The tab was shown or hidden. */

@@ -29,6 +29,7 @@ both into a `node:24-slim` runtime with `ffmpeg` (video thumbnails) and `perl` (
 
 CI builds the image and runs the end-to-end smoke suite against it on every push and pull request to `main` and `dev`, as a single container with the embedded
 Postgres (job `e2e-docker` in `.github/workflows/build.yml`; see [apps/e2e/README.md](../../apps/e2e/README.md)). The
+job `e2e-upgrade` starts the image on the data of older releases ([Upgrade test](../../apps/e2e/README.md#upgrade-test-upgrade)). The
 Compose setup's external Postgres is covered by the `e2e-postgres` job (the whole suite, the server not in a container).
 
 To build it yourself instead, see [Building from source](#building-from-source).
@@ -95,14 +96,14 @@ release into an empty directory (no clone needed):
 
 ```bash
 mkdir localess && cd localess
-curl -fsSLO https://raw.githubusercontent.com/localess/localess/v5.2.0/docker-compose.yml
+curl -fsSLO https://raw.githubusercontent.com/localess/localess/v5.3.0/docker-compose.yml
 ```
 
 It defines two services:
 
 | Service | Image | State | Notes |
 |---------|-------|-------|-------|
-| `localess` | `ghcr.io/localess/localess:5.2.0` | volume `localess-data` → `/data` (files) | Port `3000:3000`; `DATABASE_URL=postgres://localess:localess@postgres:5432/localess` |
+| `localess` | `ghcr.io/localess/localess:5.3.0` | volume `localess-data` → `/data` (files) | Port `3000:3000`; `DATABASE_URL=postgres://localess:localess@postgres:5432/localess` |
 | `postgres` | `postgres:18` | its own volume | The database |
 
 `localess` waits for Postgres to report healthy, and both restart `unless-stopped`. The Postgres port
@@ -148,7 +149,7 @@ docker run -d --name localess \
   -p 3000:3000 \
   -v localess-data:/data \
   -e LOCALESS_PUBLIC_URL=https://cms.example.com \
-  ghcr.io/localess/localess:5.2.0
+  ghcr.io/localess/localess:5.3.0
 docker logs localess                         # the first admin's email and generated password
 ```
 
@@ -156,7 +157,7 @@ Sign in with them and choose a new password (see [The first administrator](overv
 
 The embedded cluster listens on `127.0.0.1` inside the container only (port
 `LOCALESS_EMBEDDED_PG_PORT`, default `5433`) and is stopped cleanly when the container receives
-`SIGTERM` (`docker stop`): last, after the server has stopped taking requests and its running work (tasks, webhook
+`SIGTERM` (`docker stop`): last, after the server has stopped taking requests and its running work (webhook
 deliveries, mail) has finished, so a stop logs nothing and the container exits with code 0. It is a real Postgres 18 cluster — back it up like one (see
 [Updates & Backups](updates.md#backups)).
 

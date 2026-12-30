@@ -1,5 +1,6 @@
 import { existsSync } from 'node:fs';
-import { join } from 'node:path';
+import { mkdir } from 'node:fs/promises';
+import { dirname, join } from 'node:path';
 
 import { Logger } from '@nestjs/common';
 import exitHook from 'async-exit-hook';
@@ -73,6 +74,9 @@ export async function startEmbeddedPostgres(dataDir: string, port: number, postg
 
   if (!existsSync(join(dataDir, 'PG_VERSION'))) {
     logger.log(`Initialising cluster in ${dataDir}`);
+    // On a first start the secret key is written into the same folder at this moment. initdb ends with "File exists" when
+    // someone makes a folder it is about to make itself, so only `dataDir` is left to it.
+    await mkdir(dirname(dataDir), { recursive: true });
     await cluster.initialise();
   }
   await cluster.start();

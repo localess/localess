@@ -19,7 +19,6 @@ Then read the specific module doc for where you are working:
 - [Contents](../../docs/features/spaces/contents.md)
 - [Assets](../../docs/features/spaces/assets.md)
 - [Schemas](../../docs/features/spaces/schemas.md)
-- [Tasks](../../docs/features/spaces/tasks.md)
 - [Settings](../../docs/features/spaces/settings.md)
 
 **Me:**

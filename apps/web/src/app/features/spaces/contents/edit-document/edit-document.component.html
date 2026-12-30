@@ -64,8 +64,8 @@
 
       <ng-template #contentErrorsMenu>
         <hlm-dropdown-menu>
-          @for (error of contentErrors; track error.contentId) {
-            <button hlmDropdownMenuItem>
+          @for (error of contentErrors; track error) {
+            <button hlmDropdownMenuItem (click)="onErrorSelect(error)">
               <ng-icon hlm size="sm" name="lucideTriangleAlert" />
               <span>
                 In <b>{{ error.schema }}</b> the <b>{{ error.fieldDisplayName || error.fieldName }}</b> {{ fe.errors(error.errors) }} for

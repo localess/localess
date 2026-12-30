@@ -15,8 +15,8 @@ const FIELD_NAME_PATTERN = /^[a-z]+[a-zA-Z0-9_]*[a-zA-Z0-9]+$/;
 const RESERVED_FIELD_NAMES = ['_id', '_schema'];
 
 /**
- * A schema's name, one rule for every way one is made (App API create and rename, the push, the `.localess.zip`
- * import): an export always imports again. `SCHEMA_NAME_PATTERN` (`schema.model.ts`) says what it is.
+ * A schema's name, one rule for every way one is made (App API create and rename, the push): what a pull reads
+ * always pushes again. `SCHEMA_NAME_PATTERN` (`schema.model.ts`) says what it is.
  */
 export const zSchemaName = z
   .string()

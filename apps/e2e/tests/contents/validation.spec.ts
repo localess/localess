@@ -107,6 +107,90 @@ test.describe('Contents → form validation', () => {
     expect((await contentById(api, space.id, doc.id)).data).toEqual(stored);
   });
 
+  test('an item of the Errors list opens its locale, its block and its field', async ({ page, api, space }) => {
+    await api.addLocale(space.id, 'de');
+    const card = uniqueId('Card');
+    const section = uniqueId('Section');
+    await api.createSchema(space.id, {
+      name: card,
+      type: 'node',
+      displayName: 'Card',
+      fields: [
+        { name: 'heading', kind: 'text', displayName: 'Heading', translatable: true, minLength: 3 },
+        { name: 'label', kind: 'text', displayName: 'Label', translatable: true, minLength: 3 },
+      ],
+    });
+    await api.createSchema(space.id, {
+      name: section,
+      type: 'node',
+      displayName: 'Section',
+      fields: [{ name: 'cards', kind: 'schemas', displayName: 'Cards', schemas: [card] }],
+    });
+    const schema = await pageSchema(api, space, [
+      { name: 'title', kind: 'text', displayName: 'Title' },
+      { name: 'sections', kind: 'schemas', displayName: 'Sections', schemas: [section] },
+      { name: 'body', kind: 'richtext', displayName: 'Body', required: true },
+      { name: 'image', kind: 'asset', displayName: 'Image', required: true },
+    ]);
+    const doc = await api.createDocument(space.id, { name: 'Home', slug: 'home', schema: schema.name });
+    await api.send('put', `/api/app/spaces/${space.id}/contents/${doc.id}/data`, {
+      data: {
+        _id: doc.id,
+        _schema: schema.name,
+        title: 'Home',
+        sections: [
+          {
+            _id: 'section-1',
+            _schema: section,
+            cards: [
+              { _id: 'card-1', _schema: card, heading: 'First card' },
+              { _id: 'card-2', _schema: card, heading: 'Second card', heading_i18n_de: 'Hi', label_i18n_de: 'No' },
+            ],
+          },
+        ],
+      },
+      assets: [],
+      links: [],
+      references: [],
+    });
+    const contents = new ContentsPage(page);
+    const stored = (await contentById(api, space.id, doc.id)).data;
+
+    // Pre-check: English, the document's own fields; Save lists two errors of the document and two of one block.
+    await contents.gotoDocument(space.id, doc.id);
+    await expect(contents.field('Title')).toHaveValue('Home');
+    await expect(contents.openBlock).toHaveCount(0);
+    await contents.saveExpectInvalid();
+    await expect(await contents.errors()).toHaveCount(4);
+    await page.keyboard.press('Escape');
+
+    // Action → post-check: the second error of the block, two levels down, in German.
+    await contents.openError(/Label.*for Locale German/);
+    await expect(page.getByRole('button', { name: 'German', exact: true })).toBeVisible();
+    await expect(contents.openBlock).toHaveText('Card');
+    await expect(contents.field('Label')).toBeFocused();
+    await expect(contents.field('Label')).toHaveValue('No');
+
+    // Action → post-check: another field of the open block, then the same error again.
+    await contents.openError(/Heading.*for Locale German/);
+    await expect(contents.field('Heading')).toBeFocused();
+    await expect(contents.field('Heading')).toHaveValue('Hi');
+    await contents.openError(/Heading.*for Locale German/);
+    await expect(contents.field('Heading')).toBeFocused();
+
+    // Action → post-check: back up to the document, in English: the text of a rich text field, the button of an asset field.
+    await contents.openError(/Body.*for Locale English/);
+    await expect(contents.openBlock).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'English (Default)', exact: true })).toBeVisible();
+    await expect(contents.richText('Body')).toBeFocused();
+    await contents.openError(/Image.*for Locale English/);
+    await expect(page.getByRole('button', { name: 'Add Asset', exact: true })).toBeFocused();
+    await expect(page.getByRole('button', { name: 'Add Asset', exact: true })).toBeInViewport();
+
+    // Post-check: opening errors changed nothing.
+    expect((await contentById(api, space.id, doc.id)).data).toEqual(stored);
+  });
+
   test('open finding: the API stores content that breaks the schema rules (checked in the browser only)', async ({
     api,
     space,

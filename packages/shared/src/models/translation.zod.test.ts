@@ -2,8 +2,9 @@ import { describe, expect, it } from 'vitest';
 
 import { isTranslationKey, TRANSLATION_VALUE_MAX_LENGTH } from './translation.model.js';
 import {
-  zTranslationFile,
-  zTranslationFlatFile,
+  zTranslationExportQuery,
+  zTranslationImport,
+  zTranslationImportCheck,
   zTranslationKeysDelete,
   zTranslationValue,
   zTranslationValuesCreate,
@@ -56,17 +57,33 @@ describe('zTranslationValue', () => {
     expect(zTranslationValue.safeParse('x'.repeat(TRANSLATION_VALUE_MAX_LENGTH + 1)).success).toBe(false);
   });
 
-  it('is the limit of every value in import files and the Management API actions', () => {
+  it('is the limit of every value in imports and the Management API actions', () => {
     const long = 'x'.repeat(TRANSLATION_VALUE_MAX_LENGTH + 1);
-    expect(zTranslationFile.safeParse([{ id: 'k', locales: { en: long } }]).success).toBe(false);
-    expect(zTranslationFlatFile.safeParse({ k: long }).success).toBe(false);
+    expect(zTranslationImportCheck.safeParse({ locale: 'en', values: { k: long } }).success).toBe(false);
     expect(zTranslationValuesCreate.safeParse({ values: { k: long } }).success).toBe(false);
   });
 });
 
-describe('zTranslationFile', () => {
-  it('reads files exported with a type, which is ignored', () => {
-    const parsed = zTranslationFile.parse([{ id: 'k', type: 'STRING', locales: { en: 'v' } }]);
-    expect(parsed).toEqual([{ id: 'k', locales: { en: 'v' } }]);
+describe('zTranslationImportCheck / zTranslationImport', () => {
+  it('takes a locale and its texts, keys whatever their form; the import also whether to replace', () => {
+    const check = { locale: 'en', values: { 'nav.home': 'Home', 'legacy key': 'Old' } };
+    expect(zTranslationImportCheck.safeParse(check).success).toBe(true);
+    expect(zTranslationImport.safeParse({ ...check, replace: false }).success).toBe(true);
+    expect(zTranslationImport.safeParse(check).success).toBe(false);
+  });
+
+  it('refuses an empty text, a text that is no string, and no locale', () => {
+    for (const body of [{ locale: 'en', values: { k: '' } }, { locale: 'en', values: { k: 1 } }, { values: { k: 'v' } }]) {
+      expect(zTranslationImportCheck.safeParse(body).success).toBe(false);
+    }
+  });
+});
+
+describe('zTranslationExportQuery', () => {
+  it('is flat, without the keys that have no text, unless asked for', () => {
+    expect(zTranslationExportQuery.parse({})).toEqual({ format: 'flat', missing: false });
+    expect(zTranslationExportQuery.parse({ format: 'nested', missing: 'true' })).toEqual({ format: 'nested', missing: true });
+    expect(zTranslationExportQuery.safeParse({ format: 'csv' }).success).toBe(false);
+    expect(zTranslationExportQuery.safeParse({ missing: 'yes' }).success).toBe(false);
   });
 });

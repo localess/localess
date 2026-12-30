@@ -15,7 +15,7 @@ password_reset_tokens (token_hash PK, user_id → users CASCADE, indexed): expir
 
 | Column / rule | Decision |
 |---|---|
-| `sessions`, `password_reset_tokens` | **Cleaned up** by `AuthCleanupService` at start and every hour: sessions past `expires_at`, reset tokens used or expired over a day ago (a link that expired recently still answers "expired"). |
+| `sessions`, `password_reset_tokens` | **Cleaned up** by `AuthCleanupService` every hour: sessions past `expires_at`, reset tokens used or expired over a day ago (a link that expired recently still answers "expired"). |
 | `users.lock` (Firebase) | **Dropped in 5.0.0**: a locked user could sign in but not change their own profile, email or password, for a shared demo login. There is no column, no API and no UI for it. Blocking someone is `disabled` (no sign-in, sessions deleted); a shared login is better replaced by separate Viewer accounts, and an email or password change already needs the current password or a recent sign-in. |
 | `users.email_verified` | **Kept as information**: the address was confirmed by an identity provider (an OIDC sign-in, until 5.0.0) or set by the first-admin seed; an email change resets it. There is no verification email, and sign-in does not depend on it. |
 | `user_identities` (Google / Microsoft sign-in links) | **Dropped in 5.0.0** with social login, before the first release (not in `0000_init.sql`; no migration drops it). See [Social login](social-login.md). |
@@ -52,7 +52,7 @@ webhook_logs (id PK, webhook_id → webhooks CASCADE): event (CHECK), url, statu
 
 | Column / rule | Decision |
 |---|---|
-| `webhook_logs` retention | **Deleted after `LOCALESS_WEBHOOK_LOG_DAYS`** (30 by default) by `WebhookLogCleanupService`, at start and every hour. |
+| `webhook_logs` retention | **Deleted after `LOCALESS_WEBHOOK_LOG_DAYS`** (30 by default) by `WebhookLogCleanupService`, once a day. |
 | Logs listing | **Paged on the server**, newest first, filtered by `event`, `status` and `search` ([Pagination](../server/pagination.md)). |
 | `webhook_logs.event` | **CHECK** of the known events, like `status` and `error_type`. |
 | `webhook_logs.data` | Typed `WebhookPayloadData` (only the dispatcher writes it). |
@@ -69,7 +69,7 @@ webhook_logs (id PK, webhook_id → webhooks CASCADE): event (CHECK), url, statu
 | `locale_fallback` jsonb | **Replaced** by `default_locale_id` (below). |
 | `environments` jsonb | **Replaced** by `space_environments` (below). |
 | `overview`, `progress` jsonb | **Dropped**: the dashboard numbers are computed on request ([Overview](#overview)). |
-| `content_version` | **Dropped**: content answers to its snapshots' `built_at` ([Content snapshots](#content-snapshots)). |
+| `content_version` | **Dropped**: `content_versions` holds one per version, draft and published ([Content snapshots](#content-snapshots)). |
 | `translation_version` | **Dropped**: translations answer to their snapshot's `built_at` ([Translation snapshots](#translation-snapshots)). |
 | `spaces_name_idx` | **Dropped**: it serves only the admin list, a handful of rows. |
 
@@ -151,7 +151,7 @@ its id; the first by `position` is the default.
 
 `GET /api/app/spaces/:spaceId/overview` computes the dashboard on every request (any role): counts (locales, translation
 keys, asset files, content documents, schemas), storage (the sum of `assets.size`; files without a size counted apart)
-and translation progress per locale against the number of keys, on the current values. Tasks and the sizes of the
+and translation progress per locale against the number of keys, on the current values. The sizes of the
 published JSON are no longer shown. See [dashboard.md](../features/spaces/dashboard.md).
 
 ## Translations
@@ -163,7 +163,7 @@ translations (id PK, space_id → spaces CASCADE, key unique per space): locales
 | Column / rule | Decision |
 |---|---|
 | `type` | **Dropped**, with `TranslationType`: translations are plain text. `PLURAL` and `ARRAY` (JSON inside the string, no editor, unchecked) had no users. Export files no longer carry `type`; older files with it still import. The Firebase import drops it and keeps the value as stored. |
-| `key` | **One rule** (`isTranslationKey`, `@localess/shared`), checked where a key is created or renamed: App API, the Management API's `translations/:locale/create`, import tasks. Existing keys are updated whatever their form; the Firebase import keeps keys as they are. |
+| `key` | **One rule** (`isTranslationKey`, `@localess/shared`), checked where a key is created or renamed: App API, the Management API's `translations/:locale/create`, the import. Existing keys are updated whatever their form; the Firebase import keeps keys as they are. |
 | `locales` values | **At most 10,000 characters** (`TRANSLATION_VALUE_MAX_LENGTH`) on every write path and in the editor. |
 | `labels`, `description` | Keep (empty stored as null). |
 
@@ -208,7 +208,7 @@ The tree is linked by `parent_id` (null: root); see [Content and asset trees](co
 | Paths | **Computed, never stored** (`parent_slug` and `full_slug` are dropped; `shared/queries/content-tree.query.ts`): lists from one map of every folder of the space, a lookup by path segment by segment, a subtree or the ancestors by a recursive query. A rename or move changes one row; it drops the drafts of everything under the item. |
 | Folder moves | Under the contents lock, the target must not be the folder or under it (400 "A folder cannot be moved into itself"). |
 | Firebase import | Rows go in at the root under a placeholder slug, page by page; after the last page the tree is linked by the Firebase paths. A slug used twice under a parent is suffixed, a missing parent folder leaves the item at the root, each with a warning. |
-| Content export / import tasks | **Removed**: contents move with the full space export ([Import / Export](import-export.md), [Space export and backups](space-export-backup.md)). |
+| Export and import tasks | **Removed**, all of them, with the `tasks` and `task_logs` tables (migration `0003`): one locale of the translations is imported and exported in the request, a space moves with the full space export ([Import / Export](import-export.md), [Space export and backups](space-export-backup.md)). |
 | `data` | **Typed `ContentData`, checked on every write** (`zContentData` in `@localess/shared/zod`): the root and every block carry `_id` and `_schema`, and each value is one of the shapes the editor stores (string, number, boolean, string[], `link` / `reference` / `asset` and their arrays, TipTap JSON, a block, blocks). `PUT …/data` answers 400 naming the path otherwise. The Firebase import brings old data to that shape: a block's legacy `schema` key moves to `_schema`, a root without `_id`/`_schema` gets them, a link without a target gets `_self`, `null`s and empty arrays go, anything else is dropped with a warning. Checking values against the schema's fields is a [To do](#to-do). |
 
 ## Content snapshots
@@ -218,13 +218,20 @@ content_snapshots      (space_id, content_id → contents CASCADE, version 'draf
                        PK (space_id, content_id, version, locale)
 content_link_snapshots (space_id → spaces CASCADE, version 'draft' | 'published', data json, built_at)
                        PK (space_id, version)
+content_versions       (space_id → spaces CASCADE, version 'draft' | 'published', changed_at)
+                       PK (space_id, version)
 ```
 
 Replace `content_published` and `spaces.content_version`, following the [translation snapshots](#translation-snapshots):
-what the public API serves for content is stored, and each row is its own `cv`.
+what the public API serves for content is stored.
 
-- **`cv` = `built_at`** in epoch milliseconds (`timestamp(3)`), per document, locale and stage, and per `/links` list.
-  Nothing is versioned per space.
+- **`cv` of the documents = `content_versions.changed_at`** in epoch milliseconds (`timestamp(3)`), one for the drafts and
+  one for the published documents of a space (migration `0003`, 5.3.0). A document's answer can hold what it references,
+  links to and shows, so a version of its own (its `built_at`, until 5.3.0) kept old targets in caches for up to a week.
+  A fingerprint of everything a page resolves was the other way: it refreshes fewer pages, but every request would have
+  to resolve the page first. No row per locale: the locale is in the URL, and a publish writes all of them. What moves
+  it: [CDN & Caching](../cdn-caching.md#content-cv-one-for-the-documents-of-a-space).
+- **`cv` of a `/links` list = its `built_at`.**
 - **Published document:** a publish writes every space locale of the document with one `built_at`. Unpublish deletes
   them. A rename or move keeps them and rewrites only their path (`slug`, `fullSlug`, `parentSlug`, with a new
   `built_at`), for the item or every published document under it, in the same transaction
@@ -232,7 +239,7 @@ what the public API serves for content is stored, and each row is its own `cv`.
 - **Draft document:** built on the first draft request for its locale after a write of the document (data, rename,
   move; a folder's move for everything under it) dropped its drafts. **A schema write drops nothing**: a draft keeps the
   schemas it was built with until its document changes, as a schema change only shows in the editor's form until then.
-  Asset writes move no `cv` either.
+  An asset write drops nothing either (assets are resolved per request), but moves the `cv`.
 - **Space locales:** a removed locale's snapshots go, draft and published; a default locale change drops every draft
   (the bare fields hold the old default's values); an added locale stores nothing (published requests get the default
   locale's snapshot until the next publish).
@@ -242,7 +249,7 @@ what the public API serves for content is stored, and each row is its own `cv`.
 - **Lock:** writes that drop snapshots and the builds of one space take `pg_advisory_xact_lock` named for the space's
   contents, for the same reason as translations.
 - **`data` is `json`, not `jsonb`:** keeps the document's field order. Never queried inside.
-- **`resolve*`:** resolved per request, cached under the document's `cv` (see the [To do](#to-do)).
+- **`resolve*`:** resolved per request, cached under the documents' `cv`.
 
 ## `assets`
 
@@ -256,9 +263,21 @@ assets PK (space_id, id): parent_id, kind folder|file, name, extension, type, si
 | `in_progress` | **Dropped**: an upload stores the file, then creates the row, and answers the asset DTO; nothing was ever in progress. |
 | `legacy_id` | **Kept** on the table: old (Firestore) asset URLs answer 301 to the UUID one. |
 | `original_name` | A file's name in storage (`spaces/{s}/assets/{id}/{original_name}`, `shared/utils/asset-files.ts`): the upload's file name made safe, set once, never sent; `name` is what the API shows and renames. Null for folders, set for every file (`assets_original_name_check`). |
+| `metadata_version` | The version of the extraction that read the file, or gave it up (`ASSET_METADATA_VERSION`), never sent; null: never read by this install's own. An image or video with an older one is read again in the background ([Assets](../features/spaces/assets.md#metadata)). |
+| `metadata_tries` | How often that reading was begun without coming to an end, never sent. After three the file keeps its metadata and is marked with the version. In the database, not in memory: a server that runs on request restarts all the time. |
 | `parent_id` | **The structure, held by the database** ([Content and asset trees](content-asset-tree.md)): a foreign key with cascade (a folder delete takes its subtree, whose files are queued first), so a move is one row; files and folders move, a folder not under itself (400). Names may repeat in a folder. Every asset write takes the space's assets lock first. |
 | File vs folder fields | **Enforced by the API**, not a CHECK: a new folder takes `parentId` and `name` only (file fields → 400), a folder takes no alt text, and every uploaded file has a name, a `type` and an `extension` (`''` when the name has none). `size` / `md5` stay nullable: files imported without their bytes have none. |
 | Deleting a used asset | **Allowed, with a warning**: `GET …/assets/:id/usage` counts the contents whose draft data references the file (or any file under the folder); the delete dialog shows it. Refusing is a [To do](#to-do). |
+
+## Background jobs
+
+```
+background_jobs (name PK, next_run_at, claimed_by, last_started_at, last_finished_at null, last_error null)
+```
+
+One row per job the server starts by itself (clean-ups, reading asset metadata again), written at its first run. The
+first instance to move `next_run_at` ahead by the job's interval (an hour, a day for the webhook logs) runs the job, so it runs once over all instances; the row also says how
+the last run went ([Background jobs](../server/architecture.md#background-jobs)). Not a queue: what users start is not in it.
 
 ## Storage deletions
 
@@ -276,7 +295,7 @@ them, so a crash or a storage failure between the row and the files never leaves
   transaction drops it. A request that dies in between leaves only the guard, which the sweeper clears an hour later.
   A space template's files do the same; the Firebase import does not need it (its space is new, and deleting a failed
   one queues the whole space).
-- **The sweeper** runs at start, then every hour (`@nestjs/schedule`), and a delete kicks it right after its commit,
+- **The sweeper** runs every hour (the background job `storage-sweep`), and a delete kicks it right after its commit,
   so files normally go at once. It takes one due entry at a time (`FOR UPDATE SKIP LOCKED`: several instances never
   take the same one), deletes the prefix only when nothing owns it any more (no asset row, or no space row; otherwise
   the entry just goes), and on a storage failure keeps the entry with its error, retried after 1 min, 5 min, 30 min,
@@ -296,10 +315,10 @@ schemas PK id: space_id (FK, cascade), name (unique per space), type root|node|e
 
 | Column / rule | Decision |
 |---|---|
-| `name` | `SCHEMA_NAME_PATTERN` (a letter first, then letters, digits, `-`, `_` or `.`, a letter or digit last; 2-50), unique per space as written. Its **type name** (`schemaTypeName` in `@localess/shared`: `-`, `_` and `.` separate words, every word starts upper case) is what the CLI's `type generate` and `schema pull` and the SDKs' components name it by, so `hero-banner`, `heroBanner` and `HeroBanner` all take `HeroBanner`: **a new name or a rename taking another schema's type name, in any case (`herobanner`), is refused** (409 in the App API, an error of the push plan for the CLI push and the schema import task), and a name whose type name starts with `Localess` is reserved (`localess-hero` takes `LocalessHero`). Checked in the write, one at a time per space (`lockSchemaNames`, an advisory lock), not by an index: the Firebase import keeps such names, with a warning. |
-| `fields`, `values` | **Validated on every write path** with the shared zod schemas (`schemaFieldSchema`, `schemaEnumValueSchema`): the app's update, templates, the CLI push, the schema import task. Keys a field kind does not have are dropped. A range no value can satisfy (`schemaFieldRangeProblems`: a minimum above its maximum, a negative length or count) is refused by the app's update and the CLI push (400 at the property), and kept by the imports, which may carry an existing space's. So are enum values outside `zSchemaEnumValue` (`name` 1-50 characters without spaces around, `value` 1-50 of `SCHEMA_ENUM_VALUE_PATTERN`) and a `value` used twice; the Firebase import drops them with a warning. The columns are typed `SchemaField[]` / `SchemaEnumValue[]`, and `toSchema` maps them without a cast. |
-| Columns of the other type | **Not stored:** root/node keep `fields` and `preview_field`, enum keeps `values`; what does not belong to the type is cleared on write (the type never changes: the App API takes no type on update, and a push or schema import that changes it is refused). |
-| Rules across fields | **Checked on every write path** (`checkSchemaFields`, `shared/utils/schema.utils.ts`; 400 saying which): field names unique within a schema (case-sensitive); `preview_field` empty or one of its fields of a previewable kind (`SCHEMA_PREVIEW_FIELD_KINDS` in `@localess/shared`, the editor's list too); `schemas` (`schema`/`schemas`) only existing node schemas, a node may allow itself; `source` (`option`/`options`) an existing enum. The app update checks against the space's schemas; templates, the CLI push and the schema import task against the schemas as they will be (a push may create a node and a field referring to it at once). The write locks the schemas its fields refer to (`lockSchemaReferences`, `FOR SHARE`) and writes nothing when one went since the check (409), so a referenced schema can not go meanwhile; renaming a node that allows itself rewrites its own reference. Rows saved before keep what they have until their next save. |
+| `name` | `SCHEMA_NAME_PATTERN` (a letter first, then letters, digits, `-`, `_` or `.`, a letter or digit last; 2-50), unique per space as written. Its **type name** (`schemaTypeName` in `@localess/shared`: `-`, `_` and `.` separate words, every word starts upper case) is what the CLI's `type generate` and `schema pull` and the SDKs' components name it by, so `hero-banner`, `heroBanner` and `HeroBanner` all take `HeroBanner`: **a new name or a rename taking another schema's type name, in any case (`herobanner`), is refused** (409 in the App API, an error of the push plan for the CLI push), and a name whose type name starts with `Localess` is reserved (`localess-hero` takes `LocalessHero`). Checked in the write, one at a time per space (`lockSchemaNames`, an advisory lock), not by an index: the Firebase import keeps such names, with a warning. |
+| `fields`, `values` | **Validated on every write path** with the shared zod schemas (`schemaFieldSchema`, `schemaEnumValueSchema`): the app's update, templates, the CLI push. Keys a field kind does not have are dropped. A range no value can satisfy (`schemaFieldRangeProblems`: a minimum above its maximum, a negative length or count) is refused by the app's update and the CLI push (400 at the property), and kept by the Firebase import, which may carry an existing space's. So are enum values outside `zSchemaEnumValue` (`name` 1-50 characters without spaces around, `value` 1-50 of `SCHEMA_ENUM_VALUE_PATTERN`) and a `value` used twice; the Firebase import drops them with a warning. The columns are typed `SchemaField[]` / `SchemaEnumValue[]`, and `toSchema` maps them without a cast. |
+| Columns of the other type | **Not stored:** root/node keep `fields` and `preview_field`, enum keeps `values`; what does not belong to the type is cleared on write (the type never changes: the App API takes no type on update, and a push that changes it is refused). |
+| Rules across fields | **Checked on every write path** (`checkSchemaFields`, `shared/utils/schema.utils.ts`; 400 saying which): field names unique within a schema (case-sensitive); `preview_field` empty or one of its fields of a previewable kind (`SCHEMA_PREVIEW_FIELD_KINDS` in `@localess/shared`, the editor's list too); `schemas` (`schema`/`schemas`) only existing node schemas, a node may allow itself; `source` (`option`/`options`) an existing enum. The app update checks against the space's schemas; templates and the CLI push against the schemas as they will be (a push may create a node and a field referring to it at once). The write locks the schemas its fields refer to (`lockSchemaReferences`, `FOR SHARE`) and writes nothing when one went since the check (409), so a referenced schema can not go meanwhile; renaming a node that allows itself rewrites its own reference. Rows saved before keep what they have until their next save. |
 | Firebase import | An invalid field or enum value is **dropped with a warning**, the rest of the schema is imported. The rules across fields are then kept the same way, with a warning each: a field name defined again drops the later field, a block that is not a node leaves `schemas`, an `option`/`options` field whose `source` is not an enum is dropped, a preview that is not a previewable field left is cleared. |
 | Schema in use | **No rename, no delete** (409, saying where) while the schema is in use, in either of two ways: **(1)** a field of another schema refers to it, `schemas` (`schema`/`schemas`: mostly a node) or `source` (`option`/`options`: an enum); a schema referring to itself goes with it and does not count; **(2)** contents use it as their document schema, `contents.schema` (a root). `contents.data` is not looked at. `GET …/schemas/:id/usage` answers `{ fields: [{ schema, field }], contents: { count, first } }` (the first five by full slug); the rename and delete dialogs show it. The Management API's schema push creates and updates only: it deletes nothing. |
 | Checks and races | The service decides and words the 409; the repository locks the schema row (`FOR UPDATE`) and reads its usage in the write's transaction, answering it instead of writing. A document is created only for a root schema of the space (400 otherwise), whose row it locks `FOR SHARE`: a rename or delete waits for that insert and then sees the content, or runs first and the insert finds no schema. |
@@ -312,7 +331,7 @@ Renaming a used schema everywhere is a [To do](#to-do).
 
 **Not recorded, for now.** The `updated_by` columns of `contents` and `translations` are dropped (the translation
 detail no longer shows "Updated By"), and `schemas` does not get one. A write path without a user (the CLI push,
-the import tasks, the Firebase import) could not have filled it, so it was half-true. `firebase_imports.started_by`
+an import, the Firebase import) could not have filled it, so it was half-true. `firebase_imports.started_by`
 stays: it records who started the import.
 
 ## Timestamps
@@ -345,15 +364,14 @@ server-only lists), plus a CHECK built from the same list:
 | `space_members.role` | `SPACE_ROLES` (`USER_ROLES` without `admin`) |
 | `user_credentials.hash_algo` | `HASH_ALGORITHMS` |
 | `contents.kind`, `assets.kind`, `schemas.type` | `ContentKind`, `AssetKind`, `SchemaType` |
-| `tasks.kind`, `tasks.status`, `task_logs.level` | `TaskKind`, `TaskStatus`, `TaskLogLevel` |
 | `tokens.type` | `TokenType` (`public`, `preview`, `management`) |
 | `webhooks.events` | `WebhookEvent` (every element) |
 | `webhook_logs.event`, `webhook_logs.status`, `webhook_logs.error_type`, `firebase_imports.status` | `WebhookEvent`, `WebhookStatus`, `WebhookErrorType`, `FIREBASE_IMPORT_STATUSES` |
-| `translation_snapshots.version`, `content_snapshots.version`, `content_link_snapshots.version` | `SNAPSHOT_VERSIONS` (server) |
+| `translation_snapshots.version`, `content_snapshots.version`, `content_link_snapshots.version`, `content_versions.version` | `SNAPSHOT_VERSIONS` (server) |
 
-**Casing:** lower case, words joined by `_` (`in_progress`, `schema_export`, `partially_translated`), the same value in
+**Casing:** lower case, words joined by `_` (`space_admin`, `partially_translated`), the same value in
 the database, TypeScript and both APIs, never mapped between layers; enum members keep upper-case names
-(`TaskStatus.IN_PROGRESS = 'in_progress'`). Field kinds are one word (`richtext`, `datetime`). Webhook event names
+(`WebhookStatus.SUCCESS = 'success'`). Field kinds are one word (`richtext`, `datetime`). Webhook event names
 (`content.published`) keep their dots: part of the webhook contract. Values Firebase-era Localess wrote in upper case
 (kinds, schema types, asset file types) are lowered by the Firebase import and the old archive import; the
 `kind` of an old archive's `metadata.json` (`SCHEMA`, `TRANSLATION`) is read as written. The public API's
@@ -369,26 +387,15 @@ error codes (`INVALID_ARGUMENT`, `NOT_FOUND`, …) are not one of these columns 
   (space create, templates, the Firebase import); the row lock covers it until then.
 - **Changing the default locale of a space with content:** move the values (bare ↔ `_i18n_<locale>`, published
   snapshots included) instead of only warning.
-- **Content data validated against its schema:** a `blockSchema(schema, { schemas, locales, defaultLocale })` in
-  `@localess/shared` that builds the zod rules of a block from its schema's fields, as the editor's form does (`text`
-  min/max length, `number` min/max, `color` `#rrggbb`, `date` `YYYY-MM-DD`, `datetime` `YYYY-MM-DDTHH:mm`, `option`/`options` values
-  of the source enum with min/max values, `link`/`reference`/`asset` shapes, `schema`/`schemas` blocks of the allowed schemas,
-  `{field}_i18n_{locale}` for translatable fields), used by the server on save and publish and by the editor in place of
-  `validateContent`. Open: `required` on save or only on publish; `richtext` `minLength`/`maxLength` (measured on the
-  TipTap JSON today); `datetime` stays local time without a timezone. The structural `ContentData` type comes first.
-- **Content `cv` and `resolve*`:** with a `cv` per document (its snapshot's `built_at`), a response with
-  `resolveReference`/`resolveLink`/`resolveAsset` is cached under the main document's `cv` only: a referenced or linked
-  document republished (or an asset changed) later stays in that cached response until the main document's `cv` moves
-  (up to the 7-day TTL). Decide how the resolved targets take part in the `cv` (e.g. a hash of their versions).
+- **Content data validated against its schema:** one set of rules in `@localess/shared` for the editor and the server, on save
+  and on publish: [Content validation](content-validation.md).
 - **Tokens — last used:** a `last_used_at` per token, to find stale ones; written throttled on the v1 hot path (like the
   session's `last_seen_at`).
 - **Table names:** singular instead of plural (`space`, `content`, …); `user` is a reserved word in Postgres.
 - **Assets — deleting what content uses:** refuse to delete a file (or a folder with such a file) while contents
   reference it, instead of the warning; decide how the published snapshots count.
-- **Task files through the storage queue:** task files (`spaces/{s}/tasks/{id}`) are still deleted after the commit;
-  move them to `storage_deletions` (owner check against `tasks`) once the application is stable.
-- **Scheduler for the other timers:** the task worker's polling and the Firebase import's recovery check still use
-  `setInterval`; move them to `@nestjs/schedule` like the storage sweeper.
+- **Scheduler for the last timer:** the Firebase import's recovery check still uses
+  `setInterval`, every minute; harmless when several instances do it. Move it if the service learns other intervals than an hour.
 - **Assets — `assets_kind_idx`:** check whether `(space_id, kind, name)` still serves a query next to the parent
   index (the kind count and filter); drop it if not.
 - **Assets — duplicate names in a folder:** allowed today (like a drive); decide whether to keep it.

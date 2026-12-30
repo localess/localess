@@ -2,7 +2,7 @@ import { Inject, Injectable } from '@nestjs/common';
 
 import { newUuid } from '../../../infra/database/id.js';
 import { STORAGE_DRIVER, type StorageDriver } from '../../../infra/storage/storage.driver.js';
-import { AssetMetadataService } from '../../../shared/services/asset-metadata.service.js';
+import { AssetMetadataService, type ExtractedMetadata } from '../../../shared/services/asset-metadata.service.js';
 import { assetOriginalKey, toOriginalName } from '../../../shared/utils/asset-files.js';
 import { AssetImportRepository } from '../repositories/asset-import.repository.js';
 import { FirebaseConnectionError, type FirebaseDoc } from '../utils/firebase-client.js';
@@ -40,7 +40,7 @@ export class AssetImportService {
       // Stored by its Firebase file name (`name` + `extension`), as an upload is.
       const originalName = isFile ? toOriginalName(`${str(doc['name']) ?? doc.id}${extension}`) : null;
       let stored: { size: number; md5: string } | undefined;
-      let extracted: { metadata?: Record<string, unknown>; alt?: string } | undefined;
+      let extracted: ExtractedMetadata | undefined;
       if (isFile) {
         const name = str(doc['name']) ?? doc.id;
         // A file Firebase cannot serve does not stop the import (the asset is kept without it): one it refuses as too
@@ -93,6 +93,8 @@ export class AssetImportService {
         alt: str(doc['alt']) ?? extracted?.alt ?? null,
         source: str(doc['source']),
         metadata: obj<Record<string, unknown>>(doc['metadata']) ?? extracted?.metadata ?? null,
+        // Firebase's own metadata has no version: the file is read again in the background, by this install's extraction.
+        metadataVersion: extracted?.version ?? null,
         ...timestamps(doc),
       });
       assetCount++;

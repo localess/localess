@@ -73,6 +73,7 @@ interface LlTreeNode {
   key: string;   // stable, unique — drives tracking, expansion and selection
   name: string;  // typeahead label only; ll-tree never renders it
   children?: LlTreeNode[];
+  selectable?: boolean; // with children: something of its own too, not only a group
 }
 
 function collectGroupKeys(nodes: readonly LlTreeNode[]): ReadonlySet<string>;
@@ -83,9 +84,13 @@ function collectGroupKeys(nodes: readonly LlTreeNode[]): ReadonlySet<string>;
 
 ## Behaviour
 
-- **Group nodes are not selectable** (unless `selectGroups`). A node with children toggles expansion on click
+- **Group nodes are not selectable** (unless `selectGroups`, or the node's own `selectable`). A node with children toggles expansion on click
   or Space/Enter; only leaves select and emit `nodeSelect`. With `selectGroups`, a click selects the node and opens
   it; the arrow keys expand and collapse.
+- **A group that is something of its own** (`selectable` on the node: the translation key `home` next to `home.title`).
+  Its row selects and opens it and never closes it, so an open one can be read; its chevron opens and closes it and
+  selects nothing; Space/Enter selects, the arrow keys expand and collapse. Aria's click always toggles what it selects,
+  so `onRowClick` handles these rows itself and stops the event; every other row is Aria's.
 - **`selectionMode` is `explicit`.** Arrow keys move focus without changing selection;
   Space/Enter selects. This keeps a detail pane from re-rendering on every keypress.
 - **Keyboard support** comes from Aria: arrows, Home/End, expand/collapse, and
@@ -96,10 +101,10 @@ function collectGroupKeys(nodes: readonly LlTreeNode[]): ReadonlySet<string>;
 
 ## Working on this component
 
-`@angular/aria` is young: it came out as a developer preview in Angular 21 (the installed 22.2.2 no longer carries
+`@angular/aria` is young: it came out as a developer preview in Angular 21 (the installed 22.3.5 no longer carries
 the `@developerPreview` tag), so expect its API to move. It is confined to `tree.ts` — consumers only
 see the `ll-tree` API, so an upstream break is a one-file repair. The version is pinned
-exactly (`22.2.2`) because the package peer-depends on an exact `@angular/cdk` version;
+exactly (`22.3.5`) because the package peer-depends on an exact `@angular/cdk` version;
 aria, cdk and material must be upgraded together.
 
 **The published guide at angular.dev contradicts the installed package in two places.**

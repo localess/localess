@@ -50,6 +50,11 @@ export class CommonValidator {
     return null;
   }
 
+  /** `Validators.required` for a text the server trims: only spaces is empty too. */
+  static requiredText(control: AbstractControl): ValidationErrors | null {
+    return isEmptyInputValue(control.value) || !(control.value as string).trim() ? { required: true } : null;
+  }
+
   static requireObject(control: AbstractControl): ValidationErrors | null {
     if (typeof control.value === 'string') {
       return { requireObject: true };

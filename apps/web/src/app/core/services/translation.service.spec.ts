@@ -53,10 +53,24 @@ describe('TranslationService', () => {
     expect(await result).toEqual(['cta', 'form']);
   });
 
-  it('isKeyTaken() asks for that exact key, one row at most', async () => {
+  it('findByKey() answers the translation with exactly that key, or none', async () => {
+    const service = setup();
+    const found = firstValueFrom(service.findByKey('space-1', 'home.title'));
+    // The server matches any letter case: the key itself may not be the first.
+    http
+      .expectOne(`${BASE}?key=home.title&size=100`)
+      .flush(page([{ id: 'x', key: 'Home.Title' } as Translation, { id: 'y', key: 'home.title' } as Translation]));
+    expect(await found).toEqual({ id: 'y', key: 'home.title' });
+
+    const gone = firstValueFrom(service.findByKey('space-1', 'home.gone'));
+    http.expectOne(`${BASE}?key=home.gone&size=100`).flush(page([{ id: 'z', key: 'Home.Gone' } as Translation]));
+    expect(await gone).toBeUndefined();
+  });
+
+  it('isKeyTaken() is true for the key in any letter case, one row at most', async () => {
     const service = setup();
     const taken = firstValueFrom(service.isKeyTaken('space-1', 'home.title'));
-    http.expectOne(`${BASE}?key=home.title&size=1`).flush(page([{ id: 'x' } as Translation]));
+    http.expectOne(`${BASE}?key=home.title&size=1`).flush(page([{ id: 'x', key: 'Home.Title' } as Translation]));
     expect(await taken).toBe(true);
 
     const free = firstValueFrom(service.isKeyTaken('space-1', 'home.new'));
@@ -124,8 +138,27 @@ describe('TranslationService', () => {
     await done;
   });
 
-  it('exportLocaleUrl() is the key-value download of one locale (no request: saveAs opens it)', () => {
+  it('checkImport() and import() post the texts of one locale; exportLocale() reads them', async () => {
     const service = setup();
-    expect(service.exportLocaleUrl('space-1', 'de')).toBe(`${BASE}/export/de`);
+    const check = firstValueFrom(service.checkImport('space-1', { locale: 'de', values: { a1: 'A' } }));
+    const checking = http.expectOne(`${BASE}/import/check`);
+    expect([checking.request.method, checking.request.body]).toEqual(['POST', { locale: 'de', values: { a1: 'A' } }]);
+    checking.flush({ changed: [], added: ['a1'], created: [], placeholders: [], invalid: [] });
+    expect((await check).added).toEqual(['a1']);
+
+    const imported = firstValueFrom(service.import('space-1', { locale: 'de', values: { a1: 'A' }, replace: false }));
+    const importing = http.expectOne(`${BASE}/import`);
+    expect([importing.request.method, importing.request.body]).toEqual(['POST', { locale: 'de', values: { a1: 'A' }, replace: false }]);
+    importing.flush({ added: 1, replaced: 0 });
+    expect(await imported).toEqual({ added: 1, replaced: 0 });
+
+    const exported = firstValueFrom(service.exportLocale('space-1', 'de'));
+    http.expectOne(`${BASE}/export/de?format=flat&missing=true`).flush({ a1: 'A' });
+    expect(await exported).toEqual({ a1: 'A' });
+  });
+
+  it('exportLocaleUrl() is the download of one locale (no request: saveAs opens it)', () => {
+    const service = setup();
+    expect(service.exportLocaleUrl('space-1', 'de', 'nested', false)).toBe(`${BASE}/export/de?format=nested&missing=false`);
   });
 });

@@ -82,10 +82,16 @@ import { ReferencesSelectComponent } from '../shared/references-select/reference
 import { RichTextEditorComponent } from '../shared/rich-text-editor/rich-text-editor.component';
 import { staleBlockReason } from '../shared/stale-content';
 import { TranslateMenuComponent } from '../shared/translate-menu/translate-menu.component';
-import { SchemaSelectChange } from './edit-document-schema.model';
+import { SchemaFieldFocus, SchemaSelectChange } from './edit-document-schema.model';
 
 // Preview updates are sent at most this often while typing.
 const FORM_CHANGE_INTERVAL = 200;
+/** Where a field is edited, in order of preference (a rich text's toolbar and an asset field's list are buttons too). */
+const FIELD_CONTROLS = [
+  '[contenteditable="true"], textarea:not(:disabled)',
+  'input:not(:disabled):not([readonly])',
+  'button:not(:disabled)',
+];
 const CLEARED_AS_NO_VALUE: readonly SchemaFieldKind[] = [SchemaFieldKind.COLOR, SchemaFieldKind.DATE, SchemaFieldKind.DATETIME];
 
 const isObject = (value: ContentValue | undefined): value is Exclude<ContentValue, string | number | boolean | unknown[]> =>
@@ -151,6 +157,8 @@ export class EditDocumentSchemaComponent {
   form: FormRecord = this.fb.record({});
   private formChanges?: Subscription;
   private pendingFormChange?: Record<string, unknown>;
+  /** The last `clickSchemaField` that was answered. */
+  private answeredFocus?: SchemaFieldFocus;
 
   schemaForm = viewChild<ElementRef<HTMLFormElement>>('schemaForm');
 
@@ -217,7 +225,7 @@ export class EditDocumentSchemaComponent {
   hoverSchemaPath = input<string[]>();
   hoverSchemaField = input<string>();
   // Handle on Click Focus Event
-  clickSchemaField = input<string>();
+  clickSchemaField = input<SchemaFieldFocus>();
   // Outputs
   schemaChange = output<SchemaSelectChange>();
   formChange = output<string>();
@@ -298,13 +306,6 @@ export class EditDocumentSchemaComponent {
         });
       }
     });
-    effect(() => {
-      const element = this.schemaForm()?.nativeElement;
-      const field = this.clickSchemaField();
-      if (element && field) {
-        element.querySelector<HTMLElement>(`#schema-field-${field}`)?.focus();
-      }
-    });
     // Regenerates the form once on creation, and again whenever the document (_id) or the
     // selected locale actually changes. rootSchema/schemas are read untracked so a schemas()
     // reference change alone (e.g. a reload) doesn't trigger a regeneration on its own.
@@ -315,6 +316,25 @@ export class EditDocumentSchemaComponent {
       this.readOnly();
       untracked(() => this.onChanged());
     });
+    // After the effect above: when the block or the locale changed with the request, the old form is gone by now and
+    // this runs again once the new one is rendered. Each request is answered once, so a later form keeps its focus.
+    effect(() => {
+      const element = this.schemaForm()?.nativeElement;
+      const request = this.clickSchemaField();
+      if (!element || !request || request === this.answeredFocus || request.id !== this.documentId()) return;
+      this.answeredFocus = request;
+      this.focusField(element, request.field);
+    });
+  }
+
+  /** Brings a field into view and focuses where it is edited: its text, else its first input, else its first button. */
+  private focusField(form: HTMLElement, name: string): void {
+    const field = form.querySelector<HTMLElement>(`[data-schema-field="${CSS.escape(name)}"]`);
+    if (!field) return;
+    field.scrollIntoView({ block: 'nearest' });
+    const control = FIELD_CONTROLS.map(it => field.querySelector<HTMLElement>(it)).find(it => it !== null);
+    // The ring shows after a mouse click too: on a button it is the only sign of where the focus went.
+    control?.focus({ focusVisible: true });
   }
 
   generateForm(): void {

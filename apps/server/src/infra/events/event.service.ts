@@ -1,4 +1,3 @@
-import type { TaskProgress } from '@localess/shared';
 import { Inject, Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import { SQL, sql } from 'drizzle-orm';
 import pg from 'pg';
@@ -19,14 +18,10 @@ const RECONNECT_MAX_DELAY_MS = 30_000;
 export interface ChangeEvent {
   /** null for data outside spaces (users, settings, the space list itself). */
   spaceId: string | null;
-  /** Table-like name: 'spaces', 'contents', 'schemas', 'translations', 'assets', 'tasks', 'tokens', 'webhooks', 'users', … */
+  /** Table-like name: 'spaces', 'contents', 'schemas', 'translations', 'assets', 'tokens', 'webhooks', 'users', … */
   entity: string;
   id?: string;
-  /** `progress`: a running task's live state (`progress`), not a change of its row: nothing to read again. */
-  op: 'created' | 'updated' | 'deleted' | 'progress';
-  /** A task's kind (`tasks` and `task_logs` events): who may hear about it depends on it. */
-  kind?: string;
-  progress?: TaskProgress;
+  op: 'created' | 'updated' | 'deleted';
 }
 
 /** The Drizzle database or one of its transactions. */
@@ -99,7 +94,7 @@ export class EventService implements OnModuleInit, OnModuleDestroy {
 
   /**
    * Listens again until it works: Postgres may take a while to come back (a restart, a failover). Without events this
-   * instance would stop live updates, task wake-ups and token revocation until it restarts. Waits 1 s, 2 s, 4 s … up to
+   * instance would stop live updates and token revocation until it restarts. Waits 1 s, 2 s, 4 s … up to
    * {@link RECONNECT_MAX_DELAY_MS} between tries.
    */
   private reconnect(attempt = 0): void {

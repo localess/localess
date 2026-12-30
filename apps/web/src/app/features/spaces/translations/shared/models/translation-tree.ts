@@ -15,7 +15,7 @@ const PLACEHOLDER = '\u0000';
 /** A row of `ll-tree`: a node of the key tree, or one of the two placeholder rows. */
 export interface TranslationTreeRow extends LlTreeNode {
   kind: 'node' | 'loading' | 'more';
-  /** The translation whose key is this path (a node can be a key and a group at once). */
+  /** The translation whose key is this path (a node can be a key and a group at once, then it is `selectable`). */
   translation?: Translation;
   /** Matching keys below: shown next to a group's name. */
   count: number;
@@ -220,6 +220,7 @@ export class TranslationTree {
         kind: 'node',
         count: node.children,
         translation: node.translation,
+        selectable: !!node.translation,
       };
       if (node.children > 0) {
         row.children = this.levels().has(node.path)
@@ -255,8 +256,10 @@ export function buildOpenRows(translations: Translation[]): TranslationTreeRow[]
         byPath.set(path, row);
         level.push(row);
       }
-      if (index === segments.length - 1) row.translation = translation;
-      else {
+      if (index === segments.length - 1) {
+        row.translation = translation;
+        row.selectable = true;
+      } else {
         row.count++;
         row.children ??= [];
         level = row.children;

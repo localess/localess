@@ -7,6 +7,7 @@ import { isUuid, newUuid } from '../../../infra/database/id.js';
 import { assets, contents } from '../../../infra/database/schema.js';
 import { type Transaction, transaction } from '../../../infra/database/transaction.js';
 import { EventService } from '../../../infra/events/event.service.js';
+import { moveContentVersions } from '../../../shared/data-rules/content-snapshots.js';
 import { guardUpload, releaseUploadGuards, scheduleAssetFilesDeletion } from '../../../shared/data-rules/storage-deletions.js';
 import type { AssetEntity } from '../../../shared/entities/asset.entity.js';
 import { assetSubtree, isAssetUnderOrSelf } from '../../../shared/queries/asset-tree.query.js';
@@ -27,11 +28,15 @@ export interface NewAssetFile {
   alt: string | null;
   source: string | null;
   metadata: Record<string, unknown> | null;
+  /** The extraction that read it (`ASSET_METADATA_VERSION`); null: not read. */
+  metadataVersion: number | null;
 }
 
 interface WriteResult<T> {
   result: T;
   changed: { id: string; op: 'created' | 'updated' | 'deleted' }[];
+  /** Whether a file documents can already show changed or went: their `cv` moves (a new one is in none yet). */
+  delivered?: boolean;
 }
 
 /**
@@ -158,7 +163,7 @@ export class AssetRepository {
   setMissingFile(
     spaceId: string,
     id: string,
-    values: Pick<NewAssetFile, 'originalName' | 'extension' | 'type' | 'size' | 'md5' | 'alt' | 'metadata'>,
+    values: Pick<NewAssetFile, 'originalName' | 'extension' | 'type' | 'size' | 'md5' | 'alt' | 'metadata' | 'metadataVersion'>,
     tx?: Transaction,
   ): Promise<'set' | 'gone' | 'hasFile'> {
     return this.write(spaceId, tx, async t => {
@@ -166,7 +171,7 @@ export class AssetRepository {
       if (!current) return { result: 'gone' as const, changed: [] };
       if (current.kind !== 'file' || current.md5) return { result: 'hasFile' as const, changed: [] };
       await t.update(assets).set(values).where(this.byId(spaceId, id));
-      return { result: 'set' as const, changed: [{ id, op: 'updated' as const }] };
+      return { result: 'set' as const, changed: [{ id, op: 'updated' as const }], delivered: true };
     }).then(it => it ?? 'gone');
   }
 
@@ -194,7 +199,7 @@ export class AssetRepository {
           ...(parentId !== undefined ? { parentId } : {}),
         })
         .where(this.byId(spaceId, id));
-      return { result: undefined, changed: [{ id, op: 'updated' }] };
+      return { result: undefined, changed: [{ id, op: 'updated' }], delivered: current.kind === 'file' };
     });
   }
 
@@ -215,7 +220,11 @@ export class AssetRepository {
         spaceId,
         rows.filter(it => it.kind === 'file').map(it => it.id),
       );
-      return { result: rows, changed: rows.map(it => ({ id: it.id, op: 'deleted' as const })) };
+      return {
+        result: rows,
+        changed: rows.map(it => ({ id: it.id, op: 'deleted' as const })),
+        delivered: rows.some(it => it.kind === 'file'),
+      };
     });
     return deleted ?? [];
   }
@@ -234,6 +243,7 @@ export class AssetRepository {
       await t.execute(sql`select pg_advisory_xact_lock(hashtext('assets'), hashtext(${spaceId}))`);
       const outcome = await work(t);
       if (!outcome) return undefined;
+      if (outcome.delivered) await moveContentVersions(t, spaceId, { published: true });
       for (const it of outcome.changed) await this.eventService.publish({ spaceId, entity: 'assets', ...it }, t);
       return outcome.result;
     });

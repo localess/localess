@@ -6,7 +6,7 @@ import { DATABASE, type Database } from '../../../infra/database/database.module
 import { locales, spaceLocales } from '../../../infra/database/schema.js';
 import type { Transaction } from '../../../infra/database/transaction.js';
 import { EventService } from '../../../infra/events/event.service.js';
-import { dropContentLocale } from '../../../shared/data-rules/content-snapshots.js';
+import { dropContentLocale, moveContentVersions } from '../../../shared/data-rules/content-snapshots.js';
 import { dropTranslationDrafts, dropTranslationLocale } from '../../../shared/data-rules/translation-drafts.js';
 import type { LocaleEntity } from '../../../shared/entities/locale.entity.js';
 import type { SpaceLocaleSelect } from '../../../shared/entities/space-locale.entity.js';
@@ -86,6 +86,8 @@ export class SpaceLocaleRepository {
         .returning({ localeId: spaceLocales.localeId });
       if (!added.length) return false;
       await dropTranslationDrafts(t, spaceId);
+      // Drafts have the locale from now on; published requests get the default locale's until the next publish, as before.
+      await moveContentVersions(t, spaceId, { published: false });
       return {}; // the space touched alone
     });
   }
@@ -101,6 +103,7 @@ export class SpaceLocaleRepository {
       await dropTranslationDrafts(t, spaceId);
       await dropTranslationLocale(t, spaceId, localeId);
       await dropContentLocale(t, spaceId, localeId);
+      await moveContentVersions(t, spaceId, { published: true });
     });
   }
 

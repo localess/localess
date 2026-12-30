@@ -7,8 +7,8 @@ import type { Transaction } from '../../infra/database/transaction.js';
 import { type SchemaPushPlan, schemaReferences } from '../utils/schema.utils.js';
 
 /*
- * The write of a schema push: the CLI push (schemas) and the schema import task (tasks) apply the same plan, each in
- * its own transaction with its own content `cv` bump and events.
+ * The write of a schema push (the CLI's): its plan applied in the caller's transaction, which bumps the content `cv` and
+ * publishes the events.
  */
 
 /** Columns written for a pushed schema; absent fields are cleared, like `FieldValue.delete()` did. */
@@ -24,7 +24,7 @@ function schemaColumns(schema: SchemaExport) {
     : { ...base, previewField: schema.previewField || null, fields: schema.fields ?? null, values: null };
 }
 
-/** Writes a `planSchemaPush` result, its creates and updates (CLI schema push, schema import task). */
+/** Writes a `planSchemaPush` result, its creates and updates (the CLI's schema push). */
 export async function applySchemaPushPlan(tx: Transaction, spaceId: string, plan: SchemaPushPlan): Promise<void> {
   if (plan.creates.length) {
     // Exports carry the name as `id`.

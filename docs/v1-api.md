@@ -9,7 +9,7 @@ Two token-authenticated APIs are served by the NestJS server, on the same port a
 
 **Legacy path `/api/v1/**` (deprecated).** Up to 4.x the CDN API lived at `/api/v1/spaces/:spaceId/…`. The same controllers still answer there (`CDN_SPACE_ROUTES`), with the same tokens, bodies, `Cache-Control` and CORS, because asset URLs pasted into sites, emails and rich text and every SDK released before 5.0.0 call it. Redirects (`cv`, a canonical image size, a Firestore asset id) stay on the path that was requested, so the two paths are cached separately. New clients use `/api/cdn/v1`. The Management API has no legacy path: before 5.0.0 its routes were dev-tools routes under `/api/v1` with other tokens, and those answer 404.
 
-Token types, values and checks: [Auth Tokens](auth-tokens.md). Neither API accepts the app's session cookie, and neither needs `X-Requested-With`. JSON request bodies are limited to 5 MB (Fastify `bodyLimit` in `apps/server/src/app.factory.ts`), so a whole space's schemas fit in one push. Responses are gzip/deflate-compressed above 1 KB (`@fastify/compress`).
+Token types, values and checks: [Auth Tokens](auth-tokens.md). Neither API accepts the app's session cookie, and neither needs `X-Requested-With`. JSON request bodies are limited to 5 MB (Fastify `bodyLimit` in `apps/server/src/app.factory.ts`), so a whole space's schemas fit in one push, and to 100,000 values (`REQUEST_MAX_VALUES`: every text, number, list and object counts as one); more is a 413, see [JSON bodies](server/architecture.md#json-bodies). Responses are gzip/deflate-compressed above 1 KB (`@fastify/compress`).
 ---
 
 ## CDN API
@@ -30,7 +30,7 @@ Content delivery with cache-busting and asset transformation. All content/transl
 
 **Notable behaviors:**
 
-- **Published vs draft** — Published documents and translations are read from the `content_snapshots` / `translation_snapshots` rows written on publish. A draft (`?version=draft`) is a snapshot too, built from the live rows on the first draft request after a change, so a draft exists for every document, even one never saved after import. Each answers to its own `cv`, its build time, separate per document, locale and stage ([CDN & Caching](cdn-caching.md#content-cv-the-snapshots-built_at)).
+- **Published vs draft** — Published documents and translations are read from the `content_snapshots` / `translation_snapshots` rows written on publish. A draft (`?version=draft`) is a snapshot too, built from the live rows on the first draft request after a change, so a draft exists for every document, even one never saved after import. The documents of a space share one `cv` per version, so a resolved reference, link or asset is as fresh as the document itself; translations have one per locale and version ([CDN & Caching](cdn-caching.md#content-cv-one-for-the-documents-of-a-space)).
 - **`/links`** — Lists every folder and the **published** documents; with `version=draft` (which needs a preview token, like a document draft) every folder and document. Each list answers to its own `cv`. Firebase listed every document and ignored `version`, so a preview site on an SDK from before 5.0.0 (whose `getLinks()` never sends `version`) now lists published documents only; `@localess/client` for 5.0.0 sends `version=draft` when the client is created with `version: 'draft'`, or per call. The generated OpenAPI documents the parameter.
 - **`version`** — `published` (the same as leaving it out) or `draft`; only `draft` needs a preview token. Any other
   value (empty, `Draft`, repeated) answers `400` "Unsupported version" before the token is looked up, cached for an hour.
@@ -127,7 +127,7 @@ Planned (not built yet): publishing translations from the API, see [Management A
 
 These were the dev-tools (`?token=` with `DEV_TOOLS`) and manage (`X-API-KEY`) routes under `/api/v1`; the old URLs now answer 404. `GET …/translations/:locale/values` lost its `/values` suffix. A space that is being imported (or whose import failed) answers `503` here too, but only after the token is checked: a caller without the space's management token gets the usual 401 and learns nothing about the import. (On the CDN API the 503 comes first, from the `space-id.ts` hook.)
 
-> **Breaking change (v3.3):** `GET /schemas` previously returned `Record<schemaId, Schema>` with raw Firestore timestamps. It now returns a `SchemaExport[]` array — the same shape the push endpoint accepts and the export zip contains.
+> **Breaking change (v3.3):** `GET /schemas` previously returned `Record<schemaId, Schema>` with raw Firestore timestamps. It now returns a `SchemaExport[]` array — the same shape the push endpoint accepts.
 
 ### Versions: `X-Localess-Version` and `426`
 
@@ -223,19 +223,18 @@ against `GET …/schemas` and sends nothing with `--dry-run`.
 
 ```typescript
 {
-  schemas: SchemaExport[]; // same shape as the schema export/import zip format; [] is a no-op
+  schemas: SchemaExport[]; // the shape `GET …/schemas` answers; [] is a no-op
 }
 ```
 
 A body that breaks a rule is refused with `400 invalid-argument "Bad request body"` and `details: { issues: { path,
 message }[] }`, one per problem (`path`: `['schemas', 0, 'fields', 2, 'source']`). So is any other key, the pre-5.0.0 `type` (`upsert` / `sync`) and
-`dryRun` included, so an older CLI's dry run never writes. Unlike the import Task, push also rejects (400
+`dryRun` included, so an older CLI's dry run never writes. Push also rejects (400
 `invalid-argument`) a `schema`/`schemas` field whose `schemas` list is missing or empty — the editor could add no block
 to it, a label with spaces, a range no value can satisfy (`Field minValues (3) is greater than maxValues (1): no value can
-satisfy both`; a negative or fractional length or count), and an enum value that is not valid or is used twice. Imports
-still accept these, since existing spaces and their exports may hold them. A schema name that breaks the
+satisfy both`; a negative or fractional length or count), and an enum value that is not valid or is used twice. A schema name that breaks the
 [name rule](features/spaces/schemas.md#dialogs), a name whose type name starts with `Localess` included (`Schema names
-starting with Localess are reserved`), is refused by both. Returns `404 not-found` when the space does not exist.
+starting with Localess are reserved`), is refused too. Returns `404 not-found` when the space does not exist.
 
 **Checks** (before any write; any error answers `400 failed-precondition "Referential integrity check failed"` with
 `details: { errors: string[] }` and writes nothing):
@@ -262,11 +261,11 @@ starting with Localess are reserved`), is refused by both. Returns `404 not-foun
 }
 ```
 
-Upserts reuse the import Task's change detection (`isSchemaChanged`, key-order-insensitive), preserve `createdAt`, and
+Upserts write only what changed (`isSchemaChanged`, key-order-insensitive), preserve `createdAt`, and
 clear absent optionals. Each push is one Postgres transaction, written through `applySchemaPushPlan()`
-(`apps/server/src/shared/queries/schema.query.ts`, shared with the schema import task) in
+(`apps/server/src/shared/queries/schema.query.ts`) in
 `SchemaRepository.applyPushPlan`. When it created or updated any schema it publishes **one** `schemas` change event
-without an id (as the import does), so every open schema view refetches: the space's schema list (`SpaceStore`), the
+without an id, so every open schema view refetches: the space's schema list (`SpaceStore`), the
 Schemas page and any open schema editor. A push that changes nothing writes nothing and publishes nothing. There is no
 schema webhook. It moves no content `cv` (a content draft keeps the schemas it was built with until its document
 changes). It answers `200` (not Nest's POST default of `201`), as the Express app did.

@@ -326,6 +326,13 @@ export class ContentsPage {
     return this.page.getByRole('menu').getByRole('menuitem');
   }
 
+  /** Picks an item of the Errors menu: the editor opens its locale, block and field. */
+  async openError(text: RegExp): Promise<void> {
+    const errors = await this.errors();
+    await errors.filter({ hasText: text }).click();
+    await expect(this.page.getByRole('menu')).toHaveCount(0);
+  }
+
   /** The editor's status icon: "Published", "Draft" or "Not published". */
   editorStatus(status: 'Published' | 'Draft' | 'Not published'): Locator {
     return this.page.getByRole('img', { name: status, exact: true });

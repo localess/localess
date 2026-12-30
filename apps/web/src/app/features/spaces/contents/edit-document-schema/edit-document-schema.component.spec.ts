@@ -985,4 +985,82 @@ describe('EditDocumentSchemaComponent', () => {
       expect(data['title']).toBe('Changed');
     });
   });
+
+  describe('focusing a field (a click on the page, an item of the Errors list)', () => {
+    const fields = [
+      { name: 'title', kind: SchemaFieldKind.TEXT, translatable: true },
+      { name: 'size', kind: SchemaFieldKind.OPTION, source: 'sizes' },
+      { name: 'body', kind: SchemaFieldKind.RICH_TEXT, translatable: true },
+      { name: 'image', kind: SchemaFieldKind.ASSET },
+      { name: 'blocks', kind: SchemaFieldKind.SCHEMAS, schemas: ['block'] },
+    ] as never;
+    const page = schema(fields, 'page');
+    const block = { ...schema(fields, 'block'), type: SchemaType.NODE } as SchemaComponent;
+    const sizes = { id: 'sizes', name: 'sizes', type: SchemaType.ENUM, values: [{ name: 'Small', value: 's' }] } as Schema;
+    const de: Locale = { id: 'de', name: 'German' };
+
+    function render() {
+      const { fixture } = setup({ schemas: [page, block, sizes], data: { _id: 'd1', _schema: 'page' } });
+      const host = fixture.nativeElement as HTMLElement;
+      document.body.append(host);
+      fixture.componentRef.setInput('space', { id: 'space-1' });
+      fixture.detectChanges();
+      const focus = (id: string, field: string) => {
+        fixture.componentRef.setInput('clickSchemaField', { id, field });
+        fixture.detectChanges();
+      };
+      const focused = () => document.activeElement?.closest('[data-schema-field]')?.getAttribute('data-schema-field');
+      return { fixture, host, focus, focused };
+    }
+
+    it.each(['title', 'size', 'body', 'image', 'blocks'])('focuses %s, whatever its kind', field => {
+      const { focus, focused } = render();
+
+      focus('d1', field);
+
+      expect(focused()).toBe(field);
+    });
+
+    it('focuses the text of a rich text field, not its toolbar', () => {
+      const { focus } = render();
+
+      focus('d1', 'body');
+
+      expect(document.activeElement?.getAttribute('contenteditable')).toBe('true');
+    });
+
+    it('focuses the field of the new form when the block and the locale change with it', () => {
+      const { fixture, host, focused } = render();
+      const before = host.querySelector('#schema-field-title');
+
+      fixture.componentRef.setInput('data', { _id: 'b1', _schema: 'block' });
+      fixture.componentRef.setInput('selectedLocale', de);
+      fixture.componentRef.setInput('clickSchemaField', { id: 'b1', field: 'title' });
+      fixture.detectChanges();
+
+      expect(focused()).toBe('title');
+      expect(document.activeElement).toBe(host.querySelector('#schema-field-title'));
+      expect(document.activeElement).not.toBe(before);
+    });
+
+    it('answers a request once: the next form keeps its focus, a new request moves it again', () => {
+      const { fixture, focus, focused } = render();
+      focus('d1', 'title');
+
+      fixture.componentRef.setInput('selectedLocale', de);
+      fixture.detectChanges();
+      expect(focused()).toBeUndefined();
+
+      focus('d1', 'title');
+      expect(focused()).toBe('title');
+    });
+
+    it('leaves a field of the same name in another block alone', () => {
+      const { focus, focused } = render();
+
+      focus('another-block', 'title');
+
+      expect(focused()).toBeUndefined();
+    });
+  });
 });

@@ -1,6 +1,6 @@
 # Spaces — Contents Module
 
-> Parent: [Spaces Overview](overview.md) · Related: [Schemas](schemas.md) · [Publish Flow](../../publish-flow.md) · [Tasks](tasks.md) ·
+> Parent: [Spaces Overview](overview.md) · Related: [Schemas](schemas.md) · [Publish Flow](../../publish-flow.md) ·
 > [Concepts — Content](../../concepts.md)
 
 > **Import and Export** of contents are removed: contents move with the full export ([Space export and backups](../../roadmap/space-export-backup.md), [why](../../roadmap/import-export.md#why-contents-and-assets-are-not-here)).
@@ -119,6 +119,11 @@ Full schema-driven editor for a single `ContentDocument`. Loaded via `documentRe
   values blocks the save, like an empty one. A list with something else left, and an optional field, do not. The blocks of a
   deleted or unlisted schema are not validated. A save that keeps stale values says so instead of the success toast:
   "Saved in draft. N values point to deleted content …" (`findStaleValues()`, every locale, listed blocks only).
+- A refused Save lists its errors under **Errors**. An item opens its field (`onErrorSelect()`): the error's locale, then its
+  block (`onPreviewSchemaSelect()`, as a click on the page does), then the field, scrolled into view and focused
+  (`clickSchemaField`, answered once by `EditDocumentSchemaComponent`): a rich text's or Markdown's text, else the first
+  input, else the first button (Add Asset, the select). The errors of a removed block leave the list; the others stay until
+  the next Save.
 - A `link`, `reference` or `asset` picker nobody filled is no value (`isEmptyPointer()`): the form used to write its group's
   object (`{ "kind": null, "uri": null }`) whenever another field changed. The editor deletes the key instead, and
   `extractContent()` leaves out such objects already stored (a translation falls back to the default locale's value).
@@ -448,11 +453,21 @@ Three things worth knowing:
   measured **365 ms** to load, and would require the extension list to be
   duplicated across both npm projects, where a mismatch silently drops nodes rather than erroring.
 
-Translate Locale for translation keys is a different feature that shares the name: a task (`translation_translate`,
-`apps/server/src/modules/tasks/services/translation-translate.service.ts`) using the same provider and `translateItems` batching,
-writing its values in one transaction at the end. Both open the shared `TranslateLocaleDialogComponent`, whose `mode` says the
-difference before the author starts: `review` here ("…are filled… Nothing is saved: review them, then press Save.", button
-**Translate**), `save` on Translations ("…saved at once, as a task.", button **Translate and Save**, and a "cannot be undone" warning
+**In steps, with Cancel.** `TranslateService.translateInSteps()` sends the fields 50 at a time (`TRANSLATE_STEP_SIZE`), one
+request after the other, while a modal (`translate-progress-dialog`) shows how far it is and offers **Cancel**. The document can't be
+edited or saved until it ends (`translating`, also for Ctrl+S). Nothing is filled in before the end: after Cancel, or when a
+step fails, the fields translated so far are filled in and the author is told which it was. A step that can't reach the server is sent again
+(`retryInterrupted`), and three steps in a row in which nothing could be translated end it.
+
+**What is translated:** the text kinds (`text`, `textarea`, `markdown`, `richtext`) of fields marked translatable, in every block. Other
+translatable kinds (number, color, date, boolean, option, link, asset) hold no language: they are set per locale by hand, never touched here, also
+not with Overwrite, and the default locale's value is delivered where a locale has none. When nothing is collected, the message says which it is: every text
+is translated, or the document has no text in the source locale.
+
+[Translate Locale for translation keys](translations.md#translate-locale) shares the name and the steps, but there each step is saved by the
+server. Both open the shared `TranslateLocaleDialogComponent`, whose `mode` says the
+difference before the author starts: `review` here ("…text fields are filled… only in this editor until you press Save", button
+**Translate**), `save` on Translations ("…saved in the space right away, step by step", button **Translate and Save**, and a "cannot be undone" warning
 when Overwrite is ticked).
 
 ### Styling

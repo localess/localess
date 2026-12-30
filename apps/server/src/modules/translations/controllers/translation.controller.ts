@@ -2,23 +2,35 @@ import {
   ANY_ROLE,
   CONTENT_WRITERS,
   DEVELOPERS,
+  type NestedTranslations,
   type Page,
   SPACE_ADMINS,
   type Translation,
   type TranslationCreate,
+  type TranslationExportQuery,
+  type TranslationImport,
+  type TranslationImportCheck,
+  type TranslationImportCheckResult,
+  type TranslationImportResult,
   type TranslationLocaleUpdate,
   type TranslationNode,
   type TranslationNodePageable,
   type TranslationPageable,
   type TranslationRename,
+  type TranslationTranslate,
+  type TranslationTranslateResult,
   type TranslationUpdate,
 } from '@localess/shared';
 import {
   zTranslationCreate,
+  zTranslationExportQuery,
+  zTranslationImport,
+  zTranslationImportCheck,
   zTranslationLocaleUpdate,
   zTranslationNodePageable,
   zTranslationPageable,
   zTranslationRename,
+  zTranslationTranslate,
   zTranslationUpdate,
 } from '@localess/shared/zod';
 import { Body, Controller, Delete, Get, HttpCode, Param, Patch, Post, Put, Query, Res } from '@nestjs/common';
@@ -64,17 +76,40 @@ export class TranslationController {
     return this.translationService.findLabels(spaceId);
   }
 
-  /** One locale's draft values as a `{ key: value }` JSON download (no task: it is read-only and small). */
+  /** One locale's draft values as a JSON download: `{ key: value }`, or nested by the dots of the keys (`?format=nested`). */
   @Get('export/:locale')
   @RequireRole(DEVELOPERS)
   async exportLocale(
     @Param('spaceId', UuidParamPipe) spaceId: string,
     @Param('locale') locale: string,
+    @Query({ schema: zTranslationExportQuery }) query: TranslationExportQuery,
     @Res({ passthrough: true }) reply: FastifyReply,
-  ): Promise<Record<string, string>> {
-    const { filename, values } = await this.translationService.exportLocale(spaceId, locale);
+  ): Promise<Record<string, string> | NestedTranslations> {
+    const { filename, values } = await this.translationService.exportLocale(spaceId, locale, query);
     void reply.header('content-disposition', buildContentDisposition(filename, true)).header('cache-control', 'private, no-store');
     return values;
+  }
+
+  /** What importing one locale's texts would change; writes nothing. */
+  @Post('import/check')
+  @HttpCode(200)
+  @RequireRole(DEVELOPERS)
+  checkImport(
+    @Param('spaceId', UuidParamPipe) spaceId: string,
+    @Body({ schema: zTranslationImportCheck }) body: TranslationImportCheck,
+  ): Promise<TranslationImportCheckResult> {
+    return this.translationService.checkImport(spaceId, body);
+  }
+
+  /** One locale's texts, all or none; nothing is deleted. */
+  @Post('import')
+  @HttpCode(200)
+  @RequireRole(DEVELOPERS)
+  import(
+    @Param('spaceId', UuidParamPipe) spaceId: string,
+    @Body({ schema: zTranslationImport }) body: TranslationImport,
+  ): Promise<TranslationImportResult> {
+    return this.translationService.import(spaceId, body);
   }
 
   @Get(':translationId')
@@ -141,6 +176,17 @@ export class TranslationController {
   @RequireRole(SPACE_ADMINS)
   async removeAll(@Param('spaceId', UuidParamPipe) spaceId: string): Promise<void> {
     await this.translationService.removeAll(spaceId);
+  }
+
+  /** One step of Translate Locale: the next keys translated and saved. The browser goes on with `after` = `next`. */
+  @Post('translate')
+  @HttpCode(200)
+  @RequireRole(CONTENT_WRITERS)
+  translate(
+    @Param('spaceId', UuidParamPipe) spaceId: string,
+    @Body({ schema: zTranslationTranslate }) body: TranslationTranslate,
+  ): Promise<TranslationTranslateResult> {
+    return this.translationService.translate(spaceId, body);
   }
 
   @Post('publish')

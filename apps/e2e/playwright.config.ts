@@ -128,9 +128,6 @@ function server(options: ServerOptions) {
       LOCALESS_WEBHOOK_ALLOW_INTERNAL: 'true',
       // The test-only space templates (prepared spaces: tests/support/fixtures.ts `spaceTemplate`).
       LOCALESS_TEST_TEMPLATES: 'true',
-      // Tests run in parallel, each in its own space: tasks of different spaces run side by side instead of queueing
-      // behind each other (one space still runs one task at a time).
-      LOCALESS_TASK_CONCURRENCY: '4',
       LOCALESS_LOG_LEVEL: 'warn',
       // "Forgot password" emails go to a mail catcher (scripts/start-server.mjs; tests/support/mail.ts reads them).
       E2E_MAIL_PORT: String(options.mailPort),

@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-import { zLabels } from './common.zod.js';
+import { zBoolean, zLabels } from './common.zod.js';
 import { zMultiValue, zPageable, zSearch } from './page.zod.js';
 import {
   isTranslationKey,
@@ -9,6 +9,7 @@ import {
   TRANSLATION_STATUSES,
   TRANSLATION_VALUE_MAX_LENGTH,
 } from './translation.model.js';
+import { TRANSLATION_FILE_FORMATS } from './translation-file.js';
 
 /** A key a translation is created with or renamed to (`isTranslationKey`). */
 export const zTranslationKey = z.string().refine(isTranslationKey, {
@@ -18,22 +19,7 @@ export const zTranslationKey = z.string().refine(isTranslationKey, {
 export const zTranslationValue = z.string().max(TRANSLATION_VALUE_MAX_LENGTH);
 
 // The keys of files and pushes may name existing translations, so the key rule is checked only for the ones created.
-// Files and pushes stay tolerant (not strict): a file exported before (its `type`) still imports, and a CLI of another
-// version may send a field this one doesn't know.
-
-/** One entry of an export file (`zTranslationFile`): the key as `id`. */
-export const zTranslationFileEntry = z.object({
-  id: z.string(),
-  locales: z.record(z.string(), zTranslationValue),
-  labels: z.array(z.string()).optional(),
-  description: z.string().optional(),
-});
-
-/** An export file: the entries with every locale. */
-export const zTranslationFile = z.array(zTranslationFileEntry);
-
-/** A flat export file: one locale's values by key. */
-export const zTranslationFlatFile = z.record(z.string(), zTranslationValue);
+// Pushes stay tolerant (not strict): a CLI of another version may send a field this one doesn't know.
 
 // The Management API's translation actions: explicit keys, one operation each. A value is never empty: an empty one would
 // be stored, then left out of the stored-values read, so the CLI would try to fill it again on every run.
@@ -72,6 +58,39 @@ export type TranslationUpdate = z.infer<typeof zTranslationUpdate>;
 /** `PUT …/translations/:id/locales/:locale`. */
 export const zTranslationLocaleUpdate = z.strictObject({ value: zTranslationValue });
 export type TranslationLocaleUpdate = z.infer<typeof zTranslationLocaleUpdate>;
+
+/**
+ * `POST …/translations/translate`: one step of Translate Locale, over the next `TRANSLATE_STEP_SIZE` keys. `after` is the
+ * `next` of the step before; without it, the first step.
+ */
+export const zTranslationTranslate = z
+  .strictObject({
+    sourceLocale: z.string().min(1).max(64),
+    targetLocale: z.string().min(1).max(64),
+    overwrite: z.boolean().default(false),
+    after: z.uuid().optional(),
+  })
+  // With `overwrite` it would replace the texts it translates from.
+  .refine(it => it.sourceLocale !== it.targetLocale, { path: ['targetLocale'], message: 'Choose another locale than the source' });
+export type TranslationTranslate = z.infer<typeof zTranslationTranslate>;
+
+/**
+ * `GET …/translations/export/:locale`: `?format=flat` (the default) or `nested` (`nestTranslations`); `missing=true`: also the
+ * keys without a text in the locale, with an empty one (an import leaves those out).
+ */
+export const zTranslationExportQuery = z.object({
+  format: z.enum(TRANSLATION_FILE_FORMATS).default('flat'),
+  missing: zBoolean.default(false),
+});
+export type TranslationExportQuery = z.infer<typeof zTranslationExportQuery>;
+
+/** `POST …/translations/import/check`: one locale's texts by key (`readTranslationFile`), compared with the space. */
+export const zTranslationImportCheck = z.strictObject({ locale: z.string().min(1).max(64), values: zTranslationActionValues });
+export type TranslationImportCheck = z.infer<typeof zTranslationImportCheck>;
+
+/** `POST …/translations/import`: the same, saved. `replace`: also where the locale has another text; else only where it has none. */
+export const zTranslationImport = zTranslationImportCheck.extend({ replace: z.boolean() });
+export type TranslationImport = z.infer<typeof zTranslationImport>;
 
 /** `PUT …/translations/:id/key`. */
 export const zTranslationRename = z.strictObject({ key: zTranslationKey });

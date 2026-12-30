@@ -10,6 +10,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { newUuid } from '../src/infra/database/id.js';
 import { assets, contents, storageDeletions } from '../src/infra/database/schema.js';
 import { STORAGE_DRIVER, type StorageDriver } from '../src/infra/storage/storage.driver.js';
+import { ASSET_METADATA_VERSION } from '../src/shared/services/asset-metadata.service.js';
 import { StorageSweeperService } from '../src/shared/services/storage-sweeper.service.js';
 import { S1, UUID_V7 } from './ids.js';
 import { api, createTestApp, insertSpace, multipart, TestApp, userWithAccess, XHR } from './test-app.js';
@@ -113,6 +114,18 @@ describe('app API: assets', () => {
       await t.app.get(StorageSweeperService).whenIdle();
     });
 
+    it('keeps the spaces around an uploaded name, and removes them when the asset is edited', async () => {
+      const file = await upload({}, { filename: ' ab .txt', type: 'text/plain', bytes: Buffer.from('hello') });
+      expect(file.json()).toMatchObject({ name: ' ab ', extension: '.txt' });
+      const edited = await editor.patch(`${base}/${file.json().id}`, { name: ' ab ', alt: 'Two letters' });
+      expect(edited.statusCode, edited.body).toBe(200);
+      expect(edited.json()).toMatchObject({ name: 'ab', extension: '.txt', alt: 'Two letters' });
+      const blank = await editor.patch(`${base}/${file.json().id}`, { name: '   ' });
+      expect(blank.statusCode).toBe(400);
+      await editor.delete(`${base}/${file.json().id}`);
+      await t.app.get(StorageSweeperService).whenIdle();
+    });
+
     it('refuses an extension without its dot, and a file with no name', async () => {
       const files = await storedFiles();
       const noDot = await upload({ extension: 'png' }, { filename: 'logo.png', type: 'image/png', bytes: Buffer.from('x') });
@@ -150,6 +163,10 @@ describe('app API: assets', () => {
       });
       // The response is the stored asset: there is no in-progress state. The md5 stays on the server (ETags).
       expect(photo).not.toHaveProperty('inProgress');
+      // Which extraction read it stays on the server too.
+      expect(photo).not.toHaveProperty('metadataVersion');
+      const [row] = await t.db.select().from(assets).where(eq(assets.id, photo.id));
+      expect(row.metadataVersion).toBe(ASSET_METADATA_VERSION);
       expect(photo).not.toHaveProperty('md5');
     });
 

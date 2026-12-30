@@ -41,6 +41,20 @@ class ProviderError extends HttpException {
   }
 }
 
+/** 424: the provider works but refused these texts (an error of the request, not of the account): other texts may pass. */
+class TextRefusedError extends HttpException {
+  constructor() {
+    super(
+      {
+        statusCode: HttpStatus.FAILED_DEPENDENCY,
+        error: 'Failed Dependency',
+        message: 'The translation provider could not translate this text.',
+      },
+      HttpStatus.FAILED_DEPENDENCY,
+    );
+  }
+}
+
 type TranslationId = 'deepl' | 'google-translate';
 const TRANSLATION_IDS: TranslationId[] = ['deepl', 'google-translate'];
 const NAMES: Record<TranslationId, string> = { deepl: 'DeepL', 'google-translate': 'Google Cloud Translation' };
@@ -132,7 +146,7 @@ export class TranslateService {
         return result;
       } catch (error) {
         const kind = this.providers[provider.id].classify(error);
-        if (kind === 'other') throw new ProviderError();
+        if (kind === 'other') throw new TextRefusedError();
         failed.add(provider.id);
         if (kind === 'auth') await this.record(provider.id, 'auth', `${NAMES[provider.id]} rejected the key during a translation.`);
         if (kind === 'quota') await this.record(provider.id, 'quota', `${NAMES[provider.id]}'s quota is used up.`);
@@ -145,13 +159,24 @@ export class TranslateService {
     return (await this.translateBatch([content], sourceLocale, targetLocale, format))[0] ?? '';
   }
 
-  /** Grouped by format, chunked to the provider cap; a failing chunk only fails its own items. */
+  /**
+   * Grouped by format, chunked to the provider cap; a failing chunk only fails its own items. Throws when nothing was
+   * translated and more texts would not be either (no provider can serve the request, or none takes the pair).
+   */
   async translateItems(items: TranslateItem[], sourceLocale: string, targetLocale: string): Promise<TranslateBatchResult> {
     await this.requireProvider();
     const failed = new Set<TranslationId>();
-    return translateItems(items, sourceLocale, targetLocale, (contents, source, target, format) =>
-      this.translateBatch(contents, source, target, format, failed),
-    );
+    let stopped: Error | undefined;
+    const result = await translateItems(items, sourceLocale, targetLocale, async (contents, source, target, format) => {
+      try {
+        return await this.translateBatch(contents, source, target, format, failed);
+      } catch (error) {
+        if (error instanceof Error && !(error instanceof TextRefusedError)) stopped ??= error;
+        throw error;
+      }
+    });
+    if (stopped && !result.items.length) throw stopped;
+    return result;
   }
 
   /** The connected translation providers, the primary first. */
@@ -177,7 +202,7 @@ export class TranslateService {
   ): Promise<string[]> {
     if (provider.id === 'deepl') {
       const deepl = (await this.client(provider)) as Translator;
-      const results = await deepl.translateText(contents, sourceLocale as never, targetLocale as never, deeplTranslateOptions(format));
+      const results = await deepl.translateText(contents, sourceLocale, targetLocale, deeplTranslateOptions(format));
       return results.map(it => it.text);
     }
     const google = (await this.client(provider)) as GoogleClient;

@@ -8,7 +8,7 @@
 `apps/web/src/app/core/utils/upload-queue.ts` (`UploadQueue`) uploads them. The component only shows; the queue
 does the work, so a screen can test its uploads without rendering anything.
 
-It is a pill in the action bar, built like `ll-active-tasks`: "Uploading n of m" with the bytes sent of the batch on
+It is a pill in the action bar, built like `ll-translate-locale-progress`: "Uploading n of m" with the bytes sent of the batch on
 its bottom edge, a "n failed" badge, and a popover listing each file (waiting, its progress, done, or why it failed,
 with Retry and Dismiss). It is project-owned and composed from Spartan Helm primitives (`HlmPopover`, `HlmProgress`,
 `HlmBadge`, `HlmButton`, `HlmSpinner`), so it lives here rather than in `packages/ui`.

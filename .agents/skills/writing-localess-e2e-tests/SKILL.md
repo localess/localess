@@ -55,7 +55,7 @@ test('edits an environment', async ({ page, api, space }) => {
 | Refusals | For "is refused" (validation, permissions, cancel), the post-check also proves **nothing changed**: the API state equals the pre-check. Exact messages come from the template or `apps/web/src/app/core/error-handler/form-error-handler.service.ts` (form errors). |
 | Locators | By role and label. An icon-only control without a name → add `aria-label` to the app (and say so). No CSS or text-regex hacks. Third-party markup the app can't label (Stoplight Elements, the TipTap toolbar): scope to its container, then `getByText(…, { exact: true })`. |
 | Waiting | `expect(...)` / `expect.poll`, never `waitForTimeout`. `expectToast` waits for a new toast; one found another way (`taskToast`) can be the previous one: confirm with the row or the API. |
-| Live lists | Row menus close when a list re-renders: use `rowMenu` / `expectRowMenu`. After a select, `choose()` waits for the list to close. |
+| Live lists | An open row menu survives a live update, but not a list still loading or changing its page: use `rowMenu` / `expectRowMenu`. After a select, `choose()` waits for the list to close. |
 | Dialogs | `dialog(page, title)`; confirmations `confirmDialog`; a native `confirm()` via `page.once('dialog')`. |
 | Bugs | A failing test may be a bug: confirm it (*Confirm every suspicion* below), then fix it with a unit test (the e2e test stays as the regression test) or ask to pin today's behaviour as an open finding. Never weaken an assertion to make it pass. |
 

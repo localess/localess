@@ -9,7 +9,7 @@ export enum SchemaType {
 export type Schema = SchemaComponent | SchemaEnum;
 
 /**
- * A schema's name (the App API, the push, the `.localess.zip` import and the web dialog check the same rule): a letter
+ * A schema's name (the App API, the push and the web dialog check the same rule): a letter
  * first, then letters, digits, `-`, `_` and `.`, a letter or digit last; 2 to {@link SCHEMA_NAME_MAX_LENGTH} characters;
  * and taking a type name ({@link schemaTypeName}) that no other schema of the space takes, in any case, and that does
  * not start with {@link RESERVED_SCHEMA_PREFIX}.

@@ -98,7 +98,7 @@ export type AssetFileMetadata =
        * the two branches used to disagree about which to store.
        *
        * Documents written before that was unified may still hold a string despite this type. The
-       * space's regenerate-metadata task rewrites them.
+       * server reads such a file again in the background (`metadata_version`).
        */
       duration?: number;
       /**

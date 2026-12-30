@@ -2,7 +2,7 @@ import { NgModule } from '@angular/core';
 import { RouterModule, Routes } from '@angular/router';
 import { roleGuard } from '@core/guards/role.guard';
 import { spaceSelectionGuard } from '@core/guards/space-selection.guard';
-import { ADMINS, ANY_ROLE, CONTENT_WRITERS, DEVELOPERS, SPACE_ADMINS } from '@localess/shared';
+import { ADMINS, ANY_ROLE, DEVELOPERS, SPACE_ADMINS } from '@localess/shared';
 import { BreadcrumbItem } from '@shared/models/breadcrumb.model';
 
 import { FeaturesComponent } from './features.component';
@@ -97,18 +97,6 @@ const routes: Routes = [
               breadcrumb: {
                 label: 'Schemas',
                 helpUrl: 'https://localess.app/docs/schemas',
-              } satisfies BreadcrumbItem,
-            },
-          },
-          {
-            // No sidebar item for now: a task is opened from its pill in the action bar, or from the toast at its end.
-            path: 'tasks',
-            title: 'Tasks',
-            loadChildren: () => import('./spaces/tasks/tasks.module').then(m => m.TasksModule),
-            canActivate: [roleGuard(CONTENT_WRITERS)],
-            data: {
-              breadcrumb: {
-                label: 'Tasks',
               } satisfies BreadcrumbItem,
             },
           },

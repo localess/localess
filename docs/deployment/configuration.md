@@ -72,10 +72,10 @@ same time. `db:migrate` runs them without starting the server.
 
 | Variable | Default | Purpose |
 |----------|---------|---------|
-| `LOCALESS_STORAGE_URL` | – | The bucket for files (asset originals, their platform thumbnails and previews, task archives), in one of the forms below. Unset: a folder on the server |
+| `LOCALESS_STORAGE_URL` | – | The bucket for files (asset originals, their platform thumbnails and previews), in one of the forms below. Unset: a folder on the server |
 | `LOCALESS_STORAGE_DIR` | `$LOCALESS_DATA_DIR/storage` | That folder; ignored with a bucket |
 | `LOCALESS_R2_ACCESS_KEY_ID` / `LOCALESS_R2_SECRET_ACCESS_KEY` | – | The S3 credentials of an R2 API token. Required with a Cloudflare R2 bucket |
-| `LOCALESS_UPLOAD_MAX_MB` | `1024` | Largest asset or import upload; larger uploads get `413` |
+| `LOCALESS_UPLOAD_MAX_MB` | `1024` | Largest asset upload; larger uploads get `413` |
 | `LOCALESS_FFMPEG_PATH` | `ffmpeg` on the `PATH` | ffmpeg binary for video thumbnails |
 
 | Service | `LOCALESS_STORAGE_URL` |
@@ -264,17 +264,12 @@ The integration keys of Admin → Settings → Integrations, and each webhook's 
   A server with previous keys moves every value to the current key at boot (`localess secret:reseal` by hand). The
   steps: [Rotating the secret key](updates.md#rotating-the-secret-key).
 
-## Background tasks and webhooks
+## Webhooks and test templates
 
 | Variable | Default | Purpose |
 |----------|---------|---------|
-| `LOCALESS_TASK_WORKER` | `true` | Run export/import/metadata tasks on this instance. Set `false` on API-only replicas |
-| `LOCALESS_TASK_CONCURRENCY` | `1` | Tasks one instance runs at once (1–16); imports hold their file's entries in memory, raise it only with the RAM. A space never runs two tasks at once |
-| `LOCALESS_WEBHOOK_LOG_DAYS` | `30` | Days a webhook delivery log is kept; older ones are deleted every hour |
+| `LOCALESS_WEBHOOK_LOG_DAYS` | `30` | Days a webhook delivery log is kept; older ones are deleted once a day |
 | `LOCALESS_WEBHOOK_ALLOW_INTERNAL` | `false` | Let webhooks call loopback/private addresses. Local development only — it disables SSRF protection |
 | `LOCALESS_TEST_TEMPLATES` | `false` | Offer the test-only space templates (large generated data) — for development and e2e only; `pnpm dev` turns it on (`apps/server/dev.env`) |
 
-The task queue is the `tasks` table: any instance with the worker on claims the oldest queued task,
-one at a time. A running task with no heartbeat for 5 minutes (for example because the process was killed) is
-marked as failed, not retried.
 

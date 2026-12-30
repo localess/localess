@@ -1,10 +1,12 @@
+import { existsSync } from 'node:fs';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import exitHook from 'async-exit-hook';
+import EmbeddedPostgres from 'embedded-postgres';
 import pg from 'pg';
-import { afterAll, describe, expect, it } from 'vitest';
+import { afterAll, describe, expect, it, vi } from 'vitest';
 
 import { freePort } from '../../../test/free-port.js';
 import { releaseShutdownSignals, SHUTDOWN_SIGNALS, startEmbeddedPostgres } from './embedded-postgres.js';
@@ -38,6 +40,24 @@ describe('startEmbeddedPostgres', () => {
       expect(rows).toEqual([{ value: 'persisted' }]);
     } finally {
       await second.stop();
+    }
+  });
+
+  it('makes the folder around the cluster before initdb does: another part of the server may make it at the same time', async () => {
+    const parent = await mkdtemp(join(tmpdir(), 'localess-embedded-'));
+    const dataDir = join(parent, 'new', 'data', 'pgdata');
+    let made: { around: boolean; own: boolean } | undefined;
+    const initialise = vi.spyOn(EmbeddedPostgres.prototype, 'initialise').mockImplementation(() => {
+      made = { around: existsSync(join(parent, 'new', 'data')), own: existsSync(dataDir) };
+      return Promise.reject(new Error('far enough'));
+    });
+    try {
+      await expect(startEmbeddedPostgres(dataDir, 1)).rejects.toThrow('far enough');
+      // The cluster's own folder is initdb's: it sets who may read it.
+      expect(made).toEqual({ around: true, own: false });
+    } finally {
+      initialise.mockRestore();
+      await rm(parent, { recursive: true, force: true });
     }
   });
 

@@ -2,7 +2,7 @@ import { Locale } from '@localess/shared';
 
 /**
  * What happens to the translation, which the dialog says before the author starts it: `save` writes every translation
- * of the space at once (the Translations task, no undo), `review` fills the open document's form and saves nothing.
+ * of the space (step by step, no undo), `review` fills the open document's form and saves nothing.
  */
 export type TranslateLocaleDialogMode = 'save' | 'review';
 

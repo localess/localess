@@ -132,22 +132,6 @@ export class AppApi {
     return expectOk(response, 'upload asset');
   }
 
-  // --- Tasks ----------------------------------------------------------------------------------------------
-
-  /** Starts a key-value JSON import into one locale (a task); returns it as created (QUEUED). */
-  async importTranslationsJson(
-    spaceId: string,
-    locale: string,
-    file: { name: string; mimeType: string; buffer: Buffer },
-  ): Promise<{ id: string; status: string }> {
-    const response = await this.request.post(`/api/app/spaces/${spaceId}/tasks/import`, {
-      headers: CSRF,
-      // Field parts before the file part, as the app sends them.
-      multipart: { kind: 'translation_import', type: 'translation-json-flat', locale, file },
-    });
-    return expectOk(response, 'import translations');
-  }
-
   // --- Tokens ---------------------------------------------------------------------------------------------
 
   createToken(
@@ -178,6 +162,11 @@ export class AppApi {
   /** The space's webhooks, by name (`GET /api/app/spaces/:id/webhooks`, every page). */
   findWebhooks(spaceId: string): Promise<WebhookDto[]> {
     return this.everyPage<WebhookDto>(`/api/app/spaces/${spaceId}/webhooks`);
+  }
+
+  /** A webhook's delivery logs, newest first (every page). */
+  findWebhookLogs(spaceId: string, webhookId: string): Promise<WebhookLogDto[]> {
+    return this.everyPage<WebhookLogDto>(`/api/app/spaces/${spaceId}/webhooks/${webhookId}/logs`);
   }
 
   // --- Users ----------------------------------------------------------------------------------------------
@@ -275,6 +264,14 @@ export interface WebhookDto {
   enabled: boolean;
   hasSecret: boolean;
   headerNames?: string[];
+}
+
+export interface WebhookLogDto {
+  id: string;
+  event: string;
+  status: 'success' | 'failure';
+  statusCode?: number;
+  deliveryId: string;
 }
 
 export interface EnvironmentDto {

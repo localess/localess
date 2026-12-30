@@ -102,6 +102,11 @@ export class TranslationsPage {
     return this.treeNode(name).getByText(name, { exact: true });
   }
 
+  /** The arrow of a group: opens and closes it, also when the group is a key itself (its name then opens the key). */
+  treeArrow(name: string): Locator {
+    return this.treeNode(name).locator('[data-slot="tree-item-chevron"]').first();
+  }
+
   /** The segment names of the tree's top-level nodes (the first line of each: an expanded node lists its children below). */
   async treeRoots(): Promise<string[]> {
     const roots = await this.tree.getByRole('treeitem', { level: 1 }).allInnerTexts();
@@ -196,6 +201,11 @@ export class TranslationsPage {
     return this.page.getByRole('textbox', { name: 'Translation value' });
   }
 
+  /** The warning under the value: its placeholders are not those of the original (empty without one). */
+  get placeholderWarning(): Locator {
+    return this.page.getByTestId('placeholder-warning');
+  }
+
   get saveValueButton(): Locator {
     return this.page.getByRole('button', { name: 'Save', exact: true });
   }
@@ -279,26 +289,27 @@ export class TranslationsPage {
     return names;
   }
 
-  /** More → Export → "All translations": starts the export task (it says so). */
-  async exportAll(): Promise<void> {
-    const form = await this.openExport();
-    await form.getByRole('button', { name: 'Export' }).click();
-    await expect(form).toBeHidden();
-    await expectToast(this.page, 'Translation Export started');
-  }
-
-  /** More → Export → "One locale": the dialog, with the locale chosen (Export downloads at once). */
+  /** More → Export: the dialog, with the locale chosen (Export downloads at once). */
   async openExportLocale(name: string): Promise<Locator> {
-    const form = await this.openExport();
-    await choose(this.page, form.getByLabel('Type'), 'One locale (key-value JSON)');
+    await this.page.getByRole('button', { name: 'More' }).click();
+    await this.page.getByRole('menuitem', { name: 'Export' }).click();
+    const form = await dialog(this.page, 'Translations Export');
     await choose(this.page, form.getByLabel('Locale'), localeOption(name));
     return form;
   }
 
-  private async openExport(): Promise<Locator> {
-    await this.page.getByRole('button', { name: 'More' }).click();
-    await this.page.getByRole('menuitem', { name: 'Export' }).click();
-    return dialog(this.page, 'Translations Export');
+  /** Chooses "Nested" in the export dialog (its label: the radio itself lies under its indicator). */
+  async exportNested(form: Locator): Promise<void> {
+    await form.locator('label').filter({ hasText: 'Nested' }).click();
+    await expect(form.getByRole('radio', { name: 'Nested' })).toBeChecked();
+  }
+
+  /** Leaves the keys without a text in the locale out of the export. */
+  async exportWithoutMissing(form: Locator): Promise<void> {
+    const missing = form.getByRole('checkbox', { name: /^Include the .*keys? without a text$/ });
+    await expect(missing).toBeChecked();
+    await missing.click();
+    await expect(missing).not.toBeChecked();
   }
 
   /** More → Import: the dialog, nothing chosen yet. */
@@ -308,11 +319,41 @@ export class TranslationsPage {
     return dialog(this.page, 'Translations Import');
   }
 
-  /** Starts the import task of a dialog with its file (and locale) chosen. */
-  async startImport(form: Locator): Promise<void> {
-    await form.getByRole('button', { name: 'Import' }).click();
+  /** The counts of the import's review ("Changed 40", "New 12", "Unchanged 1,148"). */
+  async expectImportReview(form: Locator, counts: { changed: string; added: string; created: string; unchanged: string }): Promise<void> {
+    await expect(form.getByRole('tab')).toHaveText([
+      new RegExp(`Changed\\s*${counts.changed}$`),
+      new RegExp(`New text\\s*${counts.added}$`),
+      new RegExp(`New key\\s*${counts.created}$`),
+      new RegExp(`Unchanged\\s*${counts.unchanged}$`),
+    ]);
+  }
+
+  /** The keys a tab of the review lists (in view), after opening it. */
+  async importRows(form: Locator, tab: 'Changed' | 'New text' | 'New key' | 'Unchanged'): Promise<Locator> {
+    // "Unchanged" contains "changed": the name starts with it.
+    await form.getByRole('tab', { name: new RegExp(`^${tab}`) }).click();
+    const list = form.getByRole('list', { name: tab, exact: true });
+    await expect(list).toBeVisible();
+    return list.getByRole('listitem');
+  }
+
+  /** Imports what the dialog shows (its button names how many values) and waits for the toast. */
+  async import(form: Locator, button: string, result: string): Promise<void> {
+    await form.getByRole('button', { name: button, exact: true }).click();
     await expect(form).toBeHidden();
-    await expectToast(this.page, 'Translation Import started');
+    await expectToast(this.page, `Translation Import finished: ${result}`);
+  }
+
+  /** The Translate Locale this tab runs, in the app header (on every page). */
+  get translateLocalePill(): Locator {
+    return this.page.getByTestId('translate-locale');
+  }
+
+  /** The texts to check a finished Translate Locale lists, opened from the pill. */
+  async textsToCheck(): Promise<Locator> {
+    await this.translateLocalePill.click();
+    return this.page.getByRole('list', { name: 'Texts to check', exact: true }).getByRole('listitem');
   }
 
   /** More menu → Translate Locale: machine-translates a whole locale. */

@@ -31,13 +31,11 @@ class FakeEventSource {
 describe('ChangeEventsService', () => {
   const change: ChangeEvent = { spaceId: 's1', entity: 'contents', id: 'c1', op: 'updated' };
   let away: BehaviorSubject<boolean>;
-  let serverActive: ReturnType<typeof vi.fn>;
 
   function setup() {
     away = new BehaviorSubject(false);
-    serverActive = vi.fn();
     TestBed.configureTestingModule({
-      providers: [{ provide: TabPresenceService, useValue: { away$: away, serverActive } }],
+      providers: [{ provide: TabPresenceService, useValue: { away$: away } }],
     });
     const events: ChangeEvent[] = [];
     const subscription = TestBed.inject(ChangeEventsService)
@@ -111,13 +109,5 @@ describe('ChangeEventsService', () => {
     away.next(true);
     away.next(false);
     expect(sources).toHaveLength(2);
-  });
-
-  it("takes a task's progress as a sign that the server is working, another change not", () => {
-    const { sources } = setup();
-    sources[0].send(change);
-    expect(serverActive).not.toHaveBeenCalled();
-    sources[0].send({ spaceId: 's1', entity: 'tasks', id: 't1', op: 'progress', progress: { step: 'Writing', done: 1 } });
-    expect(serverActive).toHaveBeenCalledTimes(1);
   });
 });

@@ -1,6 +1,6 @@
 {
   "name": "@localess/visual-editor-sync",
-  "version": "5.2.0",
+  "version": "5.3.0",
   "private": true,
   "description": "Script loaded by customer sites inside the Visual Editor iframe (served as /scripts/sync-v1.js).",
   "scripts": {
@@ -9,7 +9,7 @@
     "test": "pnpm build && node --test \"src/**/*.test.mjs\""
   },
   "devDependencies": {
-    "tsup": "^8.5.1",
+    "tsup": "^9.0.0",
     "happy-dom": "catalog:"
   }
 }

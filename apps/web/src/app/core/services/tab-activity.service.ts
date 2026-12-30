@@ -1,23 +1,25 @@
 import { DOCUMENT } from '@angular/common';
 import { DestroyRef, effect, inject, Injectable, Injector } from '@angular/core';
-import { ActiveTasksSummary, TaskNotifierService } from '@core/services/task-notifier.service';
+import { TabPresenceService } from '@core/api/tab-presence.service';
+import { TranslateLocaleService } from '@core/services/translate-locale.service';
 import { DocumentTitleService } from '@core/title/document-title.service';
 
-/** How long each of the two icons shows while a task runs: the Swap of the sidebar logo, in the browser tab. */
+/** How long each of the two icons shows while this tab works: the Swap of the sidebar logo, in the browser tab. */
 export const TAB_ICON_FRAME_MS = 700;
 /** The tab icon with the L's colours swapped (generated with the rest of the logo set). */
 export const TAB_ICON_SWAPPED = 'assets/favicon-swapped-32x32.png';
 
 /**
- * Shows in the browser tab that a task the user started is still running (an import, an export, Translate Locale), so
- * it can be seen from another tab: the tab icon swaps its colours, and the title leads with the task and its progress
- * ("42% Translation Export · Localess - Tasks"). Both go back to normal when the last one ends. Started once by the
- * features shell, after TaskNotifierService, which knows the user's tasks.
+ * While Translate Locale runs in this tab, shows it in the browser tab, so it can be seen from another one: the tab
+ * icon swaps its colours, and the title leads with the progress ("42% Translate Locale · Localess - Contents"). Both go
+ * back to normal when it ends. Meanwhile the tab stays connected, hidden or not (`TabPresenceService`). Started once by
+ * the features shell.
  */
 @Injectable({ providedIn: 'root' })
 export class TabActivityService {
   private readonly document = inject(DOCUMENT);
-  private readonly taskNotifier = inject(TaskNotifierService);
+  private readonly presence = inject(TabPresenceService);
+  private readonly translateLocale = inject(TranslateLocaleService);
   private readonly documentTitle = inject(DocumentTitleService);
   private readonly injector = inject(Injector);
   private readonly destroyRef = inject(DestroyRef);
@@ -32,9 +34,14 @@ export class TabActivityService {
     this.started = true;
     effect(
       () => {
-        const active = this.taskNotifier.active();
-        this.documentTitle.setActivity(active ? describe(active) : undefined);
-        if (active) this.swapIcon();
+        const running = this.translateLocale.running();
+        const percent = this.translateLocale.percent();
+        this.presence.setBusy(running);
+        // "Translate Locale…" until the first step ended.
+        this.documentTitle.setActivity(
+          running ? (percent === undefined ? 'Translate Locale…' : `${percent}% Translate Locale`) : undefined,
+        );
+        if (running) this.swapIcon();
         else this.restoreIcon();
       },
       { injector: this.injector },
@@ -69,10 +76,4 @@ export class TabActivityService {
   private reducedMotion(): boolean {
     return this.document.defaultView?.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
   }
-}
-
-/** "42% Translation Export", "Translation Export…" before the first progress, "3 tasks…" for several. */
-function describe({ count, label, percent }: ActiveTasksSummary): string {
-  if (count > 1) return `${count} tasks…`;
-  return percent === undefined ? `${label}…` : `${percent}% ${label}`;
 }
