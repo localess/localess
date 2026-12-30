@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { extractContent, isEmptyPointer, listedOptionValue } from './content.js';
+import { extractContent, holdsBlockOf, isEmptyPointer, listedOptionValue } from './content.js';
 import type { ContentData } from './models/content.model.js';
 import { type Schema, type SchemaField, SchemaFieldKind, SchemaType } from './models/schema.model.js';
 
@@ -105,6 +105,56 @@ const product = (): ContentData => ({
   sizes: ['s', 'm', 'l'],
   legacy: 'anything',
   variant: { _id: 'v', _schema: 'variant', color: 'green' },
+});
+
+describe('holdsBlockOf', () => {
+  const holds = (fields: Record<string, unknown>, name: string, root = 'page') =>
+    holdsBlockOf({ _id: 'p', _schema: root, ...fields }, name, schemas);
+  const banner = { _id: 'b1', _schema: 'banner' };
+
+  it('finds a block its field lists, and one it no longer lists', () => {
+    expect(holds({ body: [{ _id: 'h1', _schema: 'hero' }] }, 'hero')).toBe(true);
+    expect(holds({ hero: banner }, 'banner')).toBe(true);
+    expect(holds({ body: [{ _id: 'h1', _schema: 'hero' }, banner] }, 'banner')).toBe(true);
+    expect(holds({ body: [{ _id: 'h1', _schema: 'hero' }] }, 'banner')).toBe(false);
+  });
+
+  it('finds one inside other blocks, listed or not, and inside a block of a deleted schema', () => {
+    expect(holds({ body: [{ _id: 'c1', _schema: 'card', items: [banner] }] }, 'banner')).toBe(true);
+    expect(holds({ hero: { _id: 'c1', _schema: 'card', items: [banner] } }, 'banner')).toBe(true);
+    expect(holds({ body: [{ _id: 'g1', _schema: 'gone', whatever: [banner] }] }, 'banner')).toBe(true);
+    expect(holds({ body: [{ _id: 'g1', _schema: 'gone', whatever: banner }] }, 'banner')).toBe(true);
+  });
+
+  it('finds one in a document whose own schema is gone', () => {
+    expect(holds({ whatever: [banner] }, 'banner', 'gone')).toBe(true);
+  });
+
+  it('does not count one the editor does not show: under a key that is no block field of the schema', () => {
+    expect(holds({ removed: [banner] }, 'banner')).toBe(false);
+    expect(holds({ body: [{ _id: 'h1', _schema: 'hero', title: banner }] }, 'banner')).toBe(false);
+    // A list under a field of one block, and one block under a field of a list, as after a change of the field's kind.
+    expect(holds({ hero: [banner] }, 'banner')).toBe(false);
+    expect(holds({ body: banner }, 'banner')).toBe(false);
+  });
+
+  it('does not take the content itself, or a value that only looks like the name, for a block', () => {
+    expect(holds({}, 'page')).toBe(false);
+    expect(holds({ body: [{ _id: 'h1', _schema: 'hero', title: 'banner' }] }, 'banner')).toBe(false);
+    // `schema` as a field of a block that has its `_schema`.
+    expect(holds({ body: [{ _id: 'h1', _schema: 'hero', schema: 'banner' }] }, 'banner')).toBe(false);
+  });
+
+  it('reads the legacy schema key of a block saved before _schema', () => {
+    expect(holds({ body: [{ _id: 'b1', schema: 'banner' }] }, 'banner')).toBe(true);
+  });
+
+  it('walks blocks nested thousands of levels deep', () => {
+    let block: Record<string, unknown> = { ...banner };
+    for (let i = 0; i < 20_000; i++) block = { _id: `c${i}`, _schema: 'card', items: [block] };
+
+    expect(holds({ body: [block] }, 'banner')).toBe(true);
+  });
 });
 
 describe('listedOptionValue', () => {

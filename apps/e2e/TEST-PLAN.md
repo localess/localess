@@ -237,6 +237,7 @@ schema's effect shows). Specs in `tests/schemas/`.
 | **Edit ID** of an unused schema (same id); an existing ID refused | UI + API | ✅ `schemas/rename-delete` |
 | A schema another schema uses: Edit ID and Delete disabled, the server refuses (409, says where) | UI + API | ✅ `schemas/rename-delete` |
 | A schema only contents use: Delete and Edit ID explain why not | UI | ✅ `schemas/rename-delete` |
+| A schema no field allows any more, whose blocks a document holds: Delete and Edit ID name the document, the server refuses (409); deleted once the block is removed in the editor | UI + API | ✅ `schemas/rename-delete` |
 | **Delete** an unused schema; cancel keeps it | UI + API | ✅ `schemas/rename-delete` @smoke |
 | **List**: search by name, filter by one or another label, Reset | UI | ✅ `schemas/list` |
 | Field kind settings (min/max length and value, min/max values) and their content validation | UI + content editor | ✅ `contents/validation` |

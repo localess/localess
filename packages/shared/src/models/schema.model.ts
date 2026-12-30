@@ -278,8 +278,19 @@ export type SchemaEnumExport = Omit<SchemaEnum, 'id' | 'name' | 'createdAt' | 'u
 export interface SchemaUsage {
   /** The fields of other schemas that allow it (`schemas`) or take their options from it (`source`). */
   fields: SchemaFieldRef[];
-  /** The contents whose document schema it is (`contents.schema`): how many, and the first five by full slug. */
-  contents: { count: number; first: { name: string; fullSlug: string }[] };
+  /** The documents created with it (`contents.schema`): a ROOT schema. */
+  contents: SchemaUsageDocuments;
+  /**
+   * The documents whose draft holds a block of it where the editor shows it (`holdsBlockOf`): a NODE schema. A document
+   * counts once, however many blocks it holds.
+   */
+  blocks: SchemaUsageDocuments;
+}
+
+/** How many documents, and the first five by full slug. */
+export interface SchemaUsageDocuments {
+  count: number;
+  first: { name: string; fullSlug: string }[];
 }
 
 export interface SchemaFieldRef {
@@ -290,7 +301,7 @@ export interface SchemaFieldRef {
 
 /** Whether anything uses the schema. */
 export function isSchemaInUse(usage: SchemaUsage): boolean {
-  return usage.fields.length > 0 || usage.contents.count > 0;
+  return usage.fields.length > 0 || usage.contents.count > 0 || usage.blocks.count > 0;
 }
 
 const SCHEMA_FIELD_RANGES = [

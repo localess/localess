@@ -1,6 +1,15 @@
-import { isSchemaInUse, type SchemaField, SchemaFieldKind, type SchemaType, schemaTypeNameClash, type SchemaUsage } from '@localess/shared';
+import {
+  holdsBlockOf,
+  isSchemaInUse,
+  type SchemaField,
+  SchemaFieldKind,
+  SchemaType,
+  schemaTypeNameClash,
+  type SchemaUsage,
+  type SchemaUsageDocuments,
+} from '@localess/shared';
 import { ConflictException, Inject, Injectable } from '@nestjs/common';
-import { and, asc, eq, ne, sql } from 'drizzle-orm';
+import { and, asc, eq, gt, ne, sql } from 'drizzle-orm';
 
 import { DATABASE, type Database } from '../../../infra/database/database.module.js';
 import { newUuid } from '../../../infra/database/id.js';
@@ -10,6 +19,7 @@ import { EventService } from '../../../infra/events/event.service.js';
 import type { SchemaEntity, SchemaInsertEntity } from '../../../shared/entities/schema.entity.js';
 import { folderPaths, withPaths } from '../../../shared/queries/content-tree.query.js';
 import { applySchemaPushPlan, lockSchemaNames, lockSchemaReferences } from '../../../shared/queries/schema.query.js';
+import { schemasByName } from '../../../shared/transformers/schema.transformer.js';
 import { fieldRefersTo, newNameErrors, type SchemaPushPlan, typeNameClashMessage } from '../../../shared/utils/schema.utils.js';
 import { inUseMessage, lostMessage } from '../utils/schema-conflicts.js';
 
@@ -18,6 +28,11 @@ export type SchemaColumns = Pick<
   'type' | 'displayName' | 'description' | 'labels' | 'previewField' | 'fields' | 'values'
 >;
 export type NewSchema = { name: string } & SchemaColumns;
+
+/** Documents read at a time when looking for blocks: their whole data is loaded. */
+const BLOCK_SCAN_PAGE = 100;
+
+type PlacedDocument = { name: string; parentId: string | null; slug: string };
 
 type Change = { id: string; op: 'created' | 'updated' | 'deleted' };
 
@@ -70,7 +85,8 @@ export class SchemaRepository {
 
   /**
    * What uses schema `name`: the fields of the other schemas that refer to it (a schema referring to itself goes with
-   * it), and the contents whose document schema it is: how many, and the first five by full slug (byte order).
+   * it), the documents created with it, and those whose draft holds blocks of it: how many, and the first five by full
+   * slug (byte order).
    */
   async findUsage(spaceId: string, name: string, tx?: Transaction): Promise<SchemaUsage> {
     const executor = tx ?? this.db;
@@ -83,24 +99,59 @@ export class SchemaRepository {
       ),
       orderBy: [asc(sql`${schemas.name} collate "C"`)],
     });
-    const byContents = and(eq(contents.spaceId, spaceId), eq(contents.schema, name));
-    const total = await executor.$count(contents, byContents);
-    // Paths are computed (content-tree.query.ts): the first five by path in byte order, as `collate "C"` sorted them.
-    const first = total
-      ? withPaths(
-          await executor.query.contents.findMany({ columns: { name: true, parentId: true, slug: true }, where: byContents }),
-          await folderPaths(executor, spaceId),
-        )
-          .sort((a, b) => (a.fullSlug < b.fullSlug ? -1 : a.fullSlug > b.fullSlug ? 1 : 0))
-          .slice(0, 5)
-          .map(it => ({ name: it.name, fullSlug: it.fullSlug }))
-      : [];
+    const documents = await executor.query.contents.findMany({
+      columns: { name: true, parentId: true, slug: true },
+      where: and(eq(contents.spaceId, spaceId), eq(contents.schema, name)),
+    });
     return {
       fields: referring.flatMap(row =>
         (row.fields ?? []).filter(field => fieldRefersTo(field, name)).map(field => ({ schema: row.name, field: field.name })),
       ),
-      contents: { count: total, first },
+      contents: await this.usageDocuments(executor, spaceId, documents),
+      blocks: await this.usageDocuments(executor, spaceId, await this.findBlockHolders(executor, spaceId, name)),
     };
+  }
+
+  /**
+   * The documents whose draft holds a block of the NODE `name` where the editor shows it (`holdsBlockOf`). The database
+   * picks those with the name as a `_schema` (or the legacy `schema`) at any depth; their data is then walked, a page of
+   * documents at a time. Published snapshots don't count: the next publish builds them from the draft.
+   */
+  private async findBlockHolders(executor: Database | Transaction, spaceId: string, name: string): Promise<PlacedDocument[]> {
+    const byName = schemasByName(await executor.query.schemas.findMany({ where: eq(schemas.spaceId, spaceId) }));
+    if (byName.get(name)?.type !== SchemaType.NODE) return [];
+    const holders: PlacedDocument[] = [];
+    let after: string | undefined;
+    for (;;) {
+      const page = await executor.query.contents.findMany({
+        columns: { id: true, name: true, parentId: true, slug: true, data: true },
+        where: and(
+          eq(contents.spaceId, spaceId),
+          eq(contents.kind, 'document'),
+          after ? gt(contents.id, after) : undefined,
+          sql`jsonb_path_exists(${contents.data}, 'lax $.** ? (@._schema == $name || @.schema == $name)', jsonb_build_object('name', ${name}::text))`,
+        ),
+        orderBy: [asc(contents.id)],
+        limit: BLOCK_SCAN_PAGE,
+      });
+      for (const { data, ...document } of page) if (data && holdsBlockOf(data, name, byName)) holders.push(document);
+      if (page.length < BLOCK_SCAN_PAGE) return holders;
+      after = page.at(-1)?.id;
+    }
+  }
+
+  /** Paths are computed (content-tree.query.ts): the first five by path in byte order, as `collate "C"` sorted them. */
+  private async usageDocuments(
+    executor: Database | Transaction,
+    spaceId: string,
+    documents: PlacedDocument[],
+  ): Promise<SchemaUsageDocuments> {
+    if (!documents.length) return { count: 0, first: [] };
+    const first = withPaths(documents, await folderPaths(executor, spaceId))
+      .sort((a, b) => (a.fullSlug < b.fullSlug ? -1 : a.fullSlug > b.fullSlug ? 1 : 0))
+      .slice(0, 5)
+      .map(it => ({ name: it.name, fullSlug: it.fullSlug }));
+    return { count: documents.length, first };
   }
 
   /** Answers the new schema's id; 409 when the name, or its type name, is taken. */

@@ -24,7 +24,7 @@ describe('SchemasComponent', () => {
   function setup(schemas: Schema[] = []) {
     const create = vi.fn().mockReturnValue(of(undefined));
     const rename = vi.fn().mockReturnValue(of(undefined));
-    const findUsage = vi.fn().mockReturnValue(of({ fields: [], contents: { count: 0, first: [] } }));
+    const findUsage = vi.fn().mockReturnValue(of({ fields: [], contents: { count: 0, first: [] }, blocks: { count: 0, first: [] } }));
     const deleteSchema = vi.fn().mockReturnValue(of(undefined));
     const navigate = vi.fn();
     const success = vi.fn();
@@ -130,7 +130,7 @@ describe('SchemasComponent', () => {
 
   it('openEditIdDialog() passes what uses the schema to the dialog, and opens it without when that fails', () => {
     const { component, open, findUsage } = setup();
-    const inUse = { fields: [{ schema: 'page', field: 'items' }], contents: { count: 0, first: [] } };
+    const inUse = { fields: [{ schema: 'page', field: 'items' }], contents: { count: 0, first: [] }, blocks: { count: 0, first: [] } };
     findUsage.mockReturnValue(of(inUse));
     open.mockReturnValue({ closed$: of(undefined) });
 
@@ -157,7 +157,9 @@ describe('SchemasComponent', () => {
 
   it('openDeleteDialog() lists what uses the schema and offers no delete while it is in use', () => {
     const { component, open, findUsage, deleteSchema } = setup();
-    findUsage.mockReturnValue(of({ fields: [], contents: { count: 1, first: [{ name: 'Home', fullSlug: 'home' }] } }));
+    findUsage.mockReturnValue(
+      of({ fields: [], contents: { count: 1, first: [{ name: 'Home', fullSlug: 'home' }] }, blocks: { count: 0, first: [] } }),
+    );
     open.mockReturnValue({ closed$: of(undefined) });
 
     component.openDeleteDialog(fakeEvent(), schema({ id: 's1', name: 'page' }));
@@ -165,6 +167,21 @@ describe('SchemasComponent', () => {
     expect(open.mock.calls[0][1].context).toMatchObject({
       title: 'Delete Schema',
       content: "Schema 'page' can not be deleted while it is in use.\nUsed by 1 content:\n• Home (home)",
+      confirmable: false,
+    });
+    expect(deleteSchema).not.toHaveBeenCalled();
+  });
+
+  it('openDeleteDialog() offers no delete while documents hold blocks of the schema', () => {
+    const { component, open, findUsage, deleteSchema } = setup();
+    const blocks = { count: 1, first: [{ name: 'Home', fullSlug: 'home' }] };
+    findUsage.mockReturnValue(of({ fields: [], contents: { count: 0, first: [] }, blocks }));
+    open.mockReturnValue({ closed$: of(undefined) });
+
+    component.openDeleteDialog(fakeEvent(), schema({ id: 's1', name: 'banner' }));
+
+    expect(open.mock.calls[0][1].context).toMatchObject({
+      content: "Schema 'banner' can not be deleted while it is in use.\nBlocks in 1 document:\n• Home (home)",
       confirmable: false,
     });
     expect(deleteSchema).not.toHaveBeenCalled();

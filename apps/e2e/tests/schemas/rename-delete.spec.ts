@@ -1,6 +1,8 @@
+import { ContentsPage } from '../pages/contents.page';
 import { cancel, closeDialog, dialog, rowMenu } from '../pages/dialogs';
 import { SchemasPage } from '../pages/schemas.page';
 import { CSRF } from '../support/app-api';
+import { contentById } from '../support/contents';
 import { expect, test, uniqueId } from '../support/fixtures';
 import { schemaNamed, schemasOf } from '../support/schemas';
 
@@ -96,6 +98,67 @@ test.describe('Schemas → edit ID and delete', () => {
     await expect(form.getByRole('button', { name: 'Save' })).toBeDisabled();
     await form.getByRole('button', { name: 'Cancel' }).click();
     expect(await schemaNamed(api, space.id, name)).toBeDefined();
+  });
+
+  test('a schema no field allows any more, whose blocks a document holds: neither, until they are removed', async ({
+    page,
+    api,
+    space,
+    request,
+  }) => {
+    const name = uniqueId('Banner');
+    const banner = await api.createSchema(space.id, { name, type: 'node', displayName: 'Banner' });
+    const body = (schemas: string[]) => [{ name: 'body', kind: 'schemas', displayName: 'Body', schemas }];
+    const root = await api.createSchema(space.id, { name: uniqueId('Page'), type: 'root', fields: body([name]) });
+    const home = await api.createDocument(space.id, { name: 'Home', slug: 'home', schema: root.name });
+    await api.saveDocumentData(space.id, home, { body: [{ _id: uniqueId('b-'), _schema: name }] });
+    await api.send('put', `/api/app/spaces/${space.id}/schemas/${root.id}`, { fields: body([]) });
+    const schemas = new SchemasPage(page);
+    const contents = new ContentsPage(page);
+
+    // Delete: a dialog naming the document, and only Close.
+    await schemas.goto(space.id);
+    await rowMenu(page, schemas.row(name), 'Delete');
+    const info = await dialog(page, 'Delete Schema');
+    await expect(info).toContainText(`Schema '${name}' can not be deleted while it is in use.`);
+    await expect(info).toContainText('Blocks in 1 document:');
+    await expect(info).toContainText('Home (home)');
+    await expect(info.getByRole('button', { name: 'OK' })).toHaveCount(0);
+    await closeDialog(info);
+    await expect(info).toBeHidden();
+
+    // Edit ID: the same document, and Save disabled.
+    const form = await schemas.openEditId(name, uniqueId('Renamed'));
+    await expect(form).toContainText('Blocks in 1 document:');
+    await expect(form).toContainText('Home (home)');
+    await expect(form.getByRole('button', { name: 'Save' })).toBeDisabled();
+    await form.getByRole('button', { name: 'Cancel' }).click();
+
+    // The server refuses too, and nothing changed.
+    const url = `/api/app/spaces/${space.id}/schemas/${banner.id}`;
+    const del = await request.delete(url, { headers: CSRF });
+    expect(del.status()).toBe(409);
+    expect(await del.text()).toContain('blocks in 1 document: Home (home)');
+    const rename = await request.put(`${url}/name`, { headers: CSRF, data: { name: uniqueId('Renamed') } });
+    expect(rename.status()).toBe(409);
+    expect(await schemaNamed(api, space.id, name)).toMatchObject({ id: banner.id });
+
+    // Action: remove the block in the editor, then delete the schema.
+    await contents.gotoDocument(space.id, home.id);
+    const rows = contents.blocks(contents.blockField('Body'));
+    await expect(rows).toHaveCount(1);
+    await rows.first().getByRole('button', { name: 'Delete', exact: true }).click();
+    await contents.save();
+    expect((await contentById(api, space.id, home.id)).data?.['body'] ?? []).toEqual([]);
+    await schemas.goto(space.id);
+    await schemas.delete(name);
+
+    // Post-check
+    await expect(schemas.row(name)).toHaveCount(0);
+    await page.reload();
+    await expect(schemas.row(root.name)).toBeVisible();
+    await expect(schemas.row(name)).toHaveCount(0);
+    expect(await schemaNamed(api, space.id, name)).toBeUndefined();
   });
 
   test('deletes an unused schema; cancelling keeps it @smoke', async ({ page, api, space }) => {

@@ -6,6 +6,7 @@ describe('describeSchemaUsage', () => {
   const usage = (fields: SchemaUsage['fields'], count: number, first: SchemaUsage['contents']['first'] = []): SchemaUsage => ({
     fields,
     contents: { count, first },
+    blocks: { count: 0, first: [] },
   });
 
   it('is undefined when nothing uses the schema', () => {
@@ -44,5 +45,14 @@ describe('describeSchemaUsage', () => {
 
   it('names one content in the singular', () => {
     expect(describeSchemaUsage(usage([], 1, [{ name: 'Home', fullSlug: 'home' }]))).toBe('Used by 1 content:\n• Home (home)');
+  });
+
+  it('lists the documents that hold its blocks, after the rest', () => {
+    const blocks = (count: number, first = [{ name: 'Home', fullSlug: 'home' }]) => ({ ...usage([], 0), blocks: { count, first } });
+
+    expect(describeSchemaUsage(blocks(1))).toBe('Blocks in 1 document:\n• Home (home)');
+    expect(describeSchemaUsage({ ...blocks(6), fields: [{ schema: 'page', field: 'items' }] })).toBe(
+      'Referenced by the fields:\n• page › items\nBlocks in 6 documents:\n• Home (home)\n• and 5 more',
+    );
   });
 });

@@ -176,10 +176,11 @@ test.describe('Contents → form: values that point to something deleted', () =>
       { _id: uniqueId('b-'), _schema: card.name },
       { _id: uniqueId('b-'), _schema: banner.name, title: 'Old banner' },
     ];
-    await api.saveDocumentData(space.id, doc, { body: blocks });
-    // The field lists Hero only; Banner, listed by no field now, can be deleted.
+    // The field lists Hero only; Banner, listed by no field now, is deleted. Its block is stored after that: while a
+    // document holds one the schema can't be deleted (schemas/rename-delete), but older data has such blocks.
     await api.send('put', `/api/app/spaces/${space.id}/schemas/${schema.id}`, { fields: body([hero.name]) });
     await api.delete(`/api/app/spaces/${space.id}/schemas/${banner.id}`);
+    await api.saveDocumentData(space.id, doc, { body: blocks });
     const contents = new ContentsPage(page);
     const rows = contents.blocks(contents.blockField('Body'));
 

@@ -102,7 +102,8 @@ Full schema-driven editor for a single `ContentDocument`. Loaded via `documentRe
   - a block whose schema was deleted: its row says "Block of a deleted schema 'banner'", and opening it shows
     `DeletedSchemaBlockComponent` instead of a form: every stored key with its value as text and a Copy button, the
     blocks it holds (openable), and Remove (`removeSelectedBlock()`). Only blocks come to this: a document's own root schema can't be deleted while a
-    document uses it (409, see [Schemas](schemas.md#schemascomponent)). Should a document name a schema its space doesn't have
+    document uses it (409, see [Schemas](schemas.md#schemascomponent)). Nor can a block's while a draft holds it where the
+    editor shows it: such blocks come from before 5.4.0, an import or the API. Should a document name a schema its space doesn't have
     (one imported from Firebase that way), the Contents list refuses to open it ("Content Schema can not be found.");
     by its URL it opens like such a block, without Remove;
   - an `option`/`options` value its enum no longer has (`listedOptionValue()`): "'green' was removed from Colors: the API

@@ -48,17 +48,32 @@ describe('EditIdDialogComponent', () => {
     const { component } = setup({
       name: 'card',
       reservedNames: [],
-      usage: { fields: [{ schema: 'page', field: 'items' }], contents: { count: 0, first: [] } },
+      usage: { fields: [{ schema: 'page', field: 'items' }], contents: { count: 0, first: [] }, blocks: { count: 0, first: [] } },
     });
 
     expect(component.inUse()).toBe('Referenced by the fields:\n• page › items');
     expect(component.canSave()).toBe(false);
   });
 
+  it('refuses to save while documents hold its blocks', () => {
+    const { component } = setup({
+      name: 'card',
+      reservedNames: [],
+      usage: { fields: [], contents: { count: 0, first: [] }, blocks: { count: 1, first: [{ name: 'Home', fullSlug: 'home' }] } },
+    });
+
+    expect(component.inUse()).toBe('Blocks in 1 document:\n• Home (home)');
+    expect(component.canSave()).toBe(false);
+  });
+
   it('saves when nothing uses the schema', () => {
-    expect(setup({ name: 'card', reservedNames: [], usage: { fields: [], contents: { count: 0, first: [] } } }).component.canSave()).toBe(
-      true,
-    );
+    expect(
+      setup({
+        name: 'card',
+        reservedNames: [],
+        usage: { fields: [], contents: { count: 0, first: [] }, blocks: { count: 0, first: [] } },
+      }).component.canSave(),
+    ).toBe(true);
   });
 
   it('saves when the usage could not be read: the server still checks', () => {

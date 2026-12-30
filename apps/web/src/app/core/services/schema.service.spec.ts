@@ -74,7 +74,8 @@ describe('SchemaService', () => {
   it('findUsage() reads what uses the schema by name', async () => {
     const service = setup();
     const usage = firstValueFrom(service.findUsage('space-1', 'uuid-1'));
-    const body = { fields: [{ schema: 'page', field: 'items' }], contents: { count: 1, first: [{ name: 'Home', fullSlug: 'home' }] } };
+    const home = { count: 1, first: [{ name: 'Home', fullSlug: 'home' }] };
+    const body = { fields: [{ schema: 'page', field: 'items' }], contents: { count: 0, first: [] }, blocks: home };
     http.expectOne('/api/app/spaces/space-1/schemas/uuid-1/usage').flush(body);
     expect(await usage).toEqual(body);
   });

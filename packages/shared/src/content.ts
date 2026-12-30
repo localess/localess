@@ -29,6 +29,36 @@ export function isListedBlock(field: SchemaField, value: unknown, schemas: Map<s
 }
 
 /**
+ * Whether `content` holds, at any depth, a block of schema `name` that the editor shows, and so lets remove: one in a
+ * `SCHEMA`/`SCHEMAS` field of its holder, listed by it or not (`isListedBlock`), or anywhere in a holder whose own schema
+ * was deleted. Not one left under a key the holder's schema has no block field for (a field deleted since): nobody
+ * sees it. `content` itself is no block. Without recursion: nothing limits how deep blocks nest.
+ */
+export function holdsBlockOf(content: ContentData, name: string, schemas: Map<string, Schema>): boolean {
+  const holders: ContentData[] = [content];
+  for (let holder = holders.pop(); holder; holder = holders.pop()) {
+    for (const value of blockValues(holder, schemas)) {
+      if (!isContentBlock(value)) continue;
+      if (contentSchemaId(value) === name) return true;
+      holders.push(value);
+    }
+  }
+  return false;
+}
+
+/** What may be a block among the values of `holder` the editor shows. */
+function blockValues(holder: ContentData, schemas: Map<string, Schema>): unknown[] {
+  const schema = schemas.get(contentSchemaId(holder));
+  if (!schema) return Object.values(holder).flat();
+  if (schema.type === SchemaType.ENUM) return [];
+  return (schema.fields ?? []).flatMap((field): unknown[] => {
+    const value: unknown = holder[field.name];
+    if (field.kind === SchemaFieldKind.SCHEMA) return [value];
+    return field.kind === SchemaFieldKind.SCHEMAS && Array.isArray(value) ? value : [];
+  });
+}
+
+/**
  * The values of the ENUM an `OPTION`/`OPTIONS` field takes its values from. `undefined` for any other field, and when
  * the space has no such ENUM: then nothing says which values are gone, and every value is kept.
  */
