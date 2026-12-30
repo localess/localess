@@ -43,6 +43,15 @@ describe('EditFileDialogComponent', () => {
     expect(component.form.value).toEqual({ name: 'photo', alt: 'A photo' });
   });
 
+  it('can be saved unchanged whatever name the file was uploaded with', () => {
+    for (const name of ['a', 'ab', ' logo ', 'x'.repeat(250)]) {
+      TestBed.resetTestingModule();
+      const { component } = setup({ asset: { name, type: 'image/png' } as AssetFile });
+
+      expect(component.form.valid, JSON.stringify(name)).toBe(true);
+    }
+  });
+
   it('accepts a name another asset of the folder has (duplicates are allowed)', () => {
     const asset = { name: 'photo', type: 'image/png' } as AssetFile;
     const { component } = setup({ asset });

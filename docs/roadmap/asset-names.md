@@ -1,25 +1,26 @@
-# Asset names: validation and duplicates (TODO)
+# Asset names: validation (done) and duplicates (TODO)
 
-> Status: to do, found by the e2e suite (`apps/e2e/tests/assets`). Related: [Assets](../features/spaces/assets.md) ·
-> [Content and asset trees](content-asset-tree.md) · [E2E test plan](../../apps/e2e/TEST-PLAN.md)
+> Status: N1 and N3 done (2026-12-30), N2 (a duplicate check) to do. Related:
+> [Assets](../features/spaces/assets.md) · [Content and asset trees](content-asset-tree.md) ·
+> [E2E test plan](../../apps/e2e/TEST-PLAN.md)
 
-The rules for an asset's name differ between upload, the dialogs and the server. Kept as they are for now; each item
-below says what happens today, where, and which e2e test pins it, so a fix updates that test too.
+Upload takes a file's name as it is, so a dialog must accept every name an upload gives; else Save stays disabled for a
+change to the alt text only.
 
 | | Upload (file picker, drop, paste, link), Move | Create Folder / Edit File / Edit Folder | Server (`zAssetName`, `asset.zod.ts`) |
 |---|---|---|---|
-| Length | any (from the file name) | 3–250 (`AssetValidator.NAME`); the Edit Folder input stops at 100 | 1–500 (`name`, trimmed) |
-| Spaces around | kept as uploaded | refused (`noSpaceAround`) | trimmed |
-| Name already in the folder | allowed, even the exact same name and extension | allowed since 2026-10-22 (N2); before: refused if **any** asset in the folder had it, file or folder, whatever the extension | allowed: "Names may repeat in a folder" (`schema.ts`, `assets_parent_idx`) |
+| Length | any (from the file name) | 1–250 (`AssetValidator.NAME`) | 1–500 (`name`, trimmed) |
+| Spaces around | kept as uploaded | accepted, removed by the server on Save; only spaces: refused | trimmed |
+| Name already in the folder | allowed, even the exact same name and extension | allowed since 2026-10-22 (N2) | allowed: "Names may repeat in a folder" (`schema.ts`, `assets_parent_idx`) |
 
-## N1. A file with a short name can't be edited without renaming it
+A name over 250 characters is still refused by the dialogs until it is shortened. File systems stop at 255 bytes, so an
+upload rarely brings one.
 
-`ab.png` uploads fine (name `ab`). Edit File checks the name with `AssetValidator.NAME` (at least 3 characters), so
-Save stays disabled until the file is renamed, even to change only its alt text.
+## N1. A file with a short name can be edited (done 2026-12-30)
 
-- Where: `apps/web/src/app/features/spaces/assets/edit-file-dialog/edit-file-dialog.component.ts` (`name` control).
-- Test: `assets/rename.spec.ts` › "roadmap check: a file with a short name can only be edited by renaming it".
-- Options: validate the name only when it changes (keep the uploaded name as is), or apply the same rule on upload.
+`ab.png` uploads fine (name `ab`). The dialogs asked for at least 3 characters and refused spaces around the name, so
+such a file could only be edited by renaming it. Now one character is enough, and spaces around are removed on Save.
+Test: `assets/rename.spec.ts` › "a file with a short name or spaces around it takes an alt text without a new name".
 
 ## N2. Duplicate names: allowed everywhere (upload, Move, the dialogs)
 
@@ -40,11 +41,7 @@ Save stays disabled until the file is renamed, even to change only its alt text.
   folders, enforced by the server (a unique index, 409) and mirrored in the dialogs and on upload (rename or refuse).
   Existing duplicates would need a migration or must stay allowed.
 
-## N3. Edit Folder limits the name to 100 characters
+## N3. Edit Folder takes 250 characters (done 2026-12-30)
 
-The Edit Folder input has `maxlength="100"`, while Create Folder and `AssetValidator.NAME` allow 250 (and Edit File
-250), so a folder created with a long name can't be saved unchanged in Edit Folder.
-
-- Where: `apps/web/src/app/features/spaces/assets/edit-folder-dialog/edit-folder-dialog.component.html`.
-- Test: `assets/rename.spec.ts` › "roadmap check: Edit Folder allows 100 characters, Create Folder 250".
-- Fix: `maxlength="250"`, the same as Create Folder.
+Its input stopped at 100, while Create Folder allows 250, so a folder with a long name couldn't be saved unchanged.
+Test: `assets/rename.spec.ts` › "a folder takes a name of up to 250 characters, and a long one can be edited".

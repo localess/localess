@@ -84,7 +84,7 @@ test.describe('Assets → create folder', () => {
     await expect(assets.rows).toHaveCount(4);
   });
 
-  test('refuses a name under 3 characters or with spaces around it; cancelling creates nothing', async ({ page, api, space }) => {
+  test('refuses an empty name or one of spaces only; cancelling creates nothing', async ({ page, api, space }) => {
     const assets = new AssetsPage(page);
     await assets.goto(space.id);
 
@@ -95,9 +95,8 @@ test.describe('Assets → create folder', () => {
 
     // Action → post-check, for each invalid name.
     for (const [invalid, message] of [
-      ['ab', 'Minimum length is 3.'],
-      [' Leading', 'No spaces at start and end.'],
-      ['Trailing ', 'No spaces at start and end.'],
+      ['', 'Field is required.'],
+      ['   ', 'Field is required.'],
     ]) {
       await name.fill(invalid);
       await test.step(JSON.stringify(invalid), () => expectRefused(form, name, message));
