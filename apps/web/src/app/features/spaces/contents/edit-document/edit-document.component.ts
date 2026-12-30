@@ -94,7 +94,7 @@ import { v4 } from 'uuid';
 
 import { ContentPreviewComponent } from '../content-preview/content-preview.component';
 import { EditDocumentSchemaComponent } from '../edit-document-schema/edit-document-schema.component';
-import { SchemaSelectChange } from '../edit-document-schema/edit-document-schema.model';
+import { SchemaFieldFocus, SchemaSelectChange } from '../edit-document-schema/edit-document-schema.model';
 import {
   BlockAction,
   blockActions,
@@ -234,7 +234,7 @@ export class EditDocumentComponent implements OnInit, DirtyFormGuardComponent {
   });
   hoverSchemaPath = signal<string[] | undefined>(undefined);
   hoverSchemaField = signal<string | undefined>(undefined);
-  clickSchemaField = signal<string | undefined>(undefined);
+  clickSchemaField = signal<SchemaFieldFocus | undefined>(undefined);
   schemaPath = linkedSignal<SchemaPathItem[]>(() => {
     if (this.formReady()) {
       return [
@@ -555,6 +555,8 @@ export class EditDocumentComponent implements OnInit, DirtyFormGuardComponent {
         data: this.documentData,
       },
     ];
+    // From scratch: a removed block is no longer part of the document.
+    this.documentIdsTree.clear();
     let node = nodeIterator.shift();
     while (node) {
       this.documentIdsTree.set(node.data._id, node.path);
@@ -580,6 +582,8 @@ export class EditDocumentComponent implements OnInit, DirtyFormGuardComponent {
       node = nodeIterator.shift();
     }
     this.documentBlockIds.set(new Set(this.documentIdsTree.keys()));
+    // The errors of a removed block went with it: there is nothing left to open.
+    this.contentErrors = this.contentErrors.filter(it => this.documentIdsTree.has(it.contentId));
   }
 
   captureKeyboard(event: KeyboardEvent): void {
@@ -593,6 +597,13 @@ export class EditDocumentComponent implements OnInit, DirtyFormGuardComponent {
   onPreviewConnected(): void {
     this.liveEdit.forget();
     this.sendCurrentContentToApp();
+  }
+
+  /** An item of the Errors list: its locale, its block, its field. */
+  onErrorSelect(error: ContentError): void {
+    const locale = this.availableLocales().find(it => it.id === error.locale);
+    if (locale) this.selectedLocale.set(locale);
+    this.onPreviewSchemaSelect({ id: error.contentId, schema: error.schema, field: error.fieldName });
   }
 
   onPreviewSchemaSelect(event: { id: string; schema: string; field?: string }): void {
@@ -656,7 +667,7 @@ export class EditDocumentComponent implements OnInit, DirtyFormGuardComponent {
       }
     }
     // After the walk, so a field of the document itself (no block in between) is focused too.
-    this.clickSchemaField.set(field);
+    this.clickSchemaField.set(field ? { id, field } : undefined);
   }
 
   onPreviewSchemaHover(event: { id: string; field?: string }): void {

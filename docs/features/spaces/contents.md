@@ -119,6 +119,11 @@ Full schema-driven editor for a single `ContentDocument`. Loaded via `documentRe
   values blocks the save, like an empty one. A list with something else left, and an optional field, do not. The blocks of a
   deleted or unlisted schema are not validated. A save that keeps stale values says so instead of the success toast:
   "Saved in draft. N values point to deleted content …" (`findStaleValues()`, every locale, listed blocks only).
+- A refused Save lists its errors under **Errors**. An item opens its field (`onErrorSelect()`): the error's locale, then its
+  block (`onPreviewSchemaSelect()`, as a click on the page does), then the field, scrolled into view and focused
+  (`clickSchemaField`, answered once by `EditDocumentSchemaComponent`): a rich text's or Markdown's text, else the first
+  input, else the first button (Add Asset, the select). The errors of a removed block leave the list; the others stay until
+  the next Save.
 - A `link`, `reference` or `asset` picker nobody filled is no value (`isEmptyPointer()`): the form used to write its group's
   object (`{ "kind": null, "uri": null }`) whenever another field changed. The editor deletes the key instead, and
   `extractContent()` leaves out such objects already stored (a translation falls back to the default locale's value).

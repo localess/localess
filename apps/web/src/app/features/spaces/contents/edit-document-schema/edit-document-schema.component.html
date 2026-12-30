@@ -10,7 +10,7 @@
         : ''
     ">
     @for (field of rootSchema()!.fields; track field.name) {
-      <div (mouseenter)="onFieldHover(field.name)" (mouseleave)="onSchemaLeave()">
+      <div [attr.data-schema-field]="field.name" (mouseenter)="onFieldHover(field.name)" (mouseleave)="onSchemaLeave()">
         @switch (field.kind) {
           <!--TEXT-->
           @case ('text') {
