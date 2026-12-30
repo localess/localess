@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { extractContent, holdsBlockOf, isEmptyPointer, listedOptionValue } from './content.js';
+import { extractContent, holdsBlockOf, isEmptyPointer, isEmptyRichText, listedOptionValue } from './content.js';
 import type { ContentData } from './models/content.model.js';
 import { type Schema, type SchemaField, SchemaFieldKind, SchemaType } from './models/schema.model.js';
 
@@ -225,5 +225,21 @@ describe('links, references and assets that point nowhere', () => {
     } as unknown as ContentData;
 
     expect(extractContent(content, pointerSchemas, 'de')).toEqual({ _id: 'p', _schema: 'page', link, ref: undefined, asset: undefined });
+  });
+});
+
+describe('isEmptyRichText', () => {
+  const doc = (...content: unknown[]) => ({ type: 'doc', content });
+
+  it('takes a document of empty paragraphs as empty, and one with text or an image as content', () => {
+    for (const value of [undefined, null, '', { type: 'doc' }, doc(), doc({ type: 'paragraph' }, { type: 'paragraph', content: [] })])
+      expect(isEmptyRichText(value)).toBe(true);
+    expect(isEmptyRichText(doc({ type: 'paragraph', content: [{ type: 'text', text: 'Hi' }] }))).toBe(false);
+    expect(isEmptyRichText(doc({ type: 'image', attrs: { src: 'a.png' } }))).toBe(false);
+  });
+
+  it('takes a value from before the field was rich text as content', () => {
+    for (const value of ['Hi', 0, false, { kind: 'LINK', uri: 'a' }, [{ kind: 'ASSET', uri: 'a' }]])
+      expect(isEmptyRichText(value)).toBe(false);
   });
 });

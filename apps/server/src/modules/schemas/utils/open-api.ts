@@ -1,4 +1,13 @@
-import { isFieldRequired, Schema, SchemaField, SchemaFieldKind, SchemaType, schemaTypeName } from '@localess/shared';
+import {
+  type Deprecatable,
+  isFieldRequired,
+  Schema,
+  type SchemaEnumValue,
+  SchemaField,
+  SchemaFieldKind,
+  SchemaType,
+  schemaTypeName,
+} from '@localess/shared';
 import { OpenAPIObject, ReferenceObject, SchemaObject } from 'openapi3-ts/oas30';
 
 import { SERVER_VERSION } from '../../../infra/build-info.js';
@@ -537,7 +546,7 @@ export function generateOpenApi(schemasById: Map<string, Schema>): OpenAPIObject
   };
 
   for (const [id, item] of schemasById.entries()) {
-    const [name, schema] = schemaToOpenApiSchemaDefinition(id, item, nameOf);
+    const [name, schema] = schemaToOpenApiSchemaDefinition(id, item, nameOf, schemasById);
     schemasDefinition[name] = schema;
   }
 
@@ -1242,12 +1251,14 @@ function oneOfSchemas(schemas: string[], nameOf: ComponentNameOf): Pick<SchemaOb
  * @param {string} id the schema's name
  * @param {Schema} schema the schema
  * @param {ComponentNameOf} nameOf the component of any schema of the space
+ * @param {Map<string, Schema>} schemas all schemas of the space, by name
  * @return {[string, SchemaObject | ReferenceObject]} the name and the definition
  */
 export function schemaToOpenApiSchemaDefinition(
   id: string,
   schema: Schema,
   nameOf: ComponentNameOf = schemaTypeName,
+  schemas: ReadonlyMap<string, Schema> = new Map(),
 ): [string, SchemaObject | ReferenceObject] {
   const pascalName = nameOf(id);
   if (schema.type === SchemaType.ENUM) {
@@ -1256,13 +1267,14 @@ export function schemaToOpenApiSchemaDefinition(
       {
         type: 'string',
         enum: schema.values?.map(it => it.value),
-        description: schema.description,
+        ...(schema.deprecated && { deprecated: true }),
+        description: described(schema.description, deprecationOf(schema), ...deprecatedValues(schema.values ?? [])),
       },
     ];
   }
   if (schema.type === SchemaType.NODE || schema.type === SchemaType.ROOT) {
     const required = ['_id', '_schema'];
-    schema.fields?.filter(isFieldRequired).forEach(it => required.push(it.name));
+    schema.fields?.filter(it => isFieldRequired(it, schemas)).forEach(it => required.push(it.name));
     const schemasDefinition: Record<string, SchemaObject | ReferenceObject> = {
       _id: {
         type: 'string',
@@ -1284,7 +1296,8 @@ export function schemaToOpenApiSchemaDefinition(
       pascalName,
       {
         type: 'object',
-        description: schema.description,
+        ...(schema.deprecated && { deprecated: true }),
+        description: described(schema.description, deprecationOf(schema)),
         required: required,
         properties: schemasDefinition,
       },
@@ -1298,13 +1311,24 @@ export function schemaToOpenApiSchemaDefinition(
   ];
 }
 
+/** Paragraphs of a description, `undefined` without any. */
+const described = (...paragraphs: (string | undefined)[]): string | undefined => paragraphs.filter(Boolean).join('\n\n') || undefined;
+
+const deprecationOf = (it: Deprecatable): string | undefined =>
+  it.deprecated && it.deprecatedDescription ? `Deprecated: ${it.deprecatedDescription}` : undefined;
+
+/** OpenAPI has no mark for one value of an `enum`: the description says which ones are deprecated. */
+const deprecatedValues = (values: SchemaEnumValue[]): string[] =>
+  values
+    .filter(it => it.deprecated)
+    .map(it => `Deprecated value \`${it.value}\`${it.deprecatedDescription ? `: ${it.deprecatedDescription}` : ''}`);
+
 /**
  * A field's definition marked `deprecated`, its message after the description. A `$ref` moves into `allOf`: OpenAPI 3.0
  * ignores everything next to one.
  */
 function deprecatedDefinition(definition: SchemaObject | ReferenceObject, field: SchemaField): SchemaObject {
-  const message = field.deprecatedDescription && `Deprecated: ${field.deprecatedDescription}`;
-  const description = [field.description, message].filter(Boolean).join('\n\n') || undefined;
+  const description = described(field.description, deprecationOf(field));
   if ('$ref' in definition) return { deprecated: true, description, allOf: [{ $ref: definition.$ref }] };
   return { ...definition, deprecated: true, description };
 }

@@ -97,14 +97,37 @@ describe('app API: what new fields of a schema take off the website', () => {
       { reason: 'field-removed', field: 'title', documents: home },
       { reason: 'schema-unlisted', field: 'body', schema: 'banner', documents: home },
     ]);
-    expect((await admin.put(`${base}/${ids['page']}`, { fields })).statusCode).toBe(200);
+    expect((await admin.put(`${base}/${ids['page']}`, { fields, acceptedLosses: await losses('page', fields) })).statusCode).toBe(200);
     expect(await published()).toEqual({ title: undefined, body: ['card'] });
     // Undone, it is all back: the draft kept it.
     await admin.put(`${base}/${ids['page']}`, { fields: [title, body(['card', 'banner'])] });
     expect(await published()).toEqual({ title: 'Hello', body: ['banner', 'card'] });
   });
 
-  it('answers none for the same fields, more of them, or an enum', async () => {
+  it('refuses a save whose losses were not accepted: none, or fewer than there are by now', async () => {
+    await addDocument('home', { title: 'Hello' });
+    const save = (acceptedLosses?: object[]) => admin.put(`${base}/${ids['page']}`, { fields: [], acceptedLosses });
+    const accepted = await losses('page');
+
+    const refused = await save();
+    expect(refused.json()).toMatchObject({
+      statusCode: 409,
+      message:
+        "Documents would lose content nobody was asked about. Schema 'page': field 'title' goes, with content in 1 document: HOME (home)",
+    });
+    // A colleague adds a block meanwhile.
+    await addDocument('news', { body: [banner()] });
+    expect((await save(accepted)).json().message).toBe(
+      "Documents would lose content nobody was asked about. Schema 'page': field 'body' goes, with content in 1 document: NEWS (news)",
+    );
+    expect((await admin.get(`${base}/${ids['page']}`)).json().fields).toHaveLength(2);
+
+    // More documents with a loss that was accepted don't matter.
+    await addDocument('about', { title: 'About' });
+    expect((await save(await losses('page'))).statusCode).toBe(200);
+  });
+
+  it('answers none for the same fields or more of them, nor for the fields of an enum', async () => {
     await addDocument('home', { title: 'Hello', body: [banner()] });
 
     expect(await losses('page', [body(['banner', 'card']), title])).toEqual([]);
@@ -151,6 +174,7 @@ describe('app API: what new fields of a schema take off the website', () => {
     const url = `${base}/${ids['page']}/losses`;
     expect((await admin.post(url, { fields: [{ name: 'x', kind: 'nothing' }] })).statusCode).toBe(400);
     expect((await admin.post(url, { fields: [], displayName: 'Page' })).statusCode).toBe(400);
+    expect((await admin.post(url, { values: [{ name: 'Red' }] })).statusCode).toBe(400);
   });
 
   it('is for those who may change schemas', async () => {

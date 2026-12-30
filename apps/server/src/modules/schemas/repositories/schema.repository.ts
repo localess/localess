@@ -1,17 +1,21 @@
 import {
+  collectDeprecations,
+  collectLosses,
   type ContentData,
   holdsBlockOf,
   isSchemaInUse,
-  lossesIn,
   type Schema,
+  type SchemaChangeLoss,
+  type SchemaDeprecation,
   type SchemaField,
   SchemaFieldKind,
-  type SchemaFieldLoss,
-  type SchemaLoss,
+  type SchemaPushLosses,
+  schemasLosing,
   SchemaType,
   schemaTypeNameClash,
   type SchemaUsage,
   type SchemaUsageDocuments,
+  unacceptedLosses,
 } from '@localess/shared';
 import { ConflictException, Inject, Injectable } from '@nestjs/common';
 import { and, asc, eq, gt, ne, sql } from 'drizzle-orm';
@@ -24,18 +28,26 @@ import { EventService } from '../../../infra/events/event.service.js';
 import type { SchemaEntity, SchemaInsertEntity } from '../../../shared/entities/schema.entity.js';
 import { folderPaths, withPaths } from '../../../shared/queries/content-tree.query.js';
 import { applySchemaPushPlan, lockSchemaNames, lockSchemaReferences } from '../../../shared/queries/schema.query.js';
-import { schemasByName } from '../../../shared/transformers/schema.transformer.js';
+import { schemasByName, toSchema } from '../../../shared/transformers/schema.transformer.js';
 import { fieldRefersTo, newNameErrors, type SchemaPushPlan, typeNameClashMessage } from '../../../shared/utils/schema.utils.js';
-import { inUseMessage, lostMessage } from '../utils/schema-conflicts.js';
+import { inUseMessage, lossMessages, lostMessage } from '../utils/schema-conflicts.js';
 
 export type SchemaColumns = Pick<
   SchemaInsertEntity,
-  'type' | 'displayName' | 'description' | 'labels' | 'previewField' | 'fields' | 'values'
+  'type' | 'displayName' | 'description' | 'labels' | 'previewField' | 'fields' | 'values' | 'deprecated' | 'deprecatedDescription'
 >;
 export type NewSchema = { name: string } & SchemaColumns;
 
 /** Documents read at a time when their data is walked: all of it is loaded. */
 const DOCUMENT_PAGE = 100;
+
+/** What a write may take off the website (`acceptedLosses` of its request), and the locales the space serves content in. */
+export interface LossRules<T> {
+  accepted: T[];
+  locales: string[];
+}
+/** What a push may lose of one schema (its name as `id`). */
+export type AcceptedLosses = { id: string; losses: SchemaChangeLoss[] };
 
 type PlacedDocument = { name: string; parentId: string | null; slug: string };
 
@@ -120,7 +132,7 @@ export class SchemaRepository {
     const byName = await this.findAllByName(executor, spaceId);
     const holders: PlacedDocument[] = [];
     if (byName.get(name)?.type === SchemaType.NODE) {
-      for await (const { data, ...document } of this.documentsNaming(executor, spaceId, name)) {
+      for await (const { data, ...document } of this.documentsNaming(executor, spaceId, [name])) {
         if (holdsBlockOf(data, name, byName)) holders.push(document);
       }
     }
@@ -134,15 +146,34 @@ export class SchemaRepository {
     };
   }
 
-  /** Which of `losses` (`fieldLosses` of schema `name`) take something out of the space's drafts, and of which documents. */
-  async findLosses(spaceId: string, name: string, losses: SchemaFieldLoss[]): Promise<SchemaLoss[]> {
+  /**
+   * What the space's drafts serve in `locales` (the space's) that they no longer do once `changed` are written, all at
+   * once, and out of which documents: by schema, in byte order of the name, each one's losses in the order of its fields
+   * or values. `changed`: the schemas as they will be, stored ones and new ones; only name, type, fields and values
+   * count.
+   */
+  async findLosses(spaceId: string, changed: Schema[], locales: string[], tx?: Transaction): Promise<SchemaPushLosses[]> {
+    const executor = tx ?? this.db;
+    const before = await this.findAllByName(executor, spaceId);
+    const after = new Map([...before, ...changed.map(it => [it.name, it] as const)]);
+    const names = schemasLosing(before, after);
+    if (!names.length) return [];
+    const losses = collectLosses<PlacedDocument>(before, after, locales);
+    for await (const { data, ...document } of this.documentsNaming(executor, spaceId, names)) losses.add(document, data);
+    const folders = await folderPaths(executor, spaceId);
+    return losses.result(documents => usageDocuments(documents, folders));
+  }
+
+  /** What still uses the deprecated schemas, fields and values, by the schema they are of, in byte order of its name. */
+  async findDeprecations(spaceId: string, locales: string[]): Promise<SchemaDeprecation[]> {
     const byName = await this.findAllByName(this.db, spaceId);
-    const documents = new Map(losses.map(it => [it, [] as PlacedDocument[]]));
-    for await (const { data, ...document } of this.documentsNaming(this.db, spaceId, name)) {
-      for (const loss of lossesIn(data, name, losses, byName)) documents.get(loss)?.push(document);
-    }
-    const folders = await folderPaths(this.db, spaceId);
-    return [...documents].filter(([, held]) => held.length).map(([loss, held]) => ({ ...loss, documents: usageDocuments(held, folders) }));
+    const deprecations = collectDeprecations(byName, locales);
+    if (deprecations.names.length)
+      for await (const { data } of this.documentsNaming(this.db, spaceId, deprecations.names)) deprecations.add(data);
+    const roots = [...byName.values()].filter(it => it.type === SchemaType.ROOT && it.deprecated).map(it => it.name);
+    const documents = new Map<string, number>();
+    for (const it of roots) documents.set(it, await this.db.$count(contents, and(eq(contents.spaceId, spaceId), eq(contents.schema, it))));
+    return deprecations.result(documents);
   }
 
   private async findAllByName(executor: Database | Transaction, spaceId: string): Promise<Map<string, Schema>> {
@@ -150,14 +181,14 @@ export class SchemaRepository {
   }
 
   /**
-   * The documents whose draft names schema `name` as a `_schema` (or the legacy `schema`) at any depth, the document's own
+   * The documents whose draft names one of the schemas `names` as a `_schema` (or the legacy `schema`) at any depth, the document's own
    * included, with their data: for the caller to walk, since the name alone does not say where it is. Read a page at a
    * time. Published snapshots don't matter: the next publish builds them from the draft.
    */
   private async *documentsNaming(
     executor: Database | Transaction,
     spaceId: string,
-    name: string,
+    names: string[],
   ): AsyncGenerator<PlacedDocument & { data: ContentData }> {
     let after: string | undefined;
     for (;;) {
@@ -167,7 +198,7 @@ export class SchemaRepository {
           eq(contents.spaceId, spaceId),
           eq(contents.kind, 'document'),
           after ? gt(contents.id, after) : undefined,
-          sql`jsonb_path_exists(${contents.data}, 'lax $.** ? (@._schema == $name || @.schema == $name)', jsonb_build_object('name', ${name}::text))`,
+          sql`jsonb_path_exists(${contents.data}, 'lax $.** ? (@._schema == $names[*] || @.schema == $names[*])', ${JSON.stringify({ names })}::jsonb)`,
         ),
         orderBy: [asc(contents.id)],
         limit: DOCUMENT_PAGE,
@@ -191,14 +222,27 @@ export class SchemaRepository {
 
   /**
    * The schemas its fields refer to are locked until the commit, so they can not go meanwhile; one already gone since
-   * the service checked is a 409 (nothing written). A schema deleted meanwhile: nothing written, no event.
+   * the service checked is a 409 (nothing written). So is a loss of content that was not accepted (`findLosses`): the
+   * documents, or the stored schema, changed since the editor asked. A schema deleted meanwhile: nothing written, no
+   * event.
    */
-  update(spaceId: string, id: string, values: Omit<SchemaColumns, 'type'>, tx?: Transaction): Promise<void> {
+  update(
+    spaceId: string,
+    id: string,
+    values: Omit<SchemaColumns, 'type'>,
+    rules: LossRules<SchemaChangeLoss>,
+    tx?: Transaction,
+  ): Promise<void> {
     return this.write(spaceId, tx, async t => {
       const current = await this.lock(t, spaceId, id);
       if (!current) return [];
       const lost = await lockSchemaReferences(t, spaceId, [{ name: current.name, fields: values.fields }]);
       if (lost.length) throw new ConflictException(lostMessage(lost));
+      const changed = toSchema({ ...current, ...values });
+      const accepted = [{ id: current.name, losses: rules.accepted }];
+      const refused = unacceptedLosses(await this.findLosses(spaceId, [changed], rules.locales, t), accepted);
+      if (refused.length)
+        throw new ConflictException(`Documents would lose content nobody was asked about. ${lossMessages(refused).join('. ')}`);
       await t.update(schemas).set(values).where(this.byId(spaceId, id));
       return [{ id, op: 'updated' }];
     });
@@ -240,33 +284,37 @@ export class SchemaRepository {
    * Writes a push plan (CLI schema push) in one transaction, then publishes one `schemas` change event without an id
    * when it created or updated any (every open schema view refetches). Answers, writing nothing, why it no longer
    * holds: since it was planned a new name was taken, or a schema its fields refer to went (the others stay locked
-   * until the commit).
+   * until the commit); or, as `losses`, what it takes off the website that was not accepted.
    */
-  applyPushPlan(spaceId: string, plan: SchemaPushPlan, tx?: Transaction): Promise<string[]> {
+  applyPushPlan(
+    spaceId: string,
+    plan: SchemaPushPlan,
+    changed: Schema[],
+    rules: LossRules<AcceptedLosses>,
+    tx?: Transaction,
+  ): Promise<{ errors: string[]; losses: SchemaPushLosses[] }> {
     return transaction(this.db, tx, async t => {
       const taken = plan.creates.length ? newNameErrors(plan, await lockSchemaNames(t, spaceId)) : [];
-      if (taken.length) return taken;
+      if (taken.length) return { errors: taken, losses: [] };
       const written = [...plan.creates, ...plan.updates].map(it => ({ name: it.id, fields: 'fields' in it ? it.fields : undefined }));
       const lost = await lockSchemaReferences(t, spaceId, written);
-      if (lost.length) return [lostMessage(lost)];
+      if (lost.length) return { errors: [lostMessage(lost)], losses: [] };
+      const losses = unacceptedLosses(await this.findLosses(spaceId, changed, rules.locales, t), rules.accepted);
+      if (losses.length) return { errors: lossMessages(losses), losses };
       await applySchemaPushPlan(t, spaceId, plan);
       if (written.length) await this.eventService.publish({ spaceId, entity: 'schemas', op: 'updated' }, t);
-      return [];
+      return { errors: [], losses: [] };
     });
   }
 
   /** Locks schema `id` (`.for('update')`: the relational API has no lock); `undefined` when it is not there. */
-  private async lock(t: Transaction, spaceId: string, id: string): Promise<Pick<SchemaEntity, 'name' | 'fields'> | undefined> {
-    const [current] = await t
-      .select({ name: schemas.name, fields: schemas.fields })
-      .from(schemas)
-      .where(this.byId(spaceId, id))
-      .for('update');
+  private async lock(t: Transaction, spaceId: string, id: string): Promise<SchemaEntity | undefined> {
+    const [current] = await t.select().from(schemas).where(this.byId(spaceId, id)).for('update');
     return current;
   }
 
   /** Locks schema `id`; `undefined` when it is not there, 409 when anything uses it. */
-  private async lockUnused(t: Transaction, spaceId: string, id: string): Promise<Pick<SchemaEntity, 'name' | 'fields'> | undefined> {
+  private async lockUnused(t: Transaction, spaceId: string, id: string): Promise<SchemaEntity | undefined> {
     const current = await this.lock(t, spaceId, id);
     if (!current) return undefined;
     const usage = await this.findUsage(spaceId, current.name, t);

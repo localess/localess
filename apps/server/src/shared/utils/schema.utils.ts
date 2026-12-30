@@ -114,6 +114,8 @@ export function docSchemaToExport(id: string, schema: Schema): SchemaExport {
     if (schema.displayName) out.displayName = schema.displayName;
     if (schema.description) out.description = schema.description;
     if (schema.labels) out.labels = schema.labels;
+    if (schema.deprecated) out.deprecated = true;
+    if (schema.deprecatedDescription) out.deprecatedDescription = schema.deprecatedDescription;
     if (schema.values) out.values = schema.values;
     return out;
   }
@@ -121,6 +123,8 @@ export function docSchemaToExport(id: string, schema: Schema): SchemaExport {
   if (schema.displayName) out.displayName = schema.displayName;
   if (schema.description) out.description = schema.description;
   if (schema.labels) out.labels = schema.labels;
+  if (schema.deprecated) out.deprecated = true;
+  if (schema.deprecatedDescription) out.deprecatedDescription = schema.deprecatedDescription;
   if (schema.previewField) out.previewField = schema.previewField;
   if (schema.fields) out.fields = schema.fields;
   return out;
@@ -128,7 +132,7 @@ export function docSchemaToExport(id: string, schema: Schema): SchemaExport {
 
 /**
  * Returns true if any imported field differs from the existing Firestore schema document.
- * Compares type, displayName, description, and labels for all schema types.
+ * Compares type, displayName, description, labels, deprecated and its description for all schema types.
  * For ROOT/NODE schemas, also compares previewField and fields array (deep, key-order-insensitive).
  * For ENUM schemas, also compares the values array (deep, key-order-insensitive).
  * @param {Schema} existing - the current Firestore schema document
@@ -140,6 +144,8 @@ export function isSchemaChanged(existing: Schema, imported: SchemaExport): boole
   if ((existing.displayName ?? undefined) !== (imported.displayName ?? undefined)) return true;
   if ((existing.description ?? undefined) !== (imported.description ?? undefined)) return true;
   if (!isLabelsEqual(existing.labels, imported.labels)) return true;
+  if ((existing.deprecated ?? false) !== (imported.deprecated ?? false)) return true;
+  if ((existing.deprecatedDescription || undefined) !== (imported.deprecatedDescription || undefined)) return true;
   if (
     (existing.type === SchemaType.ROOT || existing.type === SchemaType.NODE) &&
     (imported.type === SchemaType.ROOT || imported.type === SchemaType.NODE)

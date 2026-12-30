@@ -4,7 +4,12 @@
       <ng-icon hlm size="sm" name="lucideArrowLeft" />
     </button>
     <div>
-      <div class="line-clamp-1 text-lg">{{ entity?.displayName }}</div>
+      <div class="flex items-center gap-2">
+        <div class="line-clamp-1 text-lg">{{ entity?.displayName }}</div>
+        @if (form.value['deprecated']) {
+          <ll-deprecated-badge />
+        }
+      </div>
       <div class="text-muted-foreground line-clamp-1">#{{ entity?.name }}</div>
     </div>
   </div>
@@ -84,9 +89,7 @@
                           Deprecated
                         </span>
                         @if (documentsLeft().get(field.value.name); as left) {
-                          <span hlmBadge variant="outline">{{ left }} {{ left === 1 ? 'document' : 'documents' }} left</span>
-                        } @else if (documentsLeft().has(field.value.name)) {
-                          <span hlmBadge variant="outline">Not used any more, can be deleted</span>
+                          <span hlmBadge variant="outline">{{ left }}</span>
                         }
                       }
                       @if (field.value.fileType) {
@@ -228,6 +231,7 @@
                     }
                   </div>
                 </div>
+                <ll-schema-edit-deprecation [form]="form" idPrefix="schema-" [meaning]="deprecatedMeaning()" />
               </div>
             </fieldset>
           </div>

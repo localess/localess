@@ -51,6 +51,16 @@ still running 5.0.0, and going back to an older version. Tell your users to relo
 
 ### Upgrade notes
 
+**5.4.0** says what a schema change takes off the website before it is saved, and lets a schema, a field, an enum or one of its
+values be marked **Deprecated** while content is moved. Migration `0004` applies on boot; it adds two empty columns.
+
+- **Update `@localess/cli` to 5.4.0 with it.** `localess schema push` of a change that takes content off the website is now refused
+  unless that is accepted, and an older CLI can't accept it, `--yes` included: it stops and says why. Any other push of an older CLI
+  works as before. In a pipeline, `schema push --yes` of the new CLI accepts such a change; without it the push stops.
+- **A schema whose blocks are in documents** can no longer be renamed or deleted; the dialog lists the documents.
+- **Rolling back to 5.3.0** drops nothing by itself, but the older editor saves schemas, fields and values without their
+  `deprecated`.
+
 **5.3.0** imports and exports translations in the dialog itself, removes the zip exports and imports and the Regenerate
 Metadata button, and runs Translate Locale from the browser. With nothing left to run as a task, the **Tasks page is
 gone**. Published pages now show changes to the pages, links and images they use at once. Migration `0003`

@@ -7,6 +7,7 @@ import { SpaceStore } from '@core/stores/space.store';
 import { ContentDocument, ContentKind, SchemaFieldKind, SchemaFieldReference, Space } from '@localess/shared';
 import { provideIcons } from '@ng-icons/core';
 import { lucideChevronDown, lucideFileSymlink, lucideTrash } from '@ng-icons/lucide';
+import { DeprecatedBadgeComponent, DeprecationMessageComponent } from '@shared/components/deprecated';
 import { DIALOG_WIDTH_XL } from '@shared/components/dialog/dialog-width';
 import { HlmAccordionImports } from '@spartan-ng/helm/accordion';
 import { HlmButtonImports } from '@spartan-ng/helm/button';
@@ -18,8 +19,6 @@ import { HlmSeparatorImports } from '@spartan-ng/helm/separator';
 import { HlmTooltipImports } from '@spartan-ng/helm/tooltip';
 import { take } from 'rxjs';
 
-import { DeprecatedBadgeComponent } from '../deprecated/deprecated-badge.component';
-import { DeprecationMessageComponent } from '../deprecated/deprecation-message.component';
 import { DocumentStatusComponent } from '../document-status/document-status.component';
 import { ReferencesSelectDialogComponent, ReferencesSelectDialogContext } from '../references-select-dialog';
 

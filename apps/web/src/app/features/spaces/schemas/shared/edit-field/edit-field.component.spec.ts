@@ -194,6 +194,41 @@ describe('EditFieldComponent', () => {
     });
   });
 
+  describe('deprecated enums and nodes', () => {
+    const deprecated = (name: string) => ({ ...SCHEMAS.find(it => it.name === name), deprecated: true }) as Schema;
+    const offered = (all: Schema[]) => all.map(it => it.name);
+
+    it('are offered only to a field that names them already, and stay offered while it is edited', () => {
+      const { host, editField, fixture } = setup();
+      host.schemas.set([...SCHEMAS.filter(it => !['node-a', 'enum-a'].includes(it.name)), deprecated('node-a'), deprecated('enum-a')]);
+      fixture.detectChanges();
+      expect(offered(editField['offeredNodes']())).toEqual(['node-b', 'node-c']);
+      expect(offered(editField['offeredEnums']())).toEqual([]);
+
+      const fb = new FormBuilder();
+      const using = baseForm(fb);
+      using.addControl('source', fb.control('enum-a'));
+      using.addControl('schemas', fb.control(['node-a']));
+      host.form.set(using);
+      fixture.detectChanges();
+      using.patchValue({ source: '', schemas: [] });
+      expect(offered(editField['offeredNodes']())).toEqual(['node-a', 'node-b', 'node-c']);
+      expect(offered(editField['offeredEnums']())).toEqual(['enum-a']);
+    });
+
+    it('are named under the field that uses them, with their message', () => {
+      const { host, editField, fixture } = setup();
+      host.schemas.set([{ ...deprecated('enum-a'), deprecatedDescription: 'Use brand' } as Schema, deprecated('node-a')]);
+      editField.selectFieldKind(SchemaFieldKind.OPTION);
+      host.form().patchValue({ kind: SchemaFieldKind.OPTION, source: 'enum-a' });
+      fixture.detectChanges();
+
+      expect(editField['deprecatedChoices']()).toEqual(['Colors is deprecated: Use brand']);
+      const messages = [...(fixture.nativeElement as HTMLElement).querySelectorAll('ll-deprecation-message')];
+      expect(messages.map(it => it.textContent?.trim())).toEqual(['Colors is deprecated: Use brand']);
+    });
+  });
+
   describe('schemaIdToString / enumSchemaIdToString', () => {
     it('returns displayName when present, falling back to id', () => {
       const { editField } = setup();

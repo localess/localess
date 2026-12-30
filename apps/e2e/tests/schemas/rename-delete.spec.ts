@@ -4,7 +4,7 @@ import { SchemasPage } from '../pages/schemas.page';
 import { CSRF } from '../support/app-api';
 import { contentById } from '../support/contents';
 import { expect, test, uniqueId } from '../support/fixtures';
-import { schemaNamed, schemasOf } from '../support/schemas';
+import { saveSchemaAnyway, schemaNamed, schemasOf } from '../support/schemas';
 
 // Pre-check → action (row menu) → post-check (the list, after a reload, the App API).
 test.describe('Schemas → edit ID and delete', () => {
@@ -112,7 +112,7 @@ test.describe('Schemas → edit ID and delete', () => {
     const root = await api.createSchema(space.id, { name: uniqueId('Page'), type: 'root', fields: body([name]) });
     const home = await api.createDocument(space.id, { name: 'Home', slug: 'home', schema: root.name });
     await api.saveDocumentData(space.id, home, { body: [{ _id: uniqueId('b-'), _schema: name }] });
-    await api.send('put', `/api/app/spaces/${space.id}/schemas/${root.id}`, { fields: body([]) });
+    await saveSchemaAnyway(api, space.id, root.id, { fields: body([]) });
     const schemas = new SchemasPage(page);
     const contents = new ContentsPage(page);
 

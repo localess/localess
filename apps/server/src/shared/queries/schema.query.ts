@@ -18,6 +18,8 @@ function schemaColumns(schema: SchemaExport) {
     displayName: schema.displayName || null,
     description: schema.description || null,
     labels: schema.labels || null,
+    deprecated: schema.deprecated ?? false,
+    deprecatedDescription: schema.deprecatedDescription || null,
   };
   return schema.type === SchemaType.ENUM
     ? { ...base, previewField: null, fields: null, values: schema.values ?? null }

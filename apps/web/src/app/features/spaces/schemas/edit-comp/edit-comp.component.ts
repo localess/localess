@@ -17,13 +17,10 @@ import { formValueKey } from '@core/utils/form-value';
 import {
   assetFieldFileType,
   AssetFileType,
-  fieldLosses,
   Schema,
   SCHEMA_PREVIEW_FIELD_KINDS,
   SchemaField,
   SchemaFieldKind,
-  SchemaFieldLoss,
-  SchemaLoss,
   SchemaType,
   SchemaUpdate,
 } from '@localess/shared';
@@ -54,14 +51,13 @@ import {
   lucideType,
 } from '@ng-icons/lucide';
 import { tablerMarkdown, tablerNumber } from '@ng-icons/tabler-icons';
-import { DIALOG_WIDTH_LG } from '@shared/components/dialog/dialog-width';
+import { DeprecatedBadgeComponent } from '@shared/components/deprecated';
 import { assetFileTypeDescriptions, DEPRECATED_BADGE, schemaFieldKindDescriptions } from '@shared/models/schema.model';
 import { CommonValidator } from '@shared/validators/common.validator';
 import { LabelValidator } from '@shared/validators/label.validator';
 import { HlmAccordionImports } from '@spartan-ng/helm/accordion';
 import { HlmBadgeImports } from '@spartan-ng/helm/badge';
 import { HlmButtonImports } from '@spartan-ng/helm/button';
-import { HlmDialogService } from '@spartan-ng/helm/dialog';
 import { HlmFieldImports } from '@spartan-ng/helm/field';
 import { HlmIconImports } from '@spartan-ng/helm/icon';
 import { HlmInputImports } from '@spartan-ng/helm/input';
@@ -77,14 +73,13 @@ import { HlmTabsImports } from '@spartan-ng/helm/tabs';
 import { HlmTextareaImports } from '@spartan-ng/helm/textarea';
 import { HlmTooltipImports } from '@spartan-ng/helm/tooltip';
 import { NgScrollbarModule } from 'ngx-scrollbar';
-import { catchError, combineLatest, filter, map, Observable, of, Subscription, switchMap, take } from 'rxjs';
+import { combineLatest, filter, Subscription } from 'rxjs';
 
-import { describeLoss, LossDialogComponent, LossDialogContext, LossDialogResult } from '../loss-dialog';
+import { fieldsOf, LossQuestionService } from '../loss-dialog';
+import { valueLeft, withoutIdleDeprecation } from '../shared/deprecation';
+import { EditDeprecationComponent } from '../shared/edit-deprecation/edit-deprecation.component';
 import { EditFieldComponent } from '../shared/edit-field/edit-field.component';
 import { SchemaValidator } from '../shared/schema.validator';
-
-/** A root or node schema's fields; none for an enum. */
-const fieldsOf = (schema: Schema | undefined): SchemaField[] => (schema && schema.type !== SchemaType.ENUM ? (schema.fields ?? []) : []);
 
 @Component({
   selector: 'll-schema-edit-comp',
@@ -96,6 +91,8 @@ const fieldsOf = (schema: Schema | undefined): SchemaField[] => (schema && schem
   },
   imports: [
     CommonModule,
+    DeprecatedBadgeComponent,
+    EditDeprecationComponent,
     HlmTabsImports,
     ReactiveFormsModule,
     DragDropModule,
@@ -161,7 +158,14 @@ export class EditCompComponent implements OnInit, DirtyFormGuardComponent {
     computed(() => (this.spaceStore.schemasLoaded() ? this.spaceStore.schemas() : undefined)),
   ).pipe(filter(it => it !== undefined));
   private readonly notificationService = inject(NotificationService);
-  private readonly dialog = inject(HlmDialogService);
+  private readonly lossQuestion = inject(LossQuestionService);
+
+  /** What deprecating the schema means, by its type. */
+  protected deprecatedMeaning(): string {
+    return this.entity?.type === SchemaType.NODE
+      ? 'No new blocks. Existing ones can still be edited and published, and stay on the website.'
+      : 'No new documents. Existing ones can still be edited and published, and stay on the website.';
+  }
 
   readonly PREVIEW_TYPES = SCHEMA_PREVIEW_FIELD_KINDS;
   protected readonly deprecatedBadge = DEPRECATED_BADGE;
@@ -193,6 +197,8 @@ export class EditCompComponent implements OnInit, DirtyFormGuardComponent {
     description: this.fb.control<string | undefined>(undefined, SchemaValidator.DESCRIPTION),
     previewField: this.fb.control<string | undefined>(undefined),
     labels: this.fb.control<string[] | undefined>([]),
+    deprecated: this.fb.control<boolean | undefined>(undefined, SchemaValidator.DEPRECATED),
+    deprecatedDescription: this.fb.control<string | undefined>(undefined, SchemaValidator.DEPRECATED_DESCRIPTION),
     fields: this.fb.array<SchemaField>([]),
   });
 
@@ -258,27 +264,25 @@ export class EditCompComponent implements OnInit, DirtyFormGuardComponent {
   }
 
   /**
-   * How many documents still hold something in each deprecated field, by its name, as stored: what deleting them now would
-   * take off the website. Without an entry: not deprecated when last saved, or not known (yet).
+   * What each deprecated field, as stored, still waits for before it can be deleted, by its name. Without an entry:
+   * not deprecated when last saved, or not known (yet).
    */
-  protected readonly documentsLeft = signal<ReadonlyMap<string, number>>(new Map());
+  protected readonly documentsLeft = signal<ReadonlyMap<string, string>>(new Map());
   private counting?: Subscription;
 
   private countDocumentsLeft(): void {
     this.counting?.unsubscribe();
-    const fields = fieldsOf(this.entity);
-    const deprecated = fields.filter(it => it.deprecated);
     this.documentsLeft.set(new Map());
-    if (!deprecated.length) return;
-    const kept = fields.filter(it => !it.deprecated);
+    const name = this.entity?.name;
+    if (!fieldsOf(this.entity).some(it => it.deprecated)) return;
     this.counting = this.schemaService
-      .findLosses(this.spaceId(), this.schemaId(), kept)
+      .findDeprecations(this.spaceId())
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
-        next: losses =>
-          this.documentsLeft.set(
-            new Map(deprecated.map(({ name }) => [name, losses.find(it => it.field === name)?.documents.count ?? 0] as const)),
-          ),
+        next: deprecations => {
+          const fields = deprecations.find(it => it.schema === name)?.fields ?? [];
+          this.documentsLeft.set(new Map(fields.map(it => [it.name, valueLeft(it.documents)] as const)));
+        },
         // Only a hint: the field shows as deprecated without it.
         error: (err: unknown) => console.error(err),
       });
@@ -369,11 +373,8 @@ export class EditCompComponent implements OnInit, DirtyFormGuardComponent {
       displayName: this.fb.control<string | undefined>(element?.displayName, SchemaValidator.FIELD_DISPLAY_NAME),
       required: this.fb.control<boolean | undefined>(element?.required, SchemaValidator.FIELD_REQUIRED),
       description: this.fb.control<string | undefined>(element?.description, SchemaValidator.FIELD_DESCRIPTION),
-      deprecated: this.fb.control<boolean | undefined>(element?.deprecated, SchemaValidator.FIELD_DEPRECATED),
-      deprecatedDescription: this.fb.control<string | undefined>(
-        element?.deprecatedDescription,
-        SchemaValidator.FIELD_DEPRECATED_DESCRIPTION,
-      ),
+      deprecated: this.fb.control<boolean | undefined>(element?.deprecated, SchemaValidator.DEPRECATED),
+      deprecatedDescription: this.fb.control<string | undefined>(element?.deprecatedDescription, SchemaValidator.DEPRECATED_DESCRIPTION),
     });
     fieldForm.addValidators(SchemaValidator.fieldRange);
 
@@ -499,69 +500,37 @@ export class EditCompComponent implements OnInit, DirtyFormGuardComponent {
   private body(): SchemaUpdate {
     const value = this.form.value;
     const fields: SchemaField[] | undefined = value['fields'];
-    return {
+    return withoutIdleDeprecation<SchemaUpdate>({
       displayName: value['displayName'],
       description: value['description'],
       previewField: value['previewField'],
       labels: value['labels'],
-      // A field that is not deprecated says nothing about it, the message typed before the switch went off included.
-      fields: fields?.map(field => {
-        if (field.deprecated) return field;
-        const kept = { ...field };
-        delete kept.deprecated;
-        delete kept.deprecatedDescription;
-        return kept;
-      }),
-    };
+      deprecated: value['deprecated'],
+      deprecatedDescription: value['deprecatedDescription'],
+      fields: fields?.map(withoutIdleDeprecation),
+    });
   }
 
   /** From Save until its question, if there is one, is answered: Ctrl+S asks no second one meanwhile. */
   private asking = false;
 
-  /** Saves the form as it is now, once what the change takes off the website is accepted (`confirmLosses`). */
+  /** Saves the form as it is now, once what the change takes off the website is accepted (`LossQuestionService`). */
   save(): void {
-    if (this.asking) return;
+    const stored = this.entity;
+    if (this.asking || !stored) return;
     this.asking = true;
     this.isSaveLoading.set(true);
 
     const sent = formValueKey(this.form.value);
     const body = this.body();
-    this.confirmLosses(body.fields ?? [])
+    this.lossQuestion
+      .confirm(this.spaceId(), stored, { fields: body.fields ?? [] }, this.schemas)
       .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe(confirmed => {
+      .subscribe(acceptedLosses => {
         this.asking = false;
-        if (confirmed) this.update(body, sent);
+        if (acceptedLosses) this.update({ ...body, acceptedLosses }, sent);
         else this.isSaveLoading.set(false);
       });
-  }
-
-  /**
-   * Whether to save `fields`: asks when documents hold content the website would lose, saying which. The server compares
-   * with the stored schema (a colleague's change included); when it can't say, only a loss the editor sees itself is
-   * asked about, uncounted.
-   */
-  private confirmLosses(fields: SchemaField[]): Observable<boolean> {
-    const before = fieldsOf(this.entity);
-    return this.schemaService.findLosses(this.spaceId(), this.schemaId(), fields).pipe(
-      catchError((err: unknown): Observable<(SchemaFieldLoss & Partial<SchemaLoss>)[]> => {
-        // Fields the server refuses: so will the save, with the reason.
-        const refused = err instanceof HttpErrorResponse && err.status === 400;
-        return of(refused ? [] : fieldLosses(before, fields));
-      }),
-      switchMap(losses => {
-        if (!losses.length) return of(true);
-        const items = losses.map(it => ({ label: describeLoss(it, before, fields, this.schemas), documents: it.documents }));
-        // Deleted while still in use, without having been deprecated first.
-        const offerDeprecation = losses.some(it => it.reason === 'field-removed' && !before.find(b => b.name === it.field)?.deprecated);
-        const context: LossDialogContext = { items, offerDeprecation };
-        return this.dialog
-          .open<LossDialogResult, LossDialogContext>(LossDialogComponent, { context, contentClass: DIALOG_WIDTH_LG })
-          .closed$.pipe(
-            take(1),
-            map(it => it === true),
-          );
-      }),
-    );
   }
 
   private update(body: SchemaUpdate, sent: string): void {

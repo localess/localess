@@ -38,9 +38,9 @@ new strings, publish, deploy" stops there and waits for a person.
 
 ## Say what a schema push takes off the site (done, 5.4.0)
 
-`POST …/schemas/losses` answers it and the CLI asks before it pushes:
+`POST …/schemas/losses` answers it, the CLI asks before it pushes, and the push is refused unless it names what was accepted:
 [V1 API](../v1-api.md#what-a-push-takes-off-the-website-post-schemaslosses),
-[how it counts](schema-usage-in-blocks.md#part-2-a-warning-before-content-leaves-the-site-done).
+[how it counts](schema-usage-in-blocks.md#part-2-nothing-leaves-the-site-unasked-done).
 
 ## Delete schemas from the API and the CLI (TODO)
 

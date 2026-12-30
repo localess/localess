@@ -2,6 +2,7 @@ import {
   CONTENT_DEFAULT_LOCALE,
   ContentData,
   isEmptyPointer,
+  isEmptyRichText,
   isFieldTranslatable,
   isSchemaArray,
   Schema,
@@ -26,16 +27,6 @@ export function richTextLength(value: unknown): number {
   if (typeof value !== 'object' || value === null) return 0;
   const node = value as JSONContent;
   return (typeof node.text === 'string' ? node.text.length : 0) + (node.content ?? []).reduce((sum, it) => sum + richTextLength(it), 0);
-}
-
-/**
- * Whether a RICH_TEXT value holds nothing: absent, `''`, or a document of empty paragraphs only, which is what an editor
- * emptied by hand leaves. An image or a rule alone is content.
- */
-export function isEmptyRichText(value: unknown): boolean {
-  if (value === undefined || value === null || value === '') return true;
-  if (typeof value !== 'object') return false;
-  return ((value as JSONContent).content ?? []).every(it => it.type === 'paragraph' && !it.content?.length);
 }
 
 /** Whether `data` stores anything under `field`, in any locale, served or not: an emptied field is none. */
@@ -128,6 +119,8 @@ export function extractSchemaContent(data: ContentData, schema: SchemaComponent,
  * RICH_TEXT is serialized to HTML - the only shape a provider can translate without flattening
  * the document - and parsed back on apply. Everything else travels as plain text.
  *
+ * A deprecated field is left out, and the blocks in it: its content is being moved elsewhere.
+ *
  * Each entry carries its own `apply` closure, so the caller writes results back without parsing
  * ids or walking the tree a second time.
  * @param data root content node; the returned closures mutate it in place
@@ -154,6 +147,7 @@ export function collectTranslatableFields(
     const schema = schemasByName.get(node._schema);
     if (schema && (schema.type === SchemaType.ROOT || schema.type === SchemaType.NODE)) {
       for (const field of (schema as SchemaComponent).fields || []) {
+        if (field.deprecated) continue;
         if (field.kind === SchemaFieldKind.SCHEMA) {
           const child: ContentData | undefined = node[field.name] as ContentData | undefined;
           if (child) contentIteration.push(child);

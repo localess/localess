@@ -30,7 +30,9 @@ import {
   ContentLink,
   ContentReference,
   ContentValue,
+  hasOnlyDeprecatedChoices,
   isEmptyPointer,
+  isEmptyRichText,
   isFieldRequired,
   isFieldTranslatable,
   listedOptionValue,
@@ -38,8 +40,11 @@ import {
   Schema,
   SchemaComponent,
   SchemaEnum,
+  SchemaEnumValue,
   SchemaField,
   SchemaFieldKind,
+  SchemaFieldOption,
+  SchemaFieldOptions,
   SchemaType,
   Space,
 } from '@localess/shared';
@@ -55,7 +60,9 @@ import {
   lucideX,
 } from '@ng-icons/lucide';
 import { tablerRowInsertBottom, tablerRowInsertTop } from '@ng-icons/tabler-icons';
+import { DeprecatedBadgeComponent, DeprecationMessageComponent, DeprecationNoticeComponent } from '@shared/components/deprecated';
 import { toProviderLocale } from '@shared/models/locale.model';
+import { deprecationText } from '@shared/models/schema.model';
 import { HlmAccordionImports } from '@spartan-ng/helm/accordion';
 import { HlmButtonImports } from '@spartan-ng/helm/button';
 import { HlmDropdownMenuImports } from '@spartan-ng/helm/dropdown-menu';
@@ -74,10 +81,8 @@ import { v4 } from 'uuid';
 import { AssetSelectComponent } from '../shared/asset-select/asset-select.component';
 import { AssetsSelectComponent } from '../shared/assets-select/assets-select.component';
 import { duplicateBlock, removeBlock } from '../shared/block-actions';
-import { extractSchemaContent, hasStoredValue, isEmptyRichText } from '../shared/content.utils';
+import { extractSchemaContent, hasStoredValue } from '../shared/content.utils';
 import { ContentHelperService } from '../shared/content-helper.service';
-import { DeprecatedBadgeComponent } from '../shared/deprecated/deprecated-badge.component';
-import { DeprecationMessageComponent } from '../shared/deprecated/deprecation-message.component';
 import { LinkSelectComponent } from '../shared/link-select/link-select.component';
 import { MarkdownEditorComponent } from '../shared/markdown-editor/markdown-editor.component';
 import { ReferenceSelectComponent } from '../shared/reference-select/reference-select.component';
@@ -123,6 +128,7 @@ const isBlock = (value: unknown): value is ContentData =>
     HlmFieldImports,
     DeprecatedBadgeComponent,
     DeprecationMessageComponent,
+    DeprecationNoticeComponent,
     HlmButtonImports,
     HlmTooltipImports,
     HlmIconImports,
@@ -201,9 +207,9 @@ export class EditDocumentSchemaComponent {
     return this.data()[field.name] === true ? 'Default: on' : 'Default: off';
   }
 
-  /** Whether the form marks the field required: checked in the default locale only, never for a deprecated field. */
+  /** Whether the form marks the field required: checked in the default locale only (`isFieldRequired`). */
   isRequiredHere(field: SchemaField): boolean {
-    return this.isDefaultLocale() && isFieldRequired(field);
+    return this.isDefaultLocale() && isFieldRequired(field, this.schemaMapByName());
   }
 
   /**
@@ -367,7 +373,7 @@ export class EditDocumentSchemaComponent {
     const rootSchema = this.rootSchema();
     if (rootSchema && (rootSchema.type === SchemaType.ROOT || rootSchema.type === SchemaType.NODE)) {
       // true - check all fields, false - all fields become optional
-      this.form = this.contentHelperService.generateSchemaForm(rootSchema, this.isDefaultLocale());
+      this.form = this.contentHelperService.generateSchemaForm(rootSchema, this.schemaMapByName(), this.isDefaultLocale());
     }
   }
 
@@ -376,6 +382,10 @@ export class EditDocumentSchemaComponent {
     this.cd.detectChanges();
     this.generateForm();
     this.formPatch();
+    this.chosenAtFirst.clear();
+    for (const it of this.rootSchema()?.fields ?? []) {
+      if (it.kind === SchemaFieldKind.OPTION || it.kind === SchemaFieldKind.OPTIONS) this.chosenAtFirst.set(it.name, this.chosenValues(it));
+    }
     const unused = (this.rootSchema()?.fields ?? []).filter(it => it.deprecated && !hasStoredValue(this.data(), it));
     this.unusedFields.set(new Set(unused.map(it => it.name)));
     if (this.readOnly()) {
@@ -499,10 +509,21 @@ export class EditDocumentSchemaComponent {
     }
   }
 
+  /** Whether a block can be added to the field: not to a deprecated one, nor when every schema it allows is. */
+  protected canAddBlock(field: SchemaField): boolean {
+    return !field.deprecated && !hasOnlyDeprecatedChoices(field, this.schemaMapByName());
+  }
+
+  protected canCopyBlock(field: SchemaField, item: ContentData): boolean {
+    return !field.deprecated && !this.schemaMapByName().get(item._schema)?.deprecated;
+  }
+
+  /** The schemas of `ids` a new block can have, by display name: a deprecated one is not offered. */
   filterSchema(ids: string[]): SchemaComponent[] {
     return ids
       .map(id => this.schemaCompNodeByName().get(id))
       .filter(it => it !== undefined)
+      .filter(it => !it.deprecated)
       .sort((a, b) => {
         if (a.displayName) {
           if (b.displayName) {
@@ -644,6 +665,31 @@ export class EditDocumentSchemaComponent {
     const names = this.optionItemToStringMap().get(field.source);
     if (names) return names(value as string | string[]);
     return Array.isArray(value) ? value.join(', ') : (value as string);
+  }
+
+  /** The values each OPTION/OPTIONS field had when the form was built. */
+  private readonly chosenAtFirst = new Map<string, readonly string[]>();
+
+  /**
+   * The values an OPTION/OPTIONS field offers: a deprecated one only where it is chosen, or was when the form was built,
+   * so that a wrong click can be undone.
+   */
+  protected offeredOptions(field: SchemaFieldOption | SchemaFieldOptions): SchemaEnumValue[] {
+    const kept = [...this.chosenValues(field), ...(this.chosenAtFirst.get(field.name) ?? [])];
+    return (this.schemaEnumMapByName().get(field.source)?.values ?? []).filter(it => !it.deprecated || kept.includes(it.value));
+  }
+
+  /** What to say under an OPTION/OPTIONS field of each deprecated value it holds. */
+  protected deprecatedOptions(field: SchemaFieldOption | SchemaFieldOptions): string[] {
+    const chosen = this.chosenValues(field);
+    return (this.schemaEnumMapByName().get(field.source)?.values ?? [])
+      .filter(it => it.deprecated && chosen.includes(it.value))
+      .map(it => deprecationText(it.name, it));
+  }
+
+  private chosenValues(field: SchemaField): string[] {
+    const value: unknown = this.form.controls[field.name]?.value;
+    return (Array.isArray(value) ? value : [value]).filter(it => typeof it === 'string');
   }
 
   /**

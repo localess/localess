@@ -4,7 +4,7 @@ import { SchemasPage } from '../pages/schemas.page';
 import type { AppApi } from '../support/app-api';
 import { Cdn, contentById } from '../support/contents';
 import { expect, test, type TestSpace, uniqueId } from '../support/fixtures';
-import { schemaNamed } from '../support/schemas';
+import { createEnum, schemaNamed } from '../support/schemas';
 
 /** A page schema with a title, a teaser and a body of cards and banners; Home holds all of it, About a card only. */
 async function pageWithBlocks(api: AppApi, space: TestSpace) {
@@ -107,5 +107,79 @@ test.describe('Schemas → a change that takes content off the website', () => {
     await page.reload();
     await expect.poll(() => schemas.itemNames()).toEqual(['title', 'teaser', 'body', 'lead']);
     expect((await fields())?.map(it => it.name)).toEqual(['title', 'teaser', 'body', 'lead']);
+  });
+
+  test('asks before an enum value goes that a document has chosen, not for one nobody has', async ({ page, api, space, request }) => {
+    const names = { colors: uniqueId('Colors'), page: uniqueId('Page') };
+    const colors = await createEnum(api, space.id, names.colors, [
+      { name: 'Red', value: 'red' },
+      { name: 'Green', value: 'green' },
+      { name: 'Blue', value: 'blue' },
+    ]);
+    const fields = [{ name: 'color', kind: 'option', source: names.colors }];
+    await api.createSchema(space.id, { name: names.page, type: 'root', displayName: 'Page', fields });
+    const home = await api.createDocument(space.id, { name: 'Home', slug: 'home', schema: names.page });
+    await api.saveDocumentData(space.id, home, { color: 'green' });
+    await api.publishContent(space.id, home.id);
+    const cdn = new Cdn(request, api, space.id);
+    const schemas = new SchemasPage(page);
+    const values = async () => (await schemaNamed(api, space.id, names.colors))?.values?.map(it => it.value);
+
+    // Pre-check: chosen, and served.
+    await schemas.gotoEditor(space.id, colors, 'enum');
+    await expect.poll(() => schemas.itemNames()).toEqual(['red', 'green', 'blue']);
+    expect((await cdn.get({ id: home.id })).body?.data).toMatchObject({ color: 'green' });
+
+    // Action: nobody chose blue; Home has green.
+    await schemas.deleteValue('blue');
+    await schemas.save();
+    await schemas.deleteValue('green');
+    let question = await schemas.saveAsking();
+    await expect(question.getByRole('listitem').filter({ hasText: 'Deleted or changed option Green (green)' })).toContainText(
+      /1 document\s+Home \(home\)/,
+    );
+    await expect(question).not.toContainText('Blue');
+
+    // Cancel stores nothing.
+    await cancel(question);
+    expect(await values()).toEqual(['red', 'green']);
+
+    // Save Anyway does, and the site loses it at the next publish.
+    await expect(schemas.saveButton).toBeEnabled();
+    question = await schemas.saveAsking();
+    await question.getByRole('button', { name: 'Save Anyway' }).click();
+    await expectToast(page, 'Schema has been updated.');
+    await page.reload();
+    await expect.poll(() => schemas.itemNames()).toEqual(['red']);
+    expect(await values()).toEqual(['red']);
+    await api.publishContent(space.id, home.id);
+    await expect.poll(async () => (await cdn.get({ id: home.id })).body?.data).not.toHaveProperty('color');
+    expect((await contentById(api, space.id, home.id)).data).toMatchObject({ color: 'green' });
+  });
+
+  test('says when a value stays but no longer fits the new kind of its field', async ({ page, api, space, request }) => {
+    const { schema, home, fields } = await pageWithBlocks(api, space);
+    const cdn = new Cdn(request, api, space.id);
+    const schemas = new SchemasPage(page);
+
+    // Pre-check
+    await schemas.gotoEditor(space.id, schema);
+    await expect(schemas.item('teaser')).toBeVisible();
+
+    // Action: a text becomes a number.
+    await schemas.editField('teaser', { kind: 'Number' });
+    const question = await schemas.saveAsking('Content will not fit its field');
+    await expect(question.getByRole('listitem').filter({ hasText: 'Field Teaser, changed to Number' })).toContainText(
+      /1 document\s+Home \(home\)/,
+    );
+    await question.getByRole('button', { name: 'Save Anyway' }).click();
+
+    // Post-check: stored, and the site still gets the text.
+    await expectToast(page, 'Schema has been updated.');
+    await page.reload();
+    await expect(schemas.item('teaser')).toBeVisible();
+    expect((await fields())?.find(it => it.name === 'teaser')).toMatchObject({ kind: 'number' });
+    await api.publishContent(space.id, home.id);
+    expect((await cdn.get({ id: home.id })).body?.data).toMatchObject({ teaser: 'New' });
   });
 });

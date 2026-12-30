@@ -13,6 +13,7 @@ import {
   signal,
   viewChild,
 } from '@angular/core';
+import { toObservable, toSignal } from '@angular/core/rxjs-interop';
 import { Router } from '@angular/router';
 import { NotificationService } from '@core/services/notification.service';
 import { SchemaService } from '@core/services/schema.service';
@@ -44,7 +45,7 @@ import {
 } from '@shared/components/filter-toolbar/filter-toolbar.imports';
 import { LlPaginatorImports, Paginator } from '@shared/components/paginator/paginator.imports';
 import { LlTableImports, TableDataSource, TableSort } from '@shared/components/table/table.imports';
-import { schemaTypeDescriptions, sortSchema } from '@shared/models/schema.model';
+import { DEPRECATED_BADGE, schemaTypeDescriptions, sortSchema } from '@shared/models/schema.model';
 import { HlmBadgeImports } from '@spartan-ng/helm/badge';
 import { HlmButtonImports } from '@spartan-ng/helm/button';
 import { HlmDialogService } from '@spartan-ng/helm/dialog';
@@ -58,6 +59,7 @@ import { catchError, filter, map, switchMap, take } from 'rxjs/operators';
 import { AddDialogComponent } from './add-dialog/add-dialog.component';
 import { AddDialogContext } from './add-dialog/add-dialog.model';
 import { EditIdDialogComponent, EditIdDialogContext, EditIdDialogResult } from './edit-id-dialog';
+import { schemaLeft } from './shared/deprecation';
 import { describeSchemaUsage } from './shared/schema-usage';
 
 @Component({
@@ -116,6 +118,35 @@ export class SchemasComponent implements OnInit, AfterViewInit {
   /** Names (shown as IDs) already taken; content and fields refer to schemas by name. */
   schemaNames = computed(() => this.schemas().map(it => it.name));
   schemasInUse = computed(() => this.inUseSchema(this.schemas()));
+
+  protected readonly deprecatedBadge = DEPRECATED_BADGE;
+  /**
+   * What each deprecated schema still waits for before it can be deleted, by its name: read again when the schemas
+   * change. Only a hint: without it (yet) a schema just shows as deprecated.
+   */
+  protected readonly deprecatedLeft: Signal<ReadonlyMap<string, string[]>> = toSignal(
+    toObservable(computed(() => ({ spaceId: this.spaceId(), schemas: this.schemas() }))).pipe(
+      switchMap(({ spaceId, schemas }) => {
+        const types = new Map(schemas.filter(it => it.deprecated).map(it => [it.name, it.type]));
+        if (!types.size) return of(new Map<string, string[]>());
+        return this.schemaService.findDeprecations(spaceId).pipe(
+          map(deprecations => {
+            const left = new Map<string, string[]>();
+            for (const { schema, usage } of deprecations) {
+              const type = types.get(schema);
+              if (type && usage) left.set(schema, schemaLeft(type, usage));
+            }
+            return left;
+          }),
+          catchError((err: unknown) => {
+            console.error(err);
+            return of(new Map<string, string[]>());
+          }),
+        );
+      }),
+    ),
+    { initialValue: new Map<string, string[]>() },
+  );
 
   // Loading
   readonly isLoading = computed(() => !this.spaceStore.schemasLoaded());

@@ -11,12 +11,23 @@ import { HlmIconImports } from '@spartan-ng/helm/icon';
 import { HlmInputImports } from '@spartan-ng/helm/input';
 import { HlmTooltipImports } from '@spartan-ng/helm/tooltip';
 
+import { EditDeprecationComponent } from '../edit-deprecation/edit-deprecation.component';
+
 @Component({
   selector: 'll-schema-value-edit',
   templateUrl: './edit-value.component.html',
   styleUrls: ['./edit-value.component.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ReactiveFormsModule, CommonModule, HlmAccordionImports, HlmTooltipImports, HlmIconImports, HlmFieldImports, HlmInputImports],
+  imports: [
+    EditDeprecationComponent,
+    ReactiveFormsModule,
+    CommonModule,
+    HlmAccordionImports,
+    HlmTooltipImports,
+    HlmIconImports,
+    HlmFieldImports,
+    HlmInputImports,
+  ],
   providers: [
     provideIcons({
       lucideInfo,

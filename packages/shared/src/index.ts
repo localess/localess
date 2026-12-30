@@ -23,6 +23,7 @@ export * from './models/unsplash.model.js';
 export * from './models/user.model.js';
 export * from './models/webhook.model.js';
 export * from './roles.js';
+export * from './schema-deprecation.js';
 export * from './schema-loss.js';
 export * from './search-text.js';
 

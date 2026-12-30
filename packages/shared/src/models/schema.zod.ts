@@ -36,6 +36,12 @@ export const zSchemaDescription = z.string().max(250);
 /** A schema label, as `zSchemaDisplayName`; the imports alone also take one with spaces (see `schemaBaseSchema`). */
 export const zSchemaLabel = z.string().min(2).max(50).regex(/^\S+$/, 'Labels have no spaces');
 
+/** `Deprecatable`: of a schema, a field and an enum's value. */
+const deprecatableShape = {
+  deprecated: z.boolean().optional(),
+  deprecatedDescription: z.string().max(250).optional(),
+};
+
 export const schemaBaseSchema = z.object({
   id: zSchemaName,
   type: schemaTypeSchema,
@@ -43,11 +49,13 @@ export const schemaBaseSchema = z.object({
   description: zSchemaDescription.optional(),
   // Spaces stay allowed here, so an export made before `zSchemaLabel` imports again; the push refuses them.
   labels: z.array(z.string().min(2).max(50)).optional(),
+  ...deprecatableShape,
 });
 
 export const schemaEnumValueSchema = z.object({
   name: z.string(),
   value: z.string(),
+  ...deprecatableShape,
 });
 
 /** What content stores for an enum value: a letter first, then letters, digits, `-` or `_`, a letter or digit last. */
@@ -102,8 +110,7 @@ export const schemaFieldBaseSchema = z.object({
   displayName: z.string().max(30).optional(),
   required: z.boolean().optional(),
   description: z.string().max(250).optional(),
-  deprecated: z.boolean().optional(),
-  deprecatedDescription: z.string().max(250).optional(),
+  ...deprecatableShape,
 });
 
 // Mirrors SchemaFieldTranslatable: only these kinds carry `translatable`. On REFERENCE/REFERENCES/SCHEMA/SCHEMAS
@@ -257,6 +264,16 @@ function addRangeIssues(ctx: z.RefinementCtx, field: object, path: (string | num
 }
 
 /**
+ * A loss as `POST …/losses` answers it (`SchemaChangeLoss`), sent back with the change to accept it; its documents, and
+ * any other key, are dropped, so an answer can be sent back as it is.
+ */
+const zSchemaChangeLoss = z.discriminatedUnion('reason', [
+  z.object({ reason: z.literal(['field-removed', 'kind-changed', 'kind-mismatch', 'untranslated', 'source-changed']), field: z.string() }),
+  z.object({ reason: z.literal('schema-unlisted'), field: z.string(), schema: z.string() }),
+  z.object({ reason: z.literal('value-removed'), value: z.string() }),
+]);
+
+/**
  * `POST /api/management/v1/spaces/:spaceId/schemas`: creates and updates only (schemas left out are kept). Strict, so
  * the pre-5.0.0 `type` and `dryRun` keys are refused rather than ignored: an older CLI's dry run must never write.
  * Push only: a SCHEMA/SCHEMAS field must allow at least one schema, or the editor can add no block; and a field's
@@ -267,6 +284,8 @@ function addRangeIssues(ctx: z.RefinementCtx, field: object, path: (string | num
 export const zSchemaPush = z
   .strictObject({
     schemas: zSchemaExportArraySchema,
+    /** What the push may take off the website, as `POST …/schemas/losses` answered it: anything else refuses it. */
+    acceptedLosses: z.array(z.object({ id: z.string(), losses: z.array(zSchemaChangeLoss) })).optional(),
   })
   .superRefine((push, ctx) => {
     push.schemas.forEach((schema, schemaIndex) => {
@@ -312,9 +331,12 @@ export const zSchemaUpdate = z
     description: zSchemaDescription.optional(),
     labels: z.array(zSchemaLabel).optional(),
     previewField: z.string().max(200).optional(),
+    ...deprecatableShape,
     // The shapes the push and the imports check too; keys a field kind does not have are dropped.
     fields: z.array(schemaFieldSchema).optional(),
     values: z.array(schemaEnumValueSchema).optional(),
+    /** What the change may take off the website, as `POST …/losses` answered it: anything else refuses it (409). */
+    acceptedLosses: z.array(zSchemaChangeLoss).optional(),
   })
   // Ranges no value can satisfy, and invalid or repeated enum values, are refused here and in the push, not in imports
   // (see zSchemaPush).
@@ -324,8 +346,14 @@ export const zSchemaUpdate = z
   });
 export type SchemaUpdate = z.infer<typeof zSchemaUpdate>;
 
-/** `POST …/schemas/:schemaId/losses`: the fields about to be saved (none: all go), as `zSchemaUpdate` takes them. */
-export const zSchemaLossCheck = z.strictObject({ fields: z.array(schemaFieldSchema).optional() });
+/**
+ * `POST …/schemas/:schemaId/losses`: the fields, or an enum's values, about to be saved (none: all go), as `zSchemaUpdate`
+ * takes them.
+ */
+export const zSchemaLossCheck = z.strictObject({
+  fields: z.array(schemaFieldSchema).optional(),
+  values: z.array(schemaEnumValueSchema).optional(),
+});
 export type SchemaLossCheck = z.infer<typeof zSchemaLossCheck>;
 
 /** `PUT …/schemas/:schemaId/name`. */

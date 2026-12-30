@@ -449,6 +449,9 @@ export const schemas = pgTable(
     fields: jsonb('fields').$type<SchemaField[]>(),
     // ENUM only.
     values: jsonb('values').$type<SchemaEnumValue[]>(),
+    // `Deprecatable`, of the schema itself; its fields and values carry theirs.
+    deprecated: boolean('deprecated').notNull().default(false),
+    deprecatedDescription: text('deprecated_description'),
     ...timestamps,
   },
   t => [uniqueIndex('schemas_name_idx').on(t.spaceId, t.name), oneOf('schemas_type_check', t.type, values(SchemaType))],

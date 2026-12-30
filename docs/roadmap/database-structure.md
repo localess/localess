@@ -306,7 +306,8 @@ them, so a crash or a storage failure between the row and the files never leaves
 
 ```
 schemas PK id: space_id (FK, cascade), name (unique per space), type root|node|enum, display_name, description,
-        labels, preview_field, fields (jsonb SchemaField[]), values (jsonb SchemaEnumValue[]), created_at, updated_at
+        labels, preview_field, fields (jsonb SchemaField[]), values (jsonb SchemaEnumValue[]),
+        deprecated, deprecated_description, created_at, updated_at
 ```
 
 `space_id` is the only foreign key. Everything else refers to a schema by `name`, without a constraint:

@@ -5,7 +5,7 @@ import { expectToast } from '../pages/notifications';
 import { Cdn, contentById, pageSchema } from '../support/contents';
 import { pngFile } from '../support/files';
 import { expect, test, uniqueId } from '../support/fixtures';
-import { createEnum } from '../support/schemas';
+import { createEnum, saveSchemaAnyway } from '../support/schemas';
 import { escapeRegExp } from '../support/text';
 
 /** The toast of a Save that kept values pointing to something deleted. */
@@ -124,7 +124,7 @@ test.describe('Contents → form: values that point to something deleted', () =>
     ]);
     const doc = await api.createDocument(space.id, { name: 'Shirt', slug: 'shirt', schema: schema.name });
     await api.saveDocumentData(space.id, doc, { color: 'green', tags: ['red', 'green'] });
-    await api.send('put', `/api/app/spaces/${space.id}/schemas/${colors.id}`, { values: [{ name: 'Red', value: 'red' }] });
+    await saveSchemaAnyway(api, space.id, colors.id, { values: [{ name: 'Red', value: 'red' }] });
     const contents = new ContentsPage(page);
     const removed = page.getByText(new RegExp(`^'green' was removed from ${escapeRegExp(colors.name)}: the API leaves it out\\.$`));
 

@@ -1,136 +1,257 @@
+import { readFileSync } from 'node:fs';
+
 import { describe, expect, it } from 'vitest';
 
+import { extractContent, isEmptyRichText } from './content.js';
 import type { ContentData } from './models/content.model.js';
-import { type Schema, type SchemaField, SchemaFieldKind, SchemaType } from './models/schema.model.js';
-import { fieldLosses, lossesIn } from './schema-loss.js';
+import {
+  type Schema,
+  type SchemaChangeLoss,
+  type SchemaExport,
+  type SchemaField,
+  SchemaFieldKind,
+  SchemaType,
+} from './models/schema.model.js';
+import { lossesIn, possibleLosses, schemaLossKey, type SchemaLossOf, schemasLosing } from './schema-loss.js';
 
-const text = (name: string, translatable = false) => ({ name, kind: SchemaFieldKind.TEXT, translatable }) as SchemaField;
-const block = (name: string, schemas?: string[]) => ({ name, kind: SchemaFieldKind.SCHEMA, schemas }) as SchemaField;
-const blocks = (name: string, schemas?: string[]) => ({ name, kind: SchemaFieldKind.SCHEMAS, schemas }) as SchemaField;
+/** One change of the schemas, checked here, on the real server (apps/server) and by the CLI's tests alike. */
+interface Scenario {
+  name: string;
+  before: SchemaExport[];
+  /** The schemas as pushed: these replace or join those of `before`. */
+  change: SchemaExport[];
+  documents: { slug: string; schema: string; data: Record<string, unknown> }[];
+  losses: { schema: string; loss: SchemaChangeLoss; documents: string[] }[];
+}
+const scenarios = JSON.parse(readFileSync(new URL('../test/schema-loss.scenarios.json', import.meta.url), 'utf8')) as Scenario[];
 
-describe('fieldLosses', () => {
-  const removed = (field: string) => ({ reason: 'field-removed', field });
-  const changed = (field: string) => ({ reason: 'kind-changed', field });
-  const unlisted = (field: string, schema: string) => ({ reason: 'schema-unlisted', field, schema });
+const LOCALES = ['en', 'de'];
+const byName = (...schemas: SchemaExport[]) => new Map(schemas.map(it => [it.id, { ...it, name: it.id } as Schema]));
 
-  it('finds none in the same fields, reordered, or with a field, a schema or settings added', () => {
-    const before = [text('title'), blocks('body', ['card', 'banner'])];
-    const after = [blocks('body', ['banner', 'new', 'card']), { ...text('title', true), required: true }, text('new')] as SchemaField[];
+const isEmpty = (value: unknown): boolean =>
+  value === undefined ||
+  value === null ||
+  value === '' ||
+  (Array.isArray(value) && !value.length) ||
+  (typeof value === 'object' && (value as { type?: string }).type === 'doc' && isEmptyRichText(value));
 
-    expect(fieldLosses(before, before)).toEqual([]);
-    expect(fieldLosses(before, after)).toEqual([]);
+/** Whether `after` misses, or has otherwise, anything `before` has: `before`'s empty values are nothing. */
+function misses(before: unknown, after: unknown): boolean {
+  if (isEmpty(before)) return false;
+  if (Array.isArray(before)) {
+    if (!Array.isArray(after) || after.length < before.length) return true;
+    return before.some((it, index) => misses(it, after[index]));
+  }
+  if (typeof before !== 'object' || before === null) return before !== after;
+  if (typeof after !== 'object' || after === null) return true;
+  return Object.entries(before).some(([key, value]) => misses(value, (after as Record<string, unknown>)[key]));
+}
+
+/** Whether the website misses anything of `data` after the change, in any of `locales`. */
+const websiteMisses = (data: ContentData, before: Map<string, Schema>, after: Map<string, Schema>, locales = LOCALES): boolean =>
+  locales.some(locale => misses(extractContent(data, before, locale), extractContent(data, after, locale)));
+
+describe('schema loss scenarios', () => {
+  it.each(scenarios)('$name', ({ before: stored, change, documents, losses }) => {
+    const before = byName(...stored);
+    const after = byName(...stored, ...change);
+    const found = new Map<string, SchemaLossOf & { documents: string[] }>();
+    for (const { slug, schema, data } of documents) {
+      const content = { _id: slug, _schema: schema, ...data } as ContentData;
+      const lost = lossesIn(content, before, after, LOCALES);
+      for (const it of lost) {
+        const entry = found.get(schemaLossKey(it)) ?? { ...it, documents: [] };
+        entry.documents.push(slug);
+        found.set(schemaLossKey(it), entry);
+      }
+      // Whatever goes is said, and only what goes: a value of another kind is still there.
+      expect(websiteMisses(content, before, after), slug).toBe(lost.some(it => it.loss.reason !== 'kind-mismatch'));
+      if (lost.length) expect(schemasLosing(before, after)).not.toEqual([]);
+    }
+    const sorted = [...found.values()].map(it => ({ ...it, documents: it.documents.sort() }));
+    expect(sorted.sort((a, b) => a.schema.localeCompare(b.schema))).toEqual(losses);
+    // Without documents: at least the same.
+    const possible = possibleLosses(before, after).map(schemaLossKey);
+    for (const it of losses) expect(possible).toContain(schemaLossKey(it));
+  });
+});
+
+describe('every kind of field changed into every other', () => {
+  const paragraph = { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Hi' }] }] };
+  /** A value each kind stores; blocks are not translatable, so they have no other. */
+  const VALUES: Record<SchemaFieldKind, [unknown, unknown?]> = {
+    text: ['Hello', 'Hallo'],
+    textarea: ['Hello', 'Hallo'],
+    richtext: [paragraph, 'A text from before it was rich'],
+    markdown: ['# Hello', '# Hallo'],
+    number: [0, 5],
+    color: ['#ffffff', '#000000'],
+    date: ['2026-01-01', '2026-01-02'],
+    datetime: ['2026-01-01T10:00', '2026-01-02T10:00'],
+    boolean: [false, true],
+    option: ['red', 'green'],
+    options: [['red'], ['red', 'green']],
+    link: [
+      { kind: 'LINK', type: 'url', uri: 'https://a' },
+      { kind: 'LINK', type: 'url', uri: 'https://b' },
+    ],
+    reference: [{ kind: 'REFERENCE', uri: 'a' }],
+    references: [[{ kind: 'REFERENCE', uri: 'a' }]],
+    asset: [
+      { kind: 'ASSET', uri: 'a' },
+      { kind: 'ASSET', uri: 'b' },
+    ],
+    assets: [[{ kind: 'ASSET', uri: 'a' }], [{ kind: 'ASSET', uri: 'b' }]],
+    schema: [{ _id: 'b', _schema: 'banner', claim: 'New' }],
+    schemas: [[{ _id: 'b', _schema: 'banner', claim: 'New' }]],
+  };
+  const kinds = Object.values(SchemaFieldKind);
+  const enums = [
+    {
+      id: 'colors',
+      type: SchemaType.ENUM,
+      values: [
+        { name: 'Red', value: 'red' },
+        { name: 'Green', value: 'green' },
+      ],
+    },
+    { id: 'reds', type: SchemaType.ENUM, values: [{ name: 'Red', value: 'red' }] },
+    { id: 'banner', type: SchemaType.NODE, fields: [{ name: 'claim', kind: SchemaFieldKind.TEXT }] },
+  ] as SchemaExport[];
+  const field = (kind: SchemaFieldKind, translatable: boolean, source: string) =>
+    ({ name: 'x', kind, translatable, source, schemas: ['banner'] }) as SchemaField;
+  const page = (it: SchemaField) => byName(...enums, { id: 'page', type: SchemaType.ROOT, fields: [it] });
+
+  it.each(kinds)('from %s: nothing goes without being said, and nothing is said that stays', from => {
+    for (const to of kinds)
+      for (const [translated, stays] of [
+        [true, true],
+        [true, false],
+        [false, true],
+        [false, false],
+      ])
+        for (const source of ['colors', 'reds']) {
+          const before = page(field(from, translated, 'colors'));
+          const after = page(field(to, stays, source));
+          const [value, other] = VALUES[from];
+          for (const data of [{ x: value }, { x_i18n_de: other }, { x: value, x_i18n_de: other }, { x: other, x_i18n_de: other }, {}]) {
+            const content = { _id: 'p', _schema: 'page', ...data } as ContentData;
+            const losses = lossesIn(content, before, after, LOCALES).map(it => it.loss.reason);
+            const label = JSON.stringify({ from, to, translated, stays, source, data, losses });
+            // One block and a text both show `{…}`: a field that leaves the blocks is a loss whatever is served.
+            const leavesBlocks = from !== to && (from === SchemaFieldKind.SCHEMA || from === SchemaFieldKind.SCHEMAS);
+            const said = losses.some(it => it !== 'kind-mismatch');
+            // Translatable from now on: a translation left from an earlier time is back, over the shared value. Nothing goes.
+            const locales = !translated && stays ? ['en'] : LOCALES;
+            if (websiteMisses(content, before, after, locales)) expect(said, label).toBe(true);
+            else if (!leavesBlocks) expect(said, label).toBe(false);
+            if (losses.length) expect(schemasLosing(before, after), label).toEqual(['page']);
+          }
+        }
   });
 
-  it('finds a deleted field, a renamed one, and every one when none is left', () => {
-    expect(fieldLosses([text('title'), blocks('body', ['card'])], [text('title')])).toEqual([removed('body')]);
-    expect(fieldLosses([text('title')], [text('headline')])).toEqual([removed('title')]);
-    expect(fieldLosses([text('title'), text('lead')], [])).toEqual([removed('title'), removed('lead')]);
-  });
+  it('says a value that stays, but as the new kind does not have it, unless it reads as text', () => {
+    const mismatches = (from: SchemaFieldKind) =>
+      kinds.filter(to =>
+        lossesIn(
+          { _id: 'p', _schema: 'page', x: VALUES[from][0] } as ContentData,
+          page(field(from, false, 'colors')),
+          page(field(to, false, 'colors')),
+          LOCALES,
+        ).some(it => it.loss.reason === 'kind-mismatch'),
+      );
 
-  it('finds each schema a block field no longer lists', () => {
-    expect(fieldLosses([blocks('body', ['a', 'b', 'c']), block('hero', ['a'])], [blocks('body', ['b']), block('hero')])).toEqual([
-      unlisted('body', 'a'),
-      unlisted('body', 'c'),
-      unlisted('hero', 'a'),
+    expect(mismatches(SchemaFieldKind.DATE)).toEqual([
+      'richtext',
+      'number',
+      'color',
+      'datetime',
+      'boolean',
+      'link',
+      'reference',
+      'references',
+      'asset',
+      'assets',
     ]);
+    expect(mismatches(SchemaFieldKind.NUMBER)).toContain('text');
+    expect(mismatches(SchemaFieldKind.LINK)).toContain('asset');
+    expect(mismatches(SchemaFieldKind.SCHEMAS)).toEqual([]);
+  });
+});
+
+describe('possibleLosses', () => {
+  const page = (...fields: Partial<SchemaField>[]) => ({ id: 'page', type: SchemaType.ROOT, fields }) as SchemaExport;
+  const colors = (...values: string[]) =>
+    ({ id: 'colors', type: SchemaType.ENUM, values: values.map(value => ({ name: value, value })) }) as SchemaExport;
+
+  it('goes by schema, field, listed schema and enum value, in the order they are stored', () => {
+    const before = byName(
+      page(
+        { name: 'title', kind: SchemaFieldKind.TEXT, translatable: true },
+        { name: 'body', kind: SchemaFieldKind.SCHEMAS, schemas: ['a', 'b', 'c'] },
+        { name: 'lead', kind: SchemaFieldKind.TEXT },
+      ),
+      colors('red', 'green', 'blue'),
+    );
+    const after = byName(
+      page({ name: 'body', kind: SchemaFieldKind.SCHEMAS, schemas: ['b'] }, { name: 'title', kind: SchemaFieldKind.NUMBER }),
+      colors('green'),
+    );
+
+    expect(possibleLosses(before, after)).toEqual([
+      { schema: 'page', loss: { reason: 'kind-mismatch', field: 'title' } },
+      { schema: 'page', loss: { reason: 'untranslated', field: 'title' } },
+      { schema: 'page', loss: { reason: 'schema-unlisted', field: 'body', schema: 'a' } },
+      { schema: 'page', loss: { reason: 'schema-unlisted', field: 'body', schema: 'c' } },
+      { schema: 'page', loss: { reason: 'field-removed', field: 'lead' } },
+      { schema: 'colors', loss: { reason: 'value-removed', value: 'red' } },
+      { schema: 'colors', loss: { reason: 'value-removed', value: 'blue' } },
+    ]);
+    expect(possibleLosses(before, before)).toEqual([]);
   });
 
-  it('finds a field changed between a value, a block and a list, not between two kinds of value', () => {
-    expect(fieldLosses([block('x', ['a'])], [blocks('x', ['a'])])).toEqual([changed('x')]);
-    expect(fieldLosses([blocks('x', ['a'])], [text('x')])).toEqual([changed('x')]);
-    expect(fieldLosses([text('x')], [blocks('x', ['a'])])).toEqual([changed('x')]);
-    expect(fieldLosses([text('x')], [{ name: 'x', kind: SchemaFieldKind.MARKDOWN }])).toEqual([]);
+  it('looks into the schemas that use an enum, also one that was missing until now', () => {
+    const color = page({ name: 'color', kind: SchemaFieldKind.OPTION, source: 'colors' });
+    const other = { id: 'other', type: SchemaType.ROOT, fields: [{ name: 'title', kind: SchemaFieldKind.TEXT }] } as SchemaExport;
+
+    expect(schemasLosing(byName(color, other, colors('red')), byName(color, other, colors()))).toEqual(['page']);
+    expect(schemasLosing(byName(color, other, colors('red')), byName(color, other, colors('red', 'blue')))).toEqual([]);
+    // Without its enum, a field serves whatever is stored.
+    expect(schemasLosing(byName(color, other), byName(color, other, colors('red')))).toEqual(['page']);
+    expect(lossesIn({ _id: 'p', _schema: 'page', color: 'green' }, byName(color), byName(color, colors('red')), LOCALES)).toEqual([
+      { schema: 'colors', loss: { reason: 'value-removed', value: 'green' } },
+    ]);
   });
 });
 
 describe('lossesIn', () => {
-  const schema = (name: string, type: SchemaType, fields: SchemaField[]) => ({ id: name, name, type, fields }) as unknown as Schema;
-  const pageFields = [
-    text('title', true),
-    text('code'),
-    { name: 'cover', kind: SchemaFieldKind.ASSET } as SchemaField,
-    { name: 'color', kind: SchemaFieldKind.OPTION, source: 'colors' } as SchemaField,
-    block('hero', ['banner']),
-    blocks('body', ['card', 'banner']),
-    blocks('aside', ['banner']),
-  ];
-  const schemas = new Map(
-    [
-      schema('page', SchemaType.ROOT, pageFields),
-      schema('card', SchemaType.NODE, [text('heading'), blocks('items', ['card', 'banner'])]),
-      schema('banner', SchemaType.NODE, [text('claim')]),
-      { id: 'colors', name: 'colors', type: SchemaType.ENUM, values: [{ name: 'Red', value: 'red' }] } as unknown as Schema,
-    ].map(it => [it.name, it]),
-  );
-  const banner = { _id: 'b', _schema: 'banner', claim: 'New' };
-  const card = (fields: Record<string, unknown> = {}) => ({ _id: 'c', _schema: 'card', ...fields });
-  const page = (fields: Record<string, unknown>) => ({ _id: 'p', _schema: 'page', ...fields }) as ContentData;
+  const text = (name: string) => ({ name, kind: SchemaFieldKind.TEXT }) as SchemaField;
+  const blocks = (name: string, schemas: string[]) => ({ name, kind: SchemaFieldKind.SCHEMAS, schemas }) as SchemaField;
+  const page = { id: 'page', type: SchemaType.ROOT, fields: [blocks('body', ['card'])] } as SchemaExport;
+  const card = (...fields: SchemaField[]) => ({ id: 'card', type: SchemaType.NODE, fields }) as SchemaExport;
+  const before = byName(page, card(text('heading'), blocks('items', ['card'])));
+  const after = byName(page, card(blocks('items', ['card'])));
+  const finds = (data: Record<string, unknown>) => lossesIn({ _id: 'p', _schema: 'page', ...data }, before, after, LOCALES).length > 0;
 
-  /** The lost fields of `name` when `field` is deleted. */
-  const loses = (content: ContentData, field: string, name = 'page') =>
-    lossesIn(content, name, [{ reason: 'field-removed', field }], schemas).length === 1;
-
-  it('finds the value of a lost field, in the default locale or another', () => {
-    expect(loses(page({ title: 'Home' }), 'title')).toBe(true);
-    expect(loses(page({ title_i18n_de: 'Start' }), 'title')).toBe(true);
-    expect(loses(page({ code: 0 }), 'code')).toBe(true);
-    expect(loses(page({ code: false }), 'code')).toBe(true);
+  it('looks only along what is served', () => {
+    const heading = { _id: 'c', _schema: 'card', heading: 'Hi' };
+    expect(finds({ body: [heading] })).toBe(true);
+    // The legacy key of a block's schema.
+    expect(finds({ body: [{ _id: 'c', schema: 'card', heading: 'Hi' }] })).toBe(true);
+    // Under a key the schema has no field for, one block where a list is served, a block of a schema that is gone.
+    expect(finds({ old: [heading] })).toBe(false);
+    expect(finds({ body: heading })).toBe(false);
+    expect(finds({ body: [{ _id: 'g', _schema: 'gone', items: [heading] }] })).toBe(false);
   });
 
-  it('does not count a field without a value, or with one that is not served', () => {
-    for (const value of [undefined, null, '', []]) expect(loses(page({ title: value, title_i18n_de: value }), 'title')).toBe(false);
-    // `code` is not translatable: its locales are not served.
-    expect(loses(page({ code_i18n_de: 'x' }), 'code')).toBe(false);
-    expect(loses(page({ cover: { kind: 'ASSET', uri: '' } }), 'cover')).toBe(false);
-    expect(loses(page({ cover: { kind: 'ASSET', uri: 'a' } }), 'cover')).toBe(true);
-    expect(loses(page({ color: 'green' }), 'color')).toBe(false);
-    expect(loses(page({ color: 'red' }), 'color')).toBe(true);
-    expect(loses(page({ title: 'Home' }), 'code')).toBe(false);
-  });
-
-  it('finds the blocks of a lost block field, only those served', () => {
-    expect(loses(page({ hero: banner }), 'hero')).toBe(true);
-    expect(loses(page({ body: [banner] }), 'body')).toBe(true);
-    expect(loses(page({ body: [] }), 'body')).toBe(false);
-    // Not listed by the field, so not served today either; and one block where a list is served.
-    expect(loses(page({ hero: card() }), 'hero')).toBe(false);
-    expect(loses(page({ body: [{ _id: 'g', _schema: 'gone' }] }), 'body')).toBe(false);
-    expect(loses(page({ body: banner }), 'body')).toBe(false);
-  });
-
-  it('finds the blocks of a schema taken off a list in that field only', () => {
-    const loss = { reason: 'schema-unlisted', field: 'body', schema: 'banner' } as const;
-    const found = (content: ContentData) => lossesIn(content, 'page', [loss], schemas);
-
-    expect(found(page({ body: [card(), banner] }))).toEqual([loss]);
-    expect(found(page({ body: [card()], aside: [banner], hero: banner }))).toEqual([]);
-    // In a card's own list, which still allows it.
-    expect(found(page({ body: [card({ items: [banner] })] }))).toEqual([]);
-  });
-
-  it('looks at blocks of the changed schema at any depth, along what is served', () => {
-    expect(loses(page({ body: [card({ items: [card({ heading: 'Deep' })] })] }), 'heading', 'card')).toBe(true);
-    expect(loses(page({ body: [card({ items: [card()] })] }), 'heading', 'card')).toBe(false);
-    // Inside a block that is not served, or under a key the schema has no field for.
-    expect(loses(page({ aside: [card({ heading: 'Hidden' })] }), 'heading', 'card')).toBe(false);
-    expect(loses(page({ old: [card({ heading: 'Hidden' })] }), 'heading', 'card')).toBe(false);
-  });
-
-  it('reads the legacy schema key, and answers the losses in their order', () => {
-    const losses = [
-      { reason: 'schema-unlisted', field: 'body', schema: 'card' },
-      { reason: 'field-removed', field: 'code' },
-      { reason: 'field-removed', field: 'title' },
-    ] as const;
-    const content = page({ title: 'Home', body: [{ _id: 'c', schema: 'card' }] });
-
-    expect(lossesIn(content, 'page', [...losses], schemas)).toEqual([losses[0], losses[2]]);
+  it('answers a loss once, however many blocks have it', () => {
+    const heading = { _id: 'c', _schema: 'card', heading: 'Hi' };
+    expect(lossesIn({ _id: 'p', _schema: 'page', body: [heading, heading] }, before, after, LOCALES)).toHaveLength(1);
   });
 
   it('walks blocks nested thousands of levels deep', () => {
-    let nested: Record<string, unknown> = card({ heading: 'Deep' });
-    for (let i = 0; i < 20_000; i++) nested = card({ items: [nested] });
-
-    expect(loses(page({ body: [nested] }), 'heading', 'card')).toBe(true);
+    let nested: Record<string, unknown> = { _id: 'c', _schema: 'card', heading: 'Deep' };
+    for (let i = 0; i < 20_000; i++) nested = { _id: 'c', _schema: 'card', items: [nested] };
+    expect(finds({ body: [nested] })).toBe(true);
   });
 });

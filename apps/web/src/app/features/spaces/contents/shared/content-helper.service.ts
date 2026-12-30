@@ -51,7 +51,7 @@ export class ContentHelperService {
       const schema = schemasByName.get(selectedContent._schema);
       if (schema && (schema.type === SchemaType.ROOT || schema.type === SchemaType.NODE)) {
         const schemaFieldsMap = new Map<string, SchemaField>(schema.fields?.map(it => [it.name, it]));
-        const form = this.generateSchemaForm(schema, isDefaultLocale);
+        const form = this.generateSchemaForm(schema, schemasByName, isDefaultLocale);
         const schemaContent = extractSchemaContent(selectedContent, schema, locale, true);
         for (const field of schema.fields ?? []) {
           if (!(field.name in schemaContent)) continue;
@@ -141,7 +141,7 @@ export class ContentHelperService {
             } else {
               // Work around for Form Array required
               if (control instanceof FormArray) {
-                if (isDefaultLocale && component && isFieldRequired(component)) {
+                if (isDefaultLocale && component && isFieldRequired(component, schemasByName)) {
                   if (control.length === 0) {
                     errors.push({
                       contentId: selectedContent._id,
@@ -160,7 +160,7 @@ export class ContentHelperService {
         // SCHEMAS has no control in the form (its blocks are edited one by one), so `required` is checked here.
         if (isDefaultLocale) {
           for (const field of schema.fields ?? []) {
-            if (field.kind !== SchemaFieldKind.SCHEMAS || !isFieldRequired(field)) continue;
+            if (field.kind !== SchemaFieldKind.SCHEMAS || !isFieldRequired(field, schemasByName)) continue;
             const blocks = liveValue(field, selectedContent[field.name], staleTargets);
             if (!Array.isArray(blocks) || blocks.length === 0) {
               errors.push({
@@ -189,14 +189,15 @@ export class ContentHelperService {
     return errors;
   }
 
-  generateSchemaForm(schema: SchemaComponent, isDefaultLocale: boolean): FormRecord {
+  /** The form of a document or block of `schema`; `schemas`: all of the space, by name. */
+  generateSchemaForm(schema: SchemaComponent, schemas: ReadonlyMap<string, Schema>, isDefaultLocale: boolean): FormRecord {
     //console.group('ContentHelperService:generateSchemaForm')
     //console.log('schema', schema)
     const form: FormRecord = this.fb.record({});
     for (const field of schema.fields || []) {
       const validators: ValidatorFn[] = [];
       // Mark required only in default locale
-      if (isDefaultLocale && isFieldRequired(field)) {
+      if (isDefaultLocale && isFieldRequired(field, schemas)) {
         validators.push(Validators.required);
       }
       // translatable + isDefaultLocale => disabled = false
@@ -208,7 +209,7 @@ export class ContentHelperService {
         case SchemaFieldKind.RICH_TEXT: {
           // The value is a TipTap document: emptiness and length are its text's (ContentValidator).
           const richText = validators.filter(it => it !== Validators.required);
-          if (isDefaultLocale && isFieldRequired(field)) richText.push(ContentValidator.richTextRequired);
+          if (isDefaultLocale && isFieldRequired(field, schemas)) richText.push(ContentValidator.richTextRequired);
           richText.push(ContentValidator.richTextLength(field.minLength, field.maxLength));
           form.setControl(field.name, this.fb.control<unknown>({ value: undefined, disabled: disabled }, richText));
           break;
@@ -367,7 +368,7 @@ export class ContentHelperService {
           break;
         }
         case SchemaFieldKind.REFERENCES: {
-          if (isDefaultLocale && isFieldRequired(field)) {
+          if (isDefaultLocale && isFieldRequired(field, schemas)) {
             validators.push(CommonValidator.minLength(1));
           }
           form.setControl(field.name, this.fb.array([], validators));
@@ -390,7 +391,7 @@ export class ContentHelperService {
           break;
         }
         case SchemaFieldKind.ASSETS: {
-          if (isDefaultLocale && isFieldRequired(field)) {
+          if (isDefaultLocale && isFieldRequired(field, schemas)) {
             validators.push(CommonValidator.minLength(1));
           }
           form.setControl(field.name, this.fb.array([], validators));

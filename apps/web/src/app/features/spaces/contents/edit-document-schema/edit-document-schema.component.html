@@ -9,6 +9,11 @@
         ? '**:data-[slot=input-group]:opacity-100! **:data-[slot=select-trigger]:opacity-100! **:[input]:opacity-100! **:[textarea]:opacity-100!'
         : ''
     ">
+    @if (rootSchema(); as schema) {
+      @if (schema.deprecated) {
+        <ll-deprecation-notice [name]="schema.displayName || schema.name" [message]="schema.deprecatedDescription" />
+      }
+    }
     @for (field of visibleFields(); track field.name) {
       <div [attr.data-schema-field]="field.name" (mouseenter)="onFieldHover(field.name)" (mouseleave)="onSchemaLeave()">
         @switch (field.kind) {
@@ -402,13 +407,19 @@
                   }
                 </hlm-select-trigger>
                 <hlm-select-content *hlmSelectPortal showScroll class="max-h-96">
-                  @if (schemaEnumMapByName().get(field.source); as source) {
-                    @for (option of source.values; track option.value) {
-                      <hlm-select-item [value]="option.value"> {{ option.name }}</hlm-select-item>
-                    }
+                  @for (option of offeredOptions(field); track option.value) {
+                    <hlm-select-item [value]="option.value">
+                      {{ option.name }}
+                      @if (option.deprecated) {
+                        <ll-deprecated-badge />
+                      }
+                    </hlm-select-item>
                   }
                 </hlm-select-content>
               </hlm-select>
+              @for (message of deprecatedOptions(field); track message) {
+                <ll-deprecation-message hlmFieldDescription [message]="message" />
+              }
               @if (unlistedOptionsMessage(field); as message) {
                 <div class="flex items-center justify-between gap-2">
                   <p class="text-destructive text-sm">{{ message }}</p>
@@ -463,13 +474,19 @@
                   }
                 </hlm-select-trigger>
                 <hlm-select-content *hlmSelectPortal showScroll class="max-h-96">
-                  @if (schemaEnumMapByName().get(field.source); as source) {
-                    @for (option of source.values; track option.value) {
-                      <hlm-select-item [value]="option.value"> {{ option.name }}</hlm-select-item>
-                    }
+                  @for (option of offeredOptions(field); track option.value) {
+                    <hlm-select-item [value]="option.value">
+                      {{ option.name }}
+                      @if (option.deprecated) {
+                        <ll-deprecated-badge />
+                      }
+                    </hlm-select-item>
                   }
                 </hlm-select-content>
               </hlm-select-multiple>
+              @for (message of deprecatedOptions(field); track message) {
+                <ll-deprecation-message hlmFieldDescription [message]="message" />
+              }
               @if (unlistedOptionsMessage(field); as message) {
                 <div class="flex items-center justify-between gap-2">
                   <p class="text-destructive text-sm">{{ message }}</p>
@@ -555,7 +572,7 @@
                       <ll-deprecated-badge />
                     }
                   </span>
-                  @if (!readOnly() && !field.deprecated) {
+                  @if (!readOnly() && canAddBlock(field)) {
                     <button
                       hlmBtn
                       variant="ghost"
@@ -601,7 +618,13 @@
                         @if (schemaCompNodeByName().get(item._schema); as sch) {
                           <div hlmItemTitle class="line-clamp-1">
                             {{ sch.displayName }} <span class="text-muted-foreground">#{{ sch.name }}</span>
+                            @if (sch.deprecated) {
+                              <ll-deprecated-badge class="ml-1 align-middle" />
+                            }
                           </div>
+                          @if (sch.deprecated && sch.deprecatedDescription; as message) {
+                            <ll-deprecation-message class="text-sm" [message]="message" />
+                          }
                           @if (isUnlistedBlock(field, item)) {
                             <p hlmItemDescription class="text-destructive line-clamp-2">
                               No longer allowed in this field: the API leaves it out. Remove it, or open it to copy its content.
@@ -649,7 +672,7 @@
                       <ll-deprecated-badge />
                     }
                   </span>
-                  @if (!readOnly() && !field.deprecated) {
+                  @if (!readOnly() && canAddBlock(field)) {
                     <button
                       hlmBtn
                       variant="ghost"
@@ -702,7 +725,13 @@
                         @if (schemaCompNodeByName().get(item._schema); as sch) {
                           <div hlmItemTitle class="line-clamp-1">
                             {{ sch.displayName }} <span class="text-muted-foreground">#{{ sch.name }}</span>
+                            @if (sch.deprecated) {
+                              <ll-deprecated-badge class="ml-1 align-middle" />
+                            }
                           </div>
+                          @if (sch.deprecated && sch.deprecatedDescription; as message) {
+                            <ll-deprecation-message class="text-sm" [message]="message" />
+                          }
                           @if (isUnlistedBlock(field, item)) {
                             <p hlmItemDescription class="text-destructive line-clamp-2">
                               No longer allowed in this field: the API leaves it out. Remove it, or open it to copy its content.
@@ -719,7 +748,7 @@
                       </div>
                       @if (!readOnly()) {
                         <div role="none" hlmItemActions (click)="$event.preventDefault(); $event.stopImmediatePropagation()">
-                          @if (!field.deprecated) {
+                          @if (canAddBlock(field)) {
                             <button
                               hlmBtn
                               variant="outline"
@@ -762,6 +791,8 @@
                                 }
                               </hlm-dropdown-menu>
                             </ng-template>
+                          }
+                          @if (canCopyBlock(field, item)) {
                             <button
                               hlmBtn
                               size="icon"

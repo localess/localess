@@ -140,11 +140,11 @@ export class ContentsComponent {
   readonly dataSource = new TableDataSource<Content>(this.page.items, this.injector);
   displayedColumns: string[] = ['status', 'name', 'schema', /*'publishedAt', 'createdAt',*/ 'updatedAt', 'actions'];
 
-  /** The ROOT schemas a document can be created with, from `SpaceStore` (live). */
+  /** The ROOT schemas a document can be created with (none that is deprecated), from `SpaceStore` (live). */
   readonly schemas = computed(() =>
     this.spaceStore
       .schemas()
-      .filter(it => it.type === SchemaType.ROOT)
+      .filter(it => it.type === SchemaType.ROOT && !it.deprecated)
       .sort(sortSchema),
   );
   /** Every schema by name: a document's schema column. */

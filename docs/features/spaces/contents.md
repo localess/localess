@@ -76,14 +76,14 @@ File-system-like browser that shows a breadcrumb path and lists folders/document
 - Narrow windows: the table's Schema (below `@md/table`) and Updated At (below `@lg/table`) columns step aside, the References picker's too; the document editor's title and toolbar wrap onto two lines, so Save and Publish stay on screen
 - `onRowSelect(item)` — opens a folder (`SpaceStore.changeContentFolder(id)`) or navigates to the document editor
 - `navigateToFolder(id)` — breadcrumb navigation (`null`: the root)
-- `openAddDocumentDialog()` — pick schema → creates `ContentDocument` with `kind: 'document'`
+- `openAddDocumentDialog()` — pick schema (none that is deprecated; the server refuses one too, 409) → creates `ContentDocument` with `kind: 'document'`
 - `openAddFolderDialog()` — creates `ContentFolder` with `kind: 'folder'`
 - `openEditDialog(element)` — edit document/folder name and slug. Slugs are unique among siblings (a clash, even with a write that commits at the same moment, is a 409 "'x' is already used"); a folder rename changes one row, the paths under it follow (they are computed)
 - `openDeleteDialog(element)` — confirmation → deletes the document, or the folder with all its sub-folders and documents
 - `openPublishDialog(element)` — publishes a document, or a folder: every document under it, at any depth (`POST /api/app/spaces/:s/contents/:contentId/publish`), which writes one published `content_snapshots` row per locale (see [Publish Flow](../../publish-flow.md))
 - `openUnpublishDialog(element)` — stops serving a published document, or every published document under a folder (`POST …/:contentId/unpublish` deletes the published `content_snapshots` rows)
 - `openMoveDialog()` — moves a document or folder (`PATCH …/:contentId { parentId }`, `null`: the root). The dialog (`move-dialog/`) shows a tree (`ll-tree` with `selectGroups`): Root, with every folder of `SpaceStore.contentFolders()` under it by name; the path to where the item is opens, and that folder is marked *(current)*, Move staying disabled until another one is chosen; a folder with folders under it is a target like any other (a click selects and opens it); a moved folder and everything under it are left out. The filter box (as you type: every folder is already there) keeps a match's parents, with every branch open
-- `openCloneDialog()` — deep clones a document (`POST …/:contentId/clone`): a new name and slug with a random suffix, never published; the server works out the asset, link and reference ids of its data again, so the CDN resolves them before anyone edits the clone
+- `openCloneDialog()` — deep clones a document (`POST …/:contentId/clone`; not one of a deprecated schema): a new name and slug with a random suffix, never published; the server works out the asset, link and reference ids of its data again, so the CDN resolves them before anyone edits the clone
 - `openLinksV1InNewTab()` — editors and up (the **Links** item): opens the CDN API links URL of the space in a browser tab
 - `copiedSlug()` / `copiedFullSlug()` — success toast after copying the slug / full slug to the clipboard
 
@@ -126,6 +126,12 @@ Full schema-driven editor for a single `ContentDocument`. Loaded via `documentRe
   can be removed), with "N deprecated fields without a value are hidden. **Show**". Which ones is decided when the form is built:
   one being emptied stays. A block field takes no new blocks and no copies (the page's toolbar is refused `duplicate` too); a
   switch that nobody turned on gets no `false`, and one with a value has **Remove Value**.
+- **Deprecated schemas and enum values** ([rules](../../roadmap/schema-usage-in-blocks.md#part-4-deprecated-schemas-enums-and-enum-values-done)):
+  the form of a document or block whose schema is deprecated opens with a notice (`ll-deprecation-notice`: "Banner is deprecated.
+  Use Card") and is edited as before. In a list, a block of a deprecated node has the badge and the message, and no Clone; the Add
+  menus leave the node out (`filterSchema()`), and are gone when the field allows nothing else (`canAddBlock()`). An
+  option field offers a deprecated value only where it is chosen, or was when the form was built (`offeredOptions()`), and says
+  under the field what to choose instead. A field that only deprecated ones could fill is not required.
 - A refused Save lists its errors under **Errors**. An item opens its field (`onErrorSelect()`): the error's locale, then its
   block (`onPreviewSchemaSelect()`, as a click on the page does), then the field, scrolled into view and focused
   (`clickSchemaField`, answered once by `EditDocumentSchemaComponent`): a rich text's or Markdown's text, else the first
@@ -236,7 +242,7 @@ A block is an object with an `_id`, so the script needs no schemas:
 
 | Block in…                  | Actions                                                                                      |
 |----------------------------|----------------------------------------------------------------------------------------------|
-| a list (`schemas` field)   | `moveUp` (not on the first item), `moveDown` (not on the last), `duplicate` (not in a deprecated field), `remove` |
+| a list (`schemas` field)   | `moveUp` (not on the first item), `moveDown` (not on the last), `duplicate` (not in a deprecated field, nor of a deprecated schema), `remove` |
 | a single `schema` field    | `remove`                                                                                     |
 | the root, or not found     | none: no toolbar                                                                             |
 
@@ -438,6 +444,9 @@ sent and the provider rejects it, which surfaces the missing space instead of qu
 
 (The server's `TranslateService.translate()` / `translateBatch()` keep a nullable source locale, `null` meaning auto-detect, but
 `POST /api/app/translate` requires one.)
+
+**Deprecated fields are left out**, and the blocks in them: their content is being moved elsewhere. A block of a deprecated node in any
+other field is translated.
 
 **Blank values are never sent.** `isBlankValue()` skips absent values, strings that are only whitespace, and TipTap documents whose only
 content is empty paragraphs or a lone image — a provider request that returns whitespace is wasted. The same check decides whether a target

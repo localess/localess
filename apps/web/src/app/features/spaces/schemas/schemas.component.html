@@ -28,6 +28,16 @@
           <div [title]="element.displayName">
             <div class="line-clamp-1">{{ element.displayName }}</div>
             <div class="text-muted-foreground line-clamp-1">#{{ element.name }}</div>
+            @if (element.deprecated) {
+              <div class="mt-1 flex flex-wrap items-center gap-1">
+                <span hlmBadge variant="outline" [class]="deprecatedBadge" [hlmTooltip]="element.deprecatedDescription || ''"
+                  >Deprecated</span
+                >
+                @for (left of deprecatedLeft().get(element.name); track left) {
+                  <span hlmBadge variant="outline">{{ left }}</span>
+                }
+              </div>
+            }
           </div>
         </td>
       </ng-container>

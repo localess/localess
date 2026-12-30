@@ -11,7 +11,7 @@ import {
 } from '@localess/shared';
 import { describe, expect, it } from 'vitest';
 
-import { collectTranslatableFields, extractSchemaContent, hasStoredValue, isEmptyRichText, richTextLength } from './content.utils';
+import { collectTranslatableFields, extractSchemaContent, hasStoredValue, richTextLength } from './content.utils';
 
 function field(partial: Partial<SchemaField> & Pick<SchemaField, 'name' | 'kind'>): SchemaField {
   return partial as SchemaField;
@@ -175,15 +175,6 @@ describe('content utils', () => {
       expect(richTextLength('plain')).toBe(5);
       expect(richTextLength(undefined)).toBe(0);
     });
-
-    it('takes a document of empty paragraphs as empty, and one with text or an image as content', () => {
-      expect(isEmptyRichText({ type: 'doc', content: [{ type: 'paragraph' }] })).toBe(true);
-      expect(isEmptyRichText({ type: 'doc', content: [{ type: 'paragraph' }, { type: 'paragraph', content: [] }] })).toBe(true);
-      expect(isEmptyRichText(undefined)).toBe(true);
-      expect(isEmptyRichText('')).toBe(true);
-      expect(isEmptyRichText({ type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Hi' }] }] })).toBe(false);
-      expect(isEmptyRichText({ type: 'doc', content: [{ type: 'image', attrs: { src: 'a.png' } }] })).toBe(false);
-    });
   });
 
   describe('collectTranslatableFields', () => {
@@ -217,6 +208,31 @@ describe('content utils', () => {
       const schemas = [rootSchema([field({ name: 'title', kind: SchemaFieldKind.TEXT, translatable: true })])];
 
       expect(collectTranslatableFields(data, schemas, CONTENT_DEFAULT_LOCALE.id, 'de')).toEqual([]);
+    });
+
+    it('skips a deprecated field, and the blocks in it: their content is being moved', () => {
+      const title = field({ name: 'title', kind: SchemaFieldKind.TEXT, translatable: true });
+      const data: ContentData = {
+        _id: 'c1',
+        _schema: 'root-1',
+        title: 'Hello',
+        old: 'Old',
+        teaser: { _id: 'b1', _schema: 'banner', title: 'In the old field' },
+        body: [{ _id: 'b2', _schema: 'banner', title: 'Kept' }],
+      };
+      const schemas = [
+        rootSchema([
+          title,
+          { ...title, name: 'old', deprecated: true } as SchemaField,
+          field({ name: 'teaser', kind: SchemaFieldKind.SCHEMA, schemas: ['banner'], deprecated: true }),
+          field({ name: 'body', kind: SchemaFieldKind.SCHEMAS, schemas: ['banner'] }),
+        ]),
+        // Deprecating a node says nothing about its blocks' texts: they are still on the website.
+        { ...nodeSchema([title], 'banner'), deprecated: true },
+      ];
+
+      const texts = collectTranslatableFields(data, schemas, CONTENT_DEFAULT_LOCALE.id, 'de').map(it => it.content);
+      expect(texts.sort()).toEqual(['Hello', 'Kept']);
     });
 
     it('includes a filled target when overwrite is requested', () => {

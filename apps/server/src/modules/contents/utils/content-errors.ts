@@ -4,6 +4,7 @@
  */
 export const contentErrors = {
   noSchema: (schema: string | undefined): string => `No root schema '${schema ?? ''}' in the space`,
+  deprecatedSchema: (schema: string | undefined): string => `Schema '${schema ?? ''}' is deprecated: no new documents of it`,
   noParent: 'No such folder',
   taken: (path: string): string => `'${path}' is already used`,
   intoItself: 'A folder cannot be moved into itself',

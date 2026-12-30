@@ -60,6 +60,26 @@ describe('zSchemaPush', () => {
     expect(push({ ...field, deprecated: 'yes' }).success).toBe(false);
   });
 
+  it('keeps a deprecated schema of every type, and a deprecated enum value', () => {
+    const deprecation = { deprecated: true, deprecatedDescription: 'Use article' };
+    const values = [{ name: 'Red', value: 'red', ...deprecation }];
+    const schemas = [
+      { id: 'page', type: 'root', ...deprecation },
+      { id: 'card', type: 'node', ...deprecation },
+      { id: 'colors', type: 'enum', ...deprecation, values },
+    ];
+    expect(zSchemaPush.safeParse({ schemas }).data?.schemas).toEqual(schemas);
+    expect(zSchemaUpdate.safeParse({ ...deprecation, values }).data).toEqual({
+      ...deprecation,
+      values,
+    });
+
+    const long = { deprecatedDescription: 'x'.repeat(251) };
+    expect(zSchemaPush.safeParse({ schemas: [{ ...schemas[0], ...long }] }).success).toBe(false);
+    expect(zSchemaUpdate.safeParse(long).success).toBe(false);
+    expect(zSchemaUpdate.safeParse({ values: [{ name: 'Red', value: 'red', ...long }] }).success).toBe(false);
+  });
+
   it('accepts a list of schemas, an empty one included', () => {
     expect(zSchemaPush.safeParse({ schemas: [] }).success).toBe(true);
     expect(zSchemaPush.safeParse({ schemas: valid }).success).toBe(true);

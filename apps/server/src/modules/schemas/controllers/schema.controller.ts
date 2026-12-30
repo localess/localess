@@ -3,6 +3,7 @@ import {
   DEVELOPERS,
   type Schema,
   type SchemaCreate,
+  type SchemaDeprecation,
   type SchemaLoss,
   type SchemaLossCheck,
   type SchemaRename,
@@ -29,6 +30,13 @@ export class SchemaController {
     @Query('type', { schema: zSchemaTypeFilter }) type?: SchemaType,
   ): Promise<Schema[]> {
     return this.schemaService.findAll(spaceId, type);
+  }
+
+  /** What still uses the deprecated schemas, fields and values of the space. */
+  @Get('deprecated')
+  @RequireRole(ANY_ROLE)
+  findDeprecations(@Param('spaceId', UuidParamPipe) spaceId: string): Promise<SchemaDeprecation[]> {
+    return this.schemaService.findDeprecations(spaceId);
   }
 
   @Get(':schemaId')
@@ -68,7 +76,7 @@ export class SchemaController {
     @Param('schemaId', UuidParamPipe) schemaId: string,
     @Body({ schema: zSchemaLossCheck }) body: SchemaLossCheck,
   ): Promise<SchemaLoss[]> {
-    return this.schemaService.findLosses(spaceId, schemaId, body.fields ?? []);
+    return this.schemaService.findLosses(spaceId, schemaId, body);
   }
 
   @Put(':schemaId/name')

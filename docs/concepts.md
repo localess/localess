@@ -43,6 +43,9 @@ Three schema types:
 
 Field kinds: `text`, `textarea`, `richtext`, `markdown`, `number`, `color`, `date`, `datetime`, `boolean`, `option`, `options`, `schema` (single node), `schemas` (array of nodes), `link`, `reference`, `references`, `asset`, `assets`.
 
+A schema, a field or an enum's value can be **deprecated**: it keeps working where it is used and is not offered for new use, while its
+content is moved elsewhere ([Schemas](features/spaces/schemas.md#editcompcomponent-routed)).
+
 New spaces can be created from a template that seeds a ready-made set of schemas — see [Admin → Spaces](features/admin/admin-spaces.md#space-templates).
 
 ---

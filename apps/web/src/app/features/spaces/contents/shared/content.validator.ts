@@ -1,7 +1,8 @@
 import { AbstractControl, ValidationErrors, ValidatorFn, Validators } from '@angular/forms';
+import { isEmptyRichText } from '@localess/shared';
 import { CommonPattern, CommonValidator } from '@shared/validators/common.validator';
 
-import { isEmptyRichText, richTextLength } from './content.utils';
+import { richTextLength } from './content.utils';
 
 export class ContentValidator {
   /** Name and slug limit, shared by the add and edit dialogs (counter, `maxlength`, validator). */

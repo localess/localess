@@ -1,10 +1,12 @@
 import {
-  fieldLosses,
   isSchemaInUse,
   type Schema,
+  type SchemaChangeLoss,
+  type SchemaDeprecation,
   type SchemaExport,
   type SchemaField,
   type SchemaLoss,
+  type SchemaLossCheck,
   type SchemaPushLosses,
   SchemaType,
   type SchemaUsage,
@@ -15,7 +17,7 @@ import type { SchemaEntity } from '../../../shared/entities/schema.entity.js';
 import { SpaceLookupRepository } from '../../../shared/repositories/space-lookup.repository.js';
 import { schemasByName, toSchema } from '../../../shared/transformers/schema.transformer.js';
 import { checkSchemaFields, docSchemaToExport, planSchemaPush, type SchemaPushPlan } from '../../../shared/utils/schema.utils.js';
-import { type NewSchema, type SchemaColumns, SchemaRepository } from '../repositories/schema.repository.js';
+import { type AcceptedLosses, type NewSchema, type SchemaColumns, SchemaRepository } from '../repositories/schema.repository.js';
 import { inUseMessage } from '../utils/schema-conflicts.js';
 
 /** Refuses (400) the schemas whose fields break a rule across fields, saying which. */
@@ -29,6 +31,11 @@ function requireValidFields(
     .filter(it => it.problems.length);
   if (invalid.length)
     throw new BadRequestException(invalid.map(it => `Schema '${it.name}' is not valid: ${it.problems.join('; ')}`).join('. '));
+}
+
+/** The schemas a plan writes as if they were stored: what a push says nothing about is empty. */
+function pushedSchemas({ creates, updates }: SchemaPushPlan): Schema[] {
+  return [...creates, ...updates].map(({ id: name, ...pushed }) => ({ ...pushed, id: '', name, createdAt: '', updatedAt: '' }));
 }
 
 function found(entity: SchemaEntity | undefined): Schema {
@@ -63,11 +70,20 @@ export class SchemaService {
   }
 
   /**
-   * What the website loses once `fields` are saved: compared with the fields as stored, a colleague's change since the
-   * editor read them included. For the editor to say before it saves; the update itself takes any valid fields.
+   * What the website loses once these fields, or an enum's values, are saved: compared with what is stored, a
+   * colleague's change since the editor read it included. For the editor to say before it saves, and to accept with the
+   * update.
    */
-  async findLosses(spaceId: string, schemaId: string, fields: SchemaField[]): Promise<SchemaLoss[]> {
-    return this.lossesOf(spaceId, await this.requireSchema(spaceId, schemaId), fields);
+  async findLosses(spaceId: string, schemaId: string, { fields = [], values = [] }: SchemaLossCheck): Promise<SchemaLoss[]> {
+    const stored = await this.requireSchema(spaceId, schemaId);
+    const changed = stored.type === SchemaType.ENUM ? { ...stored, values } : { ...stored, fields };
+    return (await this.schemaRepository.findLosses(spaceId, [changed], await this.locales(spaceId))).flatMap(it => it.losses);
+  }
+
+  /** What still uses what is deprecated in the space's schemas: with nothing left, it can be deleted. */
+  async findDeprecations(spaceId: string): Promise<SchemaDeprecation[]> {
+    await this.requireSpace(spaceId);
+    return this.schemaRepository.findDeprecations(spaceId, await this.locales(spaceId));
   }
 
   /** Refused (409) when the name is taken, or takes the type name of another schema (`schemaTypeName`). */
@@ -80,9 +96,14 @@ export class SchemaService {
    * Replaces the editable fields; absent ones are cleared (the UI's `deleteField()`). Only what the schema's type has
    * is stored: fields and the preview field for ROOT and NODE, values for ENUM (the type never changes). The fields
    * must keep the rules across fields (400, saying which); the schemas they refer to stay locked until the write
-   * commits.
+   * commits. Refused (409, saying what) when documents lose content by it that `acceptedLosses` does not name, as
+   * `findLosses` answered it.
    */
-  async update(spaceId: string, schemaId: string, input: Omit<SchemaColumns, 'type'>): Promise<Schema> {
+  async update(
+    spaceId: string,
+    schemaId: string,
+    input: Omit<SchemaColumns, 'type'> & { acceptedLosses?: SchemaChangeLoss[] },
+  ): Promise<Schema> {
     const { name, type } = await this.requireSchema(spaceId, schemaId);
     const component = type !== SchemaType.ENUM;
     const values = {
@@ -92,9 +113,13 @@ export class SchemaService {
       previewField: (component && input.previewField) || null,
       fields: (component && input.fields) || null,
       values: (!component && input.values) || null,
+      deprecated: input.deprecated ?? false,
+      // Its message goes with it.
+      deprecatedDescription: (input.deprecated && input.deprecatedDescription) || null,
     };
     requireValidFields([{ name, type, ...values }], await this.types(spaceId));
-    await this.schemaRepository.update(spaceId, schemaId, values);
+    const rules = { accepted: input.acceptedLosses ?? [], locales: await this.locales(spaceId) };
+    await this.schemaRepository.update(spaceId, schemaId, values, rules);
     return this.findSchema(spaceId, schemaId);
   }
 
@@ -129,30 +154,33 @@ export class SchemaService {
     return planSchemaPush(schemasByName(await this.schemaRepository.findAllInByteOrder(spaceId)), pushed);
   }
 
-  /** What the website loses once the plan is applied (`findLosses`), of each schema it updates; those that lose nothing left out. */
+  /** `findDeprecations`; `undefined` for an unknown space. */
+  async exportDeprecations(spaceId: string): Promise<SchemaDeprecation[] | undefined> {
+    if (!(await this.spaceLookupRepository.exists(spaceId))) return undefined;
+    return this.schemaRepository.findDeprecations(spaceId, await this.locales(spaceId));
+  }
+
+  /** What the website loses once the whole plan is applied, by schema; those that lose nothing left out. */
   async findPushLosses(spaceId: string, plan: SchemaPushPlan): Promise<SchemaPushLosses[]> {
-    const updated = new Map(plan.updates.map(it => [it.id, it]));
-    const found: SchemaPushLosses[] = [];
-    for (const stored of await this.schemaRepository.findAllInByteOrder(spaceId)) {
-      const pushed = updated.get(stored.name);
-      if (!pushed || pushed.type === SchemaType.ENUM) continue;
-      const losses = await this.lossesOf(spaceId, toSchema(stored), pushed.fields ?? []);
-      if (losses.length) found.push({ id: stored.name, losses });
-    }
-    return found;
+    return this.schemaRepository.findLosses(spaceId, pushedSchemas(plan), await this.locales(spaceId));
   }
 
   /**
    * The errors when the plan no longer holds (nothing is written then): since it was made a new name was taken, or a
-   * schema its fields refer to went.
+   * schema its fields refer to went. `losses` when that is why: what documents lose by it (`findPushLosses`) that
+   * `accepted` does not name.
    */
-  applyPush(spaceId: string, plan: SchemaPushPlan): Promise<string[]> {
-    return this.schemaRepository.applyPushPlan(spaceId, plan);
+  async applyPush(
+    spaceId: string,
+    plan: SchemaPushPlan,
+    accepted: AcceptedLosses[],
+  ): Promise<{ errors: string[]; losses: SchemaPushLosses[] }> {
+    return this.schemaRepository.applyPushPlan(spaceId, plan, pushedSchemas(plan), { accepted, locales: await this.locales(spaceId) });
   }
 
-  private async lossesOf(spaceId: string, stored: Schema, fields: SchemaField[]): Promise<SchemaLoss[]> {
-    const losses = stored.type === SchemaType.ENUM ? [] : fieldLosses(stored.fields ?? [], fields);
-    return losses.length ? this.schemaRepository.findLosses(spaceId, stored.name, losses) : [];
+  /** The locales the space serves content in. */
+  private async locales(spaceId: string): Promise<string[]> {
+    return ((await this.spaceLookupRepository.findOne(spaceId))?.spaceLocales ?? []).map(it => it.localeId);
   }
 
   /** 404 "Space not found" when the space is not there: every App API route checks it first. */

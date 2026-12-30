@@ -1,6 +1,6 @@
 import { DIALOG_DATA } from '@angular/cdk/dialog';
 import { TestBed } from '@angular/core/testing';
-import { Schema, SchemaField, SchemaFieldKind } from '@localess/shared';
+import { Schema, SchemaField, SchemaFieldKind, SchemaType } from '@localess/shared';
 import { BrnDialogRef } from '@spartan-ng/brain/dialog';
 import { vi } from 'vitest';
 
@@ -46,11 +46,35 @@ describe('LossDialogComponent', () => {
     expect(text).toContain('Deleted or renamed field Teaser');
   });
 
+  it('keeps values that stay apart from the content that goes', () => {
+    const stays = {
+      label: 'Field Size, changed to Number',
+      documents: { count: 1, first: [{ name: 'Home', fullSlug: 'home' }] },
+      stays: true,
+    };
+    const both = setup({ items: [stays, { label: 'Deleted or renamed field Teaser', documents: { count: 7, first } }] });
+
+    expect(both.text).toContain('Content will disappear from your website');
+    expect(both.text).toMatch(
+      /Teaser ?7 documents .*These values stay on your website as they are.*Field Size, changed to Number ?1 document/,
+    );
+    expect(both.text).toContain('Undo the change in the schema and it is back');
+
+    TestBed.resetTestingModule();
+    const { text } = setup({ items: [stays] });
+    expect(text).toContain('Content will not fit its field');
+    expect(text).toContain('Field Size, changed to Number');
+    expect(text).not.toContain('disappear');
+    expect(text).not.toContain('it is back');
+  });
+
   it('points at deprecating when asked to', () => {
     const items = [{ label: 'x' }];
     expect(setup({ items }).text).not.toContain('deprecated');
     TestBed.resetTestingModule();
-    expect(setup({ items, offerDeprecation: true }).text).toContain('mark the field as deprecated instead of deleting it');
+    expect(setup({ items, offerDeprecation: 'field' }).text).toContain('mark the field as deprecated instead of deleting it');
+    TestBed.resetTestingModule();
+    expect(setup({ items, offerDeprecation: 'value' }).text).toContain('mark the value as deprecated instead of deleting it');
   });
 
   it('answers true only on Save Anyway', () => {
@@ -65,21 +89,42 @@ describe('LossDialogComponent', () => {
 });
 
 describe('describeLoss', () => {
-  const body = { name: 'body', kind: SchemaFieldKind.SCHEMAS, displayName: 'Body', schemas: ['banner'] } as SchemaField;
-  const schemas = [{ name: 'banner', displayName: 'Banner' }, { name: 'card' }] as Schema[];
+  const page = (...fields: Partial<SchemaField>[]) => ({ name: 'page', type: SchemaType.ROOT, fields }) as Schema;
+  const body = { name: 'body', kind: SchemaFieldKind.SCHEMAS, displayName: 'Body', schemas: ['banner'] };
+  const schemas = [{ name: 'banner', displayName: 'Banner' }, { name: 'card' }, { name: 'palette', displayName: 'Palette' }] as Schema[];
 
   it('names fields and schemas as the editor shows them, by their name without a display name', () => {
-    expect(describeLoss({ reason: 'schema-unlisted', field: 'body', schema: 'banner' }, [body], [body], schemas)).toBe(
+    expect(describeLoss({ reason: 'schema-unlisted', field: 'body', schema: 'banner' }, page(body), page(body), schemas)).toBe(
       'Banner, in the field Body',
     );
-    expect(describeLoss({ reason: 'schema-unlisted', field: 'teaser', schema: 'card' }, [body], [], schemas)).toBe(
+    expect(describeLoss({ reason: 'schema-unlisted', field: 'teaser', schema: 'card' }, page(body), page(), schemas)).toBe(
       'card, in the field teaser',
     );
-    expect(describeLoss({ reason: 'field-removed', field: 'body' }, [body], [], schemas)).toBe('Deleted or renamed field Body');
+    expect(describeLoss({ reason: 'field-removed', field: 'body' }, page(body), page(), schemas)).toBe('Deleted or renamed field Body');
+    expect(describeLoss({ reason: 'untranslated', field: 'body' }, page(body), page(), schemas)).toBe('Translations of the field Body');
   });
 
-  it('names the new kind of a field that changed it', () => {
-    const text = { name: 'body', kind: SchemaFieldKind.TEXTAREA } as SchemaField;
-    expect(describeLoss({ reason: 'kind-changed', field: 'body' }, [body], [text], schemas)).toBe('Field Body, changed to Text Area');
+  it('names the new kind, or the new enum, of a field that changed it', () => {
+    const text = page({ name: 'body', kind: SchemaFieldKind.TEXTAREA });
+    expect(describeLoss({ reason: 'kind-changed', field: 'body' }, page(body), text, schemas)).toBe('Field Body, changed to Text Area');
+    expect(describeLoss({ reason: 'kind-mismatch', field: 'body' }, page(body), text, schemas)).toBe('Field Body, changed to Text Area');
+    const option = page({ name: 'color', kind: SchemaFieldKind.OPTION, source: 'palette' });
+    expect(describeLoss({ reason: 'source-changed', field: 'color' }, page(), option, schemas)).toBe(
+      'Field color, options that Palette does not have',
+    );
+  });
+
+  it("names an enum's value as editors see it, with the stored one when it differs", () => {
+    const values = [
+      { name: 'Dark red', value: 'red' },
+      { name: 'green', value: 'green' },
+    ];
+    const before = { name: 'colors', type: SchemaType.ENUM, values } as Schema;
+    const describe = (value: string) =>
+      describeLoss({ reason: 'value-removed', value }, before, { ...before, values: [] } as Schema, schemas);
+
+    expect(describe('red')).toBe('Deleted or changed option Dark red (red)');
+    expect(describe('green')).toBe('Deleted or changed option green');
+    expect(describe('blue')).toBe('Deleted or changed option blue');
   });
 });

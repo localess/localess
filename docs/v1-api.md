@@ -118,6 +118,7 @@ ignored and the untransformed image was returned; it now returns `400 invalid-ar
 | `GET`  | `/api/management/v1/spaces/:spaceId/open-api`             | OpenAPI 3.0 JSON spec generated from schemas |
 | `GET`  | `/api/management/v1/spaces/:spaceId/schemas`              | `SchemaExport[]` (id + type-specific fields, no timestamps) |
 | `POST` | `/api/management/v1/spaces/:spaceId/schemas`              | `zSchemaPush` → `SchemaPushResponse` (schema push, below): creates and updates |
+| `GET`  | `/api/management/v1/spaces/:spaceId/schemas/deprecated`   | `SchemaDeprecation[]` (below): what still uses the deprecated schemas, fields and enum values. Since 5.4.0 |
 | `POST` | `/api/management/v1/spaces/:spaceId/schemas/losses`       | `zSchemaPush` → `SchemaPushLosses[]` (below): what that push would take off the website; writes nothing. Since 5.4.0 |
 | `GET`  | `/api/management/v1/spaces/:spaceId/translations/keys`   | `string[]`: every key of the space, in byte order, whatever its form. `404` for an unknown space |
 | `GET`  | `/api/management/v1/spaces/:spaceId/translations/:locale` | `Record<string, string>`: the values stored for `locale`, **without** fallback filling (keys with no or an empty value are absent); used by `localess translation pull`, `diff` and `push`. `400` for a locale not in the space. Any query parameter is ignored (`?version` was removed before 5.0.0: read the CDN API for the file sites are served) |
@@ -225,6 +226,7 @@ against `GET …/schemas` and sends nothing with `--dry-run`.
 ```typescript
 {
   schemas: SchemaExport[]; // the shape `GET …/schemas` answers; [] is a no-op
+  acceptedLosses?: SchemaPushLosses[]; // what it may take off the website (below); left out: nothing
 }
 ```
 
@@ -248,6 +250,7 @@ starting with Localess are reserved`), is refused too. Returns `404 not-found` w
   `previewField` among them, `schemas` naming node schemas, `source` an enum.
 - A new schema takes a type name (its name in PascalCase) no other schema of the space or the push takes, in any case:
   `Schema 'HeroCard' takes the type name HeroCard, as the schema 'hero-card' does: use another name`.
+- Documents lose nothing by it that `acceptedLosses` does not name ([below](#what-a-push-takes-off-the-website-post-schemaslosses)).
 - In the write transaction the schemas the written fields refer to are locked (`lockSchemaReferences`); one renamed,
   deleted or retyped in the app since the plan answers the same 400 (`Schema 'gone' was renamed or deleted meanwhile`), as does a new schema whose name
   (`Schema 'card' was created meanwhile`) or type name was taken since the plan.
@@ -273,25 +276,61 @@ changes). It answers `200` (not Nest's POST default of `201`), as the Express ap
 
 ### What a push takes off the website (`POST …/schemas/losses`)
 
-Takes the body of the push, writes nothing, and answers each schema the push would **update** whose documents hold content
-the new fields no longer serve, by name; `[]` when nothing is lost. The CLI asks before it pushes when there is any.
+Takes the body of the push, writes nothing, and answers each schema that loses something once the **whole** push is applied,
+by name; `[]` when nothing is lost.
 
 ```typescript
 {
   id: string; // the schema's name
-  losses: {
-    reason: 'field-removed' | 'kind-changed' | 'schema-unlisted';
-    field: string;
-    schema?: string; // the node no longer allowed, for `schema-unlisted`
+  losses: ((
+    | { reason: 'field-removed' | 'kind-changed' | 'kind-mismatch' | 'untranslated' | 'source-changed'; field: string }
+    | { reason: 'schema-unlisted'; field: string; schema: string } // the node no longer allowed
+    | { reason: 'value-removed'; value: string } // `id` is the enum
+  ) & {
     documents: { count: number; first: { name: string; fullSlug: string }[] }; // the first five by path
-  }[];
+  })[];
 }[]
 ```
 
-What counts: [how it is counted](roadmap/schema-usage-in-blocks.md#part-2-a-warning-before-content-leaves-the-site-done), as in the
-schema editor. A body that breaks a rule is refused as the push refuses it (`400`), an unknown space is a `404`. Problems
-only the push checks (a type change, a missing reference) are not reported here. A Localess before 5.4.0 answers `404`: it
-does not know `deprecated` fields either, and drops the keys from a push.
+What each reason means and what counts:
+[how a loss is found](roadmap/schema-usage-in-blocks.md#part-2-nothing-leaves-the-site-unasked-done), as in the schema editor. A
+body that breaks a rule is refused as the push refuses it (`400`), an unknown space is a `404`. Problems only the push checks
+(a type change, a missing reference) are not reported here. A Localess before 5.4.0 answers `404`: it does not know
+`deprecated` fields either, and drops the keys from a push.
+
+**The push names what it accepts.** `acceptedLosses` in the body of `POST …/schemas` is this answer, sent back (the `documents` are
+ignored). When documents lose anything else by the push, it is refused and nothing is written:
+
+```json
+{
+  "status": "FAILED_PRECONDITION",
+  "message": "The push takes content off the website: deprecate what goes instead, or accept it with @localess/cli 5.4.0 or later",
+  "details": {
+    "errors": ["Schema 'page': field 'teaser' goes, with content in 1 document: Home (home)"],
+    "losses": [{ "id": "page", "losses": [{ "reason": "field-removed", "field": "teaser", "documents": { "count": 1, "first": [] } }] }]
+  }
+}
+```
+
+**Since 5.4.0**: earlier, a push was written whatever it took off the site. A CLI before 5.4.0 can't accept, `--yes` included.
+
+### What is deprecated (`GET …/schemas/deprecated`)
+
+A schema, a field and an enum's value can have `deprecated: true` and a `deprecatedDescription` (up to 250 characters), in `GET
+…/schemas` and in a push alike: [what it means](roadmap/schema-usage-in-blocks.md#part-4-deprecated-schemas-enums-and-enum-values-done).
+This answers what still uses them, of every schema that is deprecated or has a deprecated field or value, in byte order of the
+name; `[]` without one, `404` for an unknown space.
+
+```typescript
+{
+  schema: string; // its name
+  // Only of a deprecated schema: a root's documents or a node's with such a block (0 for an enum), and the fields of other
+  // schemas that allow it or take their options from it. Both 0: the app deletes it.
+  usage?: { documents: number; fields: number };
+  fields: { name: string; documents: number }[]; // the deprecated ones; the documents that lose content without it
+  values: { value: string; documents: number }[]; // the same of an enum's deprecated values
+}[]
+```
 
 ---
 

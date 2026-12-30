@@ -1,6 +1,17 @@
 import type { AppApi } from './app-api';
 
-export interface SchemaFieldDto {
+/** What a schema, a field and an enum's value have in common: they can be on their way out. */
+export interface DeprecatableDto {
+  deprecated?: boolean;
+  deprecatedDescription?: string;
+}
+
+export interface SchemaValueDto extends DeprecatableDto {
+  name: string;
+  value: string;
+}
+
+export interface SchemaFieldDto extends DeprecatableDto {
   name: string;
   kind: string;
   displayName?: string;
@@ -9,11 +20,9 @@ export interface SchemaFieldDto {
   description?: string;
   source?: string;
   schemas?: string[];
-  deprecated?: boolean;
-  deprecatedDescription?: string;
 }
 
-export interface SchemaDto {
+export interface SchemaDto extends DeprecatableDto {
   id: string;
   name: string;
   type: 'root' | 'node' | 'enum';
@@ -22,7 +31,7 @@ export interface SchemaDto {
   labels?: string[];
   previewField?: string;
   fields?: SchemaFieldDto[];
-  values?: { name: string; value: string }[];
+  values?: SchemaValueDto[];
 }
 
 export function schemasOf(api: AppApi, spaceId: string): Promise<SchemaDto[]> {
@@ -38,9 +47,21 @@ export async function createEnum(
   api: AppApi,
   spaceId: string,
   name: string,
-  values: { name: string; value: string }[],
+  values: SchemaValueDto[],
 ): Promise<{ id: string; name: string }> {
   const schema = await api.createSchema(spaceId, { name, type: 'enum' });
   await api.send('put', `/api/app/spaces/${spaceId}/schemas/${schema.id}`, { values });
   return schema;
+}
+
+/** Saves a schema's fields or an enum's values, accepting whatever documents lose by it (the editor asks first). */
+export async function saveSchemaAnyway(
+  api: AppApi,
+  spaceId: string,
+  schemaId: string,
+  change: Pick<SchemaDto, 'fields' | 'values'>,
+): Promise<void> {
+  const url = `/api/app/spaces/${spaceId}/schemas/${schemaId}`;
+  const acceptedLosses = await api.send('post', `${url}/losses`, change);
+  await api.send('put', url, { ...change, acceptedLosses });
 }

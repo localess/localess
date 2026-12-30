@@ -59,6 +59,15 @@ describe('blockActions', () => {
     ]);
   });
 
+  it('offers no copy of a block of a deprecated schema, one of its siblings stays free', () => {
+    const deprecated = { ...schemas.get('section'), deprecated: true } as Schema;
+    const all = new Map([...schemas, ['section', deprecated]]);
+    const data = page();
+
+    expect(blockActions({ parent: data, field: 'body', index: 0 }, all)).toEqual(['moveDown', 'remove']);
+    expect(blockActions({ parent: (data['body'] as ContentData[])[0], field: 'cards', index: 0 }, all)).toEqual(['duplicate', 'remove']);
+  });
+
   it('offers only the moves a block can make', () => {
     const data = page();
 

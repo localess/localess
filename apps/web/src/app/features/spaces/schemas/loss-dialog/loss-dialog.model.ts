@@ -1,4 +1,4 @@
-import { Schema, SchemaField, SchemaFieldLoss, SchemaUsageDocuments } from '@localess/shared';
+import { Schema, SchemaChangeLoss, SchemaField, SchemaType, SchemaUsageDocuments } from '@localess/shared';
 import { schemaFieldKindDescriptions } from '@shared/models/schema.model';
 
 /** One loss: what the website no longer gets, and out of which documents. */
@@ -6,31 +6,46 @@ export interface LossDialogItem {
   label: string;
   /** Absent when they could not be counted. */
   documents?: SchemaUsageDocuments;
+  /** The website still gets the old value, which is not what the field's new kind holds: nothing goes. */
+  stays?: boolean;
 }
 
-/** Asks before a schema is saved whose new fields take content off the website. */
+/** Asks before a schema is saved that takes content off the website, or leaves values its fields no longer fit. */
 export interface LossDialogContext {
   items: LossDialogItem[];
-  /** Whether to point at deprecating instead: a field goes that never was deprecated. */
-  offerDeprecation?: boolean;
+  /** Points at deprecating instead: a field, or an enum's value, goes that never was deprecated. */
+  offerDeprecation?: 'field' | 'value';
 }
 
 /** `true`: save it anyway. Closed in any other way: don't. */
 export type LossDialogResult = true;
 
+/** A root or node schema's fields; none for an enum. */
+export const fieldsOf = (schema: Schema | undefined): SchemaField[] =>
+  schema && schema.type !== SchemaType.ENUM ? (schema.fields ?? []) : [];
+
 /**
- * A loss in words, by display names: `before` the schema's fields as the editor read them, `after` as they are about to be
- * saved. A name the editor does not know (a colleague's field) is shown as it is.
+ * A loss in words, by display names: `before` the schema as the editor read it, `after` as it is about to be saved,
+ * `schemas` the space's. A name the editor does not know (a colleague's field) is shown as it is.
  */
-export function describeLoss(loss: SchemaFieldLoss, before: SchemaField[], after: SchemaField[], schemas: Schema[]): string {
-  const field = before.find(it => it.name === loss.field)?.displayName || loss.field;
+export function describeLoss(loss: SchemaChangeLoss, before: Schema | undefined, after: Schema, schemas: Schema[]): string {
+  const schemaName = (name: string) => schemas.find(it => it.name === name)?.displayName || name;
+  if (loss.reason === 'value-removed') {
+    const label = before?.type === SchemaType.ENUM ? before.values?.find(it => it.value === loss.value)?.name : undefined;
+    return `Deleted or changed option ${label && label !== loss.value ? `${label} (${loss.value})` : loss.value}`;
+  }
+  const field = fieldsOf(before).find(it => it.name === loss.field)?.displayName || loss.field;
+  const next = fieldsOf(after).find(it => it.name === loss.field);
   switch (loss.reason) {
     case 'schema-unlisted':
-      return `${schemas.find(it => it.name === loss.schema)?.displayName || loss.schema}, in the field ${field}`;
-    case 'kind-changed': {
-      const kind = after.find(it => it.name === loss.field)?.kind;
-      return `Field ${field}, changed to ${kind ? schemaFieldKindDescriptions[kind].name : 'another kind'}`;
-    }
+      return `${schemaName(loss.schema)}, in the field ${field}`;
+    case 'kind-changed':
+    case 'kind-mismatch':
+      return `Field ${field}, changed to ${next ? schemaFieldKindDescriptions[next.kind].name : 'another kind'}`;
+    case 'untranslated':
+      return `Translations of the field ${field}`;
+    case 'source-changed':
+      return `Field ${field}, options that ${next && 'source' in next ? schemaName(next.source) : 'the new enum'} does not have`;
     case 'field-removed':
       return `Deleted or renamed field ${field}`;
   }

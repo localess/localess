@@ -162,10 +162,10 @@ export class SchemasPage {
     await expectToast(this.page, 'Schema has been updated.');
   }
 
-  /** Save, when documents hold content the change leaves out: the open question. */
-  async saveAsking(): Promise<Locator> {
+  /** Save, when documents hold content the change leaves out (or that stays, but no longer fits): the open question. */
+  async saveAsking(title = 'Content will disappear from your website'): Promise<Locator> {
     await this.saveButton.click();
-    return dialog(this.page, 'Content will disappear from your website');
+    return dialog(this.page, title);
   }
 
   async tab(name: 'Fields' | 'Values' | 'Settings'): Promise<void> {
@@ -253,8 +253,8 @@ export class SchemasPage {
     await this.closeSheet();
   }
 
-  private async setSwitch(sheet: Locator, label: 'Required' | 'Translatable' | 'Deprecated', on: boolean): Promise<void> {
-    const control = sheet.getByRole('switch', { name: label, exact: true });
+  private async setSwitch(scope: Locator, label: 'Required' | 'Translatable' | 'Deprecated', on: boolean): Promise<void> {
+    const control = scope.getByRole('switch', { name: label, exact: true });
     if ((await control.getAttribute('aria-checked')) !== String(on)) await control.click();
     await expect(control).toHaveAttribute('aria-checked', String(on));
   }
@@ -278,6 +278,14 @@ export class SchemasPage {
     return this.page.getByRole('tabpanel');
   }
 
+  /** Deprecates the schema on its Settings tab, with a message, and goes back to its fields or values. */
+  async deprecate(message: string, back: 'Fields' | 'Values'): Promise<void> {
+    await this.tab('Settings');
+    await this.setSwitch(this.settings, 'Deprecated', true);
+    await this.settings.getByLabel(back === 'Values' ? 'Message for developers' : 'Message for editors').fill(message);
+    await this.tab(back);
+  }
+
   async addSettingsLabel(label: string): Promise<void> {
     const input = this.page.getByPlaceholder('Enter new label name');
     await input.fill(label);
@@ -294,12 +302,22 @@ export class SchemasPage {
     await expect(this.sheetTitle).toHaveText('Edit Value');
   }
 
+  async deleteValue(value: string): Promise<void> {
+    await this.item(value).getByRole('button', { name: 'Delete' }).click();
+    await expect(this.item(value)).toHaveCount(0);
+  }
+
   /** Opens a value's Edit Value panel (it must be closed), sets what is given, then closes it. */
-  async editValue(name: string, input: { displayName?: string; value?: string }): Promise<void> {
+  async editValue(
+    name: string,
+    input: { displayName?: string; value?: string; deprecated?: boolean; deprecationMessage?: string },
+  ): Promise<void> {
     await this.item(name).click();
     await expect(this.sheetTitle).toHaveText('Edit Value');
     if (input.displayName !== undefined) await this.sheet.getByLabel('Display Name').fill(input.displayName);
     if (input.value !== undefined) await this.sheet.getByLabel('Value', { exact: true }).fill(input.value);
+    if (input.deprecated !== undefined) await this.setSwitch(this.sheet, 'Deprecated', input.deprecated);
+    if (input.deprecationMessage !== undefined) await this.sheet.getByLabel('Message for editors').fill(input.deprecationMessage);
     await this.closeSheet();
   }
 }

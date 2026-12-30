@@ -7,6 +7,7 @@ import { SpaceStore } from '@core/stores/space.store';
 import { assetFieldFileType, AssetFile, AssetFileSummary, SchemaFieldAsset, SchemaFieldKind, Space } from '@localess/shared';
 import { provideIcons } from '@ng-icons/core';
 import { lucideChevronDown, lucideFile, lucideFilePlusCorner, lucideLanguages, lucideTrash } from '@ng-icons/lucide';
+import { DeprecatedBadgeComponent, DeprecationMessageComponent } from '@shared/components/deprecated';
 import { DIALOG_WIDTH_FULL_SCREEN, DIALOG_WIDTH_IMAGE_PREVIEW } from '@shared/components/dialog/dialog-width';
 import { ImagePreviewDialogComponent } from '@shared/components/image-preview-dialog/image-preview-dialog.component';
 import { ImagePreviewDialogContext } from '@shared/components/image-preview-dialog/image-preview-dialog.model';
@@ -24,8 +25,6 @@ import { HlmTooltipImports } from '@spartan-ng/helm/tooltip';
 import { take } from 'rxjs/operators';
 
 import { AssetsSelectDialogComponent, AssetsSelectDialogContext } from '../assets-select-dialog';
-import { DeprecatedBadgeComponent } from '../deprecated/deprecated-badge.component';
-import { DeprecationMessageComponent } from '../deprecated/deprecation-message.component';
 
 @Component({
   selector: 'll-asset-select',

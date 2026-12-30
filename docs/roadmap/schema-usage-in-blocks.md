@@ -1,8 +1,12 @@
-# A node schema's blocks in documents (done)
+# Schema changes and the content that uses them
 
-> Status: done (2026-12, for 5.4.0): the blocks count as usage (part 1), the schema editor and the CLI's push warn before a
-> change takes content off the site (part 2), and a field can be deprecated while its content is moved (part 3). Related: [Schemas](../features/spaces/schemas.md) ·
-> [Contents](../features/spaces/contents.md) · [Database structure](database-structure.md#schemas)
+> Status: built for 5.4.0 (2026-12): the blocks count as usage (part 1), nothing leaves the site without being accepted, in
+> the editor and from the CLI (part 2), deprecated fields (part 3), deprecated schemas, enums and enum values (part 4), a
+> field-by-field `schema diff` (part 5). Related: [Schemas](../features/spaces/schemas.md) ·
+> [Contents](../features/spaces/contents.md) · [V1 API](../v1-api.md#schema-push-post-schemas) · [Database structure](database-structure.md#schemas)
+
+Two kinds of team are served alike: **app first** (schemas made in the app, `type generate` in the code) and **code first**
+(schemas in the code, `schema push`).
 
 ## The problem
 
@@ -30,33 +34,51 @@ refused (409), and the two dialogs list the documents.
 So whatever counts can be removed in the editor, and nobody gets stuck. Only the app renames and deletes schemas: the
 CLI's push creates and updates, and is not concerned.
 
-## Part 2: a warning before content leaves the site (done)
+## Part 2: nothing leaves the site unasked (done)
 
-Step 1 is where content leaves the site. Before the schema editor saves, it asks the server what the new fields take out of
-the documents (`POST …/schemas/:id/losses`, body `{ fields }`, developers and up, changes nothing). Nothing: it saves, as
-before. Something: a dialog lists each loss with its documents (how many, the first five by path). **Cancel** keeps the
-unsaved change in the editor, **Save Anyway** saves it. A warning, never a refusal: it is often on purpose.
+Step 1 is where content leaves the site. Before a schema is saved, its editor, the enum's and the CLI's push ask the server
+what the change takes out of the documents (`POST …/losses`, changes nothing). Nothing: it is saved, as before. Something:
+each loss is listed with its documents (how many, the first five by path), and saved only once accepted.
 
-| The change (`fieldLosses()`, stored fields against new ones) | Counts the documents that serve (`lossesIn()`) |
-|---|---|
-| `field-removed`: a field is deleted or renamed (a new name starts empty), of any kind | a value or a block in it, in any locale |
-| `schema-unlisted`: a `schema` / `schemas` field no longer allows a node | a block of that node **in that field**; one in another field that still allows it does not count |
-| `kind-changed`: a field changes between a value, a block and a list of blocks | a value or a block in it |
+**How a loss is found.** `lossesIn()` (`packages/shared/src/schema-loss.ts`) compares what `extractContent()` serves of a document
+with the schemas as they are and as the change leaves them, field by field and locale by locale, at any depth, and names the
+cause:
 
-- Only what is **served today** counts, at any depth (`isListedBlock`, `servedValue` in `packages/shared/src/content.ts`):
-  an empty text or list, a link without a target, or a block the field did not allow before is no loss.
+| `reason` | The change | A loss for the documents that |
+|---|---|---|
+| `field-removed` | a field is deleted or renamed (a new name starts empty) | have a value or a block in it, in any locale of the space |
+| `schema-unlisted` | a `schema` / `schemas` field no longer allows a node | hold a block of that node **in that field** |
+| `kind-changed` | a field's new kind can not take the value: to or from blocks, text → option not in the enum, option → options, rich text → link | have such a value |
+| `untranslated` | **Translatable** is turned off | have a value of their own in another locale, unlike the default locale's |
+| `source-changed` | an option field takes its values from another enum | have chosen a value that one does not have |
+| `value-removed` | a value of an enum is deleted, or its stored `value` changed; a loss of the **enum** | have chosen it, in any schema |
+| `kind-mismatch` | the new kind takes the value, but expects another (text → number, asset → assets) | have a value. **Nothing goes**: the site gets the old value as it is. Said apart |
+
+No loss, and no question: text, text area, Markdown, colour, date, date and time and option to text, text area or Markdown;
+Translatable turned on; anything added, reordered, relabelled or deprecated.
+
+- Only what is **served today** counts (`isListedBlock`, `servedValue`, `isEmptyRichText`): an empty text, list or rich text, a
+  link without a target, a value of a locale the space no longer has, or a block the field did not allow before is no loss.
 - Drafts are read, not published snapshots: a document never published counts too.
-- The comparison is with the schema **as stored**, so a field a colleague added since the editor was opened counts too.
-- The documents are read as for the usage: the ones naming the schema, 100 at a time, and none when no field is lost.
-- When the count fails, the dialog says so and still offers Save Anyway; it only opens if the editor sees a loss itself.
+- A push counts as one change: an option field moved to a new enum while the old one is emptied loses nothing.
+- Only documents that name an affected schema are read, 100 at a time (`schemasLosing()`), and none when nothing can be lost.
 
-Not covered, all smaller: turning **Translatable** off (the other locales' values are no longer served), one kind of value
-changed to another (a text to a number: the old value is still served as it is), and an enum's deleted values (the
-editor flags those as [stale values](../features/spaces/contents.md)).
+**Nothing else is saved.** The save and the push send back the losses that were accepted (`acceptedLosses`, the answer of
+`…/losses` as it is). The server counts again in the transaction that writes, and refuses when a document loses anything not
+in the list, saying what: `409` in the app, `400 FAILED_PRECONDITION` with `details.errors` and `details.losses` for a push. So a
+document saved in between, a colleague's field, an older tab or an older CLI can't take content off the site unseen. More
+documents with a loss already accepted don't matter.
 
-**The CLI's `schema push` asks the same** (`POST /api/management/v1/spaces/:spaceId/schemas/losses`, the push's body, writes
-nothing: [V1 API](../v1-api.md#what-a-push-takes-off-the-website-post-schemaslosses)). It lists the losses and asks; `--yes`
-skips the question, a pipeline without it stops, `--dry-run` only prints them.
+- When the count fails, the editor's dialog says so and still offers Save Anyway; it only opens if the editor sees a loss
+  itself (`possibleLosses()`).
+- **CLI**: `schema push` lists the losses and asks; `--yes` accepts them, a pipeline without it stops, and `--dry-run` exits
+  `1` where the push would stop. A CLI before 5.4.0 has nothing to accept with: Localess refuses such a push and its error box
+  shows why.
+
+**Tests.** `packages/shared/test/schema-loss.scenarios.json` lists schema changes with documents and the losses to expect.
+`schema-loss.test.ts` checks each against `extractContent()`, and every kind of field changed into every other, both ways:
+nothing goes without being said, nothing is said that stays. `apps/server/test/schema-loss-scenarios.test.ts` runs the same
+list through the push and the editor's route of a real server and compares what the CDN serves before and after.
 
 Not planned: removing the blocks from every document at once.
 
@@ -75,10 +97,52 @@ is deprecated). Fields are `jsonb`: no migration.
 | OpenAPI document | `deprecated: true`, the message after the description |
 | CLI | `schema pull` / `push` carry both keys; `type generate` writes `@deprecated`; a push of them to a Localess before 5.4.0 stops, since that one would drop them without a word |
 
-- The number is what deleting the field would lose (`POST …/losses` with the stored fields minus the deprecated ones), so it
-  reaches zero exactly when deleting asks no question.
+- The number is what deleting the field would lose (counted as part 2 does, `collectDeprecations()`), so it reaches zero
+  exactly when deleting asks no question.
+- Translate Locale leaves the field out, and the blocks in it.
 - A switch (`boolean`) has a value as soon as a document is saved, off included. A deprecated one gets none by itself, and has
   **Remove Value**; otherwise its documents could never reach zero.
 - The question before a save points at deprecating when a field goes that never was deprecated.
 
-Not covered: deprecating a whole node or an enum's value.
+## Part 4: deprecated schemas, enums and enum values (done)
+
+The same two keys, with one meaning everywhere: **it still works where it is used, is not offered for new use, what is left is
+counted, and at zero it can be deleted.**
+
+| Deprecated | Still works | Not possible any more | Counts |
+|---|---|---|---|
+| Root schema | its documents: edit, move, publish | create or clone a document of it (the server refuses too, 409) | its documents |
+| Node schema | its blocks: edit, move, delete, served | add or copy such a block (copying the block or document around it is fine) | documents with such a block, and the fields that allow it |
+| Enum value | where it is chosen: kept, served, with the badge and the message | choose it | documents that have it |
+| Enum | the fields that use it | offered as the source of another field | the fields that use it |
+
+- A value is still offered where it is chosen, or was when the document was opened, so a wrong click can be undone. The same
+  goes for a schema a field names, in the schema editor.
+- `required` does not apply to a field whose allowed nodes, or whose enum's values, are all deprecated
+  (`hasOnlyDeprecatedChoices()`): nobody could fill it. The CLI's `validate` warns about such a field.
+- A block already there is never refused: saving content does not look at `deprecated`.
+- `deprecated` can always be taken off again, and the message goes with it.
+- **The counts**: `GET …/schemas/deprecated`, in the App API and the Management API ([shape](../v1-api.md#what-is-deprecated-get-schemasdeprecated)).
+  A schema's `documents` and `fields` are what `findUsage` refuses a delete for. The Schemas list, both editors and `schema diff` show them.
+- Schemas have two columns, `deprecated` and `deprecated_description` (migration `0004_deprecated_schemas`); fields and enum values
+  are `jsonb`.
+- OpenAPI: `deprecated: true` on the schema's component; a deprecated value is named in the enum's description ("Deprecated value
+  `blue`: Use Navy"), as OpenAPI has no flag for one.
+- **CLI**: `schema pull` / `push` carry both keys everywhere; a push of them to a Localess before 5.4.0 stops; `type generate`
+  writes `@deprecated`; `schema diff` says what is left ("deprecated: 3 documents left").
+
+## Part 5: `schema diff` field by field (done)
+
+Under each schema that differs, `schema diff` and the preview of `schema push` list what: settings, fields and enum values
+that come, go, differ or move. A field a colleague added in the app reads "in Localess, not in your code; a push deletes it",
+and `schema diff` marks what takes content off the site.
+
+## Later (not in 5.4.0)
+
+| What | Why, and what is known |
+|---|---|
+| **"Changed in the app since your last push"** | a push only compares code and space, so it can't tell a colleague's change from one made in code. Idea: keep each schema as last pushed (`pushed` jsonb, after parsing, also written by a push that changes nothing) and compare three ways, field by field. Not part of the export |
+| **"Copy values to…"** on a deprecated field | moves the values into another field of the same kind, drafts only, on the server; publishing stays with people |
+| **A rename that takes the content along** | in the app, or `renamedFrom` in code: today a rename is a delete and a new field |
+| **A webhook for schema changes** | app-first teams could run `type generate` by themselves; today only `content.*` and `translation.*` events exist |
+| **Staging to production** | a docs section: `schema pull` from one space, `schema push` to another |

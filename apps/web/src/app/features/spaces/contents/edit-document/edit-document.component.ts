@@ -695,8 +695,9 @@ export class EditDocumentComponent implements OnInit, DirtyFormGuardComponent {
     if (!location) return;
     if (!blockActions(location, this.schemaMapByName()).includes(event.action)) {
       // The page's toolbar does not know the schemas: it offers this in every list.
-      if (event.action === 'duplicate' && isInDeprecatedField(location, this.schemaMapByName())) {
-        this.notificationService.warning('Block can not be duplicated: its field is deprecated.');
+      if (event.action === 'duplicate' && isInList(location)) {
+        const what = isInDeprecatedField(location, this.schemaMapByName()) ? 'field' : 'schema';
+        this.notificationService.warning(`Block can not be duplicated: its ${what} is deprecated.`);
       }
       return;
     }

@@ -1,4 +1,4 @@
-import { AssetFileType, Schema, SchemaFieldKind, SchemaType } from '@localess/shared';
+import { AssetFileType, Deprecatable, Schema, SchemaFieldKind, SchemaType } from '@localess/shared';
 
 // UI-only schema helpers (labels, icons, sorting); the schema model itself is in @localess/shared.
 
@@ -8,6 +8,11 @@ export function sortSchema(a: Schema, b: Schema): number {
   } else {
     return a.name.localeCompare(b.name);
   }
+}
+
+/** "Blue is deprecated: Use Navy", of a schema or an enum's value by its display name. */
+export function deprecationText(name: string, { deprecatedDescription }: Deprecatable): string {
+  return `${name} is deprecated${deprecatedDescription ? `: ${deprecatedDescription}` : '.'}`;
 }
 
 /** Classes of the "Deprecated" badge, on `hlmBadge variant="outline"`: the variants have no amber. */

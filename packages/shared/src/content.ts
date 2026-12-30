@@ -94,6 +94,19 @@ export function isEmptyPointer(field: SchemaField, value: unknown): boolean {
   return typeof uri !== 'string' || uri === '';
 }
 
+/**
+ * Whether a RICH_TEXT value holds nothing: absent, `''`, or a document of empty paragraphs only, which is what an editor
+ * emptied by hand leaves. An image or a rule alone is content.
+ */
+export function isEmptyRichText(value: unknown): boolean {
+  if (value === undefined || value === null || value === '') return true;
+  if (typeof value !== 'object' || Array.isArray(value)) return false;
+  const { type, content } = value as { type?: string; content?: { type?: string; content?: unknown[] }[] };
+  // A value of another kind, stored before the field was rich text.
+  if (type !== 'doc' && !content && Object.keys(value).length) return false;
+  return (content ?? []).every(it => it.type === 'paragraph' && !it.content?.length);
+}
+
 /** A field's value as served: none for an empty pointer (`isEmptyPointer`), and options only their enum still has. */
 export function servedValue(field: SchemaField, value: unknown, schemas: Map<string, Schema>): unknown {
   return isEmptyPointer(field, value) ? undefined : listedOptionValue(field, value, schemas);

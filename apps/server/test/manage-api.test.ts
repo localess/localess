@@ -441,7 +441,10 @@ describe('management API', () => {
         unchanged: [],
         errors: [],
       } satisfies SchemaPushPlan;
-      expect(await t.app.get(SchemaRepository).applyPushPlan(S1, plan)).toEqual(["Schema 'gone' was renamed or deleted meanwhile"]);
+      expect(await t.app.get(SchemaRepository).applyPushPlan(S1, plan, [], { accepted: [], locales: [] })).toEqual({
+        errors: ["Schema 'gone' was renamed or deleted meanwhile"],
+        losses: [],
+      });
       expect(await names()).toEqual(['card', 'color', 'page']);
       expect(events()).toEqual([]);
     });
@@ -457,7 +460,7 @@ describe('management API', () => {
         "Schema 'Card' takes the type name Card, as the schema 'card' does: use another name",
         "Schema 'color' was created meanwhile",
       ];
-      expect(await t.app.get(SchemaRepository).applyPushPlan(S1, plan)).toEqual(errors);
+      expect(await t.app.get(SchemaRepository).applyPushPlan(S1, plan, [], { accepted: [], locales: [] })).toEqual({ errors, losses: [] });
       expect(await names()).toEqual(['card', 'color', 'page']);
       expect(events()).toEqual([]);
     });
@@ -539,6 +542,39 @@ describe('management API', () => {
       expect(
         await losses(page(body, { ...title, deprecated: true, deprecatedDescription: 'Use lead' }, { name: 'lead', kind: 'text' })),
       ).toEqual([]);
+    });
+
+    it('refuses a push whose losses were not accepted, saying which, and takes the answer of the check as accepted', async () => {
+      const before = await stored();
+      const schemas = [page(body), { id: 'banner', type: 'node', fields: [] }];
+      const found = await losses(...schemas);
+      const accepting = (acceptedLosses?: object[]) => post(url, { schemas, acceptedLosses }, token);
+
+      const refused = await accepting();
+      expect(refused.statusCode).toBe(400);
+      expect(refused.json()).toMatchObject({
+        status: 'FAILED_PRECONDITION',
+        details: {
+          errors: [
+            "Schema 'banner': field 'title' goes, with content in 1 document: Home (home)",
+            "Schema 'page': field 'title' goes, with content in 1 document: Home (home)",
+          ],
+          losses: found,
+        },
+      });
+      // Only some of them: the rest is why.
+      expect((await accepting(found.slice(1))).json().details.losses).toEqual(found.slice(0, 1));
+      expect((await accepting([{ id: 'page', losses: [{ reason: 'lost' }] }])).statusCode).toBe(400);
+      expect(await stored()).toEqual(before);
+
+      expect((await accepting(found)).statusCode).toBe(200);
+      expect((await stored()).find((it: { id: string }) => it.id === 'page').fields.map((it: { name: string }) => it.name)).toEqual([
+        'body',
+      ]);
+      // Back again loses nothing.
+      expect((await post(url, { schemas: [page(title, body), { id: 'banner', type: 'node', fields: [title] }] }, token)).statusCode).toBe(
+        200,
+      );
     });
 
     it('checks the token and the body as the push does', async () => {

@@ -41,6 +41,7 @@ describe('EditCompComponent', () => {
     const findOne = vi.fn().mockReturnValue(entity$ ?? of(entity));
     const update = vi.fn().mockReturnValue(of(entity));
     const findLosses = vi.fn().mockImplementation(losses);
+    const findDeprecations = vi.fn().mockReturnValue(of([]));
     const answer = new Subject<true | undefined>();
     const open = vi.fn().mockReturnValue({ closed$: answer });
     const success = vi.fn();
@@ -50,7 +51,7 @@ describe('EditCompComponent', () => {
     TestBed.overrideComponent(EditCompComponent, { set: { template: '<div></div>' } });
     TestBed.configureTestingModule({
       providers: [
-        { provide: SchemaService, useValue: { findOne, update, findLosses } },
+        { provide: SchemaService, useValue: { findOne, update, findLosses, findDeprecations } },
         { provide: SpaceStore, useValue: { schemas, schemasLoaded: signal(true) } },
         { provide: NotificationService, useValue: { success, error } },
         { provide: PlatformService, useValue: { isActionSave: vi.fn().mockReturnValue(isActionSave) } },
@@ -62,7 +63,20 @@ describe('EditCompComponent', () => {
     fixture.componentRef.setInput('spaceId', 'space-1');
     fixture.componentRef.setInput('schemaId', 'root1');
     fixture.detectChanges();
-    return { fixture, component: fixture.componentInstance, findLosses, open, answer, update, findOne, schemas, success, error, navigate };
+    return {
+      fixture,
+      component: fixture.componentInstance,
+      findLosses,
+      findDeprecations,
+      open,
+      answer,
+      update,
+      findOne,
+      schemas,
+      success,
+      error,
+      navigate,
+    };
   }
 
   it('loads the schema and populates the form on init', () => {
@@ -334,10 +348,13 @@ describe('EditCompComponent', () => {
 
     component.save();
 
-    expect(update).toHaveBeenCalledWith('space-1', 'root1', component.form.value);
+    const { deprecated: _, deprecatedDescription: __, ...settings } = component.form.value;
+    expect(update).toHaveBeenCalledWith('space-1', 'root1', { ...settings, acceptedLosses: [] });
     // The server refuses an unknown field (a strict body): only the schema's settings are sent.
     expect(
-      Object.keys(update.mock.calls[0][2]).every(key => ['displayName', 'description', 'previewField', 'labels', 'fields'].includes(key)),
+      Object.keys(update.mock.calls[0][2]).every(key =>
+        ['displayName', 'description', 'previewField', 'labels', 'fields', 'acceptedLosses'].includes(key),
+      ),
     ).toBe(true);
     expect(success).toHaveBeenCalledWith('Schema has been updated.');
     expect(component.isSaveLoading()).toBe(true);
@@ -366,36 +383,39 @@ describe('EditCompComponent', () => {
     const older = { name: 'older', kind: SchemaFieldKind.TEXT, deprecated: true };
     const left = (component: EditCompComponent) => [...component['documentsLeft']()];
 
-    it('counts the documents each is left in: what deleting them would lose', () => {
-      const losses = new Subject<unknown[]>();
-      const entity = rootSchema({ fields: [title, old, older] as never });
-      const { component, findLosses } = setup(entity);
-      expect(findLosses).toHaveBeenCalledExactlyOnceWith('space-1', 'root1', [title]);
-      expect(left(component)).toEqual([
-        ['old', 0],
-        ['older', 0],
-      ]);
+    it('says what each still waits for, read again after a save', () => {
+      const { component, findDeprecations } = setup(rootSchema({ name: 'page', fields: [title, old, older] as never }));
+      expect(findDeprecations).toHaveBeenCalledExactlyOnceWith('space-1');
+      expect(left(component)).toEqual([]);
 
-      findLosses.mockReturnValue(losses);
+      const fields = [
+        { name: 'old', documents: 7 },
+        { name: 'older', documents: 0 },
+      ];
+      findDeprecations.mockReturnValue(
+        of([
+          { schema: 'other', fields: [{ name: 'old', documents: 1 }], values: [] },
+          { schema: 'page', fields, values: [] },
+        ]),
+      );
       component.save();
-      losses.next([]); // The question before the save, which finds nothing.
-      losses.next([{ reason: 'field-removed', field: 'old', documents: { count: 7, first: [] } }]);
 
       expect(left(component)).toEqual([
-        ['old', 7],
-        ['older', 0],
+        ['old', '7 documents left'],
+        ['older', 'Not used any more, can be deleted'],
       ]);
     });
 
     it('asks nothing without one, and shows no count when the server can not say', () => {
-      const { findLosses } = setup(rootSchema({ fields: [title] as never }));
-      expect(findLosses).not.toHaveBeenCalled();
+      const { findDeprecations } = setup(rootSchema({ fields: [title] as never }));
+      expect(findDeprecations).not.toHaveBeenCalled();
       TestBed.resetTestingModule();
 
       vi.spyOn(console, 'error').mockImplementation(() => undefined);
-      const { component } = setup(rootSchema({ fields: [old] as never }), [], false, undefined, () =>
-        throwError(() => new HttpErrorResponse({ status: 500 })),
-      );
+      const { component, findDeprecations: failing } = setup(rootSchema({ fields: [title] as never }));
+      failing.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 500 })));
+      component['applySchema'](rootSchema({ fields: [old] as never }));
+      expect(failing).toHaveBeenCalledTimes(1);
       expect(left(component)).toEqual([]);
     });
 
@@ -412,6 +432,31 @@ describe('EditCompComponent', () => {
         expect(it).not.toHaveProperty('deprecated');
         expect(it).not.toHaveProperty('deprecatedDescription');
       }
+    });
+  });
+
+  describe('a deprecated schema', () => {
+    it('sends both keys while it is on, neither once it is off', () => {
+      const { component, update } = setup(rootSchema({ deprecated: true, deprecatedDescription: 'Use article' }), [], true);
+      expect(component.form.value).toMatchObject({ deprecated: true, deprecatedDescription: 'Use article' });
+
+      component.save();
+      expect(update.mock.calls[0][2]).toMatchObject({ deprecated: true, deprecatedDescription: 'Use article' });
+
+      component.form.controls['deprecated'].setValue(false);
+      component.save();
+      expect(update.mock.calls[1][2]).not.toHaveProperty('deprecated');
+      expect(update.mock.calls[1][2]).not.toHaveProperty('deprecatedDescription');
+    });
+
+    it('says what it means, by the type', () => {
+      const meaning = (type: SchemaType.ROOT | SchemaType.NODE) => {
+        const { component } = setup(rootSchema({ type }));
+        TestBed.resetTestingModule();
+        return component['deprecatedMeaning']();
+      };
+      expect(meaning(SchemaType.ROOT)).toContain('No new documents');
+      expect(meaning(SchemaType.NODE)).toContain('No new blocks');
     });
   });
 
@@ -434,7 +479,7 @@ describe('EditCompComponent', () => {
 
       component.save();
 
-      expect(findLosses).toHaveBeenCalledWith('space-1', 'root1', [expect.objectContaining({ name: 'body', schemas: [] })]);
+      expect(findLosses).toHaveBeenCalledWith('space-1', 'root1', { fields: [expect.objectContaining({ name: 'body', schemas: [] })] });
       expect(open).not.toHaveBeenCalled();
       expect(update).toHaveBeenCalledTimes(1);
     });
@@ -452,17 +497,21 @@ describe('EditCompComponent', () => {
 
       expect(open.mock.calls[0][1].context).toEqual({
         items: [
-          { label: 'Deleted or renamed field Title', documents },
-          { label: 'Banner, in the field Body', documents },
+          { label: 'Deleted or renamed field Title', documents, stays: false },
+          { label: 'Banner, in the field Body', documents, stays: false },
         ],
-        offerDeprecation: true,
+        offerDeprecation: 'field',
       });
       expect(update).not.toHaveBeenCalled();
       expect(component.isSaveLoading()).toBe(true);
 
       answer.next(true);
 
-      expect(update.mock.calls[0][2].fields).toEqual(findLosses.mock.calls[0][2]);
+      expect(update.mock.calls[0][2].fields).toEqual(findLosses.mock.calls[0][2].fields);
+      expect(update.mock.calls[0][2].acceptedLosses).toMatchObject([
+        { reason: 'field-removed', field: 'title' },
+        { reason: 'schema-unlisted', field: 'body', schema: 'banner' },
+      ]);
     });
 
     it('points at deprecating only for a deleted field that was not deprecated', () => {
@@ -475,9 +524,9 @@ describe('EditCompComponent', () => {
         return it.open.mock.calls[0][1].context.offerDeprecation;
       };
 
-      expect(losing(false, 'field-removed')).toBe(true);
-      expect(losing(true, 'field-removed')).toBe(false);
-      expect(losing(false, 'kind-changed')).toBe(false);
+      expect(losing(false, 'field-removed')).toBe('field');
+      expect(losing(true, 'field-removed')).toBeUndefined();
+      expect(losing(false, 'kind-changed')).toBeUndefined();
     });
 
     it('keeps the unsaved changes when cancelled, and Save asks again', () => {
@@ -514,8 +563,8 @@ describe('EditCompComponent', () => {
       component.save();
 
       expect(open.mock.calls[0][1].context.items).toEqual([
-        { label: 'Deleted or renamed field Title', documents: undefined },
-        { label: 'Banner, in the field Body', documents: undefined },
+        { label: 'Deleted or renamed field Title', documents: undefined, stays: false },
+        { label: 'Banner, in the field Body', documents: undefined, stays: false },
       ]);
       answer.next(true);
       expect(update).toHaveBeenCalledTimes(1);

@@ -1,45 +1,73 @@
 <hlm-dialog-header>
-  <h2 hlmDialogTitle>Content {{ uncounted ? 'may' : 'will' }} disappear from your website</h2>
+  <h2 hlmDialogTitle>
+    @if (lost.length) {
+      Content {{ uncounted ? 'may' : 'will' }} disappear from your website
+    } @else {
+      Content {{ uncounted ? 'may' : 'will' }} not fit its field
+    }
+  </h2>
   <p hlmDialogDescription>
     @if (uncounted) {
-      The documents that hold content this change leaves out could not be counted. If there are any, your website loses it the next time
-      each document is published.
-    } @else {
+      The documents this change affects could not be counted.
+      @if (lost.length) {
+        If any hold content it leaves out, your website loses it the next time each document is published.
+      } @else {
+        Your website still gets values stored before it, as they are.
+      }
+    } @else if (lost.length) {
       Documents hold content that this change leaves out. Your website loses it the next time each document is published.
+    } @else {
+      Documents hold values of the old kind. Your website still gets them, as they are, until they are filled in again.
     }
   </p>
 </hlm-dialog-header>
-<ul class="flex max-h-[50vh] flex-col gap-2 overflow-y-auto text-sm">
-  @for (item of items; track $index) {
-    <li class="rounded-md border px-3 py-2">
-      <div class="flex justify-between gap-3 font-medium">
-        <span class="min-w-0 break-words">{{ item.label }}</span>
-        @if (item.documents; as documents) {
-          <span class="text-muted-foreground shrink-0 font-normal">
-            {{ documents.count }} {{ documents.count === 1 ? 'document' : 'documents' }}
-          </span>
-        }
-      </div>
-      @if (item.documents; as documents) {
-        <ul class="mt-1 list-disc pl-5">
-          @for (document of documents.first; track document.fullSlug) {
-            <li class="break-words">
-              {{ document.name }} <span class="text-muted-foreground">({{ document.fullSlug }})</span>
-            </li>
-          }
-          @if (documents.count > documents.first.length) {
-            <li class="text-muted-foreground">and {{ documents.count - documents.first.length }} more</li>
-          }
-        </ul>
-      }
-    </li>
+<div class="flex max-h-[50vh] flex-col gap-2 overflow-y-auto text-sm">
+  @if (lost.length) {
+    <ng-container [ngTemplateOutlet]="list" [ngTemplateOutletContext]="{ $implicit: lost }" />
+    @if (staying.length) {
+      <p class="mt-2">These values stay on your website as they are, but no longer fit their field until they are filled in again:</p>
+    }
   }
-</ul>
-<p class="text-muted-foreground text-sm">The content stays in the drafts. Undo the change in the schema and it is back.</p>
-@if (context.offerDeprecation) {
-  <p class="text-sm">Still moving the content? Cancel, and mark the field as deprecated instead of deleting it.</p>
+  @if (staying.length) {
+    <ng-container [ngTemplateOutlet]="list" [ngTemplateOutletContext]="{ $implicit: staying }" />
+  }
+</div>
+@if (lost.length) {
+  <p class="text-muted-foreground text-sm">The content stays in the drafts. Undo the change in the schema and it is back.</p>
+}
+@if (context.offerDeprecation; as what) {
+  <p class="text-sm">Still moving the content? Cancel, and mark the {{ what }} as deprecated instead of deleting it.</p>
 }
 <hlm-dialog-footer>
   <button hlmBtn variant="outline" hlmDialogClose>Cancel</button>
   <button hlmBtn (click)="save()">Save Anyway</button>
 </hlm-dialog-footer>
+
+<ng-template #list let-items>
+  <ul class="flex flex-col gap-2">
+    @for (item of asItems(items); track $index) {
+      <li class="rounded-md border px-3 py-2">
+        <div class="flex justify-between gap-3 font-medium">
+          <span class="min-w-0 break-words">{{ item.label }}</span>
+          @if (item.documents; as documents) {
+            <span class="text-muted-foreground shrink-0 font-normal">
+              {{ documents.count }} {{ documents.count === 1 ? 'document' : 'documents' }}
+            </span>
+          }
+        </div>
+        @if (item.documents; as documents) {
+          <ul class="mt-1 list-disc pl-5">
+            @for (document of documents.first; track document.fullSlug) {
+              <li class="break-words">
+                {{ document.name }} <span class="text-muted-foreground">({{ document.fullSlug }})</span>
+              </li>
+            }
+            @if (documents.count > documents.first.length) {
+              <li class="text-muted-foreground">and {{ documents.count - documents.first.length }} more</li>
+            }
+          </ul>
+        }
+      </li>
+    }
+  </ul>
+</ng-template>

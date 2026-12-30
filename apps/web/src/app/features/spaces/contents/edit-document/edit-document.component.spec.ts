@@ -928,8 +928,8 @@ describe('EditDocumentComponent', () => {
       { _id: 'c', _schema: 'child1' },
     ];
 
-    function setupList(list = listSchema) {
-      const result = setup(documentOf({ _id: 'root-id', _schema: 'root1', children: children() }), { schemas: [list, childSchema] });
+    function setupList(list = listSchema, child: Schema = childSchema) {
+      const result = setup(documentOf({ _id: 'root-id', _schema: 'root1', children: children() }), { schemas: [list, child] });
       const sendEvent = vi.fn();
       vi.spyOn(result.component, 'previewComponent').mockReturnValue({
         sendEvent,
@@ -985,6 +985,16 @@ describe('EditDocumentComponent', () => {
 
       component.onPreviewBlockAction({ id: 'b', action: 'moveUp' });
       expect(ids()).toEqual(['b', 'a', 'c']);
+    });
+
+    it('says why a block of a deprecated schema gets no copy', () => {
+      const { component, warning, select, ids } = setupList(listSchema, { ...childSchema, deprecated: true } as Schema);
+      select('b');
+
+      component.onPreviewBlockAction({ id: 'b', action: 'duplicate' });
+
+      expect(ids()).toEqual(['a', 'b', 'c']);
+      expect(warning).toHaveBeenCalledWith('Block can not be duplicated: its schema is deprecated.');
     });
 
     it('removes the selected block and selects the block that held it', () => {

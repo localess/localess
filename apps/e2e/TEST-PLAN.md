@@ -225,8 +225,14 @@ schema's effect shows). Specs in `tests/schemas/`.
 | Delete a field; the content editor no longer shows it | UI + API + content editor | ✅ `schemas/fields` |
 | A field deleted and a node taken off a list that documents hold: Save asks first, naming the documents (not a field no document fills); Cancel keeps the unsaved change and stores nothing, Save Anyway stores it; the CDN loses it at the next publish, the draft keeps it | UI + API + CDN | ✅ `schemas/losses` |
 | Deleting a field no document fills asks nothing | UI + API | ✅ `schemas/losses` |
+| An enum value deleted that a document has chosen: Save asks, naming the document (not for a value nobody chose); Cancel stores nothing, Save Anyway stores it; the CDN loses it at the next publish, the draft keeps it | UI + API + CDN | ✅ `schemas/losses` |
+| A text field that becomes a number: Save says the value no longer fits its field; saved anyway, the CDN still serves the text | UI + API + CDN | ✅ `schemas/losses` |
 | A field is deprecated with a message: Save asks nothing, its row shows the documents left, the CDN still serves it; the content editor shows the message, hides it in a document without a value (Show) and saves without it though it is required; once emptied it "can be deleted", without a question | UI + API + CDN | ✅ `schemas/deprecated` |
 | A deprecated switch is emptied with Remove Value (off is a value too), a deprecated block list offers no new blocks or copies and its blocks can be deleted | UI + API | ✅ `schemas/deprecated` |
+| An enum value is deprecated with a message: its row shows the documents left, the CDN still serves it; a document without it is not offered it, the one that has it says what to choose instead; once nobody has it, it is deleted without a question | UI + API + CDN | ✅ `schemas/deprecated` |
+| A deprecated root schema: the list counts its documents, Add Document and the row's Clone leave it out (409 from the server); its document says so, and is edited and published; without documents it can be deleted | UI + API | ✅ `schemas/deprecated` |
+| A deprecated node: the list says what still blocks deleting it (documents, fields); its block has the badge, the message and no Clone, a new block can't be one; it can be edited and deleted | UI + API | ✅ `schemas/deprecated` |
+| A deprecated enum is offered only to the field that uses it, which says what to use instead; the list counts that field | UI + API | ✅ `schemas/deprecated` |
 | Reorder fields by drag and drop; the content editor follows | UI + API + content editor | ✅ `schemas/fields` |
 | Leaving with unsaved changes asks first; Save keeps them | UI + API | ✅ `schemas/fields` |
 | Unsaved changes survive a colleague saving another schema | UI + API | ✅ `schemas/fields` |

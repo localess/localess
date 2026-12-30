@@ -3,7 +3,17 @@ import { inject, Injectable } from '@angular/core';
 import { ChangeEventsService } from '@core/api/change-events.service';
 import { liveQueryWith } from '@core/api/live-query';
 import { ObjectUtils } from '@core/utils/object-utils.service';
-import { Schema, SchemaCreate, SchemaLoss, SchemaLossCheck, SchemaRename, SchemaType, SchemaUpdate, SchemaUsage } from '@localess/shared';
+import {
+  Schema,
+  SchemaCreate,
+  SchemaDeprecation,
+  SchemaLoss,
+  SchemaLossCheck,
+  SchemaRename,
+  SchemaType,
+  SchemaUpdate,
+  SchemaUsage,
+} from '@localess/shared';
 import { Observable } from 'rxjs';
 
 /** Schemas of a space (`/api/app/spaces/:spaceId/schemas`); reads are live. */
@@ -33,6 +43,11 @@ export class SchemaService {
     return this.http.get<SchemaUsage>(`${this.base(spaceId)}/${schemaId}/usage`);
   }
 
+  /** What still uses the deprecated schemas, fields and values of the space, by the schema they are of. */
+  findDeprecations(spaceId: string): Observable<SchemaDeprecation[]> {
+    return this.http.get<SchemaDeprecation[]>(`${this.base(spaceId)}/deprecated`);
+  }
+
   create(spaceId: string, body: SchemaCreate): Observable<Schema> {
     return this.http.post<Schema>(this.base(spaceId), {
       name: body.name,
@@ -52,11 +67,11 @@ export class SchemaService {
   }
 
   /**
-   * What the website loses once `fields` are saved (compared with the stored ones), and out of which documents: changes
-   * nothing. Sent as `update` sends them.
+   * What the website loses once the fields, or an enum's values, are saved (compared with the stored ones), and out of
+   * which documents: changes nothing. Sent as `update` sends them.
    */
-  findLosses(spaceId: string, schemaId: string, fields: SchemaUpdate['fields']): Observable<SchemaLoss[]> {
-    const sent = structuredClone({ fields });
+  findLosses(spaceId: string, schemaId: string, change: SchemaLossCheck): Observable<SchemaLoss[]> {
+    const sent = structuredClone(change);
     ObjectUtils.clean(sent);
     return this.http.post<SchemaLoss[]>(`${this.base(spaceId)}/${schemaId}/losses`, sent satisfies SchemaLossCheck);
   }

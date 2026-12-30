@@ -10,6 +10,7 @@ import { searchMatcher } from '@core/utils/search-matcher';
 import { ContentLink, LinkContentType, SchemaFieldKind, SchemaFieldLink } from '@localess/shared';
 import { provideIcons } from '@ng-icons/core';
 import { lucideFileSymlink, lucideInfo, lucideLanguages, lucideLink, lucideTrash } from '@ng-icons/lucide';
+import { DeprecatedBadgeComponent, DeprecationMessageComponent } from '@shared/components/deprecated';
 import { HlmAccordionImports } from '@spartan-ng/helm/accordion';
 import { HlmButtonImports } from '@spartan-ng/helm/button';
 import { HlmComboboxImports } from '@spartan-ng/helm/combobox';
@@ -21,9 +22,6 @@ import { HlmItemImports } from '@spartan-ng/helm/item';
 import { HlmSwitchImports } from '@spartan-ng/helm/switch';
 import { HlmTooltipImports } from '@spartan-ng/helm/tooltip';
 import { map, startWith, switchMap } from 'rxjs';
-
-import { DeprecatedBadgeComponent } from '../deprecated/deprecated-badge.component';
-import { DeprecationMessageComponent } from '../deprecated/deprecation-message.component';
 
 @Component({
   selector: 'll-link-select',

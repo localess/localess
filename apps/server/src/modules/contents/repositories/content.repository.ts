@@ -143,7 +143,7 @@ export class ContentRepository {
   }
 
   /**
-   * A document's schema must be a ROOT schema of the space, whose row is locked (shared) until the commit: a rename
+   * A document's schema must be a ROOT schema of the space, and not a deprecated one (409), whose row is locked (shared) until the commit: a rename
    * or delete of it waits and then sees the new document, or runs first and this finds none. The parent folder is
    * locked the same way, so a delete of it waits for the insert (and then takes the new child with it).
    */
@@ -152,11 +152,12 @@ export class ContentRepository {
     await this.write(spaceId, tx, async t => {
       if (values.kind === 'document') {
         const [schema] = await t
-          .select({ type: schemas.type })
+          .select({ type: schemas.type, deprecated: schemas.deprecated })
           .from(schemas)
           .where(and(eq(schemas.spaceId, spaceId), eq(schemas.name, values.schema ?? '')))
           .for('share');
         if (schema?.type !== 'root') throw new BadRequestException(contentErrors.noSchema(values.schema));
+        if (schema.deprecated) throw new ConflictException(contentErrors.deprecatedSchema(values.schema));
       }
       const parentId = values.parentId ?? null;
       if (parentId && !(await this.lockFolder(t, spaceId, parentId))) throw new BadRequestException(contentErrors.noParent);

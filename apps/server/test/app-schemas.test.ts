@@ -309,7 +309,9 @@ describe('app API: schemas', () => {
     const stale = { fields: [{ name: 'hero', kind: SchemaFieldKind.SCHEMA, schemas: ['gone'] }] as SchemaField[] };
     await repository.delete(S1, gone);
     // As if the service checked while `gone` still existed: the same check again under the lock, a 409.
-    await expect(repository.update(S1, ids['page'], stale)).rejects.toThrow("Schema 'gone' was renamed or deleted meanwhile");
+    await expect(repository.update(S1, ids['page'], stale, { accepted: [], locales: [] })).rejects.toThrow(
+      "Schema 'gone' was renamed or deleted meanwhile",
+    );
     expect((await editor.get(`${base}/${ids['page']}`)).json().fields).toEqual([{ name: 'title', kind: 'text', translatable: true }]);
   });
 

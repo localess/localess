@@ -7,7 +7,7 @@ import { Schema, SchemaComponent, SchemaFieldKind, SchemaType } from '@localess/
 import { NotificationService } from '@core/services/notification.service';
 import { SchemaService } from '@core/services/schema.service';
 import { SpaceStore } from '@core/stores/space.store';
-import { of, throwError } from 'rxjs';
+import { Observable, of, throwError } from 'rxjs';
 import { vi } from 'vitest';
 
 import { SchemasComponent } from './schemas.component';
@@ -21,10 +21,11 @@ describe('SchemasComponent', () => {
     vi.clearAllMocks();
   });
 
-  function setup(schemas: Schema[] = []) {
+  function setup(schemas: Schema[] = [], deprecations: () => Observable<unknown> = () => of([])) {
     const create = vi.fn().mockReturnValue(of(undefined));
     const rename = vi.fn().mockReturnValue(of(undefined));
     const findUsage = vi.fn().mockReturnValue(of({ fields: [], contents: { count: 0, first: [] }, blocks: { count: 0, first: [] } }));
+    const findDeprecations = vi.fn().mockImplementation(deprecations);
     const deleteSchema = vi.fn().mockReturnValue(of(undefined));
     const navigate = vi.fn();
     const success = vi.fn();
@@ -36,7 +37,7 @@ describe('SchemasComponent', () => {
     });
     TestBed.configureTestingModule({
       providers: [
-        { provide: SchemaService, useValue: { create, rename, findUsage, remove: deleteSchema } },
+        { provide: SchemaService, useValue: { create, rename, findUsage, findDeprecations, remove: deleteSchema } },
         { provide: SpaceStore, useValue: { schemas: signal(schemas), schemasLoaded: signal(true) } },
         { provide: NotificationService, useValue: { success, error } },
         { provide: HlmDialogService, useValue: { open } },
@@ -51,6 +52,7 @@ describe('SchemasComponent', () => {
       create,
       rename,
       findUsage,
+      findDeprecations,
       deleteSchema,
       navigate,
       success,
@@ -74,6 +76,56 @@ describe('SchemasComponent', () => {
 
     expect(component.schemas().map(s => s.id)).toEqual(['a', 'b']);
     expect(component.isLoading()).toBe(false);
+  });
+
+  it('says what each deprecated schema still waits for, by its type', () => {
+    const named = (name: string, type: SchemaType, deprecated = true) => schema({ id: name, name, type, deprecated } as Partial<Schema>);
+    const usage = (name: string, documents: number, fields: number) => ({
+      schema: name,
+      usage: { documents, fields },
+      fields: [],
+      values: [],
+    });
+    const { component, findDeprecations } = setup(
+      [
+        named('page', SchemaType.ROOT),
+        named('banner', SchemaType.NODE),
+        named('card', SchemaType.NODE),
+        named('colors', SchemaType.ENUM),
+        named('old', SchemaType.ENUM),
+        named('kept', SchemaType.ROOT, false),
+      ],
+      () =>
+        of([
+          usage('page', 1, 0),
+          usage('banner', 7, 2),
+          usage('card', 0, 1),
+          usage('colors', 0, 1),
+          usage('old', 0, 0),
+          // Only a field of it is deprecated.
+          { schema: 'kept', fields: [{ name: 'title', documents: 3 }], values: [] },
+        ]),
+    );
+
+    expect(findDeprecations).toHaveBeenCalledExactlyOnceWith('space-1');
+    expect([...component['deprecatedLeft']()]).toEqual([
+      ['page', ['1 document left']],
+      ['banner', ['7 documents left', 'Allowed in 2 fields']],
+      ['card', ['No documents left', 'Allowed in 1 field']],
+      ['colors', ['Used by 1 field']],
+      ['old', ['Not used any more, can be deleted']],
+    ]);
+  });
+
+  it('asks nothing without a deprecated schema, and says nothing when the server can not', () => {
+    const { findDeprecations } = setup([schema()]);
+    expect(findDeprecations).not.toHaveBeenCalled();
+    TestBed.resetTestingModule();
+
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const { component } = setup([schema({ deprecated: true })], () => throwError(() => new Error('offline')));
+    expect(component['deprecatedLeft']().size).toBe(0);
+    logged.mockRestore();
   });
 
   it('onFilterChange() serializes the value and updates selectedLabels', () => {

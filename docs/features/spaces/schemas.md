@@ -28,10 +28,12 @@ apps/web/src/app/features/spaces/schemas/
   edit-enum/                         ← enum values editor (routed)
   add-dialog/                        ← create new schema
   edit-id-dialog/                    ← rename schema ID (its `name`)
-  loss-dialog/                       ← asks before a save that takes content off the website, used by edit-comp
+  loss-dialog/                       ← asks before a save that takes content off the website (`LossQuestionService`), used by both editors
   shared/
     edit-field/                      ← EditFieldComponent (`ll-schema-field-edit`), one field of a root/node schema, used by edit-comp
     edit-value/                      ← EditValueComponent (`ll-schema-value-edit`), one enum value, used by edit-enum
+    edit-deprecation/                ← EditDeprecationComponent (`ll-schema-edit-deprecation`), the Deprecated box of a schema, a field and a value
+    deprecation.ts                   ← what a deprecated one still waits for, as its badges say it
 ```
 
 ## SchemasComponent
@@ -49,6 +51,7 @@ Displays all schemas in an `ll-table` (see [Table](../../components/table.md)), 
 - `onRowSelect(schema)` — navigates to `edit-comp` or `edit-enum` based on schema type
 - `openAddDialog()` — create a new schema (pick type: Root / Node / Enum)
 - `schemasInUse` — the schemas other schemas' fields use (a `schemas` list, an option `source`): their **Edit ID** and **Delete** are disabled, the row menu's tooltip naming those schemas ("Used by : …"). A schema only documents use (created with it, or holding its blocks) keeps both items; the dialogs below then say where it is used. Either way **a schema in use, a root schema with documents or a node whose blocks sit in documents included, can be neither renamed nor deleted**: the server refuses with a 409, and checks again under the row's lock
+- `deprecatedLeft` — what each deprecated schema still waits for before it can be deleted (`SchemaService.findDeprecations`, read again when the schemas change; not asked without one), as badges under its name: "7 documents left", "Allowed in 2 fields", "Used by 1 field" (an enum), or "Not used any more, can be deleted"
 - `openEditIdDialog(event, schema)` — takes the row-action `MouseEvent` (default prevented, propagation stopped so the row click doesn't fire); rename schema ID: changes the schema's `name` (shown as its ID), addressed by its UUID `id`. Before opening the dialog it reads `GET …/schemas/:schemaId/usage` (`{ fields, contents, blocks }`, see [Schemas](../../roadmap/database-structure.md#schemas)); while the schema is in use the dialog lists where (`describeSchemaUsage`, `shared/schema-usage.ts`) and Save stays disabled. A failed read opens the dialog without it; the server refuses a rename of a schema in use with a 409, whose message the error toast shows
 - `openDeleteDialog(event, schema)` — same `MouseEvent` handling; reads the usage first: in use → a `ConfirmationDialog` with `confirmable: false` (only Close) listing where; unused → the usual destructive confirmation. A 409 from the server shows its message in the error toast. `blocks` are the documents whose draft holds a block of a node where the editor shows it, so each one can be removed there ([how they are counted](../../roadmap/schema-usage-in-blocks.md))
 
@@ -56,18 +59,26 @@ Displays all schemas in an `ll-table` (see [Table](../../components/table.md)), 
 
 Full field editor for `root` and `node` schemas. Fields can be added, reordered, and configured. Protected by `isFormDirtyGuard`. Field names are unique (the new-field and name inputs refuse a taken one); the Preview Field select offers the fields of a previewable kind (`SCHEMA_PREVIEW_FIELD_KINDS`), and removing that field clears it; block pickers list node schemas, option sources enum schemas. The server checks the same rules on save (see [Schemas](../../roadmap/database-structure.md#schemas)) and a refusal (400/409) shows its reason in the error toast.
 
-**A save that takes content off the website asks first.** `save()` sends the new fields to `POST …/schemas/:schemaId/losses`
-(`SchemaService.findLosses`, changes nothing). When documents hold content in a field that was deleted, renamed or changed
-to or from blocks, or blocks of a node the field no longer allows, `LossDialogComponent` lists them ("Banner, in the field
-Body", 7 documents, the first five): Cancel keeps the unsaved change, Save Anyway saves it. When they can't be counted, the
-dialog says so. The content stays in the drafts; the site loses it at each document's next publish. What counts, and what does
-not: [roadmap](../../roadmap/schema-usage-in-blocks.md).
+**A save that takes content off the website asks first**, of a component and of an enum alike. `LossQuestionService.confirm`
+sends the new fields, or the enum's values, to `POST …/schemas/:schemaId/losses` (`SchemaService.findLosses`, changes nothing).
+When documents hold content the change leaves out, `LossDialogComponent` lists it ("Banner, in the field Body", "Deleted or changed
+option Red (red)"), with how many documents and the first five; values that stay but no longer fit their field's new kind are listed
+apart. **Cancel** keeps the unsaved change, **Save Anyway** saves with what was accepted (`acceptedLosses`): the server refuses (409)
+when documents lose anything else by then. When the count fails, a loss the editor sees itself is still asked about, uncounted.
+The rules: [roadmap](../../roadmap/schema-usage-in-blocks.md#part-2-nothing-leaves-the-site-unasked-done).
 
-**A field on its way out is marked Deprecated**, with a message for the editors, while its content is moved elsewhere (the box at
-the end of the Edit Field panel, apart from the field's rules). The website still gets it, nobody has to fill it any more, and the content editor hides it where it is empty. Its row shows the badge and
-the documents left (`documentsLeft`, counted with `findLosses` when the schema is loaded or saved, not for an unsaved change),
-then "Not used any more, can be deleted". `body()` sends neither key for a field that is not deprecated. The rules:
-[roadmap](../../roadmap/schema-usage-in-blocks.md#part-3-deprecated-fields-done).
+**A schema, a field or an enum's value on its way out is marked Deprecated**, with a message, while its content is moved elsewhere
+(`EditDeprecationComponent`: at the end of the Edit Field and Edit Value panels, apart from the other rules; for the schema
+itself at the end of its Settings tab). The website still gets everything; nothing new is made of it. What that means for
+[a field](../../roadmap/schema-usage-in-blocks.md#part-3-deprecated-fields-done) and for
+[a schema, an enum or a value](../../roadmap/schema-usage-in-blocks.md#part-4-deprecated-schemas-enums-and-enum-values-done).
+
+- A deprecated field's or value's row shows the badge and the documents left (`documentsLeft`, from `findDeprecations` when the
+  schema is loaded or saved, not for an unsaved change), then "Not used any more, can be deleted".
+- The editors' message is for whoever edits content; an enum's is for developers, the only ones who meet it.
+- A field is offered no deprecated node or enum but the ones it names, and says which of those are deprecated.
+- `body()` sends neither key for one that is not deprecated (`withoutIdleDeprecation`).
+- The question before a save points at deprecating when a field or a value goes that never was deprecated.
 
 Both editors read their schema live (`SchemaService.findOne`) and the space's other schemas from `SpaceStore.schemas()` (what a block picker or an option source offers); a change elsewhere keeps unsaved edits. Save sends `SchemaUpdate` built from the form (only the settings: the server refuses other keys) and shows the schema the server answers, unless the form changed while it saved.
 

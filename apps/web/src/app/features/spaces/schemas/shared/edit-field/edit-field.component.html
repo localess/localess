@@ -161,7 +161,7 @@
                 <hlm-select-value />
               </hlm-select-trigger>
               <hlm-select-content *hlmSelectPortal showScroll class="max-h-96">
-                @for (schema of enumSchemas(); track schema.id) {
+                @for (schema of offeredEnums(); track schema.id) {
                   <hlm-select-item [value]="schema.name" [hlmTooltip]="schema.description || ''">
                     {{ schema.name }}
                     @if (schema.displayName) {
@@ -171,6 +171,9 @@
                 }
               </hlm-select-content>
             </hlm-select>
+            @for (message of deprecatedChoices(); track message) {
+              <ll-deprecation-message hlmFieldDescription [message]="message" />
+            }
             @if (form().controls['source']?.errors; as errors) {
               <hlm-field-error>{{ fe.errors(errors) }}</hlm-field-error>
             }
@@ -194,7 +197,7 @@
               <hlm-combobox-content *hlmComboboxPortal>
                 <hlm-combobox-empty>No schemas found.</hlm-combobox-empty>
                 <div hlmComboboxList>
-                  @for (schema of nodeSchemas(); track schema.id) {
+                  @for (schema of offeredNodes(); track schema.id) {
                     <hlm-combobox-item [value]="schema.name" [hlmTooltip]="schema.description || ''">
                       {{ schema.displayName || schema.name }}
                     </hlm-combobox-item>
@@ -202,6 +205,9 @@
                 </div>
               </hlm-combobox-content>
             </hlm-combobox-multiple>
+            @for (message of deprecatedChoices(); track message) {
+              <ll-deprecation-message hlmFieldDescription [message]="message" />
+            }
             @if (form().controls['schemas']?.errors; as errors) {
               <hlm-field-error>{{ fe.errors(errors) }}</hlm-field-error>
             }
@@ -254,31 +260,9 @@
           </div>
         }
         <!--On its way out: apart from the field's rules-->
-        <div class="flex flex-col gap-4 rounded-lg border p-3">
-          <div hlmField orientation="horizontal">
-            <div hlmFieldContent>
-              <label hlmFieldLabel for="deprecated">Deprecated</label>
-              <p hlmFieldDescription>Never required, and hidden from editors when empty. The website still gets the value.</p>
-            </div>
-            <hlm-switch inputId="deprecated" formControlName="deprecated" />
-          </div>
-          @if (form().value.deprecated) {
-            <div hlmField>
-              <label hlmFieldLabel for="deprecatedDescription">Message for editors</label>
-              <textarea
-                hlmTextarea
-                formControlName="deprecatedDescription"
-                class="resize-none"
-                id="deprecatedDescription"
-                placeholder="What to use instead"></textarea>
-              @if (form().controls['deprecatedDescription']?.errors; as errors) {
-                <hlm-field-error>{{ fe.errors(errors) }}</hlm-field-error>
-              } @else {
-                <p hlmFieldDescription class="content-end">{{ 250 - (form().value.deprecatedDescription?.length ?? 0) }} characters left</p>
-              }
-            </div>
-          }
-        </div>
+        <ll-schema-edit-deprecation
+          [form]="form()"
+          meaning="Never required, and hidden from editors when empty. The website still gets the value." />
       </div>
     </fieldset>
   </form>
