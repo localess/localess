@@ -8,6 +8,11 @@ export interface LlTreeNode {
   /** Plain-text name. Used only for Aria's typeahead label, never rendered by `ll-tree` itself. */
   name: string;
   children?: LlTreeNode[];
+  /**
+   * With children: the node is something of its own too, not only a group (a translation key that is also the start of
+   * others). Its row selects and opens it, its chevron opens and closes it. A node without children always is.
+   */
+  selectable?: boolean;
 }
 
 /** Collects the keys of every node that has children, at any depth. */
