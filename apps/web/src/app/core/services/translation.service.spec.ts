@@ -56,18 +56,21 @@ describe('TranslationService', () => {
   it('findByKey() answers the translation with exactly that key, or none', async () => {
     const service = setup();
     const found = firstValueFrom(service.findByKey('space-1', 'home.title'));
-    http.expectOne(`${BASE}?key=home.title&size=1`).flush(page([{ id: 'x' } as Translation]));
-    expect(await found).toEqual({ id: 'x' });
+    // The server matches any letter case: the key itself may not be the first.
+    http
+      .expectOne(`${BASE}?key=home.title&size=100`)
+      .flush(page([{ id: 'x', key: 'Home.Title' } as Translation, { id: 'y', key: 'home.title' } as Translation]));
+    expect(await found).toEqual({ id: 'y', key: 'home.title' });
 
     const gone = firstValueFrom(service.findByKey('space-1', 'home.gone'));
-    http.expectOne(`${BASE}?key=home.gone&size=1`).flush(page([], 0));
+    http.expectOne(`${BASE}?key=home.gone&size=100`).flush(page([{ id: 'z', key: 'Home.Gone' } as Translation]));
     expect(await gone).toBeUndefined();
   });
 
-  it('isKeyTaken() asks for that exact key, one row at most', async () => {
+  it('isKeyTaken() is true for the key in any letter case, one row at most', async () => {
     const service = setup();
     const taken = firstValueFrom(service.isKeyTaken('space-1', 'home.title'));
-    http.expectOne(`${BASE}?key=home.title&size=1`).flush(page([{ id: 'x' } as Translation]));
+    http.expectOne(`${BASE}?key=home.title&size=1`).flush(page([{ id: 'x', key: 'Home.Title' } as Translation]));
     expect(await taken).toBe(true);
 
     const free = firstValueFrom(service.isKeyTaken('space-1', 'home.new'));

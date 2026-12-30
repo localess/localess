@@ -146,6 +146,26 @@ test.describe('Translations → machine translation', () => {
     await expect(translations.translateButton).toBeEnabled();
   });
 
+  test('a link to a key opens that key, not one that differs only in letter case', async ({ page, api, space }) => {
+    // The dialogs refuse such a pair, the API takes it.
+    await api.createTranslation(space.id, { key: 'Greeting', locales: { en: 'Hello', de: 'Gross' } });
+    await api.createTranslation(space.id, { key: 'greeting', locales: { en: 'Hello', de: 'klein' } });
+    const translations = new TranslationsPage(page);
+
+    for (const [key, value] of [
+      ['greeting', 'klein'],
+      ['Greeting', 'Gross'],
+    ]) {
+      await page.goto(`/features/spaces/${space.id}/translations?key=${key}&locale=de`);
+      await expect(translations.valueEditor).toHaveValue(value);
+      await expect(translations.detail('Key')).toContainText(key);
+    }
+
+    // Another letter case than both: no such key (the page then selects its first one, as without a link).
+    await page.goto(`/features/spaces/${space.id}/translations?key=GREETING&locale=de`);
+    await expectToast(page, 'The key "GREETING" no longer exists.');
+  });
+
   test('"Translate Locale" fills only the missing values, unless asked to overwrite', async ({ page, api, space }) => {
     await api.createTranslation(space.id, { key: 'has.romanian', locales: { en: 'Yes', ro: 'Da (manual)' } });
     await api.createTranslation(space.id, { key: 'no.romanian.one', locales: { en: 'One' } });

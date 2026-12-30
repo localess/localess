@@ -312,17 +312,19 @@ describe('app API: translations, machine translation, Unsplash', () => {
     });
 
     it('without overwrite, keeps a target value typed while the provider translates', async () => {
-      await t.db.insert(translations).values({ id: newUuid(), spaceId: S1, key: 'typed.meanwhile', locales: { en: 'Typed' } });
+      await t.db.insert(translations).values({ id: newUuid(), spaceId: S1, key: 'typed.meanwhile', locales: { en: 'Typed {name}' } });
       const service = t.app.get(TranslateService);
       const original = service.translateItems.bind(service);
       const spy = vi.spyOn(service, 'translateItems').mockImplementation(async (...args) => {
         await t.db
           .update(translations)
-          .set({ locales: { en: 'Typed', de: 'Von Hand' } })
+          .set({ locales: { en: 'Typed {name}', de: 'Von Hand' } })
           .where(and(eq(translations.spaceId, S1), eq(translations.key, 'typed.meanwhile')));
-        return original(...args);
+        const { items, failed } = await original(...args);
+        return { items: items.map(it => ({ ...it, content: it.content.replace('{name}', '{nom}') })), failed };
       });
-      expect(await translateLocale(en2de)).toMatchObject([{ translated: 0, processed: 1 }]);
+      // The provider changed the placeholder, but its text was not saved: nothing to check.
+      expect(await translateLocale(en2de)).toMatchObject([{ translated: 0, placeholders: [], processed: 1 }]);
       spy.mockRestore();
       expect((await stored('typed.meanwhile')).locales.de).toBe('Von Hand');
     });

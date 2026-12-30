@@ -179,7 +179,7 @@ stub provider, so translated values are exact (`Hello : en -> de`). Specs in `te
 | Search + label + status combined | UI | ✅ `translations/search` |
 | **Translate** one value into German and Romanian (saved only with Save); from another source; not into itself | UI + API | ✅ `translations/translate` |
 | "Translate Locale" fills only missing values; nothing left; with overwrite replaces all; the toast says how many | UI + API | ✅ `translations/translate` |
-| Changed placeholders: a warning in the editor while typing, Save still works; after "Translate Locale" the texts to check in the header, each a link that opens it in that locale, from another page too | UI + API | ✅ `translations/translate` |
+| Changed placeholders: a warning in the editor while typing, Save still works; after "Translate Locale" the texts to check in the header, each a link that opens it in that locale, from another page too; a link opens the exact key, not one that differs only in letter case | UI + API | ✅ `translations/translate` |
 | A long "Translate Locale" (10,000 keys, `translations_large`): progress in the header, not started twice, goes on while another page is open; Cancel ends it with the number saved, and exactly those stay | UI + API | ✅ `translations/translate` |
 | **List view**: key and value per row, opening a key, 120 keys in the virtual list, live updates | UI + API | ✅ `translations/views` |
 | **Tree view**: groups by dots, expand / collapse, selection shown, a key that is also a group opened by its name (its arrow only opens and closes), the first key shown is selected (not one in a closed group), a selected key outside the search stays open with a note, search filters the tree, layout kept after reload | UI | ✅ `translations/views` |

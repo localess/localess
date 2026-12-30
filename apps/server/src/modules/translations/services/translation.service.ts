@@ -210,21 +210,24 @@ export class TranslationService {
       ...result.failed,
       ...result.items.filter(it => !it.content).map(it => ({ id: it.id, reason: 'The provider answered no text.' })),
     ];
-    const saved = await this.translationRepository.updateLocaleValues(
-      spaceId,
-      targetLocale,
-      translated.map(it => ({ id: it.id, key: keyOf.get(it.id)!, value: it.content })),
-      !overwrite,
+    const saved = new Set(
+      await this.translationRepository.updateLocaleValues(
+        spaceId,
+        targetLocale,
+        translated.map(it => ({ id: it.id, key: keyOf.get(it.id)!, value: it.content })),
+        !overwrite,
+      ),
     );
-    if (saved) this.webhookDispatcher.dispatchLater(spaceId, WebhookEvent.TRANSLATION_CHANGED);
+    if (saved.size) this.webhookDispatcher.dispatchLater(spaceId, WebhookEvent.TRANSLATION_CHANGED);
 
     const after = step[step.length - 1].id;
     const remaining = await this.translationRepository.findTranslatableCount(spaceId, { ...input, after });
     return {
-      translated: saved,
+      translated: saved.size,
       failed: failed.map(it => ({ key: keyOf.get(it.id)!, reason: it.reason })),
       placeholders: translated.flatMap(it => {
-        const original = originalOf.get(it.id);
+        // Not one that kept a value typed meanwhile.
+        const original = saved.has(it.id) ? originalOf.get(it.id) : undefined;
         const difference = original ? comparePlaceholders(original, it.content) : undefined;
         return difference ? [{ key: keyOf.get(it.id)!, ...difference }] : [];
       }),
