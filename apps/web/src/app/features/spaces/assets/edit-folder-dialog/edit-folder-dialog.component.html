@@ -5,9 +5,9 @@
   <div hlmField>
     <label hlmFieldLabel for="name">Name</label>
     <div hlmInputGroup>
-      <input hlmInputGroupInput id="name" type="text" formControlName="name" maxlength="100" autocomplete="off" />
+      <input hlmInputGroupInput id="name" type="text" formControlName="name" maxlength="250" autocomplete="off" />
       <hlm-input-group-addon align="inline-end" class="text-muted-foreground text-xs">
-        {{ form.controls['name'].value?.length || 0 }}/100
+        {{ form.controls['name'].value?.length || 0 }}/250
       </hlm-input-group-addon>
     </div>
     @if (form.controls['name'].errors; as errors) {

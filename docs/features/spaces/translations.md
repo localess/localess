@@ -53,7 +53,7 @@ locales of the selected space.
 
 - Keys come from the server, never all at once (see [Pagination](../../server/pagination.md#translations-a-paged-list-and-a-tree-read-by-level)): the **list** view loads as you scroll (`TranslationPages`: the first 50 keys, then 50 more each time the end marker of the virtual list comes into view, `llInView`; no paginator, a count line under the list) and starts at the top on a new filter; the **tree** view reads one level at a time (`TranslationTree`, `GET …/translations/nodes`), its "Load more" row loading by itself when scrolled into view, opening every group of a filter with at most 200 matches. After a `translations` change event both read again what they show, in place
 - `ngOnInit()` — loads the labels for the filter (`findLabels`); the selected translation is read by id (`findOne`, live), so an edit elsewhere shows at once
-- Selection — whenever nothing is selected (at the start, after the selected key is deleted), the first key the view *shows* is: the list's first row, or the tree's first key at its top level or in an open group (with every group closed the editor says "Select a translation in the tree."). A new filter keeps the selected key in the editor; when it doesn't match the filter (asked of the server: `?key=` and the filter, one row) the editor says "Not in the current filter". The tree highlights the selected key whichever view selected it
+- Selection — whenever nothing is selected (at the start, after the selected key is deleted), the first key the view *shows* is: the list's first row, or the tree's first key at its top level or in an open group (with every group closed the editor says "Select a translation in the tree."). A new filter keeps the selected key in the editor; when it doesn't match the filter (asked of the server: `?key=` and the filter, one row) the editor says "Not in the current filter". The tree highlights the selected key whichever view selected it. A key that is also a group (`home` next to `home.title`): its name opens the key and the group, its arrow only opens and closes the group
 - Search — runs on Enter or the Search button inside the box, not while typing; the box is marked (amber) and the button is primary while its text is not searched yet; emptying the box shows every key again
 - Add and rename dialogs ask the server whether a key is taken (`isKeyTaken`: `?key=` in any letter case), so they work in a space of any size
 - Inline editing — clicking a row opens `TranslationDetailComponent` (see below) for the key
@@ -71,7 +71,9 @@ from the right. An action of the sheet runs once the sheet has closed, and every
 own: Spartan numbers declared and opened dialogs with two counters that both make `brn-dialog-N`, so a sheet and a
 dialog opened from it can collide.
 
-`TranslationDetailComponent` (`shared/components/translation-detail/`) owns per-key editing: it injects `PlatformService`, `LocaleService`,
+`TranslationDetailComponent` (`shared/components/translation-detail/`) owns per-key editing. Under the value it warns when the text's
+placeholders are not those of the original, the text in the space's default locale (`placeholderDifference`, by the rule of
+[Import](#import-and-export-one-locale)); Save works all the same. It injects `PlatformService`, `LocaleService`,
 `TranslateService`, `TranslationService`, `NotificationService`, `HlmDialogService`, handles keyboard shortcuts via a `(window:keydown)` host listener
 (`captureKeyboard()`), and runs AI-assisted translation in `translate()`, which goes through `TranslateService.translate()` → `POST /api/app/spaces/:spaceId/translate`
 (the provider — DeepL, Google Cloud Translation, or a development stub — is chosen server-side: the integrations connected in the environment or in [Admin → Settings](../admin/settings.md)). It also opens the per-key dialogs: `openEditDialog()`, `openEditIdDialog()` and
@@ -130,7 +132,7 @@ group in a nested file, not both: the dialog names the keys a nested file leaves
    `TranslationImportResult` (`added`, `replaced`). It decides per row on the values at that moment, so an edit made
    since the review is not lost with Replace off. The values are drafts: the message says to publish them. One `translation.changed` webhook, if anything was written.
 
-- **Placeholders** (`comparePlaceholders`, `packages/shared/src/models/translation-placeholders.ts`): a changed or new text with
+- **Placeholders** (shown by `ll-placeholder-difference` here, in the editor and after Translate Locale; `comparePlaceholders`, `packages/shared/src/models/translation-placeholders.ts`): a changed or new text with
   other ones than the original is named in the check (`placeholders`), and the dialog warns and lists it first; it never stops the
   import. The original is the text in the space's default locale, or the one replaced when that locale is imported; without one, and for a new key,
   nothing is compared. One rule: the names in curly braces, `{name}` or `{{name}}`, as website libraries (next-intl, Vue I18n, i18next,
@@ -167,6 +169,11 @@ overwrite, a value written by someone else meanwhile is kept. A locale the space
   (`retryInterrupted`). Any other error ends the run with its reason, and so do three steps in a row in which nothing
   could be translated.
 - A key the provider refuses does not stop it: the header keeps the list of those keys with the reason until **Dismiss**.
+- A text saved with other placeholders than the original (the text in the space's default locale) is in the step's answer
+  (`placeholders`), and the header lists it with what changed ("2 to check") until **Dismiss**. Into the default locale,
+  and without an original, nothing is compared.
+- A key in either list is a link, `…/translations?key=home.title&locale=de`: it opens the key in the editor with that target
+  locale (`openKey()`), from any page. The parameters leave the URL at once.
 
 **Whatever ends it, the keys translated so far stay.** Run it again and it does the rest; with Overwrite it starts from the
 first key again (a cancelled one leaves new and old values side by side). The webhook `translation.changed` is sent once

@@ -210,13 +210,13 @@ describe('app API: translations, machine translation, Unsplash', () => {
     const removeMany = () => t.db.delete(translations).where(and(eq(translations.spaceId, S1), like(translations.key, 'many.%')));
 
     it('translates and saves the keys missing the target, all of them with overwrite', async () => {
-      expect(await translateLocale(en2de)).toEqual([{ translated: 1, failed: [], processed: 1, remaining: 0 }]);
+      expect(await translateLocale(en2de)).toEqual([{ translated: 1, failed: [], placeholders: [], processed: 1, remaining: 0 }]);
       expect((await stored('hero.title')).locales.de).toBe('Welcome : en -> de');
       expect((await stored('taken')).locales.de).toBe('genommen');
       expect((await events()).filter(it => it === 'translation.changed')).toHaveLength(1);
       // Nothing is missing any more: nothing written, no webhook.
       hooks.requests.length = 0;
-      expect(await translateLocale(en2de)).toEqual([{ translated: 0, failed: [], processed: 0, remaining: 0 }]);
+      expect(await translateLocale(en2de)).toEqual([{ translated: 0, failed: [], placeholders: [], processed: 0, remaining: 0 }]);
       expect(await events()).toEqual([]);
 
       expect(await translateLocale({ ...en2de, overwrite: true })).toMatchObject([{ translated: 2, processed: 2 }]);
@@ -280,18 +280,51 @@ describe('app API: translations, machine translation, Unsplash', () => {
       expect((await stored('taken')).locales.de).toBe('x : en -> de');
     });
 
+    it("names the texts it saved with other placeholders than the default locale's", async () => {
+      const rows: { key: string; locales: Record<string, string> }[] = [
+        { key: 'many.changed', locales: { en: 'Hi {name}, {count} left', de: 'Hallo {Name}, {count} übrig' } },
+        { key: 'many.same', locales: { en: 'Hi {name}', de: 'Hallo {name}' } },
+        { key: 'many.no-original', locales: { de: 'Nur {name}' } },
+      ];
+      await t.db.insert(translations).values(rows.map(it => ({ id: newUuid(), spaceId: S1, ...it })));
+      const service = t.app.get(TranslateService);
+      const spy = vi.spyOn(service, 'translateItems').mockImplementation(async items => ({
+        items: items.map(it => ({ id: it.id, content: it.content.replace('{name}', '{nom}').replace('{Name}', '{Nom}') })),
+        failed: [],
+      }));
+      const placeholders = async (params: object) => (await translateLocale({ ...params, overwrite: true })).flatMap(it => it.placeholders);
+
+      // The provider changed them.
+      const fromDefault = await placeholders(en2de);
+      expect(fromDefault).toHaveLength(2);
+      expect(fromDefault).toEqual(
+        expect.arrayContaining([
+          { key: 'many.changed', missing: ['{name}'], unknown: ['{nom}'] },
+          { key: 'many.same', missing: ['{name}'], unknown: ['{nom}'] },
+        ]),
+      );
+      const [changed] = await t.db.select().from(translations).where(eq(translations.key, 'many.changed'));
+      expect(changed.locales.de).toBe('Hi {nom}, {count} left');
+      // Into the default locale there is no original to compare with.
+      expect(await placeholders({ sourceLocale: 'de', targetLocale: 'en' })).toEqual([]);
+      spy.mockRestore();
+      await removeMany();
+    });
+
     it('without overwrite, keeps a target value typed while the provider translates', async () => {
-      await t.db.insert(translations).values({ id: newUuid(), spaceId: S1, key: 'typed.meanwhile', locales: { en: 'Typed' } });
+      await t.db.insert(translations).values({ id: newUuid(), spaceId: S1, key: 'typed.meanwhile', locales: { en: 'Typed {name}' } });
       const service = t.app.get(TranslateService);
       const original = service.translateItems.bind(service);
       const spy = vi.spyOn(service, 'translateItems').mockImplementation(async (...args) => {
         await t.db
           .update(translations)
-          .set({ locales: { en: 'Typed', de: 'Von Hand' } })
+          .set({ locales: { en: 'Typed {name}', de: 'Von Hand' } })
           .where(and(eq(translations.spaceId, S1), eq(translations.key, 'typed.meanwhile')));
-        return original(...args);
+        const { items, failed } = await original(...args);
+        return { items: items.map(it => ({ ...it, content: it.content.replace('{name}', '{nom}') })), failed };
       });
-      expect(await translateLocale(en2de)).toMatchObject([{ translated: 0, processed: 1 }]);
+      // The provider changed the placeholder, but its text was not saved: nothing to check.
+      expect(await translateLocale(en2de)).toMatchObject([{ translated: 0, placeholders: [], processed: 1 }]);
       spy.mockRestore();
       expect((await stored('typed.meanwhile')).locales.de).toBe('Von Hand');
     });

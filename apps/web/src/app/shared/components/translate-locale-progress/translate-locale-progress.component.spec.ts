@@ -1,5 +1,6 @@
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
 import { TranslateLocaleRun, TranslateLocaleService } from '@core/services/translate-locale.service';
 import { vi } from 'vitest';
 
@@ -10,6 +11,7 @@ describe('TranslateLocaleProgressComponent', () => {
   const cancel = vi.fn();
   const dismiss = vi.fn();
   const running: TranslateLocaleRun = {
+    spaceId: 's1',
     sourceLocale: 'en',
     targetLocale: 'de',
     status: 'running',
@@ -17,12 +19,13 @@ describe('TranslateLocaleProgressComponent', () => {
     processed: 1200,
     total: 5000,
     failed: [],
+    placeholders: [],
   };
 
   function setup(value: TranslateLocaleRun | undefined) {
     run.set(value);
     TestBed.configureTestingModule({
-      providers: [{ provide: TranslateLocaleService, useValue: { run, percent: signal(24), cancel, dismiss } }],
+      providers: [provideRouter([]), { provide: TranslateLocaleService, useValue: { run, percent: signal(24), cancel, dismiss } }],
     });
     const fixture = TestBed.createComponent(TranslateLocaleProgressComponent);
     fixture.detectChanges();
@@ -54,5 +57,19 @@ describe('TranslateLocaleProgressComponent', () => {
     expect(document.body.textContent).toContain('refused');
     button('Dismiss').click();
     expect(dismiss).toHaveBeenCalled();
+  });
+
+  it('lists the texts to check with what changed, each a link that opens its key in the translated locale', async () => {
+    const pill = setup({ ...running, status: 'ended', placeholders: [{ key: 'cart.items', missing: ['{count}'], unknown: ['{Count}'] }] })!;
+    expect(pill.textContent).toContain('1 to check');
+    expect(pill.textContent).not.toContain('failed');
+    expect(pill.getAttribute('aria-label')).toBe('Translate Locale: texts to check');
+    pill.click();
+    await vi.waitFor(() => expect(document.body.textContent).toContain('1 was saved with changed placeholders:'));
+    const text = document.body.textContent?.replace(/\s+/g, ' ');
+    expect(text).toContain('{count} is missing.');
+    expect(text).toContain('{Count} is not in the original.');
+    const link = [...document.querySelectorAll('a')].find(it => it.textContent?.trim() === 'cart.items');
+    expect(link?.getAttribute('href')).toBe('/features/spaces/s1/translations?key=cart.items&locale=de');
   });
 });

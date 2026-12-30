@@ -23,6 +23,7 @@ import {
   lucideUploadCloud,
 } from '@ng-icons/lucide';
 import { LocaleIconComponent } from '@shared/components/locale-icon';
+import { PlaceholderDifferenceComponent } from '@shared/components/placeholder-difference';
 import { FileDragAndDropDirective } from '@shared/directives/file-drag-and-drop.directive';
 import { InViewDirective } from '@shared/directives/in-view.directive';
 import { FormatFileSizePipe } from '@shared/pipes/digital-store.pipe';
@@ -82,6 +83,7 @@ function describeResult({ added, replaced }: TranslationImportResult): string {
     HlmSpinnerImports,
     HlmTabsImports,
     LocaleIconComponent,
+    PlaceholderDifferenceComponent,
     InViewDirective,
     FormatFileSizePipe,
   ],

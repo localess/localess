@@ -157,6 +157,73 @@ describe('LlTree', () => {
    * so it can only be verified in a real browser.
    */
 
+  describe('a node that is a group and something of its own (selectable)', () => {
+    async function selectableGroup() {
+      const result = await setup();
+      result.host.nodes.set([{ ...NODES[0], selectable: true }, NODES[1]]);
+      await settle(result.fixture);
+      const row = () => rows(result.fixture)[0];
+      const chevron = () => row().querySelector<HTMLElement>('[data-slot="tree-item-chevron"]')!;
+      return { ...result, row, chevron };
+    }
+
+    it('its row selects and opens it, and a second click does not close it', async () => {
+      const { fixture, host, row } = await selectableGroup();
+
+      click(row().querySelector<HTMLElement>('.node-name')!);
+      await settle(fixture);
+      expect(host.selected()?.key).toBe('home');
+      expect(host.selectedKey()).toBe('home');
+      expect([...host.expandedKeys()]).toEqual(['home']);
+      expect(items(fixture)[0].getAttribute('aria-selected')).toBe('true');
+
+      host.selected.set(undefined);
+      click(row());
+      await settle(fixture);
+      expect([...host.expandedKeys()]).toEqual(['home']);
+      expect(host.selected()).toBeUndefined();
+    });
+
+    it('its chevron opens and closes it, and selects nothing', async () => {
+      const { fixture, host, chevron } = await selectableGroup();
+
+      click(chevron());
+      await settle(fixture);
+      expect([...host.expandedKeys()]).toEqual(['home']);
+
+      click(chevron());
+      await settle(fixture);
+      expect([...host.expandedKeys()]).toEqual([]);
+      expect(host.selected()).toBeUndefined();
+    });
+
+    it('Enter selects it and leaves it as it is; the arrow keys open and close it', async () => {
+      const { fixture, host } = await selectableGroup();
+      const press = async (key: string) => {
+        items(fixture)[0].dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }));
+        await settle(fixture);
+      };
+      items(fixture)[0].dispatchEvent(new FocusEvent('focusin', { bubbles: true }));
+
+      await press('Enter');
+      expect(host.selected()?.key).toBe('home');
+      expect([...host.expandedKeys()]).toEqual([]);
+      await press('ArrowRight');
+      expect([...host.expandedKeys()]).toEqual(['home']);
+      await press('ArrowLeft');
+      expect([...host.expandedKeys()]).toEqual([]);
+    });
+
+    it('a group that is only a group is still not selected', async () => {
+      const { fixture, host } = await setup();
+
+      click(rows(fixture)[0]);
+      await settle(fixture);
+      expect(host.selected()).toBeUndefined();
+      expect(items(fixture)[0].hasAttribute('aria-selected')).toBe(false);
+    });
+  });
+
   describe('indentation geometry', () => {
     async function deepTree(guides: boolean): Promise<ComponentFixture<TreeHostComponent>> {
       const { fixture, host } = await setup();

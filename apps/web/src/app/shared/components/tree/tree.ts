@@ -45,19 +45,20 @@ import { LlTreeNodeDef } from './tree-node-def';
           [parent]="parent"
           [value]="node.key"
           [label]="node.name"
-          [selectable]="selectGroups() || !hasChildren(node)"
+          [selectable]="selectGroups() || !hasChildren(node) || !!node.selectable"
           [expanded]="expandedKeys().has(node.key)"
           (expandedChange)="onExpandedChange(node.key, $event)">
           <div
             data-slot="tree-item-row"
             class="hover:bg-accent hover:text-accent-foreground flex cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-sm select-none [&_svg]:pointer-events-none"
-            [style.margin-left.px]="(item.level() - 1) * indent()">
+            [style.margin-left.px]="(item.level() - 1) * indent()"
+            (click)="onRowClick($event, node)">
             @if (hasChildren(node)) {
               <ng-icon
                 name="lucideChevronRight"
                 aria-hidden="true"
                 data-slot="tree-item-chevron"
-                class="size-4 shrink-0 transition-transform" />
+                class="relative size-4 shrink-0 transition-transform before:absolute before:-inset-1.5 before:content-['']" />
             } @else {
               <span aria-hidden="true" class="size-4 shrink-0"></span>
             }
@@ -187,6 +188,22 @@ export class LlTree<T extends LlTreeNode> {
       next.delete(key);
     }
     this.expandedKeys.set(next);
+  }
+
+  /**
+   * A node that is a group and something of its own (`selectable`). Aria's click selects a node and toggles it, so a click
+   * to read an open one would close it: here the row selects and opens, and only the chevron closes. Every other row is Aria's.
+   */
+  protected onRowClick(event: Event, node: LlTreeNode): void {
+    if (!node.selectable || !this.hasChildren(node)) return;
+    event.stopPropagation();
+    const expanded = this.expandedKeys().has(node.key);
+    if (event.target instanceof Element && event.target.closest('[data-slot="tree-item-chevron"]')) {
+      this.onExpandedChange(node.key, !expanded);
+      return;
+    }
+    if (this.selectedKey() !== node.key) this.onValuesChange([node.key]);
+    if (!expanded) this.onExpandedChange(node.key, true);
   }
 
   /** Aria's `values` model is an array even in single-select, so adapt it to our single key. */

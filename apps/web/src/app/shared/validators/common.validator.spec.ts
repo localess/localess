@@ -49,6 +49,20 @@ describe('CommonValidator', () => {
     });
   });
 
+  describe('requiredText', () => {
+    it('refuses an empty value and one of spaces only, as a required field', () => {
+      for (const value of ['', null, ' ', ' \t ']) {
+        expect(CommonValidator.requiredText(new FormControl(value))).toEqual({ required: true });
+      }
+    });
+
+    it('accepts a text, with spaces around it too', () => {
+      for (const value of ['a', ' a ', 'a b']) {
+        expect(CommonValidator.requiredText(new FormControl(value))).toBeNull();
+      }
+    });
+  });
+
   describe('noSpaceAround', () => {
     it('returns null for empty value', () => {
       expect(CommonValidator.noSpaceAround(new FormControl(''))).toBeNull();

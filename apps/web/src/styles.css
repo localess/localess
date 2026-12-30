@@ -27,10 +27,15 @@
   --secondary: oklch(0.97 0 0);
   --secondary-foreground: oklch(0.205 0 0);
   --muted: oklch(0.97 0 0);
-  --muted-foreground: oklch(0.556 0 0);
+  /*
+   * This grey and the red below are darker than Spartan's Neutral theme (0.556 and 0.577 0.245): with those, text on
+   * muted, on a selected choice card and on a destructive button is under WCAG AA's 4.5:1. Keep them when the theme is
+   * updated; the e2e scan (a11y/pages) fails without them.
+   */
+  --muted-foreground: oklch(0.53 0 0);
   --accent: oklch(0.97 0 0);
   --accent-foreground: oklch(0.205 0 0);
-  --destructive: oklch(0.577 0.245 27.325);
+  --destructive: oklch(0.52 0.213 27.325);
   --border: oklch(0.922 0 0);
   --input: oklch(0.922 0 0);
   --ring: oklch(0.708 0 0);
@@ -92,6 +97,14 @@
   body {
     @apply bg-background text-foreground;
   }
+}
+
+/*
+ * A destructive button under the pointer, light theme: nova's 20 % red behind red text is under 4.5:1, 15 % is not. Here
+ * and not in style-nova.css, which a Spartan update replaces; important as nova's `@scope` wins otherwise.
+ */
+.spartan-button-variant-destructive {
+  @apply hover:bg-destructive/15! dark:hover:bg-destructive/30!;
 }
 
 /*

@@ -60,7 +60,8 @@ export class SettingsComponent {
       label: 'Danger Zone',
       link: 'danger-zone',
       colorActive: 'text-destructive!',
-      colorInactive: 'text-destructive/60!',
+      // 80 %: less than that is under 4.5:1 on the page, in both themes.
+      colorInactive: 'text-destructive/80!',
     },
   ];
 

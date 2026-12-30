@@ -9,8 +9,9 @@ import { translateErrorMessage } from '@core/utils/translate-error';
 import { TranslationTranslate, TranslationTranslateResult } from '@localess/shared';
 import { EMPTY, expand, Observable, Subscription } from 'rxjs';
 
-/** A Translate Locale of the translation keys: running, or ended with keys that could not be translated. */
+/** A Translate Locale of the translation keys: running, or ended with keys that could not be translated or are to check. */
 export interface TranslateLocaleRun {
+  spaceId: string;
   sourceLocale: string;
   targetLocale: string;
   /** `cancelling`: the step under way is finished first, so what is told is what is saved. */
@@ -20,6 +21,8 @@ export interface TranslateLocaleRun {
   /** Unknown until the first step ended. */
   total?: number;
   failed: TranslationTranslateResult['failed'];
+  /** Saved with other placeholders than the original: to check. */
+  placeholders: TranslationTranslateResult['placeholders'];
 }
 
 const keys = (count: number): string => `${count.toLocaleString('en-US')} ${count === 1 ? 'key' : 'keys'}`;
@@ -69,7 +72,7 @@ export class TranslateLocaleService {
   start(spaceId: string, params: Omit<TranslationTranslate, 'after'>): void {
     if (this.running()) return;
     const { sourceLocale, targetLocale } = params;
-    this.state.set({ sourceLocale, targetLocale, status: 'running', translated: 0, processed: 0, failed: [] });
+    this.state.set({ spaceId, sourceLocale, targetLocale, status: 'running', translated: 0, processed: 0, failed: [], placeholders: [] });
     let failedSteps = 0;
     const step = (after?: string): Observable<TranslationTranslateResult> =>
       this.translationService.translate(spaceId, after ? { ...params, after } : params).pipe(retryInterrupted());
@@ -93,7 +96,7 @@ export class TranslateLocaleService {
     this.state.update(run => (run?.status === 'running' ? { ...run, status: 'cancelling' } : run));
   }
 
-  /** Forgets the keys a run could not translate. */
+  /** Forgets the keys a run could not translate, and those to check. */
   dismiss(): void {
     if (!this.running()) this.state.set(undefined);
   }
@@ -109,6 +112,7 @@ export class TranslateLocaleService {
         // Keys may be added or removed meanwhile: what is left is the server's word.
         total: processed + result.remaining,
         failed: [...run.failed, ...result.failed],
+        placeholders: [...run.placeholders, ...result.placeholders],
       };
     });
   }
@@ -116,17 +120,19 @@ export class TranslateLocaleService {
   private end(): void {
     const run = this.state();
     if (!run) return;
-    const { translated, failed, processed, total = 0, status } = run;
+    const { translated, failed, placeholders, processed, total = 0, status } = run;
     this.close();
     const done = `${keys(translated)} translated and saved`;
     if (processed < total && status === 'running') {
       this.notificationService.error(`Translate Locale stopped: ${done}. ${failed.at(-1)?.reason ?? ''}`.trim());
     } else if (processed < total) {
       this.notificationService.info(`Translate Locale cancelled: ${done}.`);
-    } else if (failed.length) {
-      this.notificationService.warning(
-        `Translate Locale finished: ${done}, ${failed.length.toLocaleString('en-US')} could not be translated.`,
-      );
+    } else if (failed.length || placeholders.length) {
+      const left = [
+        ...(failed.length ? [`${failed.length.toLocaleString('en-US')} could not be translated`] : []),
+        ...(placeholders.length ? [`${placeholders.length.toLocaleString('en-US')} to check`] : []),
+      ];
+      this.notificationService.warning(`Translate Locale finished: ${[done, ...left].join(', ')}.`);
     } else if (translated) {
       this.notificationService.success(`Translate Locale finished: ${done}.`);
     } else {
@@ -143,10 +149,10 @@ export class TranslateLocaleService {
     );
   }
 
-  /** The run is over; it stays listed only for the keys it could not translate. */
+  /** The run is over; it stays listed only for the keys it could not translate and those to check. */
   private close(): void {
     this.subscription = undefined;
-    this.state.update(run => (run?.failed.length ? { ...run, status: 'ended' } : undefined));
+    this.state.update(run => (run?.failed.length || run?.placeholders.length ? { ...run, status: 'ended' } : undefined));
   }
 
   private stop(): void {

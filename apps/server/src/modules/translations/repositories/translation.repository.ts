@@ -220,7 +220,7 @@ export class TranslationRepository {
 
   /**
    * One locale's value of several translations, one change event for all of them. `onlyEmpty`: one whose value was filled
-   * meanwhile keeps it. Answers how many were written.
+   * meanwhile keeps it. Answers the ids of those written.
    */
   updateLocaleValues(
     spaceId: string,
@@ -228,18 +228,18 @@ export class TranslationRepository {
     values: { id: string; key: string; value: string }[],
     onlyEmpty: boolean,
     tx?: Transaction,
-  ): Promise<number> {
+  ): Promise<string[]> {
     return this.write(spaceId, tx, async t => {
-      let written = 0;
+      const written: string[] = [];
       for (const { id, value } of byKey(values, it => it.key)) {
         const rows = await t
           .update(translations)
           .set({ locales: this.localeValue(locale, value) })
           .where(and(this.byId(spaceId, id), onlyEmpty ? this.isEmpty(locale) : undefined))
           .returning({ id: translations.id });
-        written += rows.length;
+        written.push(...rows.map(it => it.id));
       }
-      return { result: written, changed: written ? [{ op: 'updated' }] : [] };
+      return { result: written, changed: written.length ? [{ op: 'updated' }] : [] };
     });
   }
 

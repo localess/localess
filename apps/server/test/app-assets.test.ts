@@ -114,6 +114,18 @@ describe('app API: assets', () => {
       await t.app.get(StorageSweeperService).whenIdle();
     });
 
+    it('keeps the spaces around an uploaded name, and removes them when the asset is edited', async () => {
+      const file = await upload({}, { filename: ' ab .txt', type: 'text/plain', bytes: Buffer.from('hello') });
+      expect(file.json()).toMatchObject({ name: ' ab ', extension: '.txt' });
+      const edited = await editor.patch(`${base}/${file.json().id}`, { name: ' ab ', alt: 'Two letters' });
+      expect(edited.statusCode, edited.body).toBe(200);
+      expect(edited.json()).toMatchObject({ name: 'ab', extension: '.txt', alt: 'Two letters' });
+      const blank = await editor.patch(`${base}/${file.json().id}`, { name: '   ' });
+      expect(blank.statusCode).toBe(400);
+      await editor.delete(`${base}/${file.json().id}`);
+      await t.app.get(StorageSweeperService).whenIdle();
+    });
+
     it('refuses an extension without its dot, and a file with no name', async () => {
       const files = await storedFiles();
       const noDot = await upload({ extension: 'png' }, { filename: 'logo.png', type: 'image/png', bytes: Buffer.from('x') });

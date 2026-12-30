@@ -58,11 +58,21 @@ export class TranslationService {
     );
   }
 
-  /** Whether the space has a translation with exactly this key (the add and rename dialogs). */
+  /**
+   * The translation with exactly this key, read once. The server's `?key=` matches any letter case, and keys that differ
+   * only in case can both exist (made through an API), so the one asked for is picked here.
+   */
+  findByKey(spaceId: string, key: string): Observable<Translation | undefined> {
+    return this.findKeyInAnyCase(spaceId, key, 100).pipe(map(page => page.items.find(it => it.key === key)));
+  }
+
+  /** Whether the space has this key, in any letter case (the add and rename dialogs). */
   isKeyTaken(spaceId: string, key: string): Observable<boolean> {
-    return this.http
-      .get<Page<Translation>>(this.base(spaceId), { params: new HttpParams().set('key', key).set('size', 1) })
-      .pipe(map(page => page.total > 0));
+    return this.findKeyInAnyCase(spaceId, key, 1).pipe(map(page => page.items.length > 0));
+  }
+
+  private findKeyInAnyCase(spaceId: string, key: string, size: number): Observable<Page<Translation>> {
+    return this.http.get<Page<Translation>>(this.base(spaceId), { params: new HttpParams().set('key', key).set('size', size) });
   }
 
   create(spaceId: string, entity: TranslationCreate): Observable<void> {

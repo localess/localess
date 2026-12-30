@@ -63,6 +63,77 @@ test.describe('Translations → machine translation', () => {
       .toEqual({ en: 'Hello', de: 'Hallo', ro: stubTranslation('Hallo', 'de', 'ro') });
   });
 
+  test('a text with other placeholders than the original: a warning while typing, and Save still works', async ({ page, api, space }) => {
+    await api.createTranslation(space.id, { key: 'greeting', locales: { en: 'Hello {name}', de: 'Hallo {name}' } });
+    const translations = new TranslationsPage(page);
+
+    // Pre-check: the same placeholders, no warning.
+    await translations.goto(space.id);
+    await translations.select('greeting');
+    await translations.selectTargetLocale('German');
+    await expect(translations.valueEditor).toHaveValue('Hallo {name}');
+    await expect(translations.placeholderWarning).toBeEmpty();
+
+    // Action → post-check: the warning comes and goes with the text.
+    await translations.valueEditor.fill('Hallo {Name}');
+    await expect(translations.placeholderWarning).toHaveText(/\{name\} is missing\.\s*\{Name\} is not in the original\./);
+    await translations.valueEditor.fill('Guten Tag {name}');
+    await expect(translations.placeholderWarning).toBeEmpty();
+
+    // Action → post-check: saved with a changed one; the warning is there again after a reload.
+    await translations.valueEditor.fill('Hallo');
+    await translations.saveValueButton.click();
+    await expectToast(page, 'Translation has been updated.');
+    expect((await translationsByKey(api, space.id)).get('greeting')?.locales.de).toBe('Hallo');
+    await page.reload();
+    await translations.select('greeting');
+    await translations.selectTargetLocale('German');
+    await expect(translations.placeholderWarning).toHaveText(/^\s*\{name\} is missing\.\s*$/);
+  });
+
+  test('"Translate Locale" lists the texts with changed placeholders; each opens in the editor', async ({ page, api, space }) => {
+    // Translated from German, which lost them: the stub provider changes none itself.
+    await api.createTranslation(space.id, { key: 'cart.items', locales: { en: '{count} items', de: 'Artikel' } });
+    await api.createTranslation(space.id, { key: 'home.greeting', locales: { en: 'Hello {name}', de: 'Hallo {Name}' } });
+    await api.createTranslation(space.id, { key: 'home.title', locales: { en: 'Hi {name}', de: 'Hi {name}' } });
+    const translations = new TranslationsPage(page);
+
+    // Pre-check: nothing in Romanian, nothing in the header.
+    await translations.goto(space.id);
+    await expect(translations.translateLocalePill).toHaveCount(0);
+
+    // Action
+    await translations.translateLocale('German', 'Romanian', false);
+
+    // Post-check: all three saved, two to check with what changed.
+    await expectToast(page, 'Translate Locale finished: 3 keys translated and saved, 2 to check.');
+    expect((await translationsByKey(api, space.id)).get('cart.items')?.locales.ro).toBe(stubTranslation('Artikel', 'de', 'ro'));
+    await expect(translations.translateLocalePill).toContainText('2 to check');
+    const items = await translations.textsToCheck();
+    await expect(items).toHaveCount(2);
+    await expect(items.filter({ hasText: 'cart.items' })).toContainText('{count} is missing.');
+    await expect(items.filter({ hasText: 'home.greeting' })).toContainText('{Name} is not in the original.');
+
+    // Action → post-check: a key opens in Romanian, with its warning; the list is still there.
+    await items.getByRole('link', { name: 'home.greeting', exact: true }).click();
+    await expect(translations.detail('Key')).toContainText('home.greeting');
+    await expect(translations.valueEditor).toHaveValue(stubTranslation('Hallo {Name}', 'de', 'ro'));
+    await expect(translations.placeholderWarning).toContainText('{name} is missing.');
+    await expect(page).toHaveURL(/\/translations$/);
+
+    // The same from another page of the app.
+    await new Shell(page).navLink('Schemas').click();
+    await expect(page).toHaveURL(/\/schemas/);
+    await (await translations.textsToCheck()).getByRole('link', { name: 'cart.items', exact: true }).click();
+    await expect(translations.detail('Key')).toContainText('cart.items');
+    await expect(translations.valueEditor).toHaveValue(stubTranslation('Artikel', 'de', 'ro'));
+
+    // Dismiss: gone.
+    await translations.translateLocalePill.click();
+    await page.getByRole('button', { name: 'Dismiss', exact: true }).click();
+    await expect(translations.translateLocalePill).toHaveCount(0);
+  });
+
   test('can not translate a locale into itself', async ({ page, api, space }) => {
     await api.createTranslation(space.id, { key: 'greeting', locales: { en: 'Hello' } });
     const translations = new TranslationsPage(page);
@@ -73,6 +144,26 @@ test.describe('Translations → machine translation', () => {
     await expect(translations.translateButton).toBeDisabled();
     await translations.selectTargetLocale('German');
     await expect(translations.translateButton).toBeEnabled();
+  });
+
+  test('a link to a key opens that key, not one that differs only in letter case', async ({ page, api, space }) => {
+    // The dialogs refuse such a pair, the API takes it.
+    await api.createTranslation(space.id, { key: 'Greeting', locales: { en: 'Hello', de: 'Gross' } });
+    await api.createTranslation(space.id, { key: 'greeting', locales: { en: 'Hello', de: 'klein' } });
+    const translations = new TranslationsPage(page);
+
+    for (const [key, value] of [
+      ['greeting', 'klein'],
+      ['Greeting', 'Gross'],
+    ]) {
+      await page.goto(`/features/spaces/${space.id}/translations?key=${key}&locale=de`);
+      await expect(translations.valueEditor).toHaveValue(value);
+      await expect(translations.detail('Key')).toContainText(key);
+    }
+
+    // Another letter case than both: no such key (the page then selects its first one, as without a link).
+    await page.goto(`/features/spaces/${space.id}/translations?key=GREETING&locale=de`);
+    await expectToast(page, 'The key "GREETING" no longer exists.');
   });
 
   test('"Translate Locale" fills only the missing values, unless asked to overwrite', async ({ page, api, space }) => {

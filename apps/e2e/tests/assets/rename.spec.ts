@@ -106,37 +106,53 @@ test.describe('Assets → rename', () => {
     expect((await assetsIn(api, space.id)).map(listedName).sort()).toEqual(['photo', 'photo.jpg', 'photo.png']);
   });
 
-  test('roadmap check: a file with a short name can only be edited by renaming it', async ({ page, api, space }) => {
-    await api.uploadAsset(space.id, pngFile('ab.png'));
+  test('a file with a short name or spaces around it takes an alt text without a new name', async ({ page, api, space }) => {
+    const short = await api.uploadAsset(space.id, pngFile('a.png'));
+    const spaced = await api.uploadAsset(space.id, pngFile(' logo .png'));
     const assets = new AssetsPage(page);
+
+    // Pre-check: stored as uploaded.
     await assets.goto(space.id);
+    await expect(assets.rows).toHaveCount(2);
+    expect((await assetsIn(api, space.id)).map(it => it.name).sort()).toEqual([' logo ', 'a']);
 
-    const form = await assets.openEdit('ab.png', 'File');
-    await form.getByLabel('Alt Text').fill('Only the alt text changes');
+    // Action: only the alt text; the name stays as the dialog shows it.
+    await assets.editFile('a.png', { alt: 'One letter' });
+    const form = await assets.openEdit('logo .png', 'File');
+    await expect(form.getByLabel('Name', { exact: true })).toHaveValue(' logo ');
+    await form.getByLabel('Alt Text').fill('The logo');
+    await assets.saveEdit(form, 'File');
 
-    // Today: the 3-character minimum blocks Save (docs/roadmap/asset-names.md, N1).
-    await expect(form.getByRole('button', { name: 'Save' })).toBeDisabled();
-    await cancel(form);
+    // Post-check: the short name is the same, the spaces around the other are gone.
+    await expect(assets.row('logo.png')).toBeVisible();
+    await page.reload();
+    await expect(assets.row('a.png')).toBeVisible();
+    await expect(assets.row('logo.png')).toBeVisible();
+    expect(await assetNamed(api, space.id, 'a.png')).toMatchObject({ id: short.id, name: 'a', alt: 'One letter' });
+    expect(await assetNamed(api, space.id, 'logo.png')).toMatchObject({ id: spaced.id, name: 'logo', alt: 'The logo' });
   });
 
-  test('roadmap check: Edit Folder allows 100 characters, Create Folder 250', async ({ page, api, space }) => {
-    await api.createAssetFolder(space.id, 'Images');
-    await api.createAssetFolder(space.id, 'y'.repeat(150));
-    const assets = new AssetsPage(page);
-    await assets.goto(space.id);
+  test('a folder takes a name of up to 250 characters, and a long one can be edited', async ({ page, api, space }) => {
     const long = 'x'.repeat(150);
+    const folder = await api.createAssetFolder(space.id, long);
+    const assets = new AssetsPage(page);
 
-    // Today (docs/roadmap/asset-names.md, N3).
-    const create = await assets.openCreateFolder(long);
-    await expect(create.getByLabel('Name', { exact: true })).toHaveValue(long);
-    await cancel(create);
-    const edit = await assets.openEdit('Images', 'Folder');
-    await edit.getByLabel('Name', { exact: true }).fill(long);
-    await expect(edit.getByLabel('Name', { exact: true })).toHaveValue('x'.repeat(100));
-    await cancel(edit);
-    // A folder created with a longer name can't be saved unchanged.
-    const longFolder = await assets.openEdit('y'.repeat(150), 'Folder');
-    await expect(longFolder.getByRole('button', { name: 'Save' })).toBeDisabled();
-    await cancel(longFolder);
+    // Pre-check: the long name can be saved as it is; the counter says how long it may be.
+    await assets.goto(space.id);
+    const form = await assets.openEdit(long, 'Folder');
+    const name = form.getByLabel('Name', { exact: true });
+    await expect(form).toContainText('150/250');
+    await expect(form.getByRole('button', { name: 'Save' })).toBeEnabled();
+
+    // Action: one character more than fits is not taken.
+    await name.fill('y'.repeat(251));
+    await expect(name).toHaveValue('y'.repeat(250));
+    await assets.saveEdit(form, 'Folder');
+
+    // Post-check
+    await expect(assets.row('y'.repeat(250))).toBeVisible();
+    await page.reload();
+    await expect(assets.row('y'.repeat(250))).toBeVisible();
+    expect(await assetsIn(api, space.id)).toMatchObject([{ id: folder.id, name: 'y'.repeat(250) }]);
   });
 });

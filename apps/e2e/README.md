@@ -218,8 +218,9 @@ web fonts included: runs don't depend on the internet, and the app is checked as
   also makes it usable with a screen reader): add one to the template rather than reaching for CSS selectors.
   Spartan selects and comboboxes need a `<label for>` pointing at their trigger (`buttonId`).
 - **Keep selectors in page objects** (`tests/pages`), so a template change is fixed in one place.
-- **Lists update live** (server-sent events), and a re-rendered row closes its open menu: use `rowMenu` /
-  `expectRowMenu` from `pages/dialogs.ts`, which retry. Wait for a form to show its loaded value before typing into it.
+- **Lists update live** (server-sent events). An open row menu stays open meanwhile (`lists/row-menus`), but a list
+  still loading or changing its page replaces its rows: use `rowMenu` / `expectRowMenu` from `pages/dialogs.ts`, which
+  retry. Wait for a form to show its loaded value before typing into it.
 - **Native dialogs** (`window.confirm` of the unsaved-changes guard) are answered in a `page.once('dialog')`
   listener registered before the click.
 - Never use fixed waits (`waitForTimeout`); `expect` retries until its timeout, `expect.poll` for non-UI values.

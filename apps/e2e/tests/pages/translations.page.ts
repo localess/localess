@@ -102,6 +102,11 @@ export class TranslationsPage {
     return this.treeNode(name).getByText(name, { exact: true });
   }
 
+  /** The arrow of a group: opens and closes it, also when the group is a key itself (its name then opens the key). */
+  treeArrow(name: string): Locator {
+    return this.treeNode(name).locator('[data-slot="tree-item-chevron"]').first();
+  }
+
   /** The segment names of the tree's top-level nodes (the first line of each: an expanded node lists its children below). */
   async treeRoots(): Promise<string[]> {
     const roots = await this.tree.getByRole('treeitem', { level: 1 }).allInnerTexts();
@@ -194,6 +199,11 @@ export class TranslationsPage {
 
   get valueEditor(): Locator {
     return this.page.getByRole('textbox', { name: 'Translation value' });
+  }
+
+  /** The warning under the value: its placeholders are not those of the original (empty without one). */
+  get placeholderWarning(): Locator {
+    return this.page.getByTestId('placeholder-warning');
   }
 
   get saveValueButton(): Locator {
@@ -338,6 +348,12 @@ export class TranslationsPage {
   /** The Translate Locale this tab runs, in the app header (on every page). */
   get translateLocalePill(): Locator {
     return this.page.getByTestId('translate-locale');
+  }
+
+  /** The texts to check a finished Translate Locale lists, opened from the pill. */
+  async textsToCheck(): Promise<Locator> {
+    await this.translateLocalePill.click();
+    return this.page.getByRole('list', { name: 'Texts to check', exact: true }).getByRole('listitem');
   }
 
   /** More menu → Translate Locale: machine-translates a whole locale. */

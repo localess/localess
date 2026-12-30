@@ -176,7 +176,79 @@ describe('EditDocumentComponent', () => {
 
       component.onPreviewSchemaSelect({ id: 'd1', schema: 'root1', field: 'title' });
 
-      expect(component.clickSchemaField()).toBe('title');
+      expect(component.clickSchemaField()).toEqual({ id: 'd1', field: 'title' });
+    });
+  });
+
+  describe('Errors list', () => {
+    const page = {
+      ...rootSchema,
+      fields: [
+        { name: 'child', kind: SchemaFieldKind.SCHEMA, schemas: ['child1'] },
+        { name: 'list', kind: SchemaFieldKind.SCHEMAS, schemas: ['child1'] },
+      ],
+    } as unknown as Schema;
+    const block = {
+      ...childSchema,
+      fields: [
+        { name: 'title', kind: SchemaFieldKind.TEXT, translatable: true, minLength: 3 },
+        { name: 'text', kind: SchemaFieldKind.TEXT, translatable: true, minLength: 3 },
+        { name: 'inner', kind: SchemaFieldKind.SCHEMAS, schemas: ['child1'] },
+      ],
+    } as unknown as Schema;
+    const data = () => ({
+      _id: 'd1',
+      _schema: 'root1',
+      list: [
+        { _id: 'b1', _schema: 'child1', title: 'Hello' },
+        {
+          _id: 'b2',
+          _schema: 'child1',
+          inner: [{ _id: 'b3', _schema: 'child1', title: 'Hello', title_i18n_de: 'Hi', text_i18n_de: 'No' }],
+        },
+      ],
+    });
+
+    function saved() {
+      const result = setup(documentOf(data()), { schemas: [page, block] });
+      result.component.save();
+      return result;
+    }
+
+    it("opens the error's block, at any depth, in its locale, and asks for its field", () => {
+      const { component } = saved();
+      expect(component.contentErrors.map(it => [it.contentId, it.locale, it.fieldName])).toEqual([
+        ['b3', 'de', 'title'],
+        ['b3', 'de', 'text'],
+      ]);
+
+      component.onErrorSelect(component.contentErrors[1]);
+
+      expect(component.selectedLocale().id).toBe('de');
+      expect(component.schemaPath().map(it => it.contentId)).toEqual(['d1', 'b2', 'b3']);
+      expect(component.selectedDocumentData._id).toBe('b3');
+      expect(component.clickSchemaField()).toEqual({ id: 'b3', field: 'text' });
+    });
+
+    it('asks again when the same error is clicked again', () => {
+      const { component } = saved();
+      component.onErrorSelect(component.contentErrors[0]);
+      const first = component.clickSchemaField();
+
+      component.onErrorSelect(component.contentErrors[0]);
+
+      expect(component.clickSchemaField()).toEqual(first);
+      expect(component.clickSchemaField()).not.toBe(first);
+    });
+
+    it('drops the errors of a removed block', () => {
+      const { component } = saved();
+
+      (component.documentData['list'] as unknown[]).pop();
+      component.onStructureChange();
+
+      expect(component.contentErrors).toEqual([]);
+      expect(component.documentBlockIds()).toEqual(new Set(['d1', 'b1']));
     });
   });
 

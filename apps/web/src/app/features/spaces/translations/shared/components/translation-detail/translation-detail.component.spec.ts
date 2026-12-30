@@ -109,6 +109,46 @@ describe('TranslationDetailComponent', () => {
     });
   });
 
+  describe('placeholderDifference', () => {
+    const greeting = translation({ locales: { en: 'Hello {name}', de: 'Hallo {Name}' } });
+
+    it('compares the text being typed with the original, in the default locale', () => {
+      const { component } = setup(greeting);
+      component.selectedTargetLocale.set(de);
+      expect(component.placeholderDifference()).toEqual({ missing: ['{name}'], unknown: ['{Name}'] });
+
+      component.selectedTranslationLocaleValue.set('Hallo {name}');
+      expect(component.placeholderDifference()).toBeUndefined();
+    });
+
+    it('compares nothing in the default locale, without a text or without an original', () => {
+      const { component, fixture } = setup(greeting);
+      component.selectedTranslationLocaleValue.set('Hello');
+      expect(component.placeholderDifference()).toBeUndefined();
+
+      component.selectedTargetLocale.set(de);
+      component.selectedTranslationLocaleValue.set('');
+      expect(component.placeholderDifference()).toBeUndefined();
+
+      fixture.componentRef.setInput('translation', translation({ locales: { de: 'Hallo {name}' } }));
+      fixture.detectChanges();
+      expect(component.selectedTranslationLocaleValue()).toBe('Hallo {name}');
+      expect(component.placeholderDifference()).toBeUndefined();
+    });
+  });
+
+  it('edits the locale a link asked for, again with every link', () => {
+    const { component, fixture } = setup();
+    fixture.componentRef.setInput('openLocale', { ...de });
+    fixture.detectChanges();
+    expect(component.selectedTargetLocale().id).toBe('de');
+
+    component.selectedTargetLocale.set(en);
+    fixture.componentRef.setInput('openLocale', { ...de });
+    fixture.detectChanges();
+    expect(component.selectedTargetLocale().id).toBe('de');
+  });
+
   it('identifyTranslationStatus() delegates to the shared util using availableLocales', () => {
     const { component } = setup();
 

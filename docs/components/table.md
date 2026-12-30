@@ -86,8 +86,20 @@ the `table.imports.ts` barrel as `LlTableImports`.
   standard way to produce that value and a matching predicate.
 - **Pagination in the browser** is wired by assigning `dataSource.paginator` in `ngAfterViewInit`, exactly as with
   Material. A list paged on the server assigns neither `sort` nor `paginator`: its `TableDataSource` holds one page.
+- **Rows are tracked by their `id`.** Lists update live: every change reads the list again, each row a new object. A
+  row whose id is still there is kept and shows the new data, so its open menu stays open and keyboard users keep their
+  place; a deleted row takes its menu with it (so does a change that removes the menu item in focus, e.g. Set as Default
+  on the locale that became the default: CDK closes the menu). A row without an `id` is drawn again. `[trackBy]` replaces the rule for
+  one table. With `[multiTemplateDataRows]` (the webhook log) rows are not tracked by id: the rows of one entry share it.
 
 ## Working on this component
+
+### A kept row must be told to redraw
+
+CDK gives a kept row its new data but doesn't mark the page for a check. `LlTable.renderRows()` does it
+(`markForCheck`). Without it an OnPush page that reads nothing of the rows itself goes on showing the old text, with no
+error anywhere. `table.spec.ts` › "keeps the rows when the list is read again, and shows what changed" fails then; its
+host component is OnPush and reads nothing of the rows on purpose.
 
 ### Declare shared column classes once, via `llColumnDefClass`
 

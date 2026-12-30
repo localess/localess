@@ -33,7 +33,7 @@ describe('TranslateLocaleService', () => {
   /** The step under way answers. */
   const answer = (result: Partial<TranslationTranslateResult>) => {
     const step = steps.at(-1)!;
-    step.next({ translated: 0, failed: [], processed: 0, remaining: 0, ...result });
+    step.next({ translated: 0, failed: [], placeholders: [], processed: 0, remaining: 0, ...result });
     step.complete();
   };
   const asksToStay = () => !window.dispatchEvent(new Event('beforeunload', { cancelable: true }));
@@ -107,6 +107,26 @@ describe('TranslateLocaleService', () => {
     expect(service.run()).toMatchObject({ status: 'ended', failed: [{ key: 'a', reason: 'no' }] });
     service.dismiss();
     expect(service.run()).toBeUndefined();
+  });
+
+  it('keeps the texts with changed placeholders of every step, to check', () => {
+    const service = start();
+    const [a, b] = ['a', 'b'].map(key => ({ key, missing: ['{name}'], unknown: [] }));
+    answer({ translated: 50, processed: 50, remaining: 2, next: 'k50', placeholders: [a] });
+    answer({ translated: 1, processed: 2, placeholders: [b], failed: [{ key: 'c', reason: 'no' }] });
+    expect(notify.warning).toHaveBeenCalledWith(
+      'Translate Locale finished: 51 keys translated and saved, 1 could not be translated, 2 to check.',
+    );
+    expect(service.run()).toMatchObject({ spaceId: 's1', status: 'ended', placeholders: [a, b] });
+    service.dismiss();
+    expect(service.run()).toBeUndefined();
+  });
+
+  it('stays for the texts to check alone', () => {
+    const service = start();
+    answer({ translated: 1, processed: 1, placeholders: [{ key: 'a', missing: ['{name}'], unknown: [] }] });
+    expect(notify.warning).toHaveBeenCalledWith('Translate Locale finished: 1 key translated and saved, 1 to check.');
+    expect(service.run()?.status).toBe('ended');
   });
 
   it('gives up after three steps in a row that translated nothing', () => {

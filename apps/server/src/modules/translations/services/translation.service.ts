@@ -189,13 +189,14 @@ export class TranslationService {
    * no provider can serve it (412, 424); a key it could not translate is in `failed` and the next step goes on after it.
    */
   async translate(spaceId: string, input: TranslationTranslate): Promise<TranslationTranslateResult> {
-    requireSpaceLocales(await this.requireSpace(spaceId), [input.sourceLocale, input.targetLocale]);
+    const space = await this.requireSpace(spaceId);
+    requireSpaceLocales(space, [input.sourceLocale, input.targetLocale]);
     await this.translateService.requireProvider();
     const { sourceLocale, targetLocale, overwrite } = input;
     const rows = await this.translationRepository.findTranslatable(spaceId, input, TRANSLATE_STEP_SIZE);
     let length = 0;
     const step = rows.filter((row, i) => (length += row.locales[sourceLocale].length) <= TRANSLATE_REQUEST_LENGTH || i === 0);
-    if (!step.length) return { translated: 0, failed: [], processed: 0, remaining: 0 };
+    if (!step.length) return { translated: 0, failed: [], placeholders: [], processed: 0, remaining: 0 };
 
     const result = await this.translateService.translateItems(
       step.map(row => ({ id: row.id, content: row.locales[sourceLocale] })),
@@ -203,24 +204,33 @@ export class TranslationService {
       targetLocale,
     );
     const keyOf = new Map(step.map(row => [row.id, row.key]));
+    const originalOf = new Map(targetLocale === space.defaultLocaleId ? [] : step.map(row => [row.id, row.locales[space.defaultLocaleId]]));
     const translated = result.items.filter(it => it.content);
     const failed = [
       ...result.failed,
       ...result.items.filter(it => !it.content).map(it => ({ id: it.id, reason: 'The provider answered no text.' })),
     ];
-    const saved = await this.translationRepository.updateLocaleValues(
-      spaceId,
-      targetLocale,
-      translated.map(it => ({ id: it.id, key: keyOf.get(it.id)!, value: it.content })),
-      !overwrite,
+    const saved = new Set(
+      await this.translationRepository.updateLocaleValues(
+        spaceId,
+        targetLocale,
+        translated.map(it => ({ id: it.id, key: keyOf.get(it.id)!, value: it.content })),
+        !overwrite,
+      ),
     );
-    if (saved) this.webhookDispatcher.dispatchLater(spaceId, WebhookEvent.TRANSLATION_CHANGED);
+    if (saved.size) this.webhookDispatcher.dispatchLater(spaceId, WebhookEvent.TRANSLATION_CHANGED);
 
     const after = step[step.length - 1].id;
     const remaining = await this.translationRepository.findTranslatableCount(spaceId, { ...input, after });
     return {
-      translated: saved,
+      translated: saved.size,
       failed: failed.map(it => ({ key: keyOf.get(it.id)!, reason: it.reason })),
+      placeholders: translated.flatMap(it => {
+        // Not one that kept a value typed meanwhile.
+        const original = saved.has(it.id) ? originalOf.get(it.id) : undefined;
+        const difference = original ? comparePlaceholders(original, it.content) : undefined;
+        return difference ? [{ key: keyOf.get(it.id)!, ...difference }] : [];
+      }),
       processed: step.length,
       remaining,
       ...(remaining ? { next: after } : {}),

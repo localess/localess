@@ -126,6 +126,46 @@ test.describe('Translations → tree view', () => {
     await expect(translations.treeNode('about')).toHaveAttribute('aria-selected', 'true');
   });
 
+  test('a key that is also a group: its name opens the key and the group, its arrow only the group', async ({ page, api, space }) => {
+    await api.createTranslation(space.id, { key: 'nav', locales: { en: 'Navigation' } });
+    const translations = new TranslationsPage(page);
+    const nav = translations.treeNode('nav');
+    await translations.goto(space.id);
+    await translations.useLayout('Tree');
+    await translations.treeRow('footer').click();
+
+    // Pre-check: a closed group; another key in the editor.
+    await expect(translations.detail('Key')).toContainText('footer');
+    await expect(nav).toHaveAttribute('aria-expanded', 'false');
+
+    // Action → post-check: the arrow opens and closes the group; the editor stays on "footer".
+    await translations.treeArrow('nav').click();
+    await expect(nav).toHaveAttribute('aria-expanded', 'true');
+    await expect(translations.treeRow('about')).toBeVisible();
+    await translations.treeArrow('nav').click();
+    await expect(nav).toHaveAttribute('aria-expanded', 'false');
+    await expect(translations.treeRow('about')).toBeHidden();
+    await expect(translations.detail('Key')).toContainText('footer');
+    await expect(translations.treeNode('footer')).toHaveAttribute('aria-selected', 'true');
+
+    // Action → post-check: the name opens the key and the group; a second click closes nothing.
+    await translations.treeRow('nav').click();
+    await expect(translations.valueEditor).toHaveValue('Navigation');
+    await expect(nav).toHaveAttribute('aria-selected', 'true');
+    await expect(nav).toHaveAttribute('aria-expanded', 'true');
+    await translations.treeRow('nav').click();
+    await expect(translations.treeRow('about')).toBeVisible();
+
+    // Post-check: its children open as before; the keyboard closes the group and selects the key again.
+    await translations.treeRow('about').click();
+    await expect(translations.valueEditor).toHaveValue('About');
+    await page.keyboard.press('ArrowLeft');
+    await page.keyboard.press('ArrowLeft');
+    await expect(nav).toHaveAttribute('aria-expanded', 'false');
+    await page.keyboard.press('Enter');
+    await expect(translations.valueEditor).toHaveValue('Navigation');
+  });
+
   test('opened in the tree, the first key it shows is selected, not one in a closed group', async ({ page, space }) => {
     const translations = new TranslationsPage(page);
     await translations.goto(space.id);
