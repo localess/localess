@@ -23,22 +23,6 @@ import { expect, test } from '../support/fixtures';
 // An automated accessibility scan (axe-core, WCAG 2 A and AA) of the main pages, with data in them. Fails on serious
 // and critical violations; the report lists every one with the elements it found.
 
-/**
- * Known contrast findings, left to a theme decision (TEST-PLAN "Open findings"): keyboard hints (`kbd`, the theme's
- * muted text on muted, 4.34:1), the inactive Danger Zone tab (destructive at 60 %, 3.06:1), choice-card descriptions
- * and destructive buttons. Only their contrast is
- * skipped; every other rule still applies to them.
- */
-const KNOWN_CONTRAST = [
-  /^kbd$/,
-  /#brn-tabs-label-danger-zone$/,
-  // The description of a choice card (token type, space template) on the selected card's background: 4.27:1.
-  /^#(token-type-\w+|empty|blog|ecommerce|marketing)-description$/,
-  // The destructive button: white on the destructive colour (a confirmation's OK, the Danger Zone's button).
-  /\.spartan-button-variant-destructive$/,
-  /^#deleteTranslations$/,
-];
-
 /** The serious and critical violations on the page, or only inside `scope` (an open dialog). */
 async function scan(page: Page, scope?: string, exclude?: string): Promise<string[]> {
   // Wait for enter animations (the logo fades in): a half-faded element fails contrast. Only finite ones: an endless
@@ -57,12 +41,6 @@ async function scan(page: Page, scope?: string, exclude?: string): Promise<strin
   const { violations } = await builder.analyze();
   return violations
     .filter(it => it.impact === 'serious' || it.impact === 'critical')
-    .map(it => ({
-      ...it,
-      nodes:
-        it.id === 'color-contrast' ? it.nodes.filter(node => !KNOWN_CONTRAST.some(known => known.test(node.target.join(' ')))) : it.nodes,
-    }))
-    .filter(it => it.nodes.length > 0)
     .map(
       it =>
         `${it.id} (${it.impact}): ${it.help} — ${it.nodes

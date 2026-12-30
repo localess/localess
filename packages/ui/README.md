@@ -13,6 +13,10 @@ and drops the markers, and it cannot write here anyway (the folder is outside th
 Local additions, to keep across a sync: `breadcrumb/src/lib/hlm-breadcrumb-button.ts` (and its exports in
 `breadcrumb/src/index.ts`), and `icon/` (no longer shipped by Spartan).
 
+The style is Spartan's `nova` with the `neutral` colours (`apps/web/src/styles.css`). Two colours of the light theme,
+`--muted-foreground` and `--destructive`, are darker on purpose (WCAG AA contrast), and the same file has a hover rule for
+destructive buttons. Keep all three across a sync.
+
 **Upgrade or add a component:** bump `@spartan-ng/brain` in the `pnpm-workspace.yaml` catalog, check out that version's tag of the Spartan repository, copy
 `libs/helm/<component>/src` over each folder here (without `*.spec.ts` and `__tests__`) and the nova stylesheet over
 `apps/web/src/styles/style-nova.css`, then re-add the local additions above. A new component also needs its `paths`
