@@ -55,8 +55,8 @@ still running 5.0.0, and going back to an older version. Tell your users to relo
 values be marked **Deprecated** while content is moved. Migration `0004` applies on boot; it adds two empty columns.
 
 - **Update `@localess/cli` to 5.4.0 with it.** `localess schema push` of a change that takes content off the website is now refused
-  unless that is accepted, and an older CLI can't accept it, `--yes` included: it stops and says why. Any other push of an older CLI
-  works as before. In a pipeline, `schema push --yes` of the new CLI accepts such a change; without it the push stops.
+  unless that is accepted, and an older CLI can't accept it: it stops and says why. Any other push of an older CLI
+  works as before. In a pipeline, `schema push --accept-data-loss` of the new CLI accepts such a change; without it the push stops.
 - **A schema whose blocks are in documents** can no longer be renamed or deleted; the dialog lists the documents.
 - **Rolling back to 5.3.0** drops nothing by itself, but the older editor saves schemas, fields and values without their
   `deprecated`.

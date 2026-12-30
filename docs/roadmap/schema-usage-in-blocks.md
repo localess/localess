@@ -71,7 +71,7 @@ documents with a loss already accepted don't matter.
 
 - When the count fails, the editor's dialog says so and still offers Save Anyway; it only opens if the editor sees a loss
   itself (`possibleLosses()`).
-- **CLI**: `schema push` lists the losses and asks; `--yes` accepts them, a pipeline without it stops, and `--dry-run` exits
+- **CLI**: `schema push` lists the losses and asks; `--accept-data-loss` accepts them, a pipeline without it stops, and `--dry-run` exits
   `1` where the push would stop. A CLI before 5.4.0 has nothing to accept with: Localess refuses such a push and its error box
   shows why.
 

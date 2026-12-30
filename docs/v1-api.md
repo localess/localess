@@ -312,7 +312,7 @@ ignored). When documents lose anything else by the push, it is refused and nothi
 }
 ```
 
-**Since 5.4.0**: earlier, a push was written whatever it took off the site. A CLI before 5.4.0 can't accept, `--yes` included.
+**Since 5.4.0**: earlier, a push was written whatever it took off the site. A CLI before 5.4.0 can't accept.
 
 ### What is deprecated (`GET …/schemas/deprecated`)
 
