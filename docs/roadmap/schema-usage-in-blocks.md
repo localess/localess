@@ -64,13 +64,17 @@ Translatable turned on where no old translation is left; anything added, reorder
 - **The draft keeps what goes**, so undoing the change brings it back. Not so the translations of a field that is no longer
   translatable: the document's next save in the editor deletes them (`dropIdleTranslations()`), which the question says. Only
   a document nobody has saved since can bring old ones back.
+- **A field that is deleted and added again** under the same name shows its old values and translations again, without a
+  question: anything added asks nothing, and the drafts kept them.
+- **An enum created in the app** that fields already name (old or imported data: today a field can't name a missing one)
+  starts with the options documents have chosen. Until then they are all served, and an empty enum would take them away.
 - A push counts as one change: an option field moved to a new enum while the old one is emptied loses nothing.
 - Only documents that name an affected schema are read, 100 at a time (`schemasLosing()`), and none when nothing can be lost.
 
 **Nothing else is saved.** The save and the push send back the losses that were accepted (`acceptedLosses`, the answer of
 `…/losses` as it is). The server counts again in the transaction that writes, and refuses when a document loses anything not
-in the list, saying what (the schema writes of a space run one after another, `lockSchemas()`, so two at once can't take away
-together what neither takes alone): `409` in the app, `400 FAILED_PRECONDITION` with `details.errors` and `details.losses` for a push. So a
+in the list, saying what (the schema writes of a space run one after another, so two at once can't take away together what
+neither takes alone; they wait before they take a database connection, `oneAtATime()`, and past 50 a write answers `503`): `409` in the app, `400 FAILED_PRECONDITION` with `details.errors` and `details.losses` for a push. So a
 document saved in between, a colleague's field, an older tab or an older CLI can't take content off the site unseen. More
 documents with a loss already accepted don't matter.
 

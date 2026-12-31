@@ -16,6 +16,10 @@ export type Schema = SchemaComponent | SchemaEnum;
  */
 export const SCHEMA_NAME_PATTERN = /^[a-zA-Z][a-zA-Z0-9_.-]*[a-zA-Z0-9]$/;
 export const SCHEMA_NAME_MAX_LENGTH = 50;
+/** The longest name of a field: 30 before 5.4.0. */
+export const SCHEMA_FIELD_NAME_MAX_LENGTH = 50;
+/** The longest display name of a field: 30 before 5.4.0. */
+export const SCHEMA_FIELD_DISPLAY_NAME_MAX_LENGTH = 50;
 /**
  * The start of every type name Localess gives its own types: the fixed components of the generated OpenAPI spec
  * (`LocalessContent`) and the types the CLI's `type generate` declares (`LocalessContentAsset`). No schema can take one, so

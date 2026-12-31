@@ -18,6 +18,11 @@ export class WorkLimiter {
     private readonly queue: number,
   ) {}
 
+  /** Nothing runs, so nothing waits either. */
+  get idle(): boolean {
+    return this.running === 0;
+  }
+
   async run<T>(job: () => Promise<T>): Promise<T> {
     if (this.running < this.slots) {
       this.running++;
@@ -33,6 +38,26 @@ export class WorkLimiter {
       const next = this.waiting.shift();
       if (next) next();
       else this.running--;
+    }
+  }
+}
+
+/** A {@link WorkLimiter} for each key, kept only while it has work. */
+export class KeyedWorkLimiter {
+  private readonly limiters = new Map<string, WorkLimiter>();
+
+  constructor(
+    private readonly slots: number,
+    private readonly queue: number,
+  ) {}
+
+  async run<T>(key: string, job: () => Promise<T>): Promise<T> {
+    const limiter = this.limiters.get(key) ?? new WorkLimiter(this.slots, this.queue);
+    this.limiters.set(key, limiter);
+    try {
+      return await limiter.run(job);
+    } finally {
+      if (limiter.idle) this.limiters.delete(key);
     }
   }
 }

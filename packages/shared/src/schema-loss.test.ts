@@ -276,6 +276,15 @@ describe('lossesIn', () => {
     expect(finds({ body: [{ _id: 'g', _schema: 'gone', items: [heading] }] })).toBe(false);
   });
 
+  it('counts what the content holds itself, not what every object inherits', () => {
+    const named = byName({ id: 'page', type: SchemaType.ROOT, fields: [text('constructor'), text('toString')] });
+    const none = byName({ id: 'page', type: SchemaType.ROOT, fields: [] });
+    const content = { _id: 'p', _schema: 'page' } as ContentData;
+    expect(lossesIn(content, named, none, LOCALES)).toEqual([]);
+    expect(extractContent(content, named, 'en')).toEqual(content);
+    expect(lossesIn({ ...content, constructor: 'Acme' }, named, none, LOCALES)).toHaveLength(1);
+  });
+
   it('answers a loss once, however many blocks have it', () => {
     const heading = { _id: 'c', _schema: 'card', heading: 'Hi' };
     expect(lossesIn({ _id: 'p', _schema: 'page', body: [heading, heading] }, before, after, LOCALES)).toHaveLength(1);

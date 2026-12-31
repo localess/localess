@@ -24,7 +24,7 @@
           @if (form().controls['name']?.errors; as errors) {
             <hlm-field-error>{{ fe.errors(errors) }}</hlm-field-error>
           } @else {
-            <p hlmFieldDescription class="content-end">{{ 30 - form().value.name.length }} characters left</p>
+            <p hlmFieldDescription class="content-end">{{ nameMaxLength - form().value.name.length }} characters left</p>
           }
         </div>
         <div hlmField>
@@ -64,7 +64,9 @@
           @if (form().controls['displayName']?.errors; as errors) {
             <hlm-field-error>{{ fe.errors(errors) }}</hlm-field-error>
           } @else {
-            <p hlmFieldDescription class="content-end">{{ 30 - (form().value.displayName?.length ?? 0) }} characters left</p>
+            <p hlmFieldDescription class="content-end"
+              >{{ displayNameMaxLength - (form().value.displayName?.length ?? 0) }} characters left</p
+            >
           }
         </div>
         <div hlmField orientation="horizontal">

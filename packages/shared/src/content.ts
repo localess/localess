@@ -15,6 +15,14 @@ export function contentSchemaId(content: ContentData): string {
 }
 
 /**
+ * What `content` itself holds under `key`: not what every object inherits, so that a field may be named `constructor` or
+ * `toString`.
+ */
+export function ownValue(content: ContentData, key: string): unknown {
+  return Object.hasOwn(content, key) ? content[key] : undefined;
+}
+
+/**
  * Whether `value` is a block `field` holds: its schema is one the field lists (`schemas`) and a NODE of the space.
  * Any other block, one of a schema taken off the list or deleted since, is not served; the editor keeps it, flagged, until removed.
  */
@@ -52,7 +60,7 @@ function blockValues(holder: ContentData, schemas: Map<string, Schema>): unknown
   if (!schema) return Object.values(holder).flat();
   if (schema.type === SchemaType.ENUM) return [];
   return (schema.fields ?? []).flatMap((field): unknown[] => {
-    const value: unknown = holder[field.name];
+    const value = ownValue(holder, field.name);
     if (field.kind === SchemaFieldKind.SCHEMA) return [value];
     return field.kind === SchemaFieldKind.SCHEMAS && Array.isArray(value) ? value : [];
   });
@@ -128,21 +136,21 @@ export function extractContent(content: ContentData, schemas: Map<string, Schema
   if (schema && (schema.type === SchemaType.ROOT || schema.type === SchemaType.NODE)) {
     for (const field of schema?.fields || []) {
       if (field.kind === SchemaFieldKind.SCHEMA) {
-        const fieldContent = content[field.name];
+        const fieldContent = ownValue(content, field.name);
         if (isListedBlock(field, fieldContent, schemas)) {
           extractedContentData[field.name] = extractContent(fieldContent, schemas, locale);
         }
       } else if (field.kind === SchemaFieldKind.SCHEMAS) {
-        const fieldContent = content[field.name];
+        const fieldContent = ownValue(content, field.name);
         if (Array.isArray(fieldContent)) {
           extractedContentData[field.name] = fieldContent
             .filter(it => isListedBlock(field, it, schemas))
             .map(it => extractContent(it, schemas, locale));
         }
       } else {
-        let value = isFieldTranslatable(field) ? servedValue(field, content[`${field.name}_i18n_${locale}`], schemas) : undefined;
+        let value = isFieldTranslatable(field) ? servedValue(field, ownValue(content, `${field.name}_i18n_${locale}`), schemas) : undefined;
         if (value === undefined) {
-          value = servedValue(field, content[field.name], schemas);
+          value = servedValue(field, ownValue(content, field.name), schemas);
         }
         extractedContentData[field.name] = value as ContentData[string];
       }

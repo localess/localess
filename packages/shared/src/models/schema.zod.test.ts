@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
+import { SchemaFieldKind, SchemaType } from './schema.model.js';
 import { zSchemaCreate, zSchemaExportArraySchema, zSchemaName, zSchemaPush, zSchemaRename, zSchemaUpdate } from './schema.zod.js';
 
 const valid = [
@@ -43,6 +44,26 @@ describe('zSchemaExportArraySchema', () => {
     const pascal = [{ id: 'A1', type: 'node', fields: [{ name: 'Title', kind: 'text' }] }];
     expect(zSchemaExportArraySchema.safeParse(pascal).success).toBe(false);
   });
+  it('refuses a very long field name at once', () => {
+    const field = (name: string) => ({ name, kind: SchemaFieldKind.TEXT });
+    const accepts = (name: string) =>
+      zSchemaExportArraySchema.safeParse([{ id: 'page', type: SchemaType.ROOT, fields: [field(name)] }]).success;
+    const start = performance.now();
+    expect(accepts(`${'a'.repeat(200_000)}!`)).toBe(false);
+    expect(performance.now() - start).toBeLessThan(1000);
+    expect(['ab', 'a1', 'heroTitle', 'hero_title2', 'a'.repeat(50)].map(accepts)).toEqual([true, true, true, true, true]);
+    expect(accepts('a'.repeat(51))).toBe(false);
+    expect(['a', 'Ab', '1a', 'a_', 'a-b'].map(accepts)).toEqual([false, false, false, false, false]);
+  });
+
+  it('takes a display name of a field up to 50 characters', () => {
+    const accepts = (length: number) =>
+      zSchemaExportArraySchema.safeParse([
+        { id: 'page', type: SchemaType.ROOT, fields: [{ name: 'title', kind: SchemaFieldKind.TEXT, displayName: 'x'.repeat(length) }] },
+      ]).success;
+    expect([50, 51].map(accepts)).toEqual([true, false]);
+  });
+
   it('enforces length limits', () => {
     const longName = [{ id: 'A1', type: 'node', displayName: 'x'.repeat(51) }];
     expect(zSchemaExportArraySchema.safeParse(longName).success).toBe(false);

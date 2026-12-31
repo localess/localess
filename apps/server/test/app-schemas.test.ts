@@ -305,7 +305,7 @@ describe('app API: schemas', () => {
 
   it('writes no field that refers to a schema gone since the service checked it', async () => {
     const repository = t.app.get(SchemaRepository);
-    const gone = await repository.create(S1, { name: 'gone', type: 'node' });
+    const gone = await repository.create(S1, { name: 'gone', type: 'node' }, []);
     const stale = { fields: [{ name: 'hero', kind: SchemaFieldKind.SCHEMA, schemas: ['gone'] }] as SchemaField[] };
     await repository.delete(S1, gone);
     // As if the service checked while `gone` still existed: the same check again under the lock, a 409.

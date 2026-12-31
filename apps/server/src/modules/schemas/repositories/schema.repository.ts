@@ -7,6 +7,7 @@ import {
   type Schema,
   type SchemaChangeLoss,
   type SchemaDeprecation,
+  type SchemaEnumValue,
   type SchemaField,
   SchemaFieldKind,
   type SchemaPushLosses,
@@ -17,7 +18,7 @@ import {
   type SchemaUsageDocuments,
   unacceptedLosses,
 } from '@localess/shared';
-import { ConflictException, Inject, Injectable } from '@nestjs/common';
+import { ConflictException, Inject, Injectable, ServiceUnavailableException } from '@nestjs/common';
 import { and, asc, eq, gt, ne, sql } from 'drizzle-orm';
 
 import { DATABASE, type Database } from '../../../infra/database/database.module.js';
@@ -30,6 +31,7 @@ import { folderPaths, withPaths } from '../../../shared/queries/content-tree.que
 import { applySchemaPushPlan, lockSchemaReferences, lockSchemas, schemaNames } from '../../../shared/queries/schema.query.js';
 import { schemasByName, toSchema } from '../../../shared/transformers/schema.transformer.js';
 import { fieldRefersTo, newNameErrors, type SchemaPushPlan, typeNameClashMessage } from '../../../shared/utils/schema.utils.js';
+import { KeyedWorkLimiter, WorkLimiterFullError } from '../../../shared/utils/work-limiter.js';
 import { inUseMessage, lossMessages, lostMessage, unaskedMessage } from '../utils/schema-conflicts.js';
 
 export type SchemaColumns = Pick<
@@ -40,6 +42,8 @@ export type NewSchema = { name: string } & SchemaColumns;
 
 /** Documents read at a time when their data is walked: all of it is loaded. */
 const DOCUMENT_PAGE = 100;
+/** Schema writes of one space that wait for the one that runs; any more are refused (503). */
+const WRITE_QUEUE = 50;
 
 /** What a write may take off the website (`acceptedLosses` of its request), and the locales the space serves content in. */
 export interface LossRules<T> {
@@ -81,12 +85,16 @@ function requireFreeTypeName(name: string, names: string[]): void {
  * The `schemas` rows of a space. Every app write runs in one transaction with a `schemas` change event per row it
  * changed (content snapshots stay: a draft is rebuilt when its document changes); the service has checked the space and
  * the schema. What a write must not break is checked again under the row's lock (409, the service's message): a
- * schema in use is neither renamed nor deleted, the schemas an update refers to must still be there. All but a delete are
- * written one at a time (`lockSchemas`), so each is checked against what the one before left. A new name already taken in the space, or taking the type name of another
- * schema (`schemaTypeNameClash`), is a `ConflictException`.
+ * schema in use is neither renamed nor deleted, the schemas an update refers to must still be there. The writes of a space
+ * run one at a time, so each is checked against what the one before left: they wait here (`oneAtATime`), before they take
+ * a database connection, or a space with many writes would leave none for the others; `lockSchemas` holds back another
+ * instance's. A new name already taken in the space, or taking the type name of another schema (`schemaTypeNameClash`),
+ * is a `ConflictException`.
  */
 @Injectable()
 export class SchemaRepository {
+  private readonly writes = new KeyedWorkLimiter(1, WRITE_QUEUE);
+
   constructor(
     @Inject(DATABASE) private readonly db: Database,
     private readonly eventService: EventService,
@@ -209,20 +217,32 @@ export class SchemaRepository {
     }
   }
 
-  /** Answers the new schema's id; 409 when the name, or its type name, is taken. */
-  async create(spaceId: string, values: NewSchema, tx?: Transaction): Promise<string> {
+  /**
+   * Answers the new schema's id; 409 when the name, or its type name, is taken. A new enum that fields already take their
+   * options from (they named one that was missing: old or imported data) starts with the options the documents have
+   * chosen: they are served as long as there is no such enum, and an empty one would take them off the website.
+   */
+  async create(spaceId: string, values: NewSchema, locales: string[], tx?: Transaction): Promise<string> {
     const id = newUuid();
     await this.write(spaceId, tx, async t => {
       await lockSchemas(t, spaceId);
       requireFreeTypeName(values.name, await schemaNames(t, spaceId));
-      await t.insert(schemas).values({ id, spaceId, ...values });
+      const chosen = values.type === 'enum' && !values.values ? await this.chosenOptions(t, spaceId, values.name, locales) : [];
+      await t.insert(schemas).values({ id, spaceId, ...values, ...(chosen.length ? { values: chosen } : {}) });
       return [{ id, op: 'created' }];
     });
     return id;
   }
 
+  /** The options that documents hold of the enum `name`, which is not there yet, each named as its value. */
+  private async chosenOptions(t: Transaction, spaceId: string, name: string, locales: string[]): Promise<SchemaEnumValue[]> {
+    const empty: Schema = { id: '', name, type: SchemaType.ENUM, values: [], createdAt: '', updatedAt: '' };
+    const losses = (await this.findLosses(spaceId, [empty], locales, t)).flatMap(it => it.losses);
+    return losses.flatMap(it => (it.reason === 'value-removed' ? [{ name: it.value, value: it.value }] : []));
+  }
+
   /**
-   * Waits for the other schema writes of the space (`lockSchemas`): two at once, each checked before the other is there,
+   * Waits for the other schema writes of the space: two at once, each checked before the other is there,
    * could take content away together that neither loses alone. The schemas its fields refer to are locked until the
    * commit, so they can not go meanwhile; one already gone since
    * the service checked is a 409 (nothing written). So is a loss of content that was not accepted (`findLosses`): the
@@ -297,7 +317,7 @@ export class SchemaRepository {
     rules: LossRules<AcceptedLosses>,
     tx?: Transaction,
   ): Promise<{ errors: string[]; losses: SchemaPushLosses[] }> {
-    return transaction(this.db, tx, async t => {
+    return this.oneAtATime(spaceId, tx, async t => {
       await lockSchemas(t, spaceId);
       const taken = plan.creates.length ? newNameErrors(plan, await schemaNames(t, spaceId)) : [];
       if (taken.length) return { errors: taken, losses: [] };
@@ -327,10 +347,25 @@ export class SchemaRepository {
     return current;
   }
 
+  /**
+   * The work in one transaction, once the other schema writes of the space are done; 503 when too many wait already.
+   * Given the caller's transaction, at once: it has its connection.
+   */
+  private async oneAtATime<T>(spaceId: string, tx: Transaction | undefined, work: (tx: Transaction) => Promise<T>): Promise<T> {
+    if (tx) return transaction(this.db, tx, work);
+    try {
+      return await this.writes.run(spaceId, () => transaction(this.db, undefined, work));
+    } catch (error) {
+      if (error instanceof WorkLimiterFullError)
+        throw new ServiceUnavailableException('Too many schema changes of this space at once. Nothing was changed: try again');
+      throw error;
+    }
+  }
+
   /** The work in one transaction (the caller's, given one), then an event per row it changed. */
   private async write(spaceId: string, tx: Transaction | undefined, work: (tx: Transaction) => Promise<Change[]>): Promise<void> {
     try {
-      await transaction(this.db, tx, async t => {
+      await this.oneAtATime(spaceId, tx, async t => {
         for (const it of await work(t)) await this.eventService.publish({ spaceId, entity: 'schemas', ...it }, t);
       });
     } catch (error) {

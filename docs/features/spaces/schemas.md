@@ -85,8 +85,8 @@ Both editors read their schema live (`SchemaService.findOne`) and the space's ot
 Supported field kinds:
 `text`, `textarea`, `richtext`, `markdown`, `number`, `color`, `date`, `datetime`, `boolean`, `option`, `options`, `schema` (embed node), `schemas` (array of nodes), `link`, `reference`, `references`, `asset`, `assets`
 
-Every field has a name (2 to 30 characters: a lower-case letter first, then letters, digits and `_`, a letter or digit
-last; never holding `_i18n_`), a display name (up to 30), a description (up to 250), `required`, `deprecated` and
+Every field has a name (2 to 50 characters: a lower-case letter first, then letters, digits and `_`, a letter or digit
+last; never holding `_i18n_`), a display name (up to 50), a description (up to 250), `required`, `deprecated` and
 `deprecatedDescription` (up to 250). The rest depends on
 its kind (`packages/shared/src/models/schema.model.ts`):
 
@@ -132,8 +132,8 @@ that has a reserved name is refused until the schema is renamed.
 **One type name per schema.** A schema's type name is its name in PascalCase (`schemaTypeName`), which the CLI and the SDKs
 name its type and component by. No two schemas of a space take one type name (`hero-banner` and `HeroBanner`), nor two that
 differ only in case (`HeroCard` and `Herocard`: macOS and Windows take their component files for one). The dialogs say so
-while typing (`SchemaValidator.typeNameFree`); the server checks it in the write, one write at a time per space
-(`lockSchemas`), so of two people who add clashing names at the same moment one is refused.
+while typing (`SchemaValidator.typeNameFree`); the server checks it in the write, one write at a time per space,
+so of two people who add clashing names at the same moment one is refused.
 
 **In the OpenAPI spec**, a schema's component has its type name (`schemaTypeName`: `hero-banner` is `HeroBanner`,
 `blog.post` is `BlogPost`), as `localess type generate` names its type. `_schema` keeps the name as written; the

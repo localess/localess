@@ -4,6 +4,8 @@ import {
   AssetFileType,
   isReservedSchemaName,
   RESERVED_SCHEMA_PREFIX,
+  SCHEMA_FIELD_DISPLAY_NAME_MAX_LENGTH,
+  SCHEMA_FIELD_NAME_MAX_LENGTH,
   SCHEMA_NAME_MAX_LENGTH,
   SCHEMA_NAME_PATTERN,
   SchemaFieldKind,
@@ -11,7 +13,8 @@ import {
   SchemaType,
 } from './schema.model.js';
 
-const FIELD_NAME_PATTERN = /^[a-z]+[a-zA-Z0-9_]*[a-zA-Z0-9]+$/;
+/** Matches a name in one way only: with a `+` at the ends, a long name that breaks it takes minutes to refuse. */
+const FIELD_NAME_PATTERN = /^[a-z][a-zA-Z0-9_]*[a-zA-Z0-9]$/;
 const RESERVED_FIELD_NAMES = ['_id', '_schema'];
 
 /**
@@ -102,12 +105,12 @@ export const schemaFieldBaseSchema = z.object({
   name: z
     .string()
     .min(2)
-    .max(30)
+    .max(SCHEMA_FIELD_NAME_MAX_LENGTH)
     .regex(FIELD_NAME_PATTERN)
     .refine(name => !name.includes('_i18n_'), { message: 'Field name must not contain _i18n_' })
     .refine(name => !RESERVED_FIELD_NAMES.some(it => it.toLowerCase() === name.toLowerCase()), { message: 'Reserved field name' }),
   kind: schemaFieldKindSchema,
-  displayName: z.string().max(30).optional(),
+  displayName: z.string().max(SCHEMA_FIELD_DISPLAY_NAME_MAX_LENGTH).optional(),
   required: z.boolean().optional(),
   description: z.string().max(250).optional(),
   ...deprecatableShape,

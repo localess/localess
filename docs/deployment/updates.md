@@ -60,8 +60,12 @@ values be marked **Deprecated** while content is moved. Migration `0004` applies
 - **A schema whose blocks are in documents** can no longer be renamed or deleted; the dialog lists the documents.
 - **The translations of a field that is no longer Translatable are deleted** by the next save of each document. They used to stay in the
   document, unseen. For documents not saved since, turning Translatable on again asks first when old translations would come back.
+- **A field that is deleted and added again** under the same name shows its old values and translations again, without a question.
+- **Security:** a very long field name in a schema request of a Developer or a management token could keep the server busy for
+  minutes, for every space. Such a name is refused at once now.
+- **A field's name and display name** can have 50 characters now, 30 before.
 - **Rolling back to 5.3.0** drops nothing by itself, but the older editor saves schemas, fields and values without their
-  `deprecated`.
+  `deprecated`, and can't save a schema that has a field with a longer name or display name than 30 characters.
 
 **5.3.0** imports and exports translations in the dialog itself, removes the zip exports and imports and the Regenerate
 Metadata button, and runs Translate Locale from the browser. With nothing left to run as a task, the **Tasks page is

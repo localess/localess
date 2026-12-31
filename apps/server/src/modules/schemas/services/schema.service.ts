@@ -86,10 +86,13 @@ export class SchemaService {
     return this.schemaRepository.findDeprecations(spaceId, await this.locales(spaceId));
   }
 
-  /** Refused (409) when the name is taken, or takes the type name of another schema (`schemaTypeName`). */
+  /**
+   * Refused (409) when the name is taken, or takes the type name of another schema (`schemaTypeName`). An enum that fields
+   * already name starts with the options documents have chosen of it.
+   */
   async create(spaceId: string, input: NewSchema): Promise<Schema> {
     await this.requireSpace(spaceId);
-    return this.findSchema(spaceId, await this.schemaRepository.create(spaceId, input));
+    return this.findSchema(spaceId, await this.schemaRepository.create(spaceId, input, await this.locales(spaceId)));
   }
 
   /**

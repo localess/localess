@@ -1,4 +1,4 @@
-import { contentSchemaId, isEmptyRichText, isListedBlock, servedValue } from './content.js';
+import { contentSchemaId, isEmptyRichText, isListedBlock, ownValue, servedValue } from './content.js';
 import type { ContentData } from './models/content.model.js';
 import {
   isFieldTranslatable,
@@ -142,7 +142,7 @@ const asList = (value: unknown): unknown[] => (Array.isArray(value) ? value : va
 
 /** The blocks of `holder` in `field` that are served. */
 function servedBlocks(holder: ContentData, field: SchemaField, schemas: Schemas): ContentData[] {
-  const value: unknown = holder[field.name];
+  const value = ownValue(holder, field.name);
   const values: unknown[] = field.kind === SchemaFieldKind.SCHEMAS ? (Array.isArray(value) ? value : []) : [value];
   return values.filter(it => isListedBlock(field, it, schemas));
 }
@@ -159,11 +159,11 @@ function valueLosses(
   const own = (loss: SchemaChangeLoss): SchemaLossOf => ({ schema: contentSchemaId(holder), loss });
   const keys = [field.name, ...(isFieldTranslatable(field) ? locales.map(it => `${field.name}_i18n_${it}`) : [])];
   const lost = keys.flatMap((key): SchemaLossOf[] => {
-    const value = servedValue(field, holder[key], before);
+    const value = servedValue(field, ownValue(holder, key), before);
     if (!hasValue(field, value)) return [];
     if (!to) return [own({ reason: 'field-removed', field: field.name })];
     if (isBlockKind(to.kind)) return [own({ reason: 'kind-changed', field: field.name })];
-    const next = servedValue(to, holder[key], after);
+    const next = servedValue(to, ownValue(holder, key), after);
     const losses: SchemaLossOf[] = [];
     if (isOptionKind(to.kind)) {
       const kept = asList(next);
@@ -178,7 +178,7 @@ function valueLosses(
     }
     // What is left of it: does this locale still get it?
     if (key !== field.name && !isFieldTranslatable(to) && hasValue(to, next)) {
-      const shared = servedValue(to, holder[field.name], after);
+      const shared = servedValue(to, ownValue(holder, field.name), after);
       if (JSON.stringify(shared) !== JSON.stringify(next)) losses.push(own({ reason: 'untranslated', field: field.name }));
     }
     return losses;
@@ -190,9 +190,9 @@ function valueLosses(
 
 /** Whether `holder` has a translation left of `field`, translatable from now on, that is served in place of the shared value. */
 function isTranslationRestored(holder: ContentData, field: SchemaField, schemas: Schemas, locale: string): boolean {
-  const translation = servedValue(field, holder[`${field.name}_i18n_${locale}`], schemas);
+  const translation = servedValue(field, ownValue(holder, `${field.name}_i18n_${locale}`), schemas);
   if (translation === undefined) return false;
-  const shared = servedValue(field, holder[field.name], schemas);
+  const shared = servedValue(field, ownValue(holder, field.name), schemas);
   // An empty one counts where it hides a value.
   return (hasValue(field, translation) || hasValue(field, shared)) && JSON.stringify(translation) !== JSON.stringify(shared);
 }

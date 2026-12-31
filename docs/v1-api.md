@@ -250,6 +250,7 @@ starting with Localess are reserved`), is refused too. Returns `404 not-found` w
   `previewField` among them, `schemas` naming node schemas, `source` an enum.
 - A new schema takes a type name (its name in PascalCase) no other schema of the space or the push takes, in any case:
   `Schema 'HeroCard' takes the type name HeroCard, as the schema 'hero-card' does: use another name`.
+- Not too many schema changes of the space are waiting already: past 50 it answers `503`, and nothing was changed.
 - Documents lose nothing by it that `acceptedLosses` does not name ([below](#what-a-push-takes-off-the-website-post-schemaslosses)).
 - In the write transaction the schemas the written fields refer to are locked (`lockSchemaReferences`); one renamed,
   deleted or retyped in the app since the plan answers the same 400 (`Schema 'gone' was renamed or deleted meanwhile`), as does a new schema whose name

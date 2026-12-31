@@ -1,8 +1,9 @@
 import { ANY_ROLE, type SchemaField } from '@localess/shared';
+import { eq } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { newUuid } from '../src/infra/database/id.js';
-import { contents } from '../src/infra/database/schema.js';
+import { contents, schemas } from '../src/infra/database/schema.js';
 import { SchemaRepository } from '../src/modules/schemas/repositories/schema.repository.js';
 import { api, createTestApp, TestApp, userWithAccess } from './test-app.js';
 
@@ -157,6 +158,57 @@ describe('app API: what new fields of a schema take off the website', () => {
     } finally {
       spy.mockRestore();
     }
+  });
+
+  it('leaves the database to the other spaces while many changes of one wait, and refuses more than it lets wait', async () => {
+    const other = (await admin.post('/api/app/spaces', { name: 'Two' })).json().id;
+    const repository = t.app.get(SchemaRepository);
+    let go!: () => void;
+    const held = new Promise<void>(resolve => (go = resolve));
+    const spy = vi.spyOn(repository, 'findLosses').mockImplementation(async () => {
+      await held;
+      return [];
+    });
+    try {
+      const saves = Array.from({ length: 60 }, () => admin.put(`${base}/${ids['page']}`, { fields: [title] }));
+      const refused = await Promise.any(
+        saves.map(it => it.then(response => (response.statusCode === 503 ? response : Promise.reject(new Error('not refused'))))),
+      );
+      expect(refused.json().message).toBe('Too many schema changes of this space at once. Nothing was changed: try again');
+
+      // Fifty wait, far more than there are database connections.
+      expect((await admin.post(`/api/app/spaces/${other}/schemas`, { name: 'card', type: 'node' })).statusCode).toBe(201);
+      go();
+      const codes = (await Promise.all(saves)).map(it => it.statusCode);
+      expect([codes.filter(it => it === 200).length, codes.filter(it => it === 503).length]).toEqual([51, 9]);
+    } finally {
+      go();
+      spy.mockRestore();
+    }
+  });
+
+  it('starts a new enum that fields already name with the options documents have chosen, so none goes', async () => {
+    const option = { name: 'color', kind: 'option', source: 'tones', translatable: true } as SchemaField;
+    // Old or imported data: today a field can't name an enum that is not there.
+    await t.db
+      .update(schemas)
+      .set({ fields: [option] })
+      .where(eq(schemas.id, ids['page']));
+    await admin.post(`/api/app/spaces/${spaceId}/locales`, { localeId: 'de' });
+    await addDocument('home', { color: 'green', color_i18n_de: 'red' });
+    await addDocument('about', { color: 'green' });
+
+    const created = await admin.post(base, { name: 'tones', type: 'enum' });
+    expect(created.statusCode, created.body).toBe(201);
+    expect(
+      created
+        .json()
+        .values.map((it: { value: string }) => it.value)
+        .sort(),
+    ).toEqual(['green', 'red']);
+    expect(created.json().values).toContainEqual({ name: 'green', value: 'green' });
+    // One that no field names starts empty.
+    expect((await admin.post(base, { name: 'sizes', type: 'enum' })).json().values).toBeUndefined();
   });
 
   it('refuses a save whose losses were not accepted: none, or fewer than there are by now', async () => {

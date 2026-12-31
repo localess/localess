@@ -3,7 +3,14 @@ import { ChangeDetectionStrategy, Component, computed, effect, inject, input } f
 import { FormArray, FormBuilder, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { FormErrorHandlerService } from '@core/error-handler/form-error-handler.service';
 import { LocalSettingsStore } from '@core/stores/local-settings.store';
-import { AssetFileType, Schema, SchemaFieldKind, SchemaType } from '@localess/shared';
+import {
+  AssetFileType,
+  Schema,
+  SCHEMA_FIELD_DISPLAY_NAME_MAX_LENGTH,
+  SCHEMA_FIELD_NAME_MAX_LENGTH,
+  SchemaFieldKind,
+  SchemaType,
+} from '@localess/shared';
 import { provideIcons } from '@ng-icons/core';
 import {
   lucideCalendar,
@@ -127,6 +134,8 @@ export class EditFieldComponent {
   assetTypes = Object.values(AssetFileType);
 
   /** A field kind's and an asset file type's name, icon and description (typed keys: form values are untyped). */
+  protected readonly nameMaxLength = SCHEMA_FIELD_NAME_MAX_LENGTH;
+  protected readonly displayNameMaxLength = SCHEMA_FIELD_DISPLAY_NAME_MAX_LENGTH;
   protected readonly fieldKindDescription = (kind: SchemaFieldKind) => schemaFieldKindDescriptions[kind];
   protected readonly fileTypeDescription = (type: AssetFileType) => assetFileTypeDescriptions[type];
   nameReadonly = true;

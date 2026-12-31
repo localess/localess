@@ -2,6 +2,8 @@ import { AbstractControl, ValidationErrors, ValidatorFn, Validators } from '@ang
 import {
   isReservedSchemaName,
   RESERVED_SCHEMA_PREFIX,
+  SCHEMA_FIELD_DISPLAY_NAME_MAX_LENGTH,
+  SCHEMA_FIELD_NAME_MAX_LENGTH,
   SCHEMA_NAME_MAX_LENGTH,
   SCHEMA_NAME_PATTERN,
   schemaFieldRangeProblems,
@@ -71,12 +73,15 @@ export class SchemaValidator {
     Validators.pattern(CommonPattern.SCHEMA_FIELD_NAME_TRANSLATION),
     CommonValidator.reservedName(SCHEMA_RESERVED_FIELD_NAMES),
     Validators.minLength(2),
-    Validators.maxLength(30),
+    Validators.maxLength(SCHEMA_FIELD_NAME_MAX_LENGTH),
   ];
 
   public static FIELD_KIND: ValidatorFn[] = [Validators.required];
 
-  public static FIELD_DISPLAY_NAME: ValidatorFn[] = [CommonValidator.noSpaceAround, Validators.maxLength(30)];
+  public static FIELD_DISPLAY_NAME: ValidatorFn[] = [
+    CommonValidator.noSpaceAround,
+    Validators.maxLength(SCHEMA_FIELD_DISPLAY_NAME_MAX_LENGTH),
+  ];
 
   public static FIELD_REQUIRED: ValidatorFn[] = [];
 

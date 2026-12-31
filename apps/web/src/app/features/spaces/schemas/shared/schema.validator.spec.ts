@@ -152,8 +152,10 @@ describe('SchemaValidator', () => {
       expect(new FormControl('schema', SchemaValidator.FIELD_NAME).hasError('reservedName')).toBe(false);
     });
 
-    it('is valid for a well-formed field name', () => {
+    it('is valid for a well-formed field name, up to 50 characters', () => {
       expect(new FormControl('title', SchemaValidator.FIELD_NAME).valid).toBe(true);
+      expect(new FormControl('a'.repeat(50), SchemaValidator.FIELD_NAME).valid).toBe(true);
+      expect(new FormControl('a'.repeat(51), SchemaValidator.FIELD_NAME).hasError('maxlength')).toBe(true);
     });
   });
 
@@ -172,8 +174,9 @@ describe('SchemaValidator', () => {
       expect(new FormControl(' name', SchemaValidator.FIELD_DISPLAY_NAME).hasError('noSpaceAround')).toBe(true);
     });
 
-    it('is invalid when longer than 30 characters', () => {
-      expect(new FormControl('a'.repeat(31), SchemaValidator.FIELD_DISPLAY_NAME).hasError('maxlength')).toBe(true);
+    it('is invalid when longer than 50 characters', () => {
+      expect(new FormControl('a'.repeat(50), SchemaValidator.FIELD_DISPLAY_NAME).valid).toBe(true);
+      expect(new FormControl('a'.repeat(51), SchemaValidator.FIELD_DISPLAY_NAME).hasError('maxlength')).toBe(true);
     });
   });
 

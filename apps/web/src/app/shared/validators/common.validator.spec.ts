@@ -1,6 +1,6 @@
-import { FormArray, FormControl } from '@angular/forms';
+import { FormArray, FormControl, Validators } from '@angular/forms';
 
-import { CommonValidator } from './common.validator';
+import { CommonPattern, CommonValidator } from './common.validator';
 
 describe('CommonValidator', () => {
   describe('noSpace', () => {
@@ -134,5 +134,16 @@ describe('CommonValidator', () => {
       const array = new FormArray([new FormControl('a'), new FormControl('b')]);
       expect(validator(array)).toBeNull();
     });
+  });
+});
+
+describe('CommonPattern', () => {
+  it.each([CommonPattern.JSON_NAME, CommonPattern.URL_SLUG, CommonPattern.ID])('%s refuses a very long text at once', pattern => {
+    const matches = (value: string) => Validators.pattern(pattern)(new FormControl(value)) === null;
+    const start = performance.now();
+    expect(matches(`${'a'.repeat(200_000)}!`)).toBe(false);
+    expect(performance.now() - start).toBeLessThan(1000);
+    expect(['ab', 'a1', 'a_b'].map(matches)).toEqual([true, true, true]);
+    expect(['a', '1a', 'a_', 'a b'].map(matches)).toEqual([false, false, false, false]);
   });
 });
