@@ -1,4 +1,4 @@
-import { Deprecatable, SchemaDeprecationUsage, SchemaType } from '@localess/shared';
+import { SchemaDeprecationUsage, SchemaType } from '@localess/shared';
 
 const documentsLeft = (count: number) => `${count} ${count === 1 ? 'document' : 'documents'} left`;
 const UNUSED = 'Not used any more, can be deleted';
@@ -18,16 +18,4 @@ export function schemaLeft(type: SchemaType, { documents, fields }: SchemaDeprec
   if (type !== SchemaType.ENUM) left.push(documents ? documentsLeft(documents) : 'No documents left');
   if (fields) left.push(`${type === SchemaType.ENUM ? 'Used by' : 'Allowed in'} ${fields} ${fields === 1 ? 'field' : 'fields'}`);
   return left;
-}
-
-/**
- * What to send of a schema, a field or an enum's value: nothing about deprecation when it is not deprecated, the message
- * typed before the switch went off included.
- */
-export function withoutIdleDeprecation<T extends Deprecatable>(it: T): T {
-  if (it.deprecated) return it;
-  const kept = { ...it };
-  delete kept.deprecated;
-  delete kept.deprecatedDescription;
-  return kept;
 }

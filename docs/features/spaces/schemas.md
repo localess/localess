@@ -62,8 +62,8 @@ Full field editor for `root` and `node` schemas. Fields can be added, reordered,
 **A save that takes content off the website asks first**, of a component and of an enum alike. `LossQuestionService.confirm`
 sends the new fields, or the enum's values, to `POST …/schemas/:schemaId/losses` (`SchemaService.findLosses`, changes nothing).
 When documents hold content the change leaves out, `LossDialogComponent` lists it ("Banner, in the field Body", "Deleted or changed
-option Red (red)"), with how many documents and the first five; values that stay but no longer fit their field's new kind are listed
-apart. **Cancel** keeps the unsaved change, **Save Anyway** saves with what was accepted (`acceptedLosses`): the server refuses (409)
+option Red (red)"), with how many documents and the first five; values that stay but no longer fit their field's new kind, and old
+translations that come back when a field is translatable again, are listed apart. **Cancel** keeps the unsaved change, **Save Anyway** saves with what was accepted (`acceptedLosses`): the server refuses (409)
 when documents lose anything else by then. When the count fails, a loss the editor sees itself is still asked about, uncounted.
 The rules: [roadmap](../../roadmap/schema-usage-in-blocks.md#part-2-nothing-leaves-the-site-unasked-done).
 
@@ -133,7 +133,7 @@ that has a reserved name is refused until the schema is renamed.
 name its type and component by. No two schemas of a space take one type name (`hero-banner` and `HeroBanner`), nor two that
 differ only in case (`HeroCard` and `Herocard`: macOS and Windows take their component files for one). The dialogs say so
 while typing (`SchemaValidator.typeNameFree`); the server checks it in the write, one write at a time per space
-(`lockSchemaNames`), so of two people who add clashing names at the same moment one is refused.
+(`lockSchemas`), so of two people who add clashing names at the same moment one is refused.
 
 **In the OpenAPI spec**, a schema's component has its type name (`schemaTypeName`: `hero-banner` is `HeroBanner`,
 `blog.post` is `BlogPost`), as `localess type generate` names its type. `_schema` keeps the name as written; the

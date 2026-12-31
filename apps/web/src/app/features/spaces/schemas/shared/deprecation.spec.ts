@@ -1,6 +1,6 @@
 import { SchemaType } from '@localess/shared';
 
-import { schemaLeft, valueLeft, withoutIdleDeprecation } from './deprecation';
+import { schemaLeft, valueLeft } from './deprecation';
 
 describe('what a deprecated one still waits for', () => {
   it('counts the documents of a field or a value', () => {
@@ -13,15 +13,5 @@ describe('what a deprecated one still waits for', () => {
     expect(schemaLeft(SchemaType.ROOT, { documents: 1, fields: 0 })).toEqual(['1 document left']);
     expect(schemaLeft(SchemaType.ENUM, { documents: 0, fields: 2 })).toEqual(['Used by 2 fields']);
     expect(schemaLeft(SchemaType.ENUM, { documents: 0, fields: 0 })).toEqual(['Not used any more, can be deleted']);
-  });
-});
-
-describe('withoutIdleDeprecation', () => {
-  it('drops both keys once it is off, and leaves the given one as it was', () => {
-    const off = { name: 'a', deprecated: false, deprecatedDescription: 'Use b' };
-    expect(withoutIdleDeprecation(off)).toEqual({ name: 'a' });
-    expect(off.deprecatedDescription).toBe('Use b');
-    const on = { name: 'a', deprecated: true, deprecatedDescription: 'Use b' };
-    expect(withoutIdleDeprecation(on)).toEqual(on);
   });
 });

@@ -268,7 +268,10 @@ function addRangeIssues(ctx: z.RefinementCtx, field: object, path: (string | num
  * any other key, are dropped, so an answer can be sent back as it is.
  */
 const zSchemaChangeLoss = z.discriminatedUnion('reason', [
-  z.object({ reason: z.literal(['field-removed', 'kind-changed', 'kind-mismatch', 'untranslated', 'source-changed']), field: z.string() }),
+  z.object({
+    reason: z.literal(['field-removed', 'kind-changed', 'kind-mismatch', 'untranslated', 'translations-restored', 'source-changed']),
+    field: z.string(),
+  }),
   z.object({ reason: z.literal('schema-unlisted'), field: z.string(), schema: z.string() }),
   z.object({ reason: z.literal('value-removed'), value: z.string() }),
 ]);

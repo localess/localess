@@ -1,16 +1,18 @@
-import { Schema, SchemaChangeLoss, SchemaField, SchemaType, SchemaUsageDocuments } from '@localess/shared';
+import { Schema, SchemaChangeLoss, SchemaField, SchemaLossEffect, SchemaType, SchemaUsageDocuments } from '@localess/shared';
 import { schemaFieldKindDescriptions } from '@shared/models/schema.model';
 
-/** One loss: what the website no longer gets, and out of which documents. */
+/** One loss: what the website no longer gets, or gets instead, and in which documents. */
 export interface LossDialogItem {
   label: string;
   /** Absent when they could not be counted. */
   documents?: SchemaUsageDocuments;
-  /** The website still gets the old value, which is not what the field's new kind holds: nothing goes. */
-  stays?: boolean;
+  /** Whether the content goes, an old value `stays` that no longer fits its field, or an old translation `returns`. */
+  effect: SchemaLossEffect;
+  /** The draft keeps what goes only until the document is saved again: the translations of a field that has none any more. */
+  untilSaved?: boolean;
 }
 
-/** Asks before a schema is saved that takes content off the website, or leaves values its fields no longer fit. */
+/** Asks before a schema is saved that takes content off the website, or changes what it shows (`SchemaLossEffect`). */
 export interface LossDialogContext {
   items: LossDialogItem[];
   /** Points at deprecating instead: a field, or an enum's value, goes that never was deprecated. */
@@ -44,6 +46,8 @@ export function describeLoss(loss: SchemaChangeLoss, before: Schema | undefined,
       return `Field ${field}, changed to ${next ? schemaFieldKindDescriptions[next.kind].name : 'another kind'}`;
     case 'untranslated':
       return `Translations of the field ${field}`;
+    case 'translations-restored':
+      return `Old translations of the field ${field}`;
     case 'source-changed':
       return `Field ${field}, options that ${next && 'source' in next ? schemaName(next.source) : 'the new enum'} does not have`;
     case 'field-removed':

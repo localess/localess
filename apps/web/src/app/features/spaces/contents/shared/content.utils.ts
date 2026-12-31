@@ -1,6 +1,8 @@
 import {
   CONTENT_DEFAULT_LOCALE,
   ContentData,
+  contentSchemaId,
+  isContentBlock,
   isEmptyPointer,
   isEmptyRichText,
   isFieldTranslatable,
@@ -107,6 +109,27 @@ export function extractSchemaContent(data: ContentData, schema: SchemaComponent,
   //console.log('result',result)
   //console.groupEnd()
   return result;
+}
+
+/**
+ * Deletes from `data`, in place, the translations of the fields that are not translatable (any more), in every block of a
+ * known schema: nobody sees them, and they would come back the day the field is translatable again. Run on Save.
+ */
+export function dropIdleTranslations(data: ContentData, schemas: ReadonlyMap<string, Schema>): void {
+  const blocks: ContentData[] = [data];
+  for (let block = blocks.pop(); block; block = blocks.pop()) {
+    const schema = schemas.get(contentSchemaId(block));
+    if (!schema || schema.type === SchemaType.ENUM) continue;
+    for (const field of schema.fields ?? []) {
+      if (!isFieldTranslatable(field)) {
+        for (const key of Object.keys(block)) if (key.startsWith(`${field.name}_i18n_`)) delete block[key];
+      }
+      if (field.kind === SchemaFieldKind.SCHEMA || field.kind === SchemaFieldKind.SCHEMAS) {
+        const value: unknown = block[field.name];
+        for (const it of Array.isArray(value) ? (value as unknown[]) : [value]) if (isContentBlock(it)) blocks.push(it);
+      }
+    }
+  }
 }
 
 /**

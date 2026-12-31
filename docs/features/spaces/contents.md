@@ -120,6 +120,8 @@ Full schema-driven editor for a single `ContentDocument`. Loaded via `documentRe
   values blocks the save, like an empty one. A list with something else left, and an optional field, do not. The blocks of a
   deleted or unlisted schema are not validated. A save that keeps stale values says so instead of the success toast:
   "Saved in draft. N values point to deleted content …" (`findStaleValues()`, every locale, listed blocks only).
+- **Translations of a field that is no longer translatable** are deleted by Save, in every block (`dropIdleTranslations()`), as the
+  schema editor said when **Translatable** went off.
 - **Deprecated fields** (`field.deprecated`) show a "Deprecated" badge at the name (`ll-deprecated-badge`) and the schema's
   message under it (`ll-deprecation-message`: amber with an icon and always in full, to tell it from the description; above
   the description where that is text too: blocks, assets, references). They are never required (`isFieldRequired()`), and are hidden while they store nothing in any locale (`hasStoredValue()`; a stale value counts, so it

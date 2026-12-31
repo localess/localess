@@ -15,7 +15,7 @@ import { LocalSettingsStore } from '@core/stores/local-settings.store';
 import { SpaceStore } from '@core/stores/space.store';
 import { serverReason } from '@core/utils/api-error';
 import { formValueKey } from '@core/utils/form-value';
-import { Schema, SchemaEnumValue, SchemaType, SchemaUpdate } from '@localess/shared';
+import { Schema, SchemaEnumValue, SchemaType, SchemaUpdate, withoutIdleDeprecation } from '@localess/shared';
 import { provideIcons } from '@ng-icons/core';
 import { lucideArrowLeft, lucideCircleX, lucideGripVertical, lucideSave, lucideTrash } from '@ng-icons/lucide';
 import { DeprecatedBadgeComponent } from '@shared/components/deprecated';
@@ -40,7 +40,7 @@ import { HlmTooltipImports } from '@spartan-ng/helm/tooltip';
 import { combineLatest, filter, Subscription } from 'rxjs';
 
 import { LossQuestionService } from '../loss-dialog';
-import { valueLeft, withoutIdleDeprecation } from '../shared/deprecation';
+import { valueLeft } from '../shared/deprecation';
 import { EditDeprecationComponent } from '../shared/edit-deprecation/edit-deprecation.component';
 import { EditValueComponent } from '../shared/edit-value/edit-value.component';
 import { SchemaValidator } from '../shared/schema.validator';

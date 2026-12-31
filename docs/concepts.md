@@ -117,7 +117,8 @@ shared by every locale, and nested blocks translate their own fields. Read it th
 ignores a leftover flag that schemas pushed through the API before the push started stripping it
 can still carry. A non-translatable field is read-only outside the default locale; reference and
 asset pickers keep their controls enabled to show the shared value but take `[locked]`, and
-`EditDocumentSchemaComponent` never writes a non-translatable field back from another locale.
+`EditDocumentSchemaComponent` never writes a non-translatable field back from another locale. The translations of a field
+that is no longer translatable are not served, and the document's next save deletes them (`dropIdleTranslations()`).
 
 **Only `_`-prefixed keys are internal.** A block's identity lives in `_id` and `_schema`, and those
 two are the only reserved field names, so `schema` is an ordinary field name. Blocks stored before

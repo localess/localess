@@ -1,8 +1,9 @@
 import { ANY_ROLE, type SchemaField } from '@localess/shared';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { newUuid } from '../src/infra/database/id.js';
 import { contents } from '../src/infra/database/schema.js';
+import { SchemaRepository } from '../src/modules/schemas/repositories/schema.repository.js';
 import { api, createTestApp, TestApp, userWithAccess } from './test-app.js';
 
 /** What the editor asks before it saves a schema: which documents the website loses content of (`POST …/losses`). */
@@ -102,6 +103,60 @@ describe('app API: what new fields of a schema take off the website', () => {
     // Undone, it is all back: the draft kept it.
     await admin.put(`${base}/${ids['page']}`, { fields: [title, body(['card', 'banner'])] });
     expect(await published()).toEqual({ title: 'Hello', body: ['banner', 'card'] });
+  });
+
+  it('names old translations that come back, refuses them unasked, and serves them once accepted', async () => {
+    const shared = { ...title, translatable: false } as SchemaField;
+    expect((await admin.put(`${base}/${ids['page']}`, { fields: [shared, body(['card', 'banner'])] })).statusCode).toBe(200);
+    await addDocument('home', { title: 'New price: 20', title_i18n_de: 'Alter Preis: 10' });
+    await admin.post(`/api/app/spaces/${spaceId}/locales`, { localeId: 'de' });
+    const fields = [title, body(['card', 'banner'])];
+
+    const found = await losses('page', fields);
+    expect(found).toEqual([{ reason: 'translations-restored', field: 'title', documents: home }]);
+    const refused = await admin.put(`${base}/${ids['page']}`, { fields });
+    expect(refused.json()).toMatchObject({
+      statusCode: 409,
+      message:
+        "The website would show something else, which nobody was asked about. Schema 'page': field 'title' is translatable again, and old translations replace what the website shows in 1 document: HOME (home)",
+    });
+    expect((await admin.put(`${base}/${ids['page']}`, { fields, acceptedLosses: found })).statusCode).toBe(200);
+  });
+
+  it('lets one of two changes at once through when only both together lose content', async () => {
+    const option = (source: string) => ({ name: 'color', kind: 'option', source }) as SchemaField;
+    const values = (...names: string[]) => names.map(value => ({ name: value, value }));
+    ids['other'] = (await admin.post(base, { name: 'other', type: 'enum' })).json().id;
+    for (const it of ['colors', 'other']) await admin.put(`${base}/${ids[it]}`, { values: values('red', 'green') });
+    expect((await admin.put(`${base}/${ids['page']}`, { fields: [option('colors')] })).statusCode).toBe(200);
+    await addDocument('home', { color: 'green' });
+    const { token } = (await admin.post(`/api/app/spaces/${spaceId}/tokens`, { name: 'CLI', type: 'management' })).json();
+
+    // Long enough for the other one to read the schemas as they are, if nothing holds it back.
+    const repository = t.app.get(SchemaRepository);
+    const findLosses = repository.findLosses.bind(repository);
+    const spy = vi.spyOn(repository, 'findLosses').mockImplementation(async (...args) => {
+      const found = await findLosses(...args);
+      await new Promise(resolve => setTimeout(resolve, 300));
+      return found;
+    });
+    try {
+      // The page takes its colors from the other enum, while that one loses the chosen color.
+      const [saved, pushed] = await Promise.all([
+        admin.put(`${base}/${ids['page']}`, { fields: [option('other')] }),
+        t.request({
+          method: 'POST',
+          url: `/api/management/v1/spaces/${spaceId}/schemas`,
+          headers: { authorization: `Bearer ${token}` },
+          payload: { schemas: [{ id: 'other', type: 'enum', values: values('red') }] },
+        }),
+      ]);
+      expect([saved.statusCode === 200, pushed.statusCode === 200].sort()).toEqual([false, true]);
+      const refused = saved.statusCode === 200 ? pushed : saved;
+      expect(refused.body).toContain('1 document: HOME (home)');
+    } finally {
+      spy.mockRestore();
+    }
   });
 
   it('refuses a save whose losses were not accepted: none, or fewer than there are by now', async () => {

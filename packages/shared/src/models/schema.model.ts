@@ -59,6 +59,18 @@ export interface Deprecatable {
 }
 
 /**
+ * A schema, a field or an enum's value as it is stored: nothing about deprecation when it is not deprecated, its message
+ * included.
+ */
+export function withoutIdleDeprecation<T extends Deprecatable>(it: T): T {
+  if (it.deprecated) return it;
+  const kept = { ...it };
+  delete kept.deprecated;
+  delete kept.deprecatedDescription;
+  return kept;
+}
+
+/**
  * `deprecated`, by type: no new documents of a ROOT, no new blocks of a NODE, and an ENUM is not offered to a field that
  * does not use it yet.
  */
@@ -361,13 +373,15 @@ export interface SchemaPushLosses {
  * What a change of the schemas does to a field's content that the website gets today (`possibleLosses`, `lossesIn`):
  * - `field-removed`: the field is gone, deleted or renamed (a new name starts empty).
  * - `kind-changed`: its new kind can not take the value, so it is no longer served (rich text to a link, text to an option).
- * - `kind-mismatch`: the only one that takes nothing away: the old value is still served, but as the new kind does not
- *   have it (a text where a number is expected).
+ * - `kind-mismatch`: takes nothing away: the old value is still served, but as the new kind does not have it (a text where
+ *   a number is expected).
  * - `untranslated`: it is no longer translatable, and another locale has a value of its own.
+ * - `translations-restored`: takes nothing away either: it is translatable again, and the document still has a translation
+ *   from before, which replaces what the website shows in that locale now.
  * - `source-changed`: it takes its options from another enum, which does not have the chosen one.
  */
 export interface SchemaFieldChangeLoss {
-  reason: 'field-removed' | 'kind-changed' | 'kind-mismatch' | 'untranslated' | 'source-changed';
+  reason: 'field-removed' | 'kind-changed' | 'kind-mismatch' | 'untranslated' | 'translations-restored' | 'source-changed';
   /** The field's name, as stored. */
   field: string;
 }

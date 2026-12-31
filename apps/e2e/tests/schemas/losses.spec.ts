@@ -1,10 +1,12 @@
+import { ContentsPage } from '../pages/contents.page';
 import { cancel } from '../pages/dialogs';
 import { expectToast } from '../pages/notifications';
 import { SchemasPage } from '../pages/schemas.page';
 import type { AppApi } from '../support/app-api';
-import { Cdn, contentById } from '../support/contents';
+import { Cdn, contentById, pageSchema } from '../support/contents';
 import { expect, test, type TestSpace, uniqueId } from '../support/fixtures';
 import { createEnum, schemaNamed } from '../support/schemas';
+import { withThreeLocales } from '../support/translations';
 
 /** A page schema with a title, a teaser and a body of cards and banners; Home holds all of it, About a card only. */
 async function pageWithBlocks(api: AppApi, space: TestSpace) {
@@ -181,5 +183,71 @@ test.describe('Schemas → a change that takes content off the website', () => {
     expect((await fields())?.find(it => it.name === 'teaser')).toMatchObject({ kind: 'number' });
     await api.publishContent(space.id, home.id);
     expect((await cdn.get({ id: home.id })).body?.data).toMatchObject({ teaser: 'New' });
+  });
+
+  test('translations: a document saved after Translatable goes off has none; one that was not asks before they come back', async ({
+    page,
+    api,
+    space,
+    request,
+  }) => {
+    await withThreeLocales(api, space);
+    const title = { name: 'title', kind: 'text', displayName: 'Title', translatable: true };
+    const schema = await pageSchema(api, space, [title]);
+    const documents = { home: { title: 'Price: 10', title_i18n_de: 'Preis: 10' }, about: { title: 'About', title_i18n_de: 'Über uns' } };
+    const add = async (name: string, slug: 'home' | 'about') => {
+      const document = await api.createDocument(space.id, { name, slug, schema: schema.name });
+      await api.saveDocumentData(space.id, document, documents[slug]);
+      await api.publishContent(space.id, document.id);
+      return document;
+    };
+    const [home, about] = [await add('Home', 'home'), await add('About', 'about')];
+    const cdn = new Cdn(request, api, space.id);
+    const german = async (id: string) => (await cdn.get({ id }, { locale: 'de' })).body?.data['title'];
+    const schemas = new SchemasPage(page);
+    const contents = new ContentsPage(page);
+
+    // Pre-check: both have a German title of their own.
+    expect([await german(home.id), await german(about.id)]).toEqual(['Preis: 10', 'Über uns']);
+    await schemas.gotoEditor(space.id, schema);
+    await expect(schemas.item('title')).toContainText('Translatable');
+
+    // Action: Translatable off. The question says how long the drafts keep the translations.
+    await schemas.editField('title', { translatable: false });
+    let question = await schemas.saveAsking();
+    await expect(question.getByRole('listitem').filter({ hasText: 'Translations of the field Title' })).toContainText('2 documents');
+    await expect(question).toContainText('only until the document is saved again: then they are deleted');
+    await question.getByRole('button', { name: 'Save Anyway' }).click();
+    await expectToast(page, 'Schema has been updated.');
+
+    // Home is edited and saved: its translation is gone for good. About is not.
+    await contents.gotoDocument(space.id, home.id);
+    await contents.field('Title').fill('Price: 20');
+    await contents.save();
+    expect((await contentById(api, space.id, home.id)).data).toMatchObject({ title: 'Price: 20' });
+    expect((await contentById(api, space.id, home.id)).data).not.toHaveProperty('title_i18n_de');
+    expect((await contentById(api, space.id, about.id)).data).toMatchObject(documents.about);
+
+    // Action: Translatable on again. Only About is asked about; Cancel stores nothing.
+    await schemas.gotoEditor(space.id, schema);
+    await schemas.editField('title', { translatable: true });
+    question = await schemas.saveAsking('Old translations will come back on your website');
+    await expect(question.getByRole('listitem').filter({ hasText: 'Old translations of the field Title' })).toContainText(
+      /1 document\s+About \(about\)/,
+    );
+    await cancel(question);
+    expect((await schemaNamed(api, space.id, schema.name))?.fields?.[0]).not.toMatchObject({ translatable: true });
+    await expect(schemas.saveButton).toBeEnabled();
+    question = await schemas.saveAsking('Old translations will come back on your website');
+    await question.getByRole('button', { name: 'Save Anyway' }).click();
+    await expectToast(page, 'Schema has been updated.');
+
+    // Post-check: after a reload, the App API, and the site in German.
+    await page.reload();
+    await expect(schemas.item('title')).toContainText('Translatable');
+    expect((await schemaNamed(api, space.id, schema.name))?.fields?.[0]).toMatchObject({ translatable: true });
+    for (const it of [home, about]) await api.publishContent(space.id, it.id);
+    await expect.poll(() => german(home.id)).toBe('Price: 20');
+    await expect.poll(() => german(about.id)).toBe('Über uns');
   });
 });

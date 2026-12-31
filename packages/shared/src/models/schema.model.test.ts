@@ -13,6 +13,7 @@ import {
   SchemaType,
   schemaTypeName,
   schemaTypeNameClash,
+  withoutIdleDeprecation,
 } from './schema.model.js';
 
 describe('schemaFieldRangeProblems', () => {
@@ -121,5 +122,15 @@ describe('assetFieldFileType', () => {
 
   it('is ANY when unset', () => {
     expect(assetFieldFileType({ name: 'image', kind: SchemaFieldKind.ASSET })).toBe(AssetFileType.ANY);
+  });
+});
+
+describe('withoutIdleDeprecation', () => {
+  it('drops both keys once it is off, and leaves the given one as it was', () => {
+    const off = { name: 'a', deprecated: false, deprecatedDescription: 'Use b' };
+    expect(withoutIdleDeprecation(off)).toEqual({ name: 'a' });
+    expect(off.deprecatedDescription).toBe('Use b');
+    const on = { name: 'a', deprecated: true, deprecatedDescription: 'Use b' };
+    expect(withoutIdleDeprecation(on)).toEqual(on);
   });
 });

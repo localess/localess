@@ -985,6 +985,69 @@
     ]
   },
   {
+    "name": "a field that is translatable again, with translations left from before",
+    "before": [
+      {
+        "id": "page",
+        "type": "root",
+        "fields": [
+          {
+            "name": "title",
+            "kind": "text"
+          }
+        ]
+      }
+    ],
+    "change": [
+      {
+        "id": "page",
+        "type": "root",
+        "fields": [
+          {
+            "name": "title",
+            "kind": "text",
+            "translatable": true
+          }
+        ]
+      }
+    ],
+    "documents": [
+      {
+        "slug": "home",
+        "schema": "page",
+        "data": {
+          "title": "New price: 20",
+          "title_i18n_de": "Alter Preis: 10"
+        }
+      },
+      {
+        "slug": "same",
+        "schema": "page",
+        "data": {
+          "title": "Shop",
+          "title_i18n_de": "Shop"
+        }
+      },
+      {
+        "slug": "english",
+        "schema": "page",
+        "data": {
+          "title": "About"
+        }
+      }
+    ],
+    "losses": [
+      {
+        "schema": "page",
+        "loss": {
+          "reason": "translations-restored",
+          "field": "title"
+        },
+        "documents": ["home"]
+      }
+    ]
+  },
+  {
     "name": "an option that takes its values from another enum",
     "before": [
       {

@@ -283,7 +283,7 @@ by name; `[]` when nothing is lost.
 {
   id: string; // the schema's name
   losses: ((
-    | { reason: 'field-removed' | 'kind-changed' | 'kind-mismatch' | 'untranslated' | 'source-changed'; field: string }
+    | { reason: 'field-removed' | 'kind-changed' | 'kind-mismatch' | 'untranslated' | 'translations-restored' | 'source-changed'; field: string }
     | { reason: 'schema-unlisted'; field: string; schema: string } // the node no longer allowed
     | { reason: 'value-removed'; value: string } // `id` is the enum
   ) & {
@@ -312,13 +312,17 @@ ignored). When documents lose anything else by the push, it is refused and nothi
 }
 ```
 
+Two reasons take nothing away, `kind-mismatch` (the old value is served as it is, though its field expects another kind) and
+`translations-restored` (an old translation replaces what is shown now); a push with only those has its own `message`.
+
 **Since 5.4.0**: earlier, a push was written whatever it took off the site. A CLI before 5.4.0 can't accept.
 
 ### What is deprecated (`GET …/schemas/deprecated`)
 
 A schema, a field and an enum's value can have `deprecated: true` and a `deprecatedDescription` (up to 250 characters), in `GET
 …/schemas` and in a push alike: [what it means](roadmap/schema-usage-in-blocks.md#part-4-deprecated-schemas-enums-and-enum-values-done).
-This answers what still uses them, of every schema that is deprecated or has a deprecated field or value, in byte order of the
+A push
+stores the description only of what is `deprecated`. This answers what still uses them, of every schema that is deprecated or has a deprecated field or value, in byte order of the
 name; `[]` without one, `404` for an unknown space.
 
 ```typescript

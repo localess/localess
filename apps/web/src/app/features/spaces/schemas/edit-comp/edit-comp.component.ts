@@ -23,6 +23,7 @@ import {
   SchemaFieldKind,
   SchemaType,
   SchemaUpdate,
+  withoutIdleDeprecation,
 } from '@localess/shared';
 import { provideIcons } from '@ng-icons/core';
 import {
@@ -76,7 +77,7 @@ import { NgScrollbarModule } from 'ngx-scrollbar';
 import { combineLatest, filter, Subscription } from 'rxjs';
 
 import { fieldsOf, LossQuestionService } from '../loss-dialog';
-import { valueLeft, withoutIdleDeprecation } from '../shared/deprecation';
+import { valueLeft } from '../shared/deprecation';
 import { EditDeprecationComponent } from '../shared/edit-deprecation/edit-deprecation.component';
 import { EditFieldComponent } from '../shared/edit-field/edit-field.component';
 import { SchemaValidator } from '../shared/schema.validator';

@@ -27,8 +27,8 @@ describe('LossDialogComponent', () => {
   it('lists each loss with its documents, and how many more', () => {
     const { text } = setup({
       items: [
-        { label: 'Banner, in the field Body', documents: { count: 7, first } },
-        { label: 'Deleted or renamed field Teaser', documents: { count: 1, first: [{ name: 'Home', fullSlug: 'home' }] } },
+        { label: 'Banner, in the field Body', documents: { count: 7, first }, effect: 'goes' },
+        { label: 'Deleted or renamed field Teaser', documents: { count: 1, first: [{ name: 'Home', fullSlug: 'home' }] }, effect: 'goes' },
       ],
     });
 
@@ -39,7 +39,7 @@ describe('LossDialogComponent', () => {
   });
 
   it('says so when the documents could not be counted', () => {
-    const { text } = setup({ items: [{ label: 'Deleted or renamed field Teaser' }] });
+    const { text } = setup({ items: [{ label: 'Deleted or renamed field Teaser', effect: 'goes' }] });
 
     expect(text).toContain('Content may disappear from your website');
     expect(text).toContain('could not be counted');
@@ -50,9 +50,9 @@ describe('LossDialogComponent', () => {
     const stays = {
       label: 'Field Size, changed to Number',
       documents: { count: 1, first: [{ name: 'Home', fullSlug: 'home' }] },
-      stays: true,
+      effect: 'stays' as const,
     };
-    const both = setup({ items: [stays, { label: 'Deleted or renamed field Teaser', documents: { count: 7, first } }] });
+    const both = setup({ items: [stays, { label: 'Deleted or renamed field Teaser', documents: { count: 7, first }, effect: 'goes' }] });
 
     expect(both.text).toContain('Content will disappear from your website');
     expect(both.text).toMatch(
@@ -68,8 +68,39 @@ describe('LossDialogComponent', () => {
     expect(text).not.toContain('it is back');
   });
 
+  it('says that translations of a field that has none any more go with the next save', () => {
+    const translations = { label: 'Translations of the field Title', effect: 'goes' as const, untilSaved: true };
+    const { text } = setup({ items: [translations] });
+    expect(text).toContain('Content may disappear from your website');
+    expect(text).toContain('only until the document is saved again: then they are deleted');
+    expect(text).not.toContain('it is back');
+
+    TestBed.resetTestingModule();
+    const both = setup({ items: [translations, { label: 'Deleted or renamed field Teaser', effect: 'goes' }] });
+    expect(both.text).toContain('then they are deleted');
+    expect(both.text).toContain('it is back');
+  });
+
+  it('says that old translations come back, and how to keep what is shown', () => {
+    const documents = { count: 1, first: [{ name: 'Home', fullSlug: 'home' }] };
+    const old = { label: 'Old translations of the field Title', documents, effect: 'returns' as const };
+    const { text } = setup({ items: [old] });
+    expect(text).toContain('Old translations will come back on your website');
+    expect(text).toContain('instead of what it shows now');
+    expect(text).toMatch(/Old translations of the field Title ?1 document ?Home \(home\)/);
+    expect(text).toContain('save each of these documents once');
+    expect(text).not.toContain('disappear');
+
+    TestBed.resetTestingModule();
+    const both = setup({ items: [old, { label: 'Deleted or renamed field Teaser', documents, effect: 'goes' }] });
+    expect(both.text).toContain('Content will disappear from your website');
+    expect(both.text).toMatch(
+      /Teaser.*Old translations come back, instead of what your website shows now:.*Old translations of the field Title/,
+    );
+  });
+
   it('points at deprecating when asked to', () => {
-    const items = [{ label: 'x' }];
+    const items = [{ label: 'x', effect: 'goes' as const }];
     expect(setup({ items }).text).not.toContain('deprecated');
     TestBed.resetTestingModule();
     expect(setup({ items, offerDeprecation: 'field' }).text).toContain('mark the field as deprecated instead of deleting it');
@@ -78,7 +109,7 @@ describe('LossDialogComponent', () => {
   });
 
   it('answers true only on Save Anyway', () => {
-    const { element, close } = setup({ items: [{ label: 'x' }] });
+    const { element, close } = setup({ items: [{ label: 'x', effect: 'goes' }] });
     const buttons = [...element.querySelectorAll('button')];
 
     expect(buttons.map(it => it.textContent?.trim())).toEqual(['Cancel', 'Save Anyway']);
@@ -102,6 +133,9 @@ describe('describeLoss', () => {
     );
     expect(describeLoss({ reason: 'field-removed', field: 'body' }, page(body), page(), schemas)).toBe('Deleted or renamed field Body');
     expect(describeLoss({ reason: 'untranslated', field: 'body' }, page(body), page(), schemas)).toBe('Translations of the field Body');
+    expect(describeLoss({ reason: 'translations-restored', field: 'body' }, page(body), page(body), schemas)).toBe(
+      'Old translations of the field Body',
+    );
   });
 
   it('names the new kind, or the new enum, of a field that changed it', () => {

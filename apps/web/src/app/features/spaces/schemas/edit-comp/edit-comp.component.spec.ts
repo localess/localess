@@ -497,8 +497,8 @@ describe('EditCompComponent', () => {
 
       expect(open.mock.calls[0][1].context).toEqual({
         items: [
-          { label: 'Deleted or renamed field Title', documents, stays: false },
-          { label: 'Banner, in the field Body', documents, stays: false },
+          { label: 'Deleted or renamed field Title', documents, effect: 'goes', untilSaved: false },
+          { label: 'Banner, in the field Body', documents, effect: 'goes', untilSaved: false },
         ],
         offerDeprecation: 'field',
       });
@@ -563,8 +563,8 @@ describe('EditCompComponent', () => {
       component.save();
 
       expect(open.mock.calls[0][1].context.items).toEqual([
-        { label: 'Deleted or renamed field Title', documents: undefined, stays: false },
-        { label: 'Banner, in the field Body', documents: undefined, stays: false },
+        { label: 'Deleted or renamed field Title', documents: undefined, effect: 'goes', untilSaved: false },
+        { label: 'Banner, in the field Body', documents: undefined, effect: 'goes', untilSaved: false },
       ]);
       answer.next(true);
       expect(update).toHaveBeenCalledTimes(1);

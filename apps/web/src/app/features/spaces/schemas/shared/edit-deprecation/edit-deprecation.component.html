@@ -6,7 +6,7 @@
     </div>
     <hlm-switch [inputId]="idPrefix() + 'deprecated'" formControlName="deprecated" />
   </div>
-  @if (form().value.deprecated) {
+  @if (deprecated()) {
     <div hlmField>
       <label hlmFieldLabel [for]="idPrefix() + 'deprecatedDescription'">{{ messageLabel() }}</label>
       <textarea
@@ -18,7 +18,7 @@
       @if (form().get('deprecatedDescription')?.errors; as errors) {
         <hlm-field-error>{{ fe.errors(errors) }}</hlm-field-error>
       } @else {
-        <p hlmFieldDescription class="content-end">{{ 250 - (form().value.deprecatedDescription?.length ?? 0) }} characters left</p>
+        <p hlmFieldDescription class="content-end">{{ charactersLeft() }} characters left</p>
       }
     </div>
   }

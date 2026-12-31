@@ -4,6 +4,7 @@ import {
   ContentData,
   ContentReference,
   extractContent,
+  Schema,
   SchemaComponent,
   SchemaField,
   SchemaFieldKind,
@@ -11,7 +12,7 @@ import {
 } from '@localess/shared';
 import { describe, expect, it } from 'vitest';
 
-import { collectTranslatableFields, extractSchemaContent, hasStoredValue, richTextLength } from './content.utils';
+import { collectTranslatableFields, dropIdleTranslations, extractSchemaContent, hasStoredValue, richTextLength } from './content.utils';
 
 function field(partial: Partial<SchemaField> & Pick<SchemaField, 'name' | 'kind'>): SchemaField {
   return partial as SchemaField;
@@ -43,6 +44,45 @@ describe('content utils', () => {
 
     it('leaves a field whose name only starts the same alone', () => {
       expect(stores(SchemaFieldKind.TEXT, { older: 'x' })).toBe(false);
+    });
+  });
+
+  describe('dropIdleTranslations', () => {
+    const text = (name: string, translatable: boolean) => field({ name, kind: SchemaFieldKind.TEXT, translatable });
+    const blocks = field({ name: 'body', kind: SchemaFieldKind.SCHEMAS, schemas: ['card'] });
+    const one = field({ name: 'hero', kind: SchemaFieldKind.SCHEMA, schemas: ['card'] });
+    const card = { ...rootSchema([text('heading', false)], 'card'), type: SchemaType.NODE } as Schema;
+    const schemas = new Map<string, Schema>([
+      ['root-1', rootSchema([text('title', false), text('titleLong', true), blocks, one])],
+      ['card', card],
+    ]);
+    const dropped = (data: Record<string, unknown>) => {
+      const content = { _id: '1', _schema: 'root-1', ...data } as ContentData;
+      dropIdleTranslations(content, schemas);
+      return content;
+    };
+
+    it('deletes every translation of a field that is not translatable, and nothing else', () => {
+      expect(dropped({ title: 'A', title_i18n_de: 'B', title_i18n_fr: 'C', titleLong: 'D', titleLong_i18n_de: 'E' })).toEqual({
+        _id: '1',
+        _schema: 'root-1',
+        title: 'A',
+        titleLong: 'D',
+        titleLong_i18n_de: 'E',
+      });
+    });
+
+    it('goes into the blocks, in a list or alone, and leaves what no schema or field describes', () => {
+      const block = { _id: 'c', _schema: 'card', heading: 'A', heading_i18n_de: 'B' };
+      const gone = { _id: 'g', _schema: 'gone', heading_i18n_de: 'B' };
+      const clean = { _id: 'c', _schema: 'card', heading: 'A' };
+      expect(dropped({ body: [{ ...block }, gone], hero: { ...block }, old_i18n_de: 'F' })).toEqual({
+        _id: '1',
+        _schema: 'root-1',
+        body: [clean, gone],
+        hero: clean,
+        old_i18n_de: 'F',
+      });
     });
   });
 

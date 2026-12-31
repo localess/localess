@@ -12,7 +12,7 @@ import {
   SchemaFieldKind,
   SchemaType,
 } from './models/schema.model.js';
-import { lossesIn, possibleLosses, schemaLossKey, type SchemaLossOf, schemasLosing } from './schema-loss.js';
+import { lossesIn, possibleLosses, schemaLossEffect, schemaLossKey, type SchemaLossOf, schemasLosing } from './schema-loss.js';
 
 /** One change of the schemas, checked here, on the real server (apps/server) and by the CLI's tests alike. */
 interface Scenario {
@@ -64,8 +64,8 @@ describe('schema loss scenarios', () => {
         entry.documents.push(slug);
         found.set(schemaLossKey(it), entry);
       }
-      // Whatever goes is said, and only what goes: a value of another kind is still there.
-      expect(websiteMisses(content, before, after), slug).toBe(lost.some(it => it.loss.reason !== 'kind-mismatch'));
+      // Whatever goes or is replaced is said, and only that: a value of another kind is still there.
+      expect(websiteMisses(content, before, after), slug).toBe(lost.some(it => schemaLossEffect(it.loss) !== 'stays'));
       if (lost.length) expect(schemasLosing(before, after)).not.toEqual([]);
     }
     const sorted = [...found.values()].map(it => ({ ...it, documents: it.documents.sort() }));
@@ -140,11 +140,15 @@ describe('every kind of field changed into every other', () => {
             const label = JSON.stringify({ from, to, translated, stays, source, data, losses });
             // One block and a text both show `{…}`: a field that leaves the blocks is a loss whatever is served.
             const leavesBlocks = from !== to && (from === SchemaFieldKind.SCHEMA || from === SchemaFieldKind.SCHEMAS);
-            const said = losses.some(it => it !== 'kind-mismatch');
+            const said = losses.some(it => schemaLossEffect({ reason: it }) === 'goes');
             // Translatable from now on: a translation left from an earlier time is back, over the shared value. Nothing goes.
-            const locales = !translated && stays ? ['en'] : LOCALES;
-            if (websiteMisses(content, before, after, locales)) expect(said, label).toBe(true);
+            const restored = !translated && stays;
+            if (websiteMisses(content, before, after, restored ? ['en'] : LOCALES)) expect(said, label).toBe(true);
             else if (!leavesBlocks) expect(said, label).toBe(false);
+            // It is said exactly when the website shows something else than it would without that translation.
+            const german = (it: Record<string, unknown>) => extractContent({ _id: 'p', _schema: 'page', ...it }, after, 'de');
+            const changes = restored && JSON.stringify(german(data)) !== JSON.stringify(german({ ...data, x_i18n_de: undefined }));
+            expect(losses.includes('translations-restored'), label).toBe(changes);
             if (losses.length) expect(schemasLosing(before, after), label).toEqual(['page']);
           }
         }
@@ -221,6 +225,34 @@ describe('possibleLosses', () => {
     expect(lossesIn({ _id: 'p', _schema: 'page', color: 'green' }, byName(color), byName(color, colors('red')), LOCALES)).toEqual([
       { schema: 'colors', loss: { reason: 'value-removed', value: 'green' } },
     ]);
+  });
+});
+
+describe('translations that come back', () => {
+  const page = (translatable: boolean) =>
+    byName({ id: 'page', type: SchemaType.ROOT, fields: [{ name: 'title', kind: SchemaFieldKind.TEXT, translatable }] });
+  const restored = (data: Record<string, unknown>) =>
+    lossesIn({ _id: 'p', _schema: 'page', ...data }, page(false), page(true), LOCALES).map(it => it.loss.reason);
+
+  it('are said when they change what the website shows, an empty one that hides the text too', () => {
+    expect(restored({ title: 'New', title_i18n_de: 'Alt' })).toEqual(['translations-restored']);
+    expect(restored({ title_i18n_de: 'Alt' })).toEqual(['translations-restored']);
+    expect(restored({ title: 'New', title_i18n_de: '' })).toEqual(['translations-restored']);
+  });
+
+  it('are not when nothing changes: the same text, none, or one of a locale the space no longer has', () => {
+    expect(restored({ title: 'Same', title_i18n_de: 'Same' })).toEqual([]);
+    expect(restored({ title: 'New' })).toEqual([]);
+    expect(restored({ title: '', title_i18n_de: '' })).toEqual([]);
+    expect(restored({ title: 'New', title_i18n_fr: 'Vieux' })).toEqual([]);
+  });
+
+  it('are possible for a field that becomes translatable, not for one that stays or is new', () => {
+    expect(possibleLosses(page(false), page(true))).toEqual([
+      { schema: 'page', loss: { reason: 'translations-restored', field: 'title' } },
+    ]);
+    expect(possibleLosses(page(true), page(true))).toEqual([]);
+    expect(possibleLosses(byName({ id: 'page', type: SchemaType.ROOT, fields: [] }), page(true))).toEqual([]);
   });
 });
 

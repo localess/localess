@@ -58,6 +58,8 @@ values be marked **Deprecated** while content is moved. Migration `0004` applies
   unless that is accepted, and an older CLI can't accept it: it stops and says why. Any other push of an older CLI
   works as before. In a pipeline, `schema push --accept-data-loss` of the new CLI accepts such a change; without it the push stops.
 - **A schema whose blocks are in documents** can no longer be renamed or deleted; the dialog lists the documents.
+- **The translations of a field that is no longer Translatable are deleted** by the next save of each document. They used to stay in the
+  document, unseen. For documents not saved since, turning Translatable on again asks first when old translations would come back.
 - **Rolling back to 5.3.0** drops nothing by itself, but the older editor saves schemas, fields and values without their
   `deprecated`.
 

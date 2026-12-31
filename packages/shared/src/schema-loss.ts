@@ -27,6 +27,17 @@ export interface SchemaLossOf {
   loss: SchemaChangeLoss;
 }
 
+/**
+ * What a loss does to the website: the content goes, an old value `stays` where another kind is expected, or an old
+ * translation `returns` over what is shown now.
+ */
+export type SchemaLossEffect = 'goes' | 'stays' | 'returns';
+
+export function schemaLossEffect({ reason }: Pick<SchemaChangeLoss, 'reason'>): SchemaLossEffect {
+  if (reason === 'kind-mismatch') return 'stays';
+  return reason === 'translations-restored' ? 'returns' : 'goes';
+}
+
 type Schemas = Map<string, Schema>;
 
 /** Kinds that hold plain text, or what reads as it: any of them becomes any of `TEXT_KINDS` without harm. */
@@ -111,6 +122,7 @@ function possibleFieldLosses(fields: SchemaField[], next: SchemaField[], before:
         losses.push({ reason: 'source-changed', field: field.name });
     }
     if (isFieldTranslatable(field) && !isFieldTranslatable(to)) losses.push({ reason: 'untranslated', field: field.name });
+    if (!isFieldTranslatable(field) && isFieldTranslatable(to)) losses.push({ reason: 'translations-restored', field: field.name });
     return losses;
   });
 }
@@ -135,7 +147,7 @@ function servedBlocks(holder: ContentData, field: SchemaField, schemas: Schemas)
   return values.filter(it => isListedBlock(field, it, schemas));
 }
 
-/** What `holder` loses of a value `field` once it is `to`. A value of a locale the space no longer has is not served. */
+/** What `holder` loses of a value `field` once it is `to`, or gets back of an old translation. A value of a locale the space no longer has is not served. */
 function valueLosses(
   holder: ContentData,
   field: SchemaField,
@@ -146,7 +158,7 @@ function valueLosses(
 ): SchemaLossOf[] {
   const own = (loss: SchemaChangeLoss): SchemaLossOf => ({ schema: contentSchemaId(holder), loss });
   const keys = [field.name, ...(isFieldTranslatable(field) ? locales.map(it => `${field.name}_i18n_${it}`) : [])];
-  return keys.flatMap((key): SchemaLossOf[] => {
+  const lost = keys.flatMap((key): SchemaLossOf[] => {
     const value = servedValue(field, holder[key], before);
     if (!hasValue(field, value)) return [];
     if (!to) return [own({ reason: 'field-removed', field: field.name })];
@@ -171,6 +183,18 @@ function valueLosses(
     }
     return losses;
   });
+  if (to && !isFieldTranslatable(field) && isFieldTranslatable(to) && locales.some(it => isTranslationRestored(holder, to, after, it)))
+    lost.push(own({ reason: 'translations-restored', field: field.name }));
+  return lost;
+}
+
+/** Whether `holder` has a translation left of `field`, translatable from now on, that is served in place of the shared value. */
+function isTranslationRestored(holder: ContentData, field: SchemaField, schemas: Schemas, locale: string): boolean {
+  const translation = servedValue(field, holder[`${field.name}_i18n_${locale}`], schemas);
+  if (translation === undefined) return false;
+  const shared = servedValue(field, holder[field.name], schemas);
+  // An empty one counts where it hides a value.
+  return (hasValue(field, translation) || hasValue(field, shared)) && JSON.stringify(translation) !== JSON.stringify(shared);
 }
 
 /** What `holder` loses of its blocks in `field` once it is `to`: the blocks themselves, not what is in them. */

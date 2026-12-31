@@ -1,7 +1,7 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
 import { SchemaService } from '@core/services/schema.service';
-import { possibleLosses, Schema, SchemaChangeLoss, SchemaLoss, SchemaLossCheck, SchemaType } from '@localess/shared';
+import { possibleLosses, Schema, SchemaChangeLoss, SchemaLoss, SchemaLossCheck, schemaLossEffect, SchemaType } from '@localess/shared';
 import { DIALOG_WIDTH_LG } from '@shared/components/dialog/dialog-width';
 import { HlmDialogService } from '@spartan-ng/helm/dialog';
 import { catchError, map, Observable, of, switchMap, take } from 'rxjs';
@@ -35,7 +35,8 @@ export class LossQuestionService {
         const items = losses.map(it => ({
           label: describeLoss(it, stored, after, schemas),
           documents: it.documents,
-          stays: it.reason === 'kind-mismatch',
+          effect: schemaLossEffect(it),
+          untilSaved: it.reason === 'untranslated',
         }));
         const offerDeprecation = this.neverDeprecated(stored, losses);
         return this.dialog

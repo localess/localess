@@ -27,10 +27,10 @@ import { isUniqueViolation, type Transaction, transaction } from '../../../infra
 import { EventService } from '../../../infra/events/event.service.js';
 import type { SchemaEntity, SchemaInsertEntity } from '../../../shared/entities/schema.entity.js';
 import { folderPaths, withPaths } from '../../../shared/queries/content-tree.query.js';
-import { applySchemaPushPlan, lockSchemaNames, lockSchemaReferences } from '../../../shared/queries/schema.query.js';
+import { applySchemaPushPlan, lockSchemaReferences, lockSchemas, schemaNames } from '../../../shared/queries/schema.query.js';
 import { schemasByName, toSchema } from '../../../shared/transformers/schema.transformer.js';
 import { fieldRefersTo, newNameErrors, type SchemaPushPlan, typeNameClashMessage } from '../../../shared/utils/schema.utils.js';
-import { inUseMessage, lossMessages, lostMessage } from '../utils/schema-conflicts.js';
+import { inUseMessage, lossMessages, lostMessage, unaskedMessage } from '../utils/schema-conflicts.js';
 
 export type SchemaColumns = Pick<
   SchemaInsertEntity,
@@ -81,8 +81,8 @@ function requireFreeTypeName(name: string, names: string[]): void {
  * The `schemas` rows of a space. Every app write runs in one transaction with a `schemas` change event per row it
  * changed (content snapshots stay: a draft is rebuilt when its document changes); the service has checked the space and
  * the schema. What a write must not break is checked again under the row's lock (409, the service's message): a
- * schema in use is neither renamed nor deleted, the schemas an update refers to must still be there. New names are
- * checked one write at a time (`lockSchemaNames`): one already taken in the space, or taking the type name of another
+ * schema in use is neither renamed nor deleted, the schemas an update refers to must still be there. All but a delete are
+ * written one at a time (`lockSchemas`), so each is checked against what the one before left. A new name already taken in the space, or taking the type name of another
  * schema (`schemaTypeNameClash`), is a `ConflictException`.
  */
 @Injectable()
@@ -213,7 +213,8 @@ export class SchemaRepository {
   async create(spaceId: string, values: NewSchema, tx?: Transaction): Promise<string> {
     const id = newUuid();
     await this.write(spaceId, tx, async t => {
-      requireFreeTypeName(values.name, await lockSchemaNames(t, spaceId));
+      await lockSchemas(t, spaceId);
+      requireFreeTypeName(values.name, await schemaNames(t, spaceId));
       await t.insert(schemas).values({ id, spaceId, ...values });
       return [{ id, op: 'created' }];
     });
@@ -221,7 +222,9 @@ export class SchemaRepository {
   }
 
   /**
-   * The schemas its fields refer to are locked until the commit, so they can not go meanwhile; one already gone since
+   * Waits for the other schema writes of the space (`lockSchemas`): two at once, each checked before the other is there,
+   * could take content away together that neither loses alone. The schemas its fields refer to are locked until the
+   * commit, so they can not go meanwhile; one already gone since
    * the service checked is a 409 (nothing written). So is a loss of content that was not accepted (`findLosses`): the
    * documents, or the stored schema, changed since the editor asked. A schema deleted meanwhile: nothing written, no
    * event.
@@ -234,6 +237,7 @@ export class SchemaRepository {
     tx?: Transaction,
   ): Promise<void> {
     return this.write(spaceId, tx, async t => {
+      await lockSchemas(t, spaceId);
       const current = await this.lock(t, spaceId, id);
       if (!current) return [];
       const lost = await lockSchemaReferences(t, spaceId, [{ name: current.name, fields: values.fields }]);
@@ -241,8 +245,7 @@ export class SchemaRepository {
       const changed = toSchema({ ...current, ...values });
       const accepted = [{ id: current.name, losses: rules.accepted }];
       const refused = unacceptedLosses(await this.findLosses(spaceId, [changed], rules.locales, t), accepted);
-      if (refused.length)
-        throw new ConflictException(`Documents would lose content nobody was asked about. ${lossMessages(refused).join('. ')}`);
+      if (refused.length) throw new ConflictException(`${unaskedMessage(refused)} ${lossMessages(refused).join('. ')}`);
       await t.update(schemas).set(values).where(this.byId(spaceId, id));
       return [{ id, op: 'updated' }];
     });
@@ -256,7 +259,8 @@ export class SchemaRepository {
    */
   rename(spaceId: string, id: string, name: string, tx?: Transaction): Promise<void> {
     return this.write(spaceId, tx, async t => {
-      const names = await lockSchemaNames(t, spaceId);
+      await lockSchemas(t, spaceId);
+      const names = await schemaNames(t, spaceId);
       const current = await this.lockUnused(t, spaceId, id);
       if (!current) return [];
       requireFreeTypeName(
@@ -281,7 +285,7 @@ export class SchemaRepository {
   }
 
   /**
-   * Writes a push plan (CLI schema push) in one transaction, then publishes one `schemas` change event without an id
+   * Writes a push plan (CLI schema push) in one transaction, one schema write of the space at a time (as `update`), then publishes one `schemas` change event without an id
    * when it created or updated any (every open schema view refetches). Answers, writing nothing, why it no longer
    * holds: since it was planned a new name was taken, or a schema its fields refer to went (the others stay locked
    * until the commit); or, as `losses`, what it takes off the website that was not accepted.
@@ -294,7 +298,8 @@ export class SchemaRepository {
     tx?: Transaction,
   ): Promise<{ errors: string[]; losses: SchemaPushLosses[] }> {
     return transaction(this.db, tx, async t => {
-      const taken = plan.creates.length ? newNameErrors(plan, await lockSchemaNames(t, spaceId)) : [];
+      await lockSchemas(t, spaceId);
+      const taken = plan.creates.length ? newNameErrors(plan, await schemaNames(t, spaceId)) : [];
       if (taken.length) return { errors: taken, losses: [] };
       const written = [...plan.creates, ...plan.updates].map(it => ({ name: it.id, fields: 'fields' in it ? it.fields : undefined }));
       const lost = await lockSchemaReferences(t, spaceId, written);

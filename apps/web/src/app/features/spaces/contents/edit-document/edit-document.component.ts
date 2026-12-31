@@ -106,7 +106,7 @@ import {
   moveBlockUp,
   removeBlock,
 } from '../shared/block-actions';
-import { collectTranslatableFields } from '../shared/content.utils';
+import { collectTranslatableFields, dropIdleTranslations } from '../shared/content.utils';
 import { ContentHelperService } from '../shared/content-helper.service';
 import { DeletedSchemaBlockComponent } from '../shared/deleted-schema-block/deleted-schema-block.component';
 import { DocumentStatusComponent } from '../shared/document-status/document-status.component';
@@ -408,6 +408,7 @@ export class EditDocumentComponent implements OnInit, DirtyFormGuardComponent {
     }
 
     if (this.contentErrors.length === 0) {
+      dropIdleTranslations(this.documentData, this.schemaMapByName());
       this.contentService.updateData(this.spaceId(), this.contentId(), this.documentData).subscribe({
         next: () => {
           if (!this.warnAboutStaleValues()) this.notificationService.success('Content has been saved in draft.');

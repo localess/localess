@@ -9,6 +9,7 @@ import { Params } from '../../../infra/http/v1/v1-request.js';
 import { bodyIssues, sendV1Error } from '../../../infra/http/v1/v1-response.js';
 import { OpenApiService } from '../services/open-api.service.js';
 import { SchemaService } from '../services/schema.service.js';
+import { pushRefusedMessage } from '../utils/schema-conflicts.js';
 
 const NO_STORE = 'no-store';
 
@@ -101,8 +102,7 @@ export class SchemaManagementController {
       ? { errors: plan.errors, losses: [] }
       : await this.schemaService.applyPush(spaceId, plan, body.data.acceptedLosses ?? []);
     if (losses.length > 0) {
-      const message = 'The push takes content off the website: deprecate what goes instead, or accept it with @localess/cli 5.4.0 or later';
-      sendV1Error(reply, 400, 'failed-precondition', message, { details: { errors, losses } });
+      sendV1Error(reply, 400, 'failed-precondition', pushRefusedMessage(losses), { details: { errors, losses } });
       return;
     }
     if (errors.length > 0) {

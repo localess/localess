@@ -400,6 +400,23 @@ describe('EditDocumentComponent', () => {
       expect(component.isSaveLoading()).toBe(false);
     });
 
+    it('leaves out the translations of a field that is no longer translatable', () => {
+      const title = { name: 'title', kind: SchemaFieldKind.TEXT, translatable: false };
+      const root = { id: 'root1', name: 'root1', type: SchemaType.ROOT, fields: [title] } as unknown as Schema;
+      const { component, updateDocumentData } = setup(
+        documentOf({ _id: 'd1', _schema: 'root1', title: 'New', title_i18n_de: 'Alt' } as never),
+        {
+          schemas: [root],
+        },
+      );
+      expect(component.isFormDirty).toBe(false);
+
+      component.save();
+
+      expect(updateDocumentData).toHaveBeenCalledWith('space-1', 'doc1', { _id: 'd1', _schema: 'root1', title: 'New' });
+      expect(component.isFormDirty).toBe(false);
+    });
+
     it('keeps a block whose schema was deleted, and says so after the save', () => {
       const { component, updateDocumentData, success, warning } = setup(
         documentOf({ _id: 'd1', _schema: 'root1', child: { _id: 'c1', _schema: 'child1' } }),

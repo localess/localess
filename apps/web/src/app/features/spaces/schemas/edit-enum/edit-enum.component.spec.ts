@@ -367,7 +367,9 @@ describe('EditEnumComponent', () => {
       const { findLosses, open, answer, update } = deleted();
 
       expect(findLosses).toHaveBeenCalledExactlyOnceWith('space-1', 'enum1', { values: [] });
-      expect(open.mock.calls[0][1].context.items).toEqual([{ label: 'Deleted or changed option Dark red (red)', documents, stays: false }]);
+      expect(open.mock.calls[0][1].context.items).toEqual([
+        { label: 'Deleted or changed option Dark red (red)', documents, effect: 'goes', untilSaved: false },
+      ]);
       expect(update).not.toHaveBeenCalled();
 
       answer.next(true);
@@ -393,7 +395,7 @@ describe('EditEnumComponent', () => {
       component.save();
 
       expect(open.mock.calls[0][1].context.items).toEqual([
-        { label: 'Deleted or changed option Dark red (red)', documents: undefined, stays: false },
+        { label: 'Deleted or changed option Dark red (red)', documents: undefined, effect: 'goes', untilSaved: false },
       ]);
     });
   });

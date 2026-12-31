@@ -53,19 +53,24 @@ cause:
 | `source-changed` | an option field takes its values from another enum | have chosen a value that one does not have |
 | `value-removed` | a value of an enum is deleted, or its stored `value` changed; a loss of the **enum** | have chosen it, in any schema |
 | `kind-mismatch` | the new kind takes the value, but expects another (text → number, asset → assets) | have a value. **Nothing goes**: the site gets the old value as it is. Said apart |
+| `translations-restored` | **Translatable** is turned on again | still have a translation from before, unlike what the site shows in that locale now. **Nothing goes**: the old text replaces it. Said apart |
 
 No loss, and no question: text, text area, Markdown, colour, date, date and time and option to text, text area or Markdown;
-Translatable turned on; anything added, reordered, relabelled or deprecated.
+Translatable turned on where no old translation is left; anything added, reordered, relabelled or deprecated.
 
 - Only what is **served today** counts (`isListedBlock`, `servedValue`, `isEmptyRichText`): an empty text, list or rich text, a
   link without a target, a value of a locale the space no longer has, or a block the field did not allow before is no loss.
 - Drafts are read, not published snapshots: a document never published counts too.
+- **The draft keeps what goes**, so undoing the change brings it back. Not so the translations of a field that is no longer
+  translatable: the document's next save in the editor deletes them (`dropIdleTranslations()`), which the question says. Only
+  a document nobody has saved since can bring old ones back.
 - A push counts as one change: an option field moved to a new enum while the old one is emptied loses nothing.
 - Only documents that name an affected schema are read, 100 at a time (`schemasLosing()`), and none when nothing can be lost.
 
 **Nothing else is saved.** The save and the push send back the losses that were accepted (`acceptedLosses`, the answer of
 `…/losses` as it is). The server counts again in the transaction that writes, and refuses when a document loses anything not
-in the list, saying what: `409` in the app, `400 FAILED_PRECONDITION` with `details.errors` and `details.losses` for a push. So a
+in the list, saying what (the schema writes of a space run one after another, `lockSchemas()`, so two at once can't take away
+together what neither takes alone): `409` in the app, `400 FAILED_PRECONDITION` with `details.errors` and `details.losses` for a push. So a
 document saved in between, a colleague's field, an older tab or an older CLI can't take content off the site unseen. More
 documents with a loss already accepted don't matter.
 

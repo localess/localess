@@ -584,6 +584,16 @@ describe('management API', () => {
       expect(refused.headers['cache-control']).toBe('no-store');
     });
 
+    it('stores no message of what is not deprecated, so what the app shows and the code stay the same', async () => {
+      const idle = { deprecated: false, deprecatedDescription: 'Use lead' };
+      const colors = (extra: object) => ({ id: 'color', type: 'enum', values: [{ name: 'Red', value: 'red', ...extra }] });
+      const pushed = { schemas: [{ ...page({ ...title, ...idle }, body), ...idle }, colors(idle)] };
+      await post(url, pushed, token);
+
+      expect(JSON.stringify(await stored())).not.toContain('eprecated');
+      expect((await post(url, pushed, token)).json().counts).toMatchObject({ created: 0, updated: 0 });
+    });
+
     it('exports a deprecated field as it was pushed', async () => {
       const deprecated = { ...title, deprecated: true, deprecatedDescription: 'Use lead' };
       await post(url, { schemas: [page(deprecated, body)] }, token);

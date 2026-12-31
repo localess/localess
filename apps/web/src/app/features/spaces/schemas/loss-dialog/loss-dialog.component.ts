@@ -16,9 +16,12 @@ import { LossDialogContext, LossDialogItem, LossDialogResult } from './loss-dial
 export class LossDialogComponent {
   private readonly dialogRef = inject<BrnDialogRef<LossDialogResult>>(BrnDialogRef);
   protected readonly context = injectBrnDialogContext<LossDialogContext>();
-  /** What goes, and what only no longer fits. */
-  protected readonly lost = this.context.items.filter(it => !it.stays);
-  protected readonly staying = this.context.items.filter(it => it.stays);
+  protected readonly lost = this.context.items.filter(it => it.effect === 'goes');
+  protected readonly returning = this.context.items.filter(it => it.effect === 'returns');
+  protected readonly staying = this.context.items.filter(it => it.effect === 'stays');
+  /** Whether undoing the change brings back what goes: all of it, or the translations only until a document is saved. */
+  protected readonly keepsContent = this.lost.some(it => !it.untilSaved);
+  protected readonly dropsTranslations = this.lost.some(it => it.untilSaved);
   /** The server could not say which documents. */
   protected readonly uncounted = this.context.items.some(it => !it.documents);
 
