@@ -184,7 +184,7 @@ for the whole run, about ten seconds after its last step (`WebhookDispatcher.dis
 | Dialog                           | Purpose                                                                                                                                                               |
 | -------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `AddDialogComponent`             | Create a new translation key (Key, value, labels, description, optional client-side auto-translate to other locales)                                                  |
-| `EditDialogComponent`            | Edit key metadata (labels, description)                                                                                                                               |
+| `EditDialogComponent`            | Edit key metadata (labels: 2–50 characters without spaces, up to 100; description: up to 250; as the server)                                                                                                                               |
 | `EditIdDialogComponent`          | Rename a translation key (`PUT …/:id/key`, addressed by the UUID `id`)                                                                                                 |
 | `ExportDialogComponent`          | Pick a locale and Flat or Nested → download it as JSON |
 | `ImportDialogComponent`          | Pick a flat or nested `.json` and its locale → review what changes → import |

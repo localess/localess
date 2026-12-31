@@ -287,21 +287,24 @@ The space's order and the default come from `SpaceStore.environments()`: every e
 (`SpaceEnvironmentService.findAllNames()`, `GET …/environments/names`, live), which the content Visual Editor also uses for its
 preview URLs (its environment picker and the selected environment are `IdNameUrl` too).
 
-The dialog's URL control uses `SpaceValidator.ENVIRONMENT_URL`, which also requires an absolute `http:`/`https:` URL on a different origin from the app
+The dialog's URL control uses `SpaceValidator.ENVIRONMENT_URL`: up to 2,048 characters (`PREVIEW_URL_MAX_LENGTH`, as the server). It also requires an absolute `http:`/`https:` URL on a different origin from the app
 (error key `previewUrl`). This only gives feedback in the form; the security check that matters runs again when the preview renders. See
 "Preview security" in [contents.md](contents.md).
 
-**URL patterns:** a URL without `{` keeps the original convention, `url + locale/ + fullSlug` with the locale left out for the default
-locale. A URL with placeholders is filled in instead by `resolvePreviewUrl()` (`core/utils/preview-url.ts`):
+**URL patterns:** a URL without `{` gets the locale and the full slug at its end (`url + locale/ + fullSlug`), the locale left out for
+the default locale. A URL with placeholders is filled in instead by `resolvePreviewUrl()` (`core/utils/preview-url.ts`):
 
-| Placeholder    | Value for `blog/hello` in German (default locale `en`)               |
-|----------------|-----------------------------------------------------------------------|
-| `{fullSlug}`   | `blog/hello`                                                          |
-| `{slug}`       | `hello`                                                               |
-| `{parentSlug}` | `blog`                                                                |
-| `{documentId}` | the document id                                                       |
-| `{locale}`     | `de`; the space's default locale (`en`) on the `default` sentinel       |
-| `{locale/}`    | `de/`; nothing for the default locale                                 |
+| Placeholder | Value for `blog/hello` in German | in the default locale, `en` |
+|-------------|----------------------------------|-----------------------------|
+| `{locale}`  | `de`                             | `en`                        |
+| `{slug}`    | `blog/hello`, the full slug      | `blog/hello`                |
+
+The dialog's **Insert** buttons put one where the cursor is (`insert()`). There are only these two on purpose: a site that leaves the
+default locale out of its paths uses a URL without placeholders. With `{slug}` alone (`https://site.com/{slug}`) every locale opens the
+same page, where the site shows its default locale (`previewUrlHasLocale()`, said in the example); a connected page then gets the text
+of the locale being edited, as on any edit. Before 5.4.0 there were more (`{fullSlug}`, `{parentSlug}`,
+`{documentId}`, `{locale/}`), and `{slug}` was the last part of the full slug; migration `0004` rewrote the URLs that open the same page.
+A URL that still has one opens nothing: the list and the preview name it.
 
 Values are URL-encoded per path segment. The validator rejects unknown placeholders (error key `previewUrlPlaceholder`) and checks the URL
 filled with `SAMPLE_PREVIEW_CONTEXT`, because `{locale}` may sit in the host. Each valid field shows what it opens for that sample

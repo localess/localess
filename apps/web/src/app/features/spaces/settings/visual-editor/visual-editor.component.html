@@ -13,16 +13,7 @@
 
 <div class="my-3">
   <p class="text-muted-foreground mb-3 text-sm">
-    The preview opens the URL followed by the locale (left out for the default locale) and the document's full slug:
-    <code>https://site.com/</code> opens <code>https://site.com/de/blog/hello</code>. To build it differently, use placeholders:
-    <code>{{ '{fullSlug}' }}</code
-    >, <code>{{ '{slug}' }}</code
-    >, <code>{{ '{parentSlug}' }}</code
-    >, <code>{{ '{documentId}' }}</code
-    >, <code>{{ '{locale}' }}</code> (the space's default locale on the `default` sentinel) and
-    <code>{{ '{locale/}' }}</code> (<code>de/</code>, or nothing for the default locale). For example
-    <code>{{ 'https://site.com/{locale/}blog/{slug}/' }}</code
-    >. The first environment is the default one; use Move Up and Move Down to change the order.
+    The first environment is the default one. Use Move Up and Move Down to change the order.
   </p>
   <ll-filter-toolbar class="mb-3" (filterChange)="onFilterChange($event)" />
   <div llTableContainer>
@@ -40,9 +31,14 @@
         <th llHeaderCell *llHeaderCellDef llTableSortHeader="url">URL</th>
         <td llCell *llCellDef="let element">
           <code class="break-all">{{ element.url }}</code>
-          <p class="text-muted-foreground text-xs">
-            Opens <code class="break-all">{{ exampleUrl(element.url) }}</code> for <i>blog/hello</i> in German
-          </p>
+          @if (unknownPlaceholders(element.url); as unknown) {
+            <p class="text-destructive text-xs">Opens nothing: unknown placeholder {{ unknown }}. Edit the URL.</p>
+          } @else {
+            <p class="text-muted-foreground text-xs">
+              Opens <code class="break-all">{{ exampleUrl(element.url) }}</code> for <i>blog/hello</i
+              >{{ hasLocale(element.url) ? ' in German' : ' in every locale: the site shows its default one' }}
+            </p>
+          }
         </td>
       </ng-container>
       <ng-container llColumnDef="actions">

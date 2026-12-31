@@ -72,6 +72,11 @@ File-system-like browser that shows a breadcrumb path and lists folders/document
   the search and the scope; Reset clears both
 - The Add and Edit dialogs check names and slugs against every item of the folder (`SpaceStore.contents()`); the
   server refuses a slug taken meanwhile (409, its message in the toast)
+- A name has 1–250 characters (`ITEM_NAME_MAX_LENGTH` in `@localess/shared`, assets too); a clone's is shortened to make room for its
+  suffix
+- A slug has 1–200 letters, digits, `-` and `_`, a letter or digit first and last: `2024`, `my-post`, `MyPost` (`CONTENT_SLUG_PATTERN` and
+  `CONTENT_SLUG_MAX_LENGTH` in `@localess/shared`, the dialogs' and the server's rule). One made from a name, or by *Normalize Slug*, is
+  in small letters and cut at 200; a clone's is shortened to make room for its suffix
 - The breadcrumbs from `SpaceStore.contentFolders()` (every folder of the space, live, from `GET …/contents/folders`), keyed by id
 - Narrow windows: the table's Schema (below `@md/table`) and Updated At (below `@lg/table`) columns step aside, the References picker's too; the document editor's title and toolbar wrap onto two lines, so Save and Publish stay on screen
 - `onRowSelect(item)` — opens a folder (`SpaceStore.changeContentFolder(id)`) or navigates to the document editor
@@ -174,6 +179,8 @@ the message handling itself.
    missing, and `scriptOriginMismatch()` shows a dismissible hint when `scriptOrigin` isn't the editor's own origin, meaning the page
    fetches content and assets from another Localess deployment. A ping that falls back to `'*'` (no resolvable editor origin) is sent
    bare, without `sdk`/`scriptOrigin`.
+   `connected` is emitted again when the locale changes and the page stays: an environment URL without the locale (`https://site.com/{slug}`)
+   is the same for every locale, so the page doesn't load again and would keep the text of the locale before.
 3. The connected page sends `{ type: 'unload' }` on `pagehide` (reload or navigation inside the iframe) → status goes back to `loading`, so
    the next page must ping again. The status can't be reset on the iframe's load event instead, because of the ordering in step 1. The
    browser delivers that message once the page is gone, with `event.source` `null` (Chromium), so `onWindowMessage()` takes an `unload`

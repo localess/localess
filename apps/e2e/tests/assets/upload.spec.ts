@@ -146,4 +146,24 @@ test.describe('Assets → upload', () => {
     await expect(assets.row('logo.png')).toHaveCount(2);
     expect((await allAssets(api, space.id)).filter(it => listedName(it) === 'logo.png')).toHaveLength(2);
   });
+
+  test('a file with a very long name is uploaded, its name cut to 250 characters', async ({ page, api, space }) => {
+    const assets = new AssetsPage(page);
+
+    // Pre-check
+    await assets.goto(space.id);
+    expect(await allAssets(api, space.id)).toEqual([]);
+
+    // Action
+    await assets.upload(pngFile(`${'n'.repeat(300)}.png`));
+
+    // Post-check: the list, after a reload, the API; the Edit dialog takes the name as it is.
+    const name = 'n'.repeat(250);
+    await expect(assets.row(`${name}.png`)).toBeVisible();
+    await page.reload();
+    await expect(assets.row(`${name}.png`)).toBeVisible();
+    expect(await allAssets(api, space.id)).toMatchObject([{ name, extension: '.png' }]);
+    await assets.editFile(`${name}.png`, { alt: 'A long one' });
+    expect(await allAssets(api, space.id)).toMatchObject([{ name, alt: 'A long one' }]);
+  });
 });

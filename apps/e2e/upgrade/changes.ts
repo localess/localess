@@ -37,6 +37,14 @@ export const EXPECTED: ExpectedChange[] = [
     why: 'a space someone has no role in is not found, instead of refused',
     matches: it => /^users\/none@/.test(it.path) && it.before === 403 && it.after === 404,
   },
+  {
+    release: '5.4.0',
+    why: 'the full slug of a preview URL is {slug}, no longer {fullSlug}',
+    matches: it =>
+      /\/environments\/.*url$/.test(it.path) &&
+      it.before === 'https://www.example.com/{fullSlug}?lang={locale}' &&
+      it.after === 'https://www.example.com/{slug}?lang={locale}',
+  },
 ];
 
 /** What differs, split into what `EXPECTED` has a reason for and what it has not. */

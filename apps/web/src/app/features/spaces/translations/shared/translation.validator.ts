@@ -1,5 +1,10 @@
 import { AbstractControl, AsyncValidatorFn, ValidationErrors, ValidatorFn, Validators } from '@angular/forms';
-import { TRANSLATION_KEY_MAX_LENGTH, TRANSLATION_KEY_PATTERN, TRANSLATION_VALUE_MAX_LENGTH } from '@localess/shared';
+import {
+  DESCRIPTION_MAX_LENGTH,
+  TRANSLATION_KEY_MAX_LENGTH,
+  TRANSLATION_KEY_PATTERN,
+  TRANSLATION_VALUE_MAX_LENGTH,
+} from '@localess/shared';
 import { CommonValidator } from '@shared/validators/common.validator';
 import { LabelValidator } from '@shared/validators/label.validator';
 import { Observable, of, timer } from 'rxjs';
@@ -35,9 +40,9 @@ export class TranslationValidator {
     Validators.minLength(1),
     Validators.maxLength(TRANSLATION_VALUE_MAX_LENGTH),
   ];
-  public static DESCRIPTION: ValidatorFn[] = [Validators.maxLength(250)];
-  /** The list of labels: at most as many as the server accepts. Each label is checked when it is added (labelError). */
-  public static LABELS: ValidatorFn[] = [Validators.maxLength(LabelValidator.MAX_LABELS)];
+  public static DESCRIPTION: ValidatorFn[] = [Validators.maxLength(DESCRIPTION_MAX_LENGTH)];
+  /** The list of labels; each is also checked when it is added (labelError). */
+  public static LABELS: ValidatorFn[] = LabelValidator.LIST;
 
   /** Why a label can not be added to `labels`, or undefined when it can. */
   static labelError(label: string, labels: readonly string[]): string | undefined {

@@ -114,7 +114,7 @@ describe('app API: tokens, webhooks', () => {
     });
 
     it('answers 404 for an id that is not a UUID, such as a token value', async () => {
-      const value = (await manager.post(base, { name: 'X', type: 'public' })).json().token;
+      const value = (await manager.post(base, { name: 'Public', type: 'public' })).json().token;
       expect((await manager.get(`${base}/${value}`)).statusCode).toBe(404);
       expect((await manager.post(`${base}/${value}/regenerate`)).statusCode).toBe(404);
       expect((await manager.get(`${base}/${newUuid()}`)).statusCode).toBe(404);
@@ -356,7 +356,7 @@ describe('app API: tokens, webhooks', () => {
 
     it('checks the space first, answers 404 for ids that are not UUIDs, and refuses unknown fields', async () => {
       const unknown = `/api/app/spaces/${S2}/webhooks`;
-      const body = { name: 'X', url: 'https://example.com/x', events: ['content.published'] };
+      const body = { name: 'Unknown', url: 'https://example.com/x', events: ['content.published'] };
       const responses = [
         await manager.get(unknown),
         await manager.post(unknown, body),

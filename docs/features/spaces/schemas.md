@@ -86,7 +86,7 @@ Supported field kinds:
 `text`, `textarea`, `richtext`, `markdown`, `number`, `color`, `date`, `datetime`, `boolean`, `option`, `options`, `schema` (embed node), `schemas` (array of nodes), `link`, `reference`, `references`, `asset`, `assets`
 
 Every field has a name (2 to 50 characters: a lower-case letter first, then letters, digits and `_`, a letter or digit
-last; never holding `_i18n_`), a display name (up to 50), a description (up to 250), `required`, `deprecated` and
+last; never holding `_i18n_`), a display name (up to 50, no spaces around it), a description (up to 250), `required`, `deprecated` and
 `deprecatedDescription` (up to 250). The rest depends on
 its kind (`packages/shared/src/models/schema.model.ts`):
 

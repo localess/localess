@@ -52,10 +52,12 @@ describe('LoginComponent', () => {
     expect(component.instanceLabel()).toEqual({ name: 'Test', color: 'destructive' });
   });
 
-  it('form is invalid when empty; valid once both fields have at least 2 characters', () => {
+  it('form is invalid when empty; valid with an email address and a password of any length', () => {
     const { component } = setup();
     expect(component.form.invalid).toBe(true);
-    component.form.setValue({ email: 'ab', password: 'cd' });
+    component.form.setValue({ email: 'ab', password: 'c' });
+    expect(component.form.controls.email.hasError('email')).toBe(true);
+    component.form.setValue({ email: 'ab@example.com', password: 'c' });
     expect(component.form.valid).toBe(true);
   });
 

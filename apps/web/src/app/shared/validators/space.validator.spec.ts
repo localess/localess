@@ -8,8 +8,14 @@ describe('SpaceValidator', () => {
       expect(new FormControl('', SpaceValidator.NAME).hasError('required')).toBe(true);
     });
 
-    it('is invalid when shorter than 3 characters', () => {
-      expect(new FormControl('ab', SpaceValidator.NAME).hasError('minlength')).toBe(true);
+    it('is invalid when shorter than 2 characters', () => {
+      expect(new FormControl('a', SpaceValidator.NAME).hasError('minlength')).toBe(true);
+      expect(new FormControl('QA', SpaceValidator.NAME).valid).toBe(true);
+    });
+
+    it('is invalid when longer than 50 characters', () => {
+      expect(new FormControl('n'.repeat(50), SpaceValidator.NAME).valid).toBe(true);
+      expect(new FormControl('n'.repeat(51), SpaceValidator.NAME).hasError('maxlength')).toBe(true);
     });
 
     it('is invalid with leading/trailing spaces', () => {
@@ -26,8 +32,14 @@ describe('SpaceValidator', () => {
       expect(new FormControl('', SpaceValidator.ENVIRONMENT_NAME).hasError('required')).toBe(true);
     });
 
-    it('is invalid when shorter than 3 characters', () => {
-      expect(new FormControl('ab', SpaceValidator.ENVIRONMENT_NAME).hasError('minlength')).toBe(true);
+    it('is invalid when shorter than 2 characters', () => {
+      expect(new FormControl('a', SpaceValidator.ENVIRONMENT_NAME).hasError('minlength')).toBe(true);
+      expect(new FormControl('QA', SpaceValidator.ENVIRONMENT_NAME).valid).toBe(true);
+    });
+
+    it('is invalid when longer than 50 characters', () => {
+      expect(new FormControl('n'.repeat(50), SpaceValidator.ENVIRONMENT_NAME).valid).toBe(true);
+      expect(new FormControl('n'.repeat(51), SpaceValidator.ENVIRONMENT_NAME).hasError('maxlength')).toBe(true);
     });
 
     it('is valid for a well-formed name', () => {
@@ -44,8 +56,10 @@ describe('SpaceValidator', () => {
       expect(new FormControl('http://a b.com', SpaceValidator.ENVIRONMENT_URL).hasError('noSpace')).toBe(true);
     });
 
-    it('is invalid when shorter than 3 characters', () => {
-      expect(new FormControl('ab', SpaceValidator.ENVIRONMENT_URL).hasError('minlength')).toBe(true);
+    it('takes up to 2048 characters, as the server', () => {
+      const url = (length: number) => 'https://example.com/{slug}?token='.padEnd(length, 't');
+      expect(new FormControl(url(2048), SpaceValidator.ENVIRONMENT_URL).valid).toBe(true);
+      expect(new FormControl(url(2049), SpaceValidator.ENVIRONMENT_URL).hasError('maxlength')).toBe(true);
     });
 
     it('is valid for a well-formed url', () => {
@@ -61,7 +75,7 @@ describe('SpaceValidator', () => {
       expect(new FormControl(url, SpaceValidator.ENVIRONMENT_URL).hasError('previewUrl')).toBe(true);
     });
 
-    it.each([['https://site.com/blog/{slug}'], ['https://{locale}.site.com/{fullSlug}'], ['https://site.com/{locale/}{fullSlug}/']])(
+    it.each([['https://site.com/{slug}'], ['https://{locale}.site.com/{slug}'], ['https://site.com/{locale}/{slug}/']])(
       'accepts the pattern %s',
       url => {
         expect(new FormControl(url, SpaceValidator.ENVIRONMENT_URL).valid).toBe(true);
@@ -75,7 +89,7 @@ describe('SpaceValidator', () => {
     });
 
     it('rejects a pattern that is not a safe URL once filled in', () => {
-      expect(new FormControl('{fullSlug}', SpaceValidator.ENVIRONMENT_URL).hasError('previewUrl')).toBe(true);
+      expect(new FormControl('{slug}', SpaceValidator.ENVIRONMENT_URL).hasError('previewUrl')).toBe(true);
     });
   });
 });

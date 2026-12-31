@@ -92,6 +92,24 @@ describe('App API content requests', () => {
     expect(zContentDataUpdate.safeParse({ data: root, assets: [], links: [], references: [] }).success).toBe(true);
   });
 
+  it('take a slug of up to 200 characters', () => {
+    const folder = { kind: 'folder', name: 'Blog' };
+    expect(zContentCreate.safeParse({ ...folder, slug: 's'.repeat(200) }).success).toBe(true);
+    expect(zContentCreate.safeParse({ ...folder, slug: 's'.repeat(201) }).success).toBe(false);
+  });
+
+  it('take a slug of letters, digits, - and _ that starts and ends with a letter or digit', () => {
+    const accepts = (slug: string) => zContentCreate.safeParse({ kind: 'folder', name: 'Blog', slug }).success;
+    for (const slug of ['my-slug_123', '2024', '3d-models', 'MyPost', 'a', '1']) expect(accepts(slug), slug).toBe(true);
+    for (const slug of ['', '-post', 'post-', 'post_', '-', 'a/b', 'a.b', 'a b', 'größe', 'a\n']) expect(accepts(slug), slug).toBe(false);
+  });
+
+  it('refuse a very long slug at once', () => {
+    const started = Date.now();
+    expect(zContentUpdate.safeParse({ slug: `${'a'.repeat(200_000)}!` }).success).toBe(false);
+    expect(Date.now() - started).toBeLessThan(1000);
+  });
+
   it('count only the kinds there are', () => {
     expect(zContentCountQuery.safeParse({ kind: 'file' }).success).toBe(false);
     expect(zContentCountQuery.safeParse({}).success).toBe(true);

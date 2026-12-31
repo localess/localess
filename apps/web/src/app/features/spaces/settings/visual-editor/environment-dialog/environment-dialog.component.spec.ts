@@ -49,7 +49,37 @@ describe('EnvironmentDialogComponent', () => {
     const fixture = await setup(null);
 
     expect(fixture.componentInstance.exampleUrl('https://site.com/')).toBe('https://site.com/de/blog/hello');
-    expect(fixture.componentInstance.exampleUrl('https://site.com/{locale/}news/{slug}/')).toBe('https://site.com/de/news/hello/');
+    expect(fixture.componentInstance.exampleUrl('https://site.com/{locale}/{slug}?token=t')).toBe('https://site.com/de/blog/hello?token=t');
+  });
+
+  it('says that a URL without the locale opens the same page in every locale', async () => {
+    const text = async (url: string) => {
+      TestBed.resetTestingModule();
+      const element = (await setup({ name: 'Prod', url })).nativeElement as HTMLElement;
+      return element.querySelector('#environment-url-example')!.textContent.replace(/\s+/g, ' ').trim();
+    };
+    expect(await text('https://site.com/{slug}')).toBe(
+      'Opens https://site.com/blog/hello for blog/hello in every locale: the site shows its default one',
+    );
+    expect(await text('https://site.com/{locale}/{slug}')).toBe('Opens https://site.com/de/blog/hello for blog/hello in German');
+    expect(await text('https://site.com/')).toBe('Opens https://site.com/de/blog/hello for blog/hello in German');
+  });
+
+  it('the buttons insert a placeholder at the cursor, in place of what is selected', async () => {
+    const fixture = await setup({ name: 'Prod', url: 'https://site.com//HERE?token=t' });
+    const element = fixture.nativeElement as HTMLElement;
+    const input = element.querySelector<HTMLInputElement>('#environment-url')!;
+    const button = (name: string) => element.querySelector<HTMLButtonElement>(`button[aria-label="Insert ${name}"]`)!;
+
+    const at = (text: string) => input.value.indexOf(text);
+    input.setSelectionRange(at('HERE'), at('HERE') + 4);
+    button('{slug}').click();
+    expect(fixture.componentInstance.form.value.url).toBe('https://site.com//{slug}?token=t');
+
+    input.setSelectionRange(at('/{slug}'), at('/{slug}'));
+    button('{locale}').click();
+    expect(fixture.componentInstance.form.value.url).toBe('https://site.com/{locale}/{slug}?token=t');
+    expect(fixture.componentInstance.form.dirty).toBe(true);
   });
 
   it('closes with the name and URL when saved', async () => {

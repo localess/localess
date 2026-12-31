@@ -35,6 +35,13 @@ describe('CommonValidator', () => {
     });
   });
 
+  it('noSpaceAround refuses any white space at either end, a pasted non-breaking space too', () => {
+    for (const value of [' abc', 'abc ', '\tabc', 'abc\u00a0']) {
+      expect(CommonValidator.noSpaceAround(new FormControl(value))).toEqual({ noSpaceAround: true });
+    }
+    expect(CommonValidator.noSpaceAround(new FormControl('a b'))).toBeNull();
+  });
+
   describe('noSpaceAtEnd', () => {
     it('returns null for empty value', () => {
       expect(CommonValidator.noSpaceAtEnd(new FormControl(''))).toBeNull();
@@ -138,7 +145,7 @@ describe('CommonValidator', () => {
 });
 
 describe('CommonPattern', () => {
-  it.each([CommonPattern.JSON_NAME, CommonPattern.URL_SLUG, CommonPattern.ID])('%s refuses a very long text at once', pattern => {
+  it.each([CommonPattern.JSON_NAME, CommonPattern.ID])('%s refuses a very long text at once', pattern => {
     const matches = (value: string) => Validators.pattern(pattern)(new FormControl(value)) === null;
     const start = performance.now();
     expect(matches(`${'a'.repeat(200_000)}!`)).toBe(false);

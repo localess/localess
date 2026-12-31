@@ -4,25 +4,58 @@
 <form [formGroup]="form" class="flex flex-col gap-4">
   <div hlmField>
     <label hlmFieldLabel for="environment-name">Name</label>
-    <input
-      hlmInput
-      id="environment-name"
-      type="text"
-      formControlName="name"
-      autocomplete="off"
-      placeholder="Production/Testing/Development" />
+    <div hlmInputGroup>
+      <input
+        hlmInputGroupInput
+        id="environment-name"
+        type="text"
+        formControlName="name"
+        placeholder="Production/Testing/Development"
+        [maxlength]="nameMaxLength"
+        autocomplete="off" />
+      <hlm-input-group-addon align="inline-end" class="text-muted-foreground text-xs"
+        >{{ form.controls['name'].value?.length || 0 }}/{{ nameMaxLength }}</hlm-input-group-addon
+      >
+    </div>
     @if (form.controls['name'].errors; as errors) {
       <hlm-field-error>{{ fe.errors(errors) }}</hlm-field-error>
     }
   </div>
   <div hlmField>
-    <label hlmFieldLabel for="environment-url">URL</label>
-    <input hlmInput id="environment-url" type="text" formControlName="url" autocomplete="off" placeholder="https://localess.io/api/url" />
+    <div class="flex items-center justify-between gap-2">
+      <label hlmFieldLabel for="environment-url">URL</label>
+      <div class="flex items-center gap-1.5">
+        <span class="text-muted-foreground text-xs">Insert</span>
+        <!-- mousedown: the field keeps the focus and its cursor. -->
+        @for (placeholder of placeholders; track placeholder) {
+          <button
+            hlmBtn
+            type="button"
+            variant="outline"
+            size="xs"
+            class="font-mono"
+            [attr.aria-label]="'Insert ' + placeholder"
+            (mousedown)="$event.preventDefault()"
+            (click)="insert(urlInput, placeholder)">
+            {{ placeholder }}
+          </button>
+        }
+      </div>
+    </div>
+    <input
+      #urlInput
+      hlmInput
+      id="environment-url"
+      type="text"
+      formControlName="url"
+      autocomplete="off"
+      placeholder="https://localess.io/api/url" />
     @if (form.controls['url'].errors; as errors) {
       <hlm-field-error>{{ fe.errors(errors) }}</hlm-field-error>
     } @else if (form.controls['url'].value) {
       <p class="text-muted-foreground text-xs" id="environment-url-example">
-        Opens <code>{{ exampleUrl(form.controls['url'].value) }}</code> for <i>blog/hello</i> in German
+        Opens <code class="break-all">{{ exampleUrl(form.controls['url'].value) }}</code> for <i>blog/hello</i
+        >{{ hasLocale(form.controls['url'].value) ? ' in German' : ' in every locale: the site shows its default one' }}
       </p>
     }
   </div>

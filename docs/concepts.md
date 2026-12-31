@@ -63,7 +63,7 @@ Postgres: contents (space_id, id)                                  ← what the 
 
 Key properties on a `ContentDocument`:
 - `schema` — references a Schema by its name
-- `slug` — URL-safe segment for this node
+- `slug` — URL-safe segment for this node: 1–200 letters, digits, `-` and `_`, a letter or digit first and last (`CONTENT_SLUG_PATTERN`, `CONTENT_SLUG_MAX_LENGTH`)
 - `parentId` — the folder it is in (absent at the root): the tree itself
 - `fullSlug` — full path from root (e.g. `blog/2024/my-post`), computed by the server, read only
 - `parentSlug` — parent's fullSlug, computed the same way

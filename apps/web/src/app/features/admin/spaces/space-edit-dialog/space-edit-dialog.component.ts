@@ -1,6 +1,7 @@
 import { ChangeDetectionStrategy, Component, inject, OnInit } from '@angular/core';
 import { FormBuilder, FormGroup, ReactiveFormsModule } from '@angular/forms';
 import { FormErrorHandlerService } from '@core/error-handler/form-error-handler.service';
+import { SHORT_NAME_MAX_LENGTH } from '@localess/shared';
 import { SpaceValidator } from '@shared/validators/space.validator';
 import { BrnDialogRef, injectBrnDialogContext } from '@spartan-ng/brain/dialog';
 import { HlmButtonImports } from '@spartan-ng/helm/button';
@@ -21,6 +22,7 @@ import { SpaceEditDialogContext, SpaceEditDialogResult } from './space-edit-dial
 export class SpaceEditDialogComponent implements OnInit {
   private readonly fb = inject(FormBuilder);
   readonly fe = inject(FormErrorHandlerService);
+  protected readonly nameMaxLength = SHORT_NAME_MAX_LENGTH;
   private readonly dialogRef = inject<BrnDialogRef<SpaceEditDialogResult>>(BrnDialogRef);
 
   /** Optional so a dialog opened without a context still renders, with an empty name. */
@@ -34,6 +36,8 @@ export class SpaceEditDialogComponent implements OnInit {
     // `?.` because the injection above is optional - without it this throws when no context was passed.
     if (this.context != null) {
       this.form.patchValue({ name: this.context.name });
+      // A stored value today's limits refuse says so at once: Save is disabled until it is changed.
+      if (this.form.invalid) this.form.markAllAsTouched();
     }
   }
 

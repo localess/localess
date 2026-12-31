@@ -94,7 +94,7 @@ describe('app API: roles', () => {
     expect(await allowed(client => client.patch(base, { name: 'Roles' }))).toEqual(spaceAdmins);
     expect(await allowed(client => client.put(`${base}/default-locale`, { defaultLocaleId: 'en' }))).toEqual(spaceAdmins);
     expect(await allowed(client => client.post(`${base}/locales`, { localeId: 'de' }))).toEqual(spaceAdmins);
-    expect(await allowed(client => client.post(`${base}/environments`, { name: 'E', url: 'https://example.com' }))).toEqual(spaceAdmins);
+    expect(await allowed(client => client.post(`${base}/environments`, { name: 'QA', url: 'https://example.com' }))).toEqual(spaceAdmins);
     for (const path of ['/tokens', '/webhooks', '/members'])
       expect(await allowed(client => client.get(`${base}${path}`)), path).toEqual(spaceAdmins);
     expect(await allowed(client => client.delete(`${base}/translations`))).toEqual(spaceAdmins);

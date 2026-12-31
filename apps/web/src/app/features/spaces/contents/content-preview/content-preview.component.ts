@@ -9,12 +9,13 @@ import {
   linkedSignal,
   output,
   signal,
+  untracked,
   viewChild,
 } from '@angular/core';
 import { DomSanitizer } from '@angular/platform-browser';
 import { LocalSettingsStore } from '@core/stores/local-settings.store';
 import { SpaceStore } from '@core/stores/space.store';
-import { resolvePreviewUrl } from '@core/utils/preview-url';
+import { resolvePreviewUrl, unknownPreviewUrlPlaceholders } from '@core/utils/preview-url';
 import { CONTENT_DEFAULT_LOCALE, ContentDocument, hasRole, IdNameUrl, Locale, SPACE_ADMINS } from '@localess/shared';
 import { provideIcons } from '@ng-icons/core';
 import { lucideChevronDown, lucideCircleCheck, lucideFullscreen, lucideInfo, lucideRefreshCcw, lucideX } from '@ng-icons/lucide';
@@ -82,6 +83,7 @@ export class ContentPreviewComponent {
   readonly resizing = input(false);
 
   // Outputs
+  /** The page needs the document as edited: it connected, or it stayed open while the locale changed. */
   readonly connected = output<void>();
   readonly schemaSelect = output<{ id: string; schema: string; field?: string }>();
   readonly schemaHover = output<{ id: string; schema: string; field?: string }>();
@@ -104,21 +106,21 @@ export class ContentPreviewComponent {
   // The URL is read from the space document, which can be written without going through the
   // settings form, so it is checked again here before being trusted as an iframe source.
   // The environment URL filled in for this document and locale; it may be a pattern like
-  // `https://{locale}.site.com/{fullSlug}`, so it is only checked once resolved.
+  // `https://{locale}.site.com/{slug}`, so it is only checked once resolved.
   readonly previewUrl = computed(() => {
     const env = this.selectedEnvironment();
     if (!env) return undefined;
     const document = this.document();
     return resolvePreviewUrl(env.url, {
-      documentId: document.id,
       fullSlug: document.fullSlug,
-      slug: document.slug ?? '',
-      parentSlug: document.parentSlug ?? '',
       localeId: this.selectedLocale().id,
       defaultLocaleId: this.selectedSpace()?.defaultLocale?.id ?? CONTENT_DEFAULT_LOCALE.id,
     });
   });
+  /** What the environment URL has in braces and can't be filled in, e.g. a placeholder older versions knew. */
+  readonly unknownPlaceholders = computed(() => unknownPreviewUrlPlaceholders(this.selectedEnvironment()?.url ?? '').join(', '));
   readonly safePreviewUrl = computed(() => {
+    if (this.unknownPlaceholders()) return undefined;
     const url = this.previewUrl();
     return isSafePreviewUrl(url) ? url : undefined;
   });
@@ -181,6 +183,17 @@ export class ContentPreviewComponent {
         const environment = envs.find(it => it.id === storedEnvironment.id) ?? envs[0];
         this.selectedEnvironment.set(environment);
       }
+    });
+    // Another locale usually means another URL: the page loads and connects again. A URL without the locale
+    // (`https://site.com/{slug}`) stays the same, so nothing would tell the page.
+    let localeId: string | undefined;
+    effect(() => {
+      const previous = localeId;
+      localeId = this.selectedLocale().id;
+      if (previous === undefined || previous === localeId) return;
+      untracked(() => {
+        if (this.iframeStatus() === 'connected') this.connected.emit();
+      });
     });
     effect(onCleanup => {
       if (this.iframeStatus() !== 'loaded') {

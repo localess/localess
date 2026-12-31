@@ -137,3 +137,6 @@ export type AssetFolderExport = Omit<AssetFolder, 'createdAt' | 'updatedAt'>;
 export type AssetFileExport = Omit<AssetFile, 'createdAt' | 'updatedAt'>;
 
 export type AssetExport = AssetFileExport | AssetFolderExport;
+
+/** The longest alt text of an image, in the dialog, on upload and on the server. */
+export const ASSET_ALT_MAX_LENGTH = 500;

@@ -2,6 +2,7 @@
 // Types, enums and pure functions only; zod validators live in '@localess/shared/zod'.
 export * from './content.js';
 export * from './content-refs.js';
+export * from './http-url.js';
 export * from './locales.js';
 export * from './models/app-config.model.js';
 export * from './models/asset.model.js';
@@ -9,10 +10,13 @@ export * from './models/content.model.js';
 export * from './models/firebase-import.model.js';
 export * from './models/id-name.model.js';
 export * from './models/integration.model.js';
+export * from './models/item-name.model.js';
 export * from './models/locale.model.js';
 export * from './models/page.model.js';
 export * from './models/schema.model.js';
+export * from './models/short-name.model.js';
 export * from './models/space.model.js';
+export * from './models/text-limit.model.js';
 export * from './models/timestamp.js';
 export * from './models/token.model.js';
 export * from './models/translate.model.js';

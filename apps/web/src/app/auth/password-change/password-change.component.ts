@@ -5,7 +5,7 @@ import { AbstractControl, FormBuilder, ReactiveFormsModule, ValidationErrors, Va
 import { FormErrorHandlerService } from '@core/error-handler/form-error-handler.service';
 import { AuthApiService } from '@core/services/auth-api.service';
 import { UserStore } from '@core/stores/user.store';
-import { PASSWORD_MIN_LENGTH } from '@localess/shared';
+import { CommonValidator } from '@shared/validators/common.validator';
 import { HlmButtonImports } from '@spartan-ng/helm/button';
 import { HlmFieldImports } from '@spartan-ng/helm/field';
 import { HlmInputImports } from '@spartan-ng/helm/input';
@@ -34,7 +34,7 @@ export class PasswordChangeComponent {
 
   form = this.fb.group({
     currentPassword: this.fb.control('', [Validators.required]),
-    newPassword: this.fb.control('', [Validators.required, Validators.minLength(PASSWORD_MIN_LENGTH)]),
+    newPassword: this.fb.control('', CommonValidator.NEW_PASSWORD),
     confirm: this.fb.control('', [Validators.required, sameAsNewPassword]),
   });
 

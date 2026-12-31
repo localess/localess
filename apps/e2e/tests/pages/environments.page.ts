@@ -30,9 +30,14 @@ export class EnvironmentsPage {
   }
 
   async add(environment: EnvironmentInput): Promise<void> {
-    await this.page.getByRole('button', { name: 'Add Environment' }).click();
-    await this.save(await this.fillDialog('Add Environment', environment));
+    await this.save(await this.openAdd(environment));
     await expectToast(this.page, 'Environment has been added.');
+  }
+
+  /** Opens "Add Environment" and fills it, without saving. */
+  async openAdd(environment: EnvironmentInput): Promise<Locator> {
+    await this.page.getByRole('button', { name: 'Add Environment' }).click();
+    return this.fillDialog('Add Environment', environment);
   }
 
   async edit(currentName: string, environment: EnvironmentInput): Promise<void> {
@@ -40,10 +45,10 @@ export class EnvironmentsPage {
     await expectToast(this.page, `Environment '${environment.name}' has been updated.`);
   }
 
-  /** Opens "Edit Environment" from the row menu and fills it, without saving. */
-  async openEdit(currentName: string, environment: EnvironmentInput): Promise<Locator> {
+  /** Opens "Edit Environment" from the row menu and fills it with `environment`, if given, without saving. */
+  async openEdit(currentName: string, environment?: EnvironmentInput): Promise<Locator> {
     await rowMenu(this.page, this.item(currentName), 'Edit');
-    return this.fillDialog('Edit Environment', environment);
+    return environment ? this.fillDialog('Edit Environment', environment) : dialog(this.page, 'Edit Environment');
   }
 
   /** The environment names in the table's order (the space's order unless sorted; the first is the default). */

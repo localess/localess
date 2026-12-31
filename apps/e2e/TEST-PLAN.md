@@ -111,7 +111,8 @@ whether the account can sign in).
 | An admin is shown as Admin, who may do everything | UI | ✅ `me/profile` |
 | Your spaces: every space the user may open, the role in it and whether it is the global or a space role | UI | ✅ `me/profile` |
 | Display name: page, user menu, API, after a reload | UI + API | ✅ `me/profile` @smoke |
-| Avatar URL is used; an invalid URL is refused | UI + API | ✅ `me/profile` |
+| Display name of 100 characters; a longer one refused in the dialog | UI + API | ✅ `me/profile` |
+| Avatar URL is used; an invalid URL is refused in the dialog | UI + API | ✅ `me/profile` |
 | Cancelling the profile dialog keeps everything | UI + API | ✅ `me/profile` |
 | Email change: sign-in with the new email only, unverified, same account | UI + API + sign-in | ✅ `me/profile` |
 | Email change refused: wrong current password, email of another user | UI + API + sign-in | ✅ `me/profile` |
@@ -142,7 +143,9 @@ the CDN where a setting changes what it serves).
 | Locales: remove a locale; the CDN serves the default locale's values for it | UI + API + CDN | ✅ `space/locales` |
 | Locales: set another default; the old one becomes deletable, missing values fall back to the new one | UI + API + CDN | ✅ `space/locales` |
 | Locales: Move Up / Move Down (first and last disabled); the order is not the default | UI + API | ✅ `space/locales` |
-| Visual Editor environments: add / edit / remove; the next one becomes the default | UI + API | ✅ `space/environments` |
+| Visual Editor environments: add / edit / remove; a name of 2 (`QA`) and of 50 characters; the next one becomes the default | UI + API | ✅ `space/environments` |
+| An environment URL of 600 characters with both placeholders and a token | UI + API | ✅ `space/environments` |
+| Environment URL: the buttons insert `{locale}` and `{slug}` at the cursor; a placeholder of an older version opens nothing, said in the list and the dialog | UI + API | ✅ `space/environments` |
 | Environments: reorder with Move Up / Move Down; `(default)` follows the first; search (name, URL) and sort by name on the server, the default staying the space's first | UI + API | ✅ `space/environments` |
 | Access tokens: public token works on the CDN API | UI + API | ✅ `space/tokens` @smoke |
 | Management token shown once, must be acknowledged | UI | ✅ `space/tokens` |
@@ -266,7 +269,8 @@ receives). Specs in `tests/contents/`.
 | Opening a folder or going back: one read of its page, none for the folder left nor cancelled | UI (requests) | ✅ `contents/tree` |
 | **Search** in the folder (name or slug); **Scope: Including subfolders**: every match under it, each row with its path; back to the folder | UI | ✅ `contents/tree` |
 | A document in the open folder; only Root schemas offered; slug from the name | UI + API | ✅ `contents/tree` @smoke |
-| Slugs: taken in the folder refused (dialog and 409), fine in another; invalid refused, Normalize | UI + API | ✅ `contents/tree` |
+| Slugs: taken in the folder refused (dialog and 409), fine in another; invalid or over 200 characters refused, Normalize; one made from a longer name is cut; a year (`2024`) created and edited | UI + API | ✅ `contents/tree` |
+| A folder with a one-letter name (`A`) created and renamed | UI + API | ✅ `contents/tree` |
 | Rename a folder's and a document's slug: the new CDN paths, the old ones 404 | UI + API + CDN | ✅ `contents/tree` |
 | Move a document, and a folder with its contents; a folder into itself refused | UI + API | ✅ `contents/tree` |
 | Move: picked in the folder tree; a folder with folders under it is a target; where the item is marked (current), Move disabled until another | UI + API | ✅ `contents/tree` |
@@ -307,6 +311,7 @@ receives). Specs in `tests/contents/`.
 | A link, a reference and an image picked in the form resolve on the page before a save; one request per pick, none for typing | UI + a local site showing the lists sent with each edit | ✅ `contents/visual-editor` |
 | Visual Editor: block toolbar on the page (move, duplicate, delete with a second click), hover highlight both ways | UI + a local site rendering the blocks | ✅ `contents/visual-editor` |
 | Visual Editor for a viewer: a block selected on the page opens to read, with no toolbar on it | UI + a local site rendering the blocks | ✅ `contents/visual-editor` |
+| Visual Editor of a site without locales in its URLs (`{slug}` alone): one page for every locale, showing the text of the one edited | UI + a local site | ✅ `contents/visual-editor` |
 | Visual Editor without an environment: who cannot open Settings is told to ask a Space Admin | UI | ✅ `contents/visual-editor` |
 | Asset / Assets file type: set in the schema editor, the picker offers only those files | UI (schema editor → content editor picker), API | ✅ `contents/fields-relations` |
 | Reference / References Path filter | UI | ⬜ to write (unit tests cover the dialog: [reference-path-filter.md](../../docs/roadmap/reference-path-filter.md)) |
@@ -353,6 +358,7 @@ behaviour.
 | Upload from a link (the browser downloads it; the link answered by the test) | UI + API + CDN | ✅ `assets/upload` |
 | Upload into the open folder only | UI + API | ✅ `assets/upload` |
 | Upload a name the folder has: both kept | UI + API | ✅ `assets/upload` (roadmap N2) |
+| Upload a file with a name of 300 characters: cut to 250, and it can be edited | UI + API | ✅ `assets/upload` |
 | **Create folder**, a folder inside it, the breadcrumb back | UI + API | ✅ `assets/folders` @smoke |
 | Opening a folder or going back: one read of its page, none for the folder left nor cancelled | UI (requests) | ✅ `assets/folders` |
 | A name the folder has (folder or file) accepted: duplicates are allowed (the list is paged) | UI + API | ✅ `assets/folders` (roadmap N2) |

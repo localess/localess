@@ -208,6 +208,20 @@ describe('schema display name, description and labels: one rule for the App API 
     }
     expect(zSchemaCreate.safeParse({ name: 'card', type: 'node', displayName: 'x'.repeat(51) }).success).toBe(false);
   });
+  it("refuses spaces around a display name, a schema's or a field's, saying where", () => {
+    for (const displayName of [' Page', 'Page ', '\tPage', 'Page\u00a0', ' ']) {
+      expect(zSchemaCreate.safeParse({ name: 'card', type: 'node', displayName }).success).toBe(false);
+      expect(zSchemaUpdate.safeParse({ displayName }).success).toBe(false);
+      expect(zSchemaUpdate.safeParse({ fields: [{ name: 'title', kind: 'text', displayName }] }).success).toBe(false);
+      expect(
+        pushed({ displayName, fields: [{ name: 'title', kind: 'text', displayName }] }).error?.issues.map(it => [it.path, it.message]),
+      ).toEqual([
+        [['schemas', 0, 'displayName'], 'Display names have no spaces around'],
+        [['schemas', 0, 'fields', 0, 'displayName'], 'Display names have no spaces around'],
+      ]);
+    }
+    expect(pushed({ displayName: 'Blog  Post', fields: [{ name: 'title', kind: 'text', displayName: '' }] }).success).toBe(true);
+  });
   it('refuses a label too short, too long or with spaces', () => {
     for (const label of ['x', 'x'.repeat(51), 'two words']) {
       expect(zSchemaUpdate.safeParse({ labels: [label] }).success).toBe(false);

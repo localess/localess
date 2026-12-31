@@ -108,4 +108,44 @@ describe('cloning a document', () => {
     const clone = (await editor.post(`${base}/${empty}/clone`)).json<{ id: string }>();
     expect(await refsOf(clone.id)).toEqual({ assets: null, links: null, references: null });
   });
+
+  it('a long slug is shortened to make room for the suffix: the clone can be renamed like any document', async () => {
+    const cloneOf = async (slug: string) => {
+      const response = await editor.post(`${base}/${await create(slug)}/clone`);
+      expect(response.statusCode, response.body).toBe(201);
+      return response.json<{ id: string; slug: string }>();
+    };
+
+    // 194 characters and the 6 of the suffix: just fits, nothing cut.
+    const fits = 'f'.repeat(194);
+    expect((await cloneOf(fits)).slug).toMatch(new RegExp(`^${fits}-[a-z0-9]{5}$`));
+
+    const long = await cloneOf('s'.repeat(200));
+    expect(long.slug).toMatch(/^s{194}-[a-z0-9]{5}$/);
+    expect((await editor.patch(`${base}/${long.id}`, { name: 'Renamed', slug: long.slug })).statusCode).toBe(200);
+
+    // Cut right after a dash: not two of them.
+    expect((await cloneOf(`${'d'.repeat(193)}-${'e'.repeat(6)}`)).slug).toMatch(/^d{193}-[a-z0-9]{5}$/);
+  });
+
+  it('a long name is shortened to make room for the suffix too, never inside an emoji', async () => {
+    const cloneOf = async (name: string, slug: string) => {
+      const created = await editor.post(base, { kind: 'document', name, slug, schema: 'page' });
+      expect(created.statusCode, created.body).toBe(201);
+      const response = await editor.post(`${base}/${created.json<{ id: string }>().id}/clone`);
+      expect(response.statusCode, response.body).toBe(201);
+      return response.json<{ id: string; name: string; slug: string }>();
+    };
+
+    // 244 characters and the 6 of the suffix: just fits, nothing cut.
+    expect((await cloneOf('f'.repeat(244), 'name-fits')).name).toMatch(/^f{244} [a-z0-9]{5}$/);
+
+    const long = await cloneOf('n'.repeat(250), 'name-long');
+    expect(long.name).toMatch(/^n{244} [a-z0-9]{5}$/);
+    expect((await editor.patch(`${base}/${long.id}`, { name: long.name, slug: 'renamed' })).statusCode).toBe(200);
+
+    expect((await cloneOf(`a${'😀'.repeat(124)}`, 'name-emoji')).name).toMatch(/^a(😀){121} [a-z0-9]{5}$/u);
+    // Cut right after a space: not two of them.
+    expect((await cloneOf(`${'d'.repeat(243)} ${'e'.repeat(6)}`, 'name-space')).name).toMatch(/^d{243} [a-z0-9]{5}$/);
+  });
 });

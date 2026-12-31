@@ -7,14 +7,16 @@
 Upload takes a file's name as it is, so a dialog must accept every name an upload gives; else Save stays disabled for a
 change to the alt text only.
 
-| | Upload (file picker, drop, paste, link), Move | Create Folder / Edit File / Edit Folder | Server (`zAssetName`, `asset.zod.ts`) |
+| | Upload (file picker, drop, paste, link), Move | Create Folder / Edit File / Edit Folder | Server (`asset.zod.ts`) |
 |---|---|---|---|
-| Length | any (from the file name) | 1–250 (`AssetValidator.NAME`) | 1–500 (`name`, trimmed) |
+| Length | any (from the file name); over 250 cut by the server | 1–250 (`AssetValidator.NAME`) | 1–250 (`zItemName`, trimmed); an upload's name is cut instead of refused |
 | Spaces around | kept as uploaded | accepted, removed by the server on Save; only spaces: refused | trimmed |
 | Name already in the folder | allowed, even the exact same name and extension | allowed since 2026-10-22 (N2) | allowed: "Names may repeat in a folder" (`schema.ts`, `assets_parent_idx`) |
 
-A name over 250 characters is still refused by the dialogs until it is shortened. File systems stop at 255 bytes, so an
-upload rarely brings one.
+The limit is `ITEM_NAME_MAX_LENGTH` in `@localess/shared`, the same for documents and content folders. Upload cuts a longer
+name between two characters, never inside an emoji (`cutText`, since 5.4.0); the stored file has a name of its own
+(`toOriginalName`: plain ASCII, up to 150 characters). A longer name stored before 5.4.0 keeps working; the dialogs ask to
+shorten it.
 
 ## N1. A file with a short name can be edited (done 2026-12-30)
 

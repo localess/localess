@@ -1,5 +1,6 @@
 import { z } from 'zod';
 
+import { zDescription, zLabel } from './common.zod.js';
 import {
   AssetFileType,
   isReservedSchemaName,
@@ -12,6 +13,7 @@ import {
   schemaFieldRangeProblems,
   SchemaType,
 } from './schema.model.js';
+import { LABEL_MAX_LENGTH, LABEL_MIN_LENGTH } from './text-limit.model.js';
 
 /** Matches a name in one way only: with a `+` at the ends, a long name that breaks it takes minutes to refuse. */
 const FIELD_NAME_PATTERN = /^[a-z][a-zA-Z0-9_]*[a-zA-Z0-9]$/;
@@ -32,26 +34,32 @@ export const zSchemaName = z
 
 export const schemaTypeSchema = z.enum(SchemaType);
 
-/** A schema's display name: the push, the imports, the App API, the editor and `validate()` take the same. */
-export const zSchemaDisplayName = z.string().max(50);
-/** A schema's description, as `zSchemaDisplayName`. */
-export const zSchemaDescription = z.string().max(250);
-/** A schema label, as `zSchemaDisplayName`; the imports alone also take one with spaces (see `schemaBaseSchema`). */
-export const zSchemaLabel = z.string().min(2).max(50).regex(/^\S+$/, 'Labels have no spaces');
+/**
+ * A display name without spaces around it, which nobody sees and the editor refuses. Refused, not trimmed: a push whose
+ * code has them would differ from what is stored, and `schema diff` would show it for ever.
+ */
+const zDisplayName = (max: number) =>
+  z
+    .string()
+    .max(max)
+    .refine(it => it.trim() === it, 'Display names have no spaces around');
+
+/** A schema's display name: the push, the App API, the editor and `validate()` take the same. */
+export const zSchemaDisplayName = zDisplayName(50);
 
 /** `Deprecatable`: of a schema, a field and an enum's value. */
 const deprecatableShape = {
   deprecated: z.boolean().optional(),
-  deprecatedDescription: z.string().max(250).optional(),
+  deprecatedDescription: zDescription.optional(),
 };
 
 export const schemaBaseSchema = z.object({
   id: zSchemaName,
   type: schemaTypeSchema,
   displayName: zSchemaDisplayName.optional(),
-  description: zSchemaDescription.optional(),
-  // Spaces stay allowed here, so an export made before `zSchemaLabel` imports again; the push refuses them.
-  labels: z.array(z.string().min(2).max(50)).optional(),
+  description: zDescription.optional(),
+  // Spaces stay allowed here, so an export made before `zLabel` imports again; the push refuses them.
+  labels: z.array(z.string().min(LABEL_MIN_LENGTH).max(LABEL_MAX_LENGTH)).optional(),
   ...deprecatableShape,
 });
 
@@ -110,9 +118,9 @@ export const schemaFieldBaseSchema = z.object({
     .refine(name => !name.includes('_i18n_'), { message: 'Field name must not contain _i18n_' })
     .refine(name => !RESERVED_FIELD_NAMES.some(it => it.toLowerCase() === name.toLowerCase()), { message: 'Reserved field name' }),
   kind: schemaFieldKindSchema,
-  displayName: z.string().max(SCHEMA_FIELD_DISPLAY_NAME_MAX_LENGTH).optional(),
+  displayName: zDisplayName(SCHEMA_FIELD_DISPLAY_NAME_MAX_LENGTH).optional(),
   required: z.boolean().optional(),
-  description: z.string().max(250).optional(),
+  description: zDescription.optional(),
   ...deprecatableShape,
 });
 
@@ -283,7 +291,7 @@ const zSchemaChangeLoss = z.discriminatedUnion('reason', [
  * `POST /api/management/v1/spaces/:spaceId/schemas`: creates and updates only (schemas left out are kept). Strict, so
  * the pre-5.0.0 `type` and `dryRun` keys are refused rather than ignored: an older CLI's dry run must never write.
  * Push only: a SCHEMA/SCHEMAS field must allow at least one schema, or the editor can add no block; and a field's
- * range must be one a value can satisfy (`schemaFieldRangeProblems`); a label has no spaces (`zSchemaLabel`); and an
+ * range must be one a value can satisfy (`schemaFieldRangeProblems`); a label has no spaces (`zLabel`); and an
  * enum's values are valid (`zSchemaEnumValue`), none twice. Imports keep accepting such fields, labels and values, since
  * existing spaces and their exports may already hold them.
  */
@@ -296,7 +304,7 @@ export const zSchemaPush = z
   .superRefine((push, ctx) => {
     push.schemas.forEach((schema, schemaIndex) => {
       schema.labels?.forEach((label, labelIndex) => {
-        if (!zSchemaLabel.safeParse(label).success) {
+        if (!zLabel.safeParse(label).success) {
           ctx.addIssue({ code: 'custom', path: ['schemas', schemaIndex, 'labels', labelIndex], message: `Label '${label}' has spaces` });
         }
       });
@@ -334,8 +342,8 @@ export type SchemaCreate = z.infer<typeof zSchemaCreate>;
 export const zSchemaUpdate = z
   .strictObject({
     displayName: zSchemaDisplayName.optional(),
-    description: zSchemaDescription.optional(),
-    labels: z.array(zSchemaLabel).optional(),
+    description: zDescription.optional(),
+    labels: z.array(zLabel).optional(),
     previewField: z.string().max(200).optional(),
     ...deprecatableShape,
     // The shapes the push and the imports check too; keys a field kind does not have are dropped.

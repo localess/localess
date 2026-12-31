@@ -1,6 +1,7 @@
 import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
 import { FormBuilder, FormGroup, ReactiveFormsModule } from '@angular/forms';
 import { FormErrorHandlerService } from '@core/error-handler/form-error-handler.service';
+import { ITEM_NAME_MAX_LENGTH } from '@localess/shared';
 import { provideIcons } from '@ng-icons/core';
 import { lucideSave } from '@ng-icons/lucide';
 import { BrnDialogRef } from '@spartan-ng/brain/dialog';
@@ -25,6 +26,8 @@ export class AddFolderDialogComponent {
   private readonly fb = inject(FormBuilder);
   readonly fe = inject(FormErrorHandlerService);
   private readonly dialogRef = inject<BrnDialogRef<AddFolderDialogResult>>(BrnDialogRef);
+
+  readonly nameMaxLength = ITEM_NAME_MAX_LENGTH;
 
   form: FormGroup = this.fb.group({
     // A name the folder already has is allowed (docs/roadmap/asset-names.md): the folder's list is paged.

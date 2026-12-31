@@ -21,12 +21,7 @@ function webhookUrl(control: AbstractControl): ValidationErrors | null {
 }
 
 export class WebhookValidator {
-  public static NAME: ValidatorFn[] = [
-    Validators.required,
-    CommonValidator.noSpaceAround,
-    Validators.minLength(3),
-    Validators.maxLength(50),
-  ];
+  public static NAME: ValidatorFn[] = CommonValidator.SHORT_NAME;
 
   public static URL: ValidatorFn[] = [Validators.required, Validators.maxLength(2048), webhookUrl];
 

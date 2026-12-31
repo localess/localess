@@ -4,7 +4,7 @@ import { NotificationService } from '@core/services/notification.service';
 import { SpaceEnvironmentService } from '@core/services/space-environment.service';
 import { SpaceStore } from '@core/stores/space.store';
 import { PagedList } from '@core/utils/paged-list';
-import { resolvePreviewUrl } from '@core/utils/preview-url';
+import { previewUrlHasLocale, resolvePreviewUrl, unknownPreviewUrlPlaceholders } from '@core/utils/preview-url';
 import { SpaceEnvironment } from '@localess/shared';
 import { provideIcons } from '@ng-icons/core';
 import { lucideArrowDown, lucideArrowUp, lucideEllipsisVertical, lucidePencil, lucidePlus, lucideTrash } from '@ng-icons/lucide';
@@ -108,6 +108,16 @@ export class VisualEditorComponent {
   /** What an environment URL opens for the sample document. */
   exampleUrl(url: string): string {
     return resolvePreviewUrl(url, SAMPLE_PREVIEW_CONTEXT);
+  }
+
+  /** Whether the example depends on the locale (`previewUrlHasLocale`). */
+  hasLocale(url: string): boolean {
+    return previewUrlHasLocale(url);
+  }
+
+  /** The placeholders of a stored URL that nothing is filled in for, e.g. ones older versions knew. */
+  unknownPlaceholders(url: string): string {
+    return unknownPreviewUrlPlaceholders(url).join(', ');
   }
 
   openAddDialog(): void {

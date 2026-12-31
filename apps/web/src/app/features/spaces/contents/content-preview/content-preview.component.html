@@ -177,7 +177,13 @@
       } @else if (invalidEnvironmentUrl()) {
         <div class="m-auto max-w-md text-center">
           Invalid preview URL.<br />
-          The environment URL must be an absolute http:// or https:// address of your site. {{ environmentSettingsHint('fix it') }}
+          @if (unknownPlaceholders(); as unknown) {
+            The environment URL has an unknown placeholder: <code>{{ unknown }}</code
+            >. Only <code>{{ '{locale}' }}</code> and <code>{{ '{slug}' }}</code> are filled in.
+          } @else {
+            The environment URL must be an absolute http:// or https:// address of your site.
+          }
+          {{ environmentSettingsHint('fix it') }}
         </div>
       }
     </div>

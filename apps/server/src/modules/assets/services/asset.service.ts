@@ -1,6 +1,14 @@
 import type { Readable } from 'node:stream';
 
-import type { Asset, AssetFileSummary, AssetFolderSummary, AssetPageable, AssetUpdate, Page } from '@localess/shared';
+import {
+  type Asset,
+  type AssetFileSummary,
+  type AssetFolderSummary,
+  type AssetPageable,
+  type AssetUpdate,
+  ITEM_NAME_MAX_LENGTH,
+  type Page,
+} from '@localess/shared';
 import {
   BadRequestException,
   ConflictException,
@@ -19,6 +27,7 @@ import { AssetMetadataService } from '../../../shared/services/asset-metadata.se
 import { StorageSweeperService } from '../../../shared/services/storage-sweeper.service.js';
 import { toAsset, toAssetFileSummary, toAssetFolderSummary } from '../../../shared/transformers/asset.transformer.js';
 import { toOriginalName } from '../../../shared/utils/asset-files.js';
+import { cutText } from '../../../shared/utils/cut-text.js';
 import { errorMessage } from '../../../shared/utils/error-message.js';
 import { toPage } from '../../../shared/utils/paging.js';
 import { AssetRepository } from '../repositories/asset.repository.js';
@@ -112,9 +121,10 @@ export class AssetService {
       input.file.resume();
       throw error;
     }
-    // Every file has a name, a type and an extension ('' when its name has none).
+    // Every file has a name, a type and an extension ('' when its name has none). A name longer than the dialogs and the
+    // API take is cut, so it never fails an upload; storage has a limit of its own (`toOriginalName`).
     const derived = splitFilename(input.filename);
-    const name = input.name || derived.name;
+    const name = cutText(input.name || derived.name, ITEM_NAME_MAX_LENGTH);
     if (!name) {
       input.file.resume();
       throw new BadRequestException(assetErrors.noName);

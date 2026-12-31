@@ -52,7 +52,8 @@ still running 5.0.0, and going back to an older version. Tell your users to relo
 ### Upgrade notes
 
 **5.4.0** says what a schema change takes off the website before it is saved, and lets a schema, a field, an enum or one of its
-values be marked **Deprecated** while content is moved. Migration `0004` applies on boot; it adds two empty columns.
+values be marked **Deprecated** while content is moved. Migration `0004` applies on boot; it adds two empty columns and rewrites the
+placeholders of the Visual Editor's environment URLs.
 
 - **Update `@localess/cli` to 5.4.0 with it.** `localess schema push` of a change that takes content off the website is now refused
   unless that is accepted, and an older CLI can't accept it: it stops and says why. Any other push of an older CLI
@@ -64,7 +65,22 @@ values be marked **Deprecated** while content is moved. Migration `0004` applies
 - **Security:** a very long field name in a schema request of a Developer or a management token could keep the server busy for
   minutes, for every space. Such a name is refused at once now.
 - **A field's name and display name** can have 50 characters now, 30 before.
-- **Rolling back to 5.3.0** drops nothing by itself, but the older editor saves schemas, fields and values without their
+- **Names have one length everywhere**, in the forms and on the server: spaces, environments, access tokens and webhooks 2 to 50 characters
+  (30 before, 50 for webhooks; two-letter names such as `QA` are new), a user's display name up to 100, documents, assets and their folders 1 to 250 (the API took 500), a content slug 1 to 200. A longer
+  one that is stored keeps working, and has to be shortened when it is next edited. A slug can start with a digit or a capital in the
+  dialogs too: `2024`. An uploaded file with a longer name is not refused: the asset's name is cut.
+- **Labels, descriptions and alt texts** have the limits of the forms on the server too: a translation's label 2 to 50 characters
+  without spaces (200 before), its description 250 (2,000 before), an image's alt text 500 (2,000 before). Stored ones keep working;
+  the dialog says what to change when it is next edited. An environment's URL can now have 2,048 characters in the form (250 before).
+- **A Visual Editor environment URL has two placeholders:** `{locale}` and `{slug}`, which is now the full slug (`blog/hello`) and was its last
+  part (`hello`). The upgrade rewrites the URLs that open the same page: `{fullSlug}` and `{parentSlug}/{slug}` become `{slug}`, and
+  `https://site.com/{locale/}{fullSlug}` becomes `https://site.com/`. Check the others in Space Settings → Visual Editor: one with `{slug}`
+  alone, such as `https://site.com/blog/{slug}`, now opens `/blog/blog/hello` (take `blog/` out), and one with another placeholder opens nothing until
+  it is edited; the list says so. Without `{locale/}`, `https://site.com/{slug}?token=…` opens the site's default locale for every locale, and a
+  connected page shows the text of the locale being edited.
+- **Spaces around a schema's or field's display name** are refused in a push too, as the editor always did. Stored ones keep working; the
+  next save or push of that schema has to remove them.
+- **Rolling back to 5.3.0** drops nothing by itself, but an environment URL with `{slug}` opens the last part of the full slug again, and the older editor saves schemas, fields and values without their
   `deprecated`, and can't save a schema that has a field with a longer name or display name than 30 characters.
 
 **5.3.0** imports and exports translations in the dialog itself, removes the zip exports and imports and the Regenerate

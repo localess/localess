@@ -1,5 +1,6 @@
 import { z } from 'zod';
 
+import { zShortName } from './common.zod.js';
 import { zMultiValue, zPageable, zSearch } from './page.zod.js';
 import { WEBHOOK_HEADERS_MAX, WEBHOOK_LOG_SORT_FIELDS, WEBHOOK_SORT_FIELDS, WebhookEvent, WebhookStatus } from './webhook.model.js';
 
@@ -50,7 +51,7 @@ const headersOf = <V extends z.ZodType>(value: V) =>
   z.record(zWebhookHeaderName, value).refine(it => Object.keys(it).length <= WEBHOOK_HEADERS_MAX, `At most ${WEBHOOK_HEADERS_MAX} headers`);
 
 const zWebhookFields = {
-  name: z.string().trim().min(1).max(200),
+  name: zShortName,
   url: zWebhookUrl,
   events: z.array(z.enum(WEBHOOK_EVENTS)).min(1).max(WEBHOOK_EVENTS.length),
 };

@@ -51,25 +51,24 @@ test.describe('Admin → Spaces', () => {
       expect((await api.listSpaces()).map(it => it.name)).not.toContain(name);
     });
 
-    test('refuses a name shorter than 3 characters', async ({ page, api }) => {
+    test('refuses a name shorter than 2 characters', async ({ page, api }) => {
       const spaces = new AdminSpacesPage(page);
-      await spaces.goto('ab');
+      await spaces.goto();
 
       // Pre-check: the dialog accepts a valid name.
       const form = await spaces.openCreate('Valid name');
       await expect(form.getByRole('button', { name: 'Create' })).toBeEnabled();
 
       // Action
-      await form.getByLabel('Name', { exact: true }).fill('ab');
+      await form.getByLabel('Name', { exact: true }).fill('a');
       await form.getByLabel('Name', { exact: true }).blur();
 
       // Post-check: an error, and no way to submit.
-      await expect(form.getByText('Minimum length is 3.')).toBeVisible();
+      await expect(form.getByText('Minimum length is 2.')).toBeVisible();
       await expect(form.getByRole('button', { name: 'Create' })).toBeDisabled();
       await cancel(form);
-      await expect(spaces.row('ab')).toHaveCount(0);
-      // Other tests create spaces at the same time: only "ab" is checked.
-      expect((await api.listSpaces()).filter(it => it.name === 'ab')).toEqual([]);
+      // Other tests create spaces at the same time: only "a" is checked.
+      expect((await api.listSpaces()).filter(it => it.name === 'a')).toEqual([]);
     });
   });
 

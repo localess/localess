@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-import { zBoolean, zPreviewUrl } from './common.zod.js';
+import { zBoolean, zPreviewUrl, zShortName } from './common.zod.js';
 import { zPageable, zSearch } from './page.zod.js';
 import {
   SPACE_ENVIRONMENT_SORT_FIELDS,
@@ -17,17 +17,15 @@ import { zEmail } from './user.zod.js';
 // App API requests of spaces, their environments, their locales, their members and their API tokens. Bodies are strict (an unknown field is a 400 that
 // names it); queries are not (a link may carry parameters of its own).
 
-const zName = z.string().trim().min(1).max(200);
-
 /** A place in a space's order of locales or environments: 0 the first; -1, or any number past the end, the last. */
 const zPosition = z.int().min(-1);
 
 /** `POST /api/app/spaces`. */
-export const zSpaceCreate = z.strictObject({ name: zName, template: z.enum(SPACE_TEMPLATE_IDS).optional() });
+export const zSpaceCreate = z.strictObject({ name: zShortName, template: z.enum(SPACE_TEMPLATE_IDS).optional() });
 export type SpaceCreate = z.infer<typeof zSpaceCreate>;
 
 /** `PATCH /api/app/spaces/:spaceId`: the name only; the default locale has its own route (`zSpaceDefaultLocaleUpdate`). */
-export const zSpaceUpdate = z.strictObject({ name: zName });
+export const zSpaceUpdate = z.strictObject({ name: zShortName });
 export type SpaceUpdate = z.infer<typeof zSpaceUpdate>;
 
 /**
@@ -40,7 +38,7 @@ export const zSpacePageable = zPageable(SPACE_SORT_FIELDS, 'name').extend({
 });
 export type SpacePageable = z.infer<typeof zSpacePageable>;
 
-const zEnvironment = z.strictObject({ name: z.string().trim().min(1).max(200), url: zPreviewUrl });
+const zEnvironment = z.strictObject({ name: zShortName, url: zPreviewUrl });
 
 /** `GET …/environments`: one page, in the space's order unless sorted otherwise; `?search=` (the name or the URL). */
 export const zSpaceEnvironmentPageable = zPageable(SPACE_ENVIRONMENT_SORT_FIELDS, 'position').extend({
@@ -93,7 +91,7 @@ export type SpaceTokenPageable = z.infer<typeof zSpaceTokenPageable>;
 
 /** `POST …/tokens`. */
 export const zSpaceTokenCreate = z.strictObject({
-  name: z.string().trim().min(1).max(200),
+  name: zShortName,
   type: z.enum(TokenType),
   cacheTtl: z.number().int().min(0).max(31_536_000).nullish(),
 });

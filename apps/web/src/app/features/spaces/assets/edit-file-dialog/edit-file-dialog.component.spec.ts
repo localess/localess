@@ -22,6 +22,35 @@ describe('EditFileDialogComponent', () => {
     return { component: fixture.componentInstance, close };
   }
 
+  /** The dialog as rendered. */
+  async function render(asset: Partial<AssetFile>): Promise<HTMLElement> {
+    TestBed.configureTestingModule({
+      providers: [
+        { provide: DIALOG_DATA, useValue: { asset } },
+        { provide: BrnDialogRef, useValue: { close: vi.fn() } },
+      ],
+    });
+    const fixture = TestBed.createComponent(EditFileDialogComponent);
+    fixture.detectChanges();
+    // The fields read their control's state a microtask later.
+    await fixture.whenStable();
+    fixture.detectChanges();
+    return fixture.nativeElement as HTMLElement;
+  }
+
+  it('says at once why a stored name or alt text over the limit can not be saved', async () => {
+    const save = (element: HTMLElement) => [...element.querySelectorAll('button')].find(it => it.textContent.includes('Save'))!;
+    const long = await render({ name: 'n'.repeat(251), type: 'image/png', alt: 'a'.repeat(501) });
+    const errors = [...long.querySelectorAll('hlm-field-error:not([hidden])')].map(it => it.textContent.trim());
+    expect(errors).toEqual(['Maximum length is 250.', 'Maximum length is 500.']);
+    expect(save(long).disabled).toBe(true);
+
+    TestBed.resetTestingModule();
+    const fits = await render({ name: 'n'.repeat(250), type: 'image/png', alt: 'a'.repeat(500) });
+    expect(fits.querySelectorAll('hlm-field-error:not([hidden])')).toHaveLength(0);
+    expect(save(fits).disabled).toBe(false);
+  });
+
   it('detects image files from their mime type', () => {
     const asset = { name: 'photo', type: 'image/png' } as AssetFile;
     const { component } = setup({ asset });

@@ -1,5 +1,6 @@
 import { AbstractControl, ValidationErrors, ValidatorFn, Validators } from '@angular/forms';
 import {
+  DESCRIPTION_MAX_LENGTH,
   isReservedSchemaName,
   RESERVED_SCHEMA_PREFIX,
   SCHEMA_FIELD_DISPLAY_NAME_MAX_LENGTH,
@@ -59,7 +60,7 @@ export class SchemaValidator {
 
   public static TYPE: ValidatorFn[] = [Validators.required];
 
-  public static DESCRIPTION: ValidatorFn[] = [Validators.maxLength(250)];
+  public static DESCRIPTION: ValidatorFn[] = [Validators.maxLength(DESCRIPTION_MAX_LENGTH)];
 
   public static DISPLAY_NAME: ValidatorFn[] = [CommonValidator.noSpaceAround, Validators.maxLength(50)];
 
@@ -87,11 +88,11 @@ export class SchemaValidator {
 
   public static FIELD_TRANSLATABLE: ValidatorFn[] = [];
 
-  public static FIELD_DESCRIPTION: ValidatorFn[] = [Validators.maxLength(250)];
+  public static FIELD_DESCRIPTION: ValidatorFn[] = [Validators.maxLength(DESCRIPTION_MAX_LENGTH)];
 
   public static DEPRECATED: ValidatorFn[] = [];
 
-  public static DEPRECATED_DESCRIPTION: ValidatorFn[] = [Validators.maxLength(250)];
+  public static DEPRECATED_DESCRIPTION: ValidatorFn[] = [Validators.maxLength(DESCRIPTION_MAX_LENGTH)];
 
   public static FIELD_MIN_VALUE: ValidatorFn[] = [];
 
