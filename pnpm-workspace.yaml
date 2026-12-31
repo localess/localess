@@ -49,6 +49,8 @@ overrides:
   '@esbuild-kit/core-utils>esbuild': ^0.25.4
   # @swc/cli 0.8 (`pnpm server:dev`) asks for minimatch 9, which has known vulnerabilities.
   '@swc/cli>minimatch': ^11.0.8
+  # @fastify/static, 11.0.0 too, asks for glob 14, which has known vulnerabilities. It only lists files with it, as 15 still does.
+  '@fastify/static>glob': ^15.0.14
 
 # Dependency install scripts pnpm may run (it refuses to install while any is undecided).
 allowBuilds:
