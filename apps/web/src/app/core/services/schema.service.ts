@@ -14,7 +14,7 @@ import {
   SchemaUpdate,
   SchemaUsage,
 } from '@localess/shared';
-import { Observable } from 'rxjs';
+import { Observable, switchMap } from 'rxjs';
 
 /** Schemas of a space (`/api/app/spaces/:spaceId/schemas`); reads are live. */
 @Injectable({ providedIn: 'root' })
@@ -64,6 +64,18 @@ export class SchemaService {
     const sent = structuredClone(body);
     ObjectUtils.clean(sent);
     return this.http.put<Schema>(`${this.base(spaceId)}/${schemaId}`, sent satisfies SchemaUpdate);
+  }
+
+  /** Marks the schema, as stored now, as deprecated: `update` clears what is left out, so all of it is sent. */
+  deprecate(spaceId: string, schemaId: string): Observable<Schema> {
+    return this.http.get<Schema>(`${this.base(spaceId)}/${schemaId}`).pipe(
+      switchMap(schema => {
+        const { displayName, description, labels, deprecatedDescription } = schema;
+        const own =
+          schema.type === SchemaType.ENUM ? { values: schema.values } : { fields: schema.fields, previewField: schema.previewField };
+        return this.update(spaceId, schemaId, { displayName, description, labels, deprecatedDescription, ...own, deprecated: true });
+      }),
+    );
   }
 
   /**

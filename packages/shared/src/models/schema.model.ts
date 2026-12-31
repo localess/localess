@@ -326,8 +326,26 @@ export type SchemaExport = SchemaComponentExport | SchemaEnumExport;
 /** Answer of `POST /api/management/v1/spaces/:spaceId/schemas`: schema names, in the order of the push. */
 export interface SchemaPushResponse {
   message: string;
-  counts: { created: number; updated: number; unchanged: number };
-  ids: { created: string[]; updated: string[] };
+  counts: { created: number; updated: number; unchanged: number; deleted: number };
+  ids: { created: string[]; updated: string[]; deleted: string[] };
+  /** The ones of `deleteUnused` that were not deleted, since something uses them. */
+  kept: SchemaLeftOut[];
+}
+
+/**
+ * A schema that is in the space and not in a push, and what uses it once the push is applied
+ * (`POST …/schemas/left-out`). Fields count only those of schemas that stay: what `isSchemaInUse` says no for can be
+ * deleted with the push (`deleteUnused`), two that only use each other included.
+ */
+export interface SchemaLeftOut {
+  /** The schema's name. */
+  id: string;
+  usage: SchemaUsage;
+  /**
+   * The names of the other schemas left out, unused as well, that have a field naming this one: it is deleted together
+   * with all of them, and in use while one of them stays. In byte order.
+   */
+  onlyWith: string[];
 }
 export type SchemaComponentExport = Omit<SchemaComponent, 'id' | 'name' | 'createdAt' | 'updatedAt'> & { /** The name. */ id: string };
 

@@ -44,8 +44,21 @@
         <hlm-select-value placeholder="Select schema..." />
       </hlm-select-trigger>
       <hlm-select-content *hlmSelectPortal>
-        @for (schema of context.schemas; track schema.name) {
-          <hlm-select-item [value]="schema.name">{{ schema.displayName || schema.name }}</hlm-select-item>
+        @for (choice of choices; track choice.item.name) {
+          @let schema = choice.item;
+          @if (choice.separated) {
+            <hlm-select-separator />
+          }
+          <hlm-select-item class="data-disabled:opacity-100" [value]="schema.name" [disabled]="choice.disabled">
+            @if (schema.deprecated) {
+              <ll-deprecated-choice
+                [name]="schema.displayName || schema.name"
+                [message]="schema.deprecatedDescription"
+                [disabled]="choice.disabled" />
+            } @else {
+              {{ schema.displayName || schema.name }}
+            }
+          </hlm-select-item>
         }
       </hlm-select-content>
     </hlm-select>

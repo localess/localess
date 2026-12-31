@@ -117,9 +117,10 @@ ignored and the untransformed image was returned; it now returns `400 invalid-ar
 | `GET`  | `/api/management/v1/spaces/:spaceId`                      | `{ id, name, locales, defaultLocale, createdAt, updatedAt }` — `locales` in the space's order; `defaultLocale` was `localeFallback` before the self-hosted version |
 | `GET`  | `/api/management/v1/spaces/:spaceId/open-api`             | OpenAPI 3.0 JSON spec generated from schemas |
 | `GET`  | `/api/management/v1/spaces/:spaceId/schemas`              | `SchemaExport[]` (id + type-specific fields, no timestamps) |
-| `POST` | `/api/management/v1/spaces/:spaceId/schemas`              | `zSchemaPush` → `SchemaPushResponse` (schema push, below): creates and updates |
+| `POST` | `/api/management/v1/spaces/:spaceId/schemas`              | `zSchemaPush` → `SchemaPushResponse` (schema push, below): creates and updates; deletes what `deleteUnused` names and nothing uses |
 | `GET`  | `/api/management/v1/spaces/:spaceId/schemas/deprecated`   | `SchemaDeprecation[]` (below): what still uses the deprecated schemas, fields and enum values. Since 5.4.0 |
 | `POST` | `/api/management/v1/spaces/:spaceId/schemas/losses`       | `zSchemaPush` → `SchemaPushLosses[]` (below): what that push would take off the website; writes nothing. Since 5.4.0 |
+| `POST` | `/api/management/v1/spaces/:spaceId/schemas/left-out`     | `zSchemaPush` → `SchemaLeftOut[]` (below): the schemas of the space that push does not have, and what uses each; writes nothing. Since 5.4.0 |
 | `GET`  | `/api/management/v1/spaces/:spaceId/translations/keys`   | `string[]`: every key of the space, in byte order, whatever its form. `404` for an unknown space |
 | `GET`  | `/api/management/v1/spaces/:spaceId/translations/:locale` | `Record<string, string>`: the values stored for `locale`, **without** fallback filling (keys with no or an empty value are absent); used by `localess translation pull`, `diff` and `push`. `400` for a locale not in the space. Any query parameter is ignored (`?version` was removed before 5.0.0: read the CDN API for the file sites are served) |
 | `POST` | `/api/management/v1/spaces/:spaceId/translations/:locale/create` | `zTranslationValuesCreate` → `TranslationActionResponse` (translation actions, below) |
@@ -216,9 +217,8 @@ webhook after commit. When everything was skipped: no event, no webhook.
 
 ### Schema push (`POST …/schemas`)
 
-Synchronous schema write used by `@localess/cli`'s `schema push`. It **creates and updates only**: schemas the push
-leaves out are kept (delete them in the app; deleting from the API is a TODO in
-[Management API: what is planned](roadmap/management-api.md)). There is no server dry run: the CLI diffs and checks
+Synchronous schema write used by `@localess/cli`'s `schema push`. It **creates and updates**: schemas the push
+leaves out are kept, but for those `deleteUnused` names and nothing uses ([below](#schemas-a-push-leaves-out-post-schemasleft-out)). There is no server dry run: the CLI diffs and checks
 against `GET …/schemas` and sends nothing with `--dry-run`.
 
 **Request body (`zSchemaPush`, strict):**
@@ -227,6 +227,7 @@ against `GET …/schemas` and sends nothing with `--dry-run`.
 {
   schemas: SchemaExport[]; // the shape `GET …/schemas` answers; [] is a no-op
   acceptedLosses?: SchemaPushLosses[]; // what it may take off the website (below); left out: nothing
+  deleteUnused?: string[]; // names of schemas that are not in `schemas`, up to 1,000, to delete with the push unless used (below)
 }
 ```
 
@@ -261,15 +262,16 @@ starting with Localess are reserved`), is refused too. Returns `404 not-found` w
 ```typescript
 {
   message: string; // "Created 1, updated 2 schemas (5 unchanged)"
-  counts: { created: number; updated: number; unchanged: number };
-  ids: { created: string[]; updated: string[] }; // schema names, in the order of the push
+  counts: { created: number; updated: number; unchanged: number; deleted: number };
+  ids: { created: string[]; updated: string[]; deleted: string[] }; // schema names, in the order of the push; `deleted` by name
+  kept: SchemaLeftOut[]; // the ones of `deleteUnused` that something uses, and what
 }
 ```
 
 Upserts write only what changed (`isSchemaChanged`, key-order-insensitive), preserve `createdAt`, and
 clear absent optionals. Each push is one Postgres transaction, written through `applySchemaPushPlan()`
 (`apps/server/src/shared/queries/schema.query.ts`) in
-`SchemaRepository.applyPushPlan`. When it created or updated any schema it publishes **one** `schemas` change event
+`SchemaRepository.applyPushPlan`. When it created, updated or deleted any schema it publishes **one** `schemas` change event
 without an id, so every open schema view refetches: the space's schema list (`SpaceStore`), the
 Schemas page and any open schema editor. A push that changes nothing writes nothing and publishes nothing. There is no
 schema webhook. It moves no content `cv` (a content draft keeps the schemas it was built with until its document
@@ -318,6 +320,29 @@ Two reasons take nothing away, `kind-mismatch` (the old value is served as it is
 
 **Since 5.4.0**: earlier, a push was written whatever it took off the site. A CLI before 5.4.0 can't accept.
 
+### Schemas a push leaves out (`POST …/schemas/left-out`)
+
+Takes the body of the push, writes nothing, and answers every schema of the space that `schemas` does not have, in byte order of the name,
+with what uses it once the push is applied:
+
+```typescript
+{
+  id: string; // the schema's name
+  usage: {
+    fields: { schema: string; field: string }[]; // of schemas that stay: they allow it, or take their options from it
+    contents: { count: number; first: { name: string; fullSlug: string }[] }; // documents made from it; the first five by path
+    blocks: { count: number; first: { name: string; fullSlug: string }[] }; // documents with a block of it
+  };
+  onlyWith: string[]; // the other schemas left out, unused too, that name this one: it goes only together with them
+}[]
+```
+
+One whose three are empty can be deleted, by naming it in the push's `deleteUnused`. Two that only use each other count as unused, and name each other in
+`onlyWith`: asked for alone, each is in use by the other. A block counts also where the push itself takes its field away, so its schema can go with a later push only.
+**A schema in use is never deleted**, whatever `acceptedLosses` says: it is answered in `kept`, and the push is written all the same. The usage is counted
+again in the transaction that writes, once the documents being saved are. A name that is not in the space (any more) is left out of the answer; one that is
+also in `schemas` is a `400`. An unknown space is a `404`, and so is every request to a Localess before 5.4.0, which refuses `deleteUnused` too.
+
 ### What is deprecated (`GET …/schemas/deprecated`)
 
 A schema, a field and an enum's value can have `deprecated: true` and a `deprecatedDescription` (up to 250 characters), in `GET
@@ -330,7 +355,7 @@ name; `[]` without one, `404` for an unknown space.
 {
   schema: string; // its name
   // Only of a deprecated schema: a root's documents or a node's with such a block (0 for an enum), and the fields of other
-  // schemas that allow it or take their options from it. Both 0: the app deletes it.
+  // schemas that allow it or take their options from it. Both 0: it can be deleted.
   usage?: { documents: number; fields: number };
   fields: { name: string; documents: number }[]; // the deprecated ones; the documents that lose content without it
   values: { value: string; documents: number }[]; // the same of an enum's deprecated values

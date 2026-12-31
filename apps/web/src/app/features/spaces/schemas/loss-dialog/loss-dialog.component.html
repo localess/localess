@@ -60,11 +60,27 @@
   >
 }
 @if (context.offerDeprecation; as what) {
-  <p class="text-sm">Still moving the content? Cancel, and mark the {{ what }} as deprecated instead of deleting it.</p>
+  <p class="text-sm">
+    <strong class="font-medium">Better:</strong>
+    keep the {{ what }} and mark it as deprecated. Nothing leaves your website; move the content, then delete the {{ what }}.
+  </p>
 }
+@for (change of context.kindChanges; track change.field) {
+  <p class="text-sm">
+    <strong class="font-medium">Better:</strong>
+    keep {{ change.field }} as it is, mark it as deprecated, and add a new {{ change.kind }} field. Move the values, then delete
+    {{ change.field }}.
+  </p>
+}
+<!-- The way that loses nothing is the button that stands out, and has the focus. -->
 <hlm-dialog-footer>
-  <button hlmBtn variant="outline" hlmDialogClose>Cancel</button>
-  <button hlmBtn (click)="save()">Save Anyway</button>
+  <button hlmBtn variant="outline" (click)="close('save')">Save Anyway</button>
+  @if (context.offerDeprecation) {
+    <button hlmBtn variant="outline" hlmDialogClose>Cancel</button>
+    <button hlmBtn cdkFocusInitial (click)="close('deprecate')">Mark as Deprecated</button>
+  } @else {
+    <button hlmBtn cdkFocusInitial hlmDialogClose>Cancel</button>
+  }
 </hlm-dialog-footer>
 
 <ng-template #list let-items>

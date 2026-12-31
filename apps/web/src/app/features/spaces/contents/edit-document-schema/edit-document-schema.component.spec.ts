@@ -1075,7 +1075,9 @@ describe('EditDocumentSchemaComponent', () => {
       const field = (name: string) => host.querySelector<HTMLElement>(`[data-schema-field="${name}"]`)!;
       const buttons = (name: string) => [...field(name).querySelectorAll('button[aria-label]')].map(it => it.getAttribute('aria-label'));
       const messages = (name: string) => [...field(name).querySelectorAll('ll-deprecation-message')].map(it => it.textContent?.trim());
-      const offered = (it: object) => component['offeredOptions'](it as never).map(option => option.value);
+      // The values listed; one in brackets can not be chosen.
+      const offered = (it: object) =>
+        component['optionChoices'](it as never).map(({ item, disabled }) => (disabled ? `(${item.value})` : item.value));
       return { fixture, component, host, buttons, messages, offered };
     }
 
@@ -1089,7 +1091,7 @@ describe('EditDocumentSchemaComponent', () => {
       expect(render(schema([title] as never), [], {}).host.querySelector('ll-deprecation-notice')).toBeNull();
     });
 
-    it('a deprecated schema is not offered for a new block; a block of it gets a badge, the message and no copy', () => {
+    it('a deprecated schema can not be chosen for a new block; a block of it gets a badge, the message and no copy', () => {
       const body = { name: 'body', kind: SchemaFieldKind.SCHEMAS, schemas: ['card', 'banner'] };
       const blocks = [
         { _id: 'b1', _schema: 'banner' },
@@ -1099,35 +1101,48 @@ describe('EditDocumentSchemaComponent', () => {
         body: blocks,
       });
 
-      expect(component.filterSchema(['card', 'banner']).map(it => it.name)).toEqual(['card']);
+      const choices = component['schemaChoices']({ ...body, schemas: ['banner', 'card'] } as never);
+      expect(choices.map(it => [it.item.name, it.disabled])).toEqual([
+        ['card', false],
+        ['banner', true],
+      ]);
       expect(host.querySelectorAll('ll-deprecated-badge')).toHaveLength(1);
       expect(messages('body')).toEqual(['Use card']);
       expect(buttons('body').filter(it => /clone/i.test(it ?? ''))).toHaveLength(1);
       expect(buttons('body').filter(it => it === 'Delete')).toHaveLength(2);
     });
 
-    it('a field that allows only deprecated schemas takes no new block and is not required', () => {
+    it('a field that allows only deprecated schemas still lists them, and is not required', () => {
       const fields = [
         { name: 'hero', kind: SchemaFieldKind.SCHEMA, schemas: ['banner'], required: true },
         { name: 'body', kind: SchemaFieldKind.SCHEMAS, schemas: ['banner'], required: true },
       ];
       const { component, buttons } = render(schema(fields as never), [node('banner', gone)], { body: [{ _id: 'b1', _schema: 'banner' }] });
 
-      for (const { name } of fields) expect(buttons(name).filter(it => /add|clone/i.test(it ?? ''))).toEqual([]);
+      expect(buttons('hero').filter(it => /add|clone/i.test(it ?? ''))).toEqual(['Add Schema']);
+      expect(buttons('body').filter(it => /add|clone/i.test(it ?? ''))).toEqual([
+        'Add Schema at the end',
+        'Add Schema above',
+        'Add Schema below',
+      ]);
+      for (const field of fields) expect(component['schemaChoices'](field as never).map(it => it.disabled)).toEqual([true]);
       expect(fields.map(it => component.isRequiredHere(it as never))).toEqual([false, false]);
     });
 
-    it('a deprecated value is offered only where it is chosen, and named under the field', () => {
+    it('a deprecated value is listed last, to be chosen only where it is already, and named under the field', () => {
       const { offered, messages } = render(schema([color, tags] as never), [colors], { color: 'blue', tags: ['red', 'pink'] });
 
-      expect(offered(color)).toEqual(['red', 'blue']);
-      expect(offered(tags)).toEqual(['red', 'pink']);
+      expect(offered(color)).toEqual(['red', 'blue', '(pink)']);
+      expect(offered(tags)).toEqual(['red', '(blue)', 'pink']);
       expect(messages('color')).toEqual(['Blue is deprecated: Use Navy']);
       expect(messages('tags')).toEqual(['Pink is deprecated.']);
       TestBed.resetTestingModule();
 
       const empty = render(schema([color, tags] as never), [colors], {});
-      expect([empty.offered(color), empty.offered(tags)]).toEqual([['red'], ['red']]);
+      expect([empty.offered(color), empty.offered(tags)]).toEqual([
+        ['red', '(blue)', '(pink)'],
+        ['red', '(blue)', '(pink)'],
+      ]);
     });
 
     it('a deprecated value changed by mistake can be picked again, until the document is opened anew', () => {
@@ -1135,12 +1150,12 @@ describe('EditDocumentSchemaComponent', () => {
 
       component.form.controls['color'].setValue('red');
       fixture.detectChanges();
-      expect(offered(color)).toEqual(['red', 'blue']);
+      expect(offered(color)).toEqual(['red', 'blue', '(pink)']);
       expect(messages('color')).toEqual([]);
 
       fixture.componentRef.setInput('data', { _id: '2', _schema: 'root-1', color: 'red' });
       fixture.detectChanges();
-      expect(offered(color)).toEqual(['red']);
+      expect(offered(color)).toEqual(['red', '(blue)', '(pink)']);
     });
   });
 

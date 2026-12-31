@@ -288,8 +288,9 @@ const zSchemaChangeLoss = z.discriminatedUnion('reason', [
 ]);
 
 /**
- * `POST /api/management/v1/spaces/:spaceId/schemas`: creates and updates only (schemas left out are kept). Strict, so
- * the pre-5.0.0 `type` and `dryRun` keys are refused rather than ignored: an older CLI's dry run must never write.
+ * `POST /api/management/v1/spaces/:spaceId/schemas`: creates and updates; schemas left out are kept, but for those of
+ * `deleteUnused`. Strict, so the pre-5.0.0 `type` and `dryRun` keys are refused rather than ignored: an older CLI's dry
+ * run must never write.
  * Push only: a SCHEMA/SCHEMAS field must allow at least one schema, or the editor can add no block; and a field's
  * range must be one a value can satisfy (`schemaFieldRangeProblems`); a label has no spaces (`zLabel`); and an
  * enum's values are valid (`zSchemaEnumValue`), none twice. Imports keep accepting such fields, labels and values, since
@@ -300,8 +301,14 @@ export const zSchemaPush = z
     schemas: zSchemaExportArraySchema,
     /** What the push may take off the website, as `POST …/schemas/losses` answered it: anything else refuses it. */
     acceptedLosses: z.array(z.object({ id: z.string(), losses: z.array(zSchemaChangeLoss) })).optional(),
+    /** Names of schemas the push leaves out, to delete with it. One in use is kept, whatever `acceptedLosses` says. */
+    deleteUnused: z.array(z.string()).max(1000).optional(),
   })
   .superRefine((push, ctx) => {
+    const pushed = new Set(push.schemas.map(it => it.id));
+    push.deleteUnused?.forEach((name, index) => {
+      if (pushed.has(name)) ctx.addIssue({ code: 'custom', path: ['deleteUnused', index], message: `Schema '${name}' is in the push` });
+    });
     push.schemas.forEach((schema, schemaIndex) => {
       schema.labels?.forEach((label, labelIndex) => {
         if (!zLabel.safeParse(label).success) {

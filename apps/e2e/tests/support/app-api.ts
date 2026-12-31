@@ -79,12 +79,11 @@ export class AppApi {
   /** A schema with fields: create (name and type only), then set the fields. */
   async createSchema(
     spaceId: string,
-    body: { name: string; type: 'root' | 'node' | 'enum'; displayName?: string; fields?: SchemaFieldInput[] },
+    { name, type, displayName, ...settings }: { name: string; type: 'root' | 'node' | 'enum'; displayName?: string } & SchemaSettingsInput,
   ): Promise<{ id: string; name: string }> {
-    const { fields, ...create } = body;
-    const schema = await this.send<{ id: string; name: string }>('post', `/api/app/spaces/${spaceId}/schemas`, create);
-    if (fields) {
-      await this.send('put', `/api/app/spaces/${spaceId}/schemas/${schema.id}`, { displayName: body.displayName, fields });
+    const schema = await this.send<{ id: string; name: string }>('post', `/api/app/spaces/${spaceId}/schemas`, { name, type, displayName });
+    if (Object.keys(settings).length > 0) {
+      await this.send('put', `/api/app/spaces/${spaceId}/schemas/${schema.id}`, { displayName, ...settings });
     }
     return schema;
   }
@@ -294,6 +293,15 @@ export interface UserDto {
   spaceMembers?: SpaceMemberInput[];
   /** Present while the user must still replace a password someone else chose. */
   passwordChangeRequired?: boolean;
+}
+
+/** What `PUT …/schemas/:id` saves of a root or node schema beside its display name. */
+export interface SchemaSettingsInput {
+  description?: string;
+  previewField?: string;
+  deprecated?: boolean;
+  deprecatedDescription?: string;
+  fields?: SchemaFieldInput[];
 }
 
 export interface SchemaFieldInput {

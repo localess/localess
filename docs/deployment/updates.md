@@ -58,7 +58,10 @@ placeholders of the Visual Editor's environment URLs.
 - **Update `@localess/cli` to 5.4.0 with it.** `localess schema push` of a change that takes content off the website is now refused
   unless that is accepted, and an older CLI can't accept it: it stops and says why. Any other push of an older CLI
   works as before. In a pipeline, `schema push --accept-data-loss` of the new CLI accepts such a change; without it the push stops.
-- **A schema whose blocks are in documents** can no longer be renamed or deleted; the dialog lists the documents.
+- **A schema whose blocks are in documents** can no longer be renamed or deleted; the dialog lists the documents, and offers to mark it as
+  deprecated instead.
+- **`schema push --delete-schemas-not-in-code`** of the new CLI deletes schemas that the code no longer has and nothing uses. Without it
+  a push deletes none, as before.
 - **The translations of a field that is no longer Translatable are deleted** by the next save of each document. They used to stay in the
   document, unseen. For documents not saved since, turning Translatable on again asks first when old translations would come back.
 - **A field that is deleted and added again** under the same name shows its old values and translations again, without a question.

@@ -28,7 +28,7 @@ export class LossDialogComponent {
   /** Types what the list template gets. */
   protected readonly asItems = (items: LossDialogItem[]) => items;
 
-  save(): void {
-    this.dialogRef.close(true);
+  close(result: LossDialogResult): void {
+    this.dialogRef.close(result);
   }
 }

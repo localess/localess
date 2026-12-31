@@ -74,21 +74,17 @@
             <ng-icon hlm size="sm" name="lucideEllipsisVertical" />
           </button>
           <ng-template #actionsMenu>
-            @let inUse = schemasInUse()[element.name];
-            <hlm-dropdown-menu [hlmTooltip]="inUse ? 'Used by : \n' + inUse.join('\n ') : ''">
+            <!-- Of a schema in use too: the dialogs say what uses it, and offer to deprecate it. -->
+            <hlm-dropdown-menu>
               <hlm-dropdown-menu-group>
-                <button hlmDropdownMenuItem (click)="openEditIdDialog($event, element)" [disabled]="inUse !== undefined">
+                <button hlmDropdownMenuItem (click)="openEditIdDialog($event, element)">
                   <ng-icon hlm size="sm" name="lucideReplace" />
                   Edit ID
                 </button>
               </hlm-dropdown-menu-group>
               <hlm-dropdown-menu-separator />
               <hlm-dropdown-menu-group>
-                <button
-                  hlmDropdownMenuItem
-                  variant="destructive"
-                  (click)="openDeleteDialog($event, element)"
-                  [disabled]="inUse !== undefined">
+                <button hlmDropdownMenuItem variant="destructive" (click)="openDeleteDialog($event, element)">
                   <ng-icon hlm size="sm" name="lucideTrash" />
                   Delete
                 </button>

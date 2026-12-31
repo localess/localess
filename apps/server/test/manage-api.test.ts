@@ -330,8 +330,9 @@ describe('management API', () => {
       expect(response.statusCode).toBe(200);
       expect(response.json()).toEqual({
         message: 'Created 2, updated 1 schemas (0 unchanged)',
-        counts: { created: 2, updated: 1, unchanged: 0 },
-        ids: { created: ['card', 'color'], updated: ['page'] },
+        counts: { created: 2, updated: 1, unchanged: 0, deleted: 0 },
+        ids: { created: ['card', 'color'], updated: ['page'], deleted: [] },
+        kept: [],
       });
       const rows = await t.db.select().from(schemas).where(eq(schemas.spaceId, S1));
       expect(rows.find(it => it.name === 'page')).toMatchObject({
@@ -346,8 +347,9 @@ describe('management API', () => {
       const repeat = await push({ schemas: [card] });
       expect(repeat.json()).toEqual({
         message: 'Created 0, updated 0 schemas (1 unchanged)',
-        counts: { created: 0, updated: 0, unchanged: 1 },
-        ids: { created: [], updated: [] },
+        counts: { created: 0, updated: 0, unchanged: 1, deleted: 0 },
+        ids: { created: [], updated: [], deleted: [] },
+        kept: [],
       });
       expect((await push({ schemas: [] })).statusCode).toBe(200);
       expect(events()).toEqual([]);
@@ -441,9 +443,11 @@ describe('management API', () => {
         unchanged: [],
         errors: [],
       } satisfies SchemaPushPlan;
-      expect(await t.app.get(SchemaRepository).applyPushPlan(S1, plan, [], { accepted: [], locales: [] })).toEqual({
+      expect(await t.app.get(SchemaRepository).applyPushPlan(S1, plan, [], { accepted: [], locales: [], deleteUnused: [] })).toEqual({
         errors: ["Schema 'gone' was renamed or deleted meanwhile"],
         losses: [],
+        deleted: [],
+        kept: [],
       });
       expect(await names()).toEqual(['card', 'color', 'page']);
       expect(events()).toEqual([]);
@@ -460,7 +464,12 @@ describe('management API', () => {
         "Schema 'Card' takes the type name Card, as the schema 'card' does: use another name",
         "Schema 'color' was created meanwhile",
       ];
-      expect(await t.app.get(SchemaRepository).applyPushPlan(S1, plan, [], { accepted: [], locales: [] })).toEqual({ errors, losses: [] });
+      expect(await t.app.get(SchemaRepository).applyPushPlan(S1, plan, [], { accepted: [], locales: [], deleteUnused: [] })).toEqual({
+        errors,
+        losses: [],
+        deleted: [],
+        kept: [],
+      });
       expect(await names()).toEqual(['card', 'color', 'page']);
       expect(events()).toEqual([]);
     });

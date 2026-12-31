@@ -1,7 +1,7 @@
 import { expect, type Locator, type Page } from '@playwright/test';
 
 import { escapeRegExp } from '../support/text';
-import { choose, dialog, expectRowMenu, rowMenu } from './dialogs';
+import { choose, dialog, rowMenu } from './dialogs';
 import { dragAbove } from './drag';
 import { confirmDialog, expectToast } from './notifications';
 
@@ -118,15 +118,19 @@ export class SchemasPage {
     await expectToast(this.page, `Schema '${name}' has been deleted.`);
   }
 
-  /** Checks the row menu's items (Edit ID, Delete) enabled or disabled. */
-  async expectMenu(name: string, enabled: boolean): Promise<void> {
-    await expectRowMenu(this.page, this.row(name), async menu => {
-      for (const item of ['Edit ID', 'Delete']) {
-        const locator = menu.getByRole('menuitem', { name: item });
-        await (enabled ? expect(locator).toBeEnabled({ timeout: 1_000 }) : expect(locator).toBeDisabled({ timeout: 1_000 }));
-      }
-    });
-    await this.page.keyboard.press('Escape');
+  /** Delete of a schema in use, shown as `displayName`: the dialog that refuses it and says why. */
+  async deleteRefused(name: string, displayName = name): Promise<Locator> {
+    await rowMenu(this.page, this.row(name), 'Delete');
+    const info = await dialog(this.page, `${displayName} can't be deleted`);
+    await expect(info.getByRole('button', { name: 'OK' })).toHaveCount(0);
+    return info;
+  }
+
+  /** Mark as Deprecated, in the dialog that refuses to delete or rename a schema in use. */
+  async deprecateInstead(name: string, refusal: Locator): Promise<void> {
+    await refusal.getByRole('button', { name: 'Mark as Deprecated' }).click();
+    await expect(refusal).toBeHidden();
+    await expectToast(this.page, `Schema '${name}' has been marked as deprecated.`);
   }
 
   async search(text: string): Promise<void> {

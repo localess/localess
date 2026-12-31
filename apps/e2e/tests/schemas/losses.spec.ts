@@ -68,7 +68,8 @@ test.describe('Schemas → a change that takes content off the website', () => {
     await expect(question).not.toContainText('Unused');
     await expect(question).not.toContainText('About');
 
-    // Cancel: the change stays in the editor, nothing is stored.
+    // What loses nothing stands out and has the focus: Enter saves nothing. Cancel: the change stays in the editor.
+    await expect(question.getByRole('button', { name: 'Mark as Deprecated' })).toBeFocused();
     await cancel(question);
     await expect.poll(() => schemas.itemNames()).toEqual(['title', 'body']);
     expect(await fields()).toEqual(before);
@@ -88,6 +89,43 @@ test.describe('Schemas → a change that takes content off the website', () => {
     await expect.poll(async () => (await cdn.get({ id: home.id })).body?.data['body']).toMatchObject([{ _schema: names.card }]);
     expect((await cdn.get({ id: home.id })).body?.data).not.toHaveProperty('teaser');
     expect((await contentById(api, space.id, home.id)).data).toMatchObject({ teaser: 'New', body: [{}, { _schema: names.banner }] });
+  });
+
+  test('Mark as Deprecated brings a deleted field back, and saves it deprecated with the other changes', async ({
+    page,
+    api,
+    space,
+    request,
+  }) => {
+    const { schema, home, fields } = await pageWithBlocks(api, space);
+    const cdn = new Cdn(request, api, space.id);
+    const schemas = new SchemasPage(page);
+
+    // Pre-check
+    await schemas.gotoEditor(space.id, schema);
+    await expect.poll(() => schemas.itemNames()).toEqual(['title', 'teaser', 'unused', 'body']);
+    const before = await fields();
+
+    // Action: a used and an unused field deleted, a new one added.
+    await schemas.deleteField('teaser');
+    await schemas.deleteField('unused');
+    await schemas.addField('lead');
+    await schemas.closeSheet();
+    const question = await schemas.saveAsking();
+    await expect(question).toContainText('keep the field and mark it as deprecated');
+    await question.getByRole('button', { name: 'Mark as Deprecated' }).click();
+
+    // Post-check: saved without another question; the field is where it was, the site keeps it.
+    await expectToast(page, 'Schema has been updated.');
+    await expect(question).toBeHidden();
+    await expect(schemas.item('teaser')).toContainText('1 document left');
+    await page.reload();
+    await expect.poll(() => schemas.itemNames()).toEqual(['title', 'teaser', 'body', 'lead']);
+    await expect(schemas.item('teaser')).toContainText('Deprecated');
+    const teaser = before?.find(it => it.name === 'teaser');
+    expect((await fields())?.[1]).toEqual({ ...teaser, deprecated: true });
+    await api.publishContent(space.id, home.id);
+    expect((await cdn.get({ id: home.id })).body?.data).toMatchObject({ teaser: 'New' });
   });
 
   test('asks nothing when no document holds what goes', async ({ page, api, space }) => {
@@ -146,6 +184,20 @@ test.describe('Schemas → a change that takes content off the website', () => {
     await cancel(question);
     expect(await values()).toEqual(['red', 'green']);
 
+    // Mark as Deprecated keeps it, for the documents that have it.
+    await expect(schemas.saveButton).toBeEnabled();
+    question = await schemas.saveAsking();
+    await question.getByRole('button', { name: 'Mark as Deprecated' }).click();
+    await expectToast(page, 'Schema has been updated.');
+    await expect(schemas.item('green')).toContainText('1 document left');
+    expect((await schemaNamed(api, space.id, names.colors))?.values?.[1]).toEqual({ name: 'Green', value: 'green', deprecated: true });
+
+    // Deleted again it is asked about again, now without that way out.
+    await schemas.deleteValue('green');
+    question = await schemas.saveAsking();
+    await expect(question.getByRole('button', { name: 'Mark as Deprecated' })).toHaveCount(0);
+    await cancel(question);
+
     // Save Anyway does, and the site loses it at the next publish.
     await expect(schemas.saveButton).toBeEnabled();
     question = await schemas.saveAsking();
@@ -174,6 +226,9 @@ test.describe('Schemas → a change that takes content off the website', () => {
     await expect(question.getByRole('listitem').filter({ hasText: 'Field Teaser, changed to Number' })).toContainText(
       /1 document\s+Home \(home\)/,
     );
+    await expect(question).toContainText('keep Teaser as it is, mark it as deprecated, and add a new Number field.');
+    await expect(question.getByRole('button', { name: 'Mark as Deprecated' })).toHaveCount(0);
+    await expect(question.getByRole('button', { name: 'Cancel' })).toBeFocused();
     await question.getByRole('button', { name: 'Save Anyway' }).click();
 
     // Post-check: stored, and the site still gets the text.

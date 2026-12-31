@@ -19,6 +19,7 @@ import {
   AssetFileType,
   Schema,
   SCHEMA_PREVIEW_FIELD_KINDS,
+  SchemaComponent,
   SchemaField,
   SchemaFieldKind,
   SchemaType,
@@ -527,11 +528,35 @@ export class EditCompComponent implements OnInit, DirtyFormGuardComponent {
     this.lossQuestion
       .confirm(this.spaceId(), stored, { fields: body.fields ?? [] }, this.schemas)
       .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe(acceptedLosses => {
+      .subscribe(answer => {
         this.asking = false;
-        if (acceptedLosses) this.update({ ...body, acceptedLosses }, sent);
-        else this.isSaveLoading.set(false);
+        if (answer?.action === 'save') return this.update({ ...body, acceptedLosses: answer.acceptedLosses }, sent);
+        this.isSaveLoading.set(false);
+        if (answer) {
+          this.keepDeprecated(stored, answer.names);
+          this.save();
+        }
       });
+  }
+
+  /** Puts deleted fields back where they were, deprecated. What else was edited stays. */
+  private keepDeprecated(stored: Schema, names: string[]): void {
+    fieldsOf(stored).forEach((field, index) => {
+      if (!names.includes(field.name)) return;
+      this.addField({ ...field, deprecated: true });
+      const at = this.fields.length - 1;
+      if (index >= at) return;
+      const form = this.fields.at(at);
+      this.fields.removeAt(at);
+      this.fields.insert(index, form);
+    });
+    // Deleting it took it out of the preview.
+    const { previewField } = stored as SchemaComponent;
+    if (previewField && names.includes(previewField) && !this.form.value['previewField']) {
+      this.form.controls['previewField'].setValue(previewField);
+    }
+    this.form.markAsDirty();
+    this.cd.markForCheck();
   }
 
   private update(body: SchemaUpdate, sent: string): void {

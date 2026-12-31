@@ -5,6 +5,7 @@ import {
   type SchemaDeprecation,
   type SchemaExport,
   type SchemaField,
+  type SchemaLeftOut,
   type SchemaLoss,
   type SchemaLossCheck,
   type SchemaPushLosses,
@@ -17,7 +18,13 @@ import type { SchemaEntity } from '../../../shared/entities/schema.entity.js';
 import { SpaceLookupRepository } from '../../../shared/repositories/space-lookup.repository.js';
 import { schemasByName, toSchema } from '../../../shared/transformers/schema.transformer.js';
 import { checkSchemaFields, docSchemaToExport, planSchemaPush, type SchemaPushPlan } from '../../../shared/utils/schema.utils.js';
-import { type AcceptedLosses, type NewSchema, type SchemaColumns, SchemaRepository } from '../repositories/schema.repository.js';
+import {
+  type AcceptedLosses,
+  type NewSchema,
+  type PushOutcome,
+  type SchemaColumns,
+  SchemaRepository,
+} from '../repositories/schema.repository.js';
 import { inUseMessage } from '../utils/schema-conflicts.js';
 
 /** Refuses (400) the schemas whose fields break a rule across fields, saying which. */
@@ -168,17 +175,21 @@ export class SchemaService {
     return this.schemaRepository.findLosses(spaceId, pushedSchemas(plan), await this.locales(spaceId));
   }
 
+  /** The schemas of the space that a push of `pushed` leaves out, and what uses each once its plan is applied. */
+  async findLeftOut(spaceId: string, pushed: SchemaExport[], plan: SchemaPushPlan): Promise<SchemaLeftOut[]> {
+    const names = new Set(pushed.map(it => it.id));
+    const others = (await this.schemaRepository.findAllInByteOrder(spaceId)).map(it => it.name).filter(it => !names.has(it));
+    return this.schemaRepository.findLeftOut(spaceId, others, pushedSchemas(plan));
+  }
+
   /**
    * The errors when the plan no longer holds (nothing is written then): since it was made a new name was taken, or a
    * schema its fields refer to went. `losses` when that is why: what documents lose by it (`findPushLosses`) that
-   * `accepted` does not name.
+   * `accepted` does not name. Else which of the schemas `deleteUnused` went with it, and which were kept.
    */
-  async applyPush(
-    spaceId: string,
-    plan: SchemaPushPlan,
-    accepted: AcceptedLosses[],
-  ): Promise<{ errors: string[]; losses: SchemaPushLosses[] }> {
-    return this.schemaRepository.applyPushPlan(spaceId, plan, pushedSchemas(plan), { accepted, locales: await this.locales(spaceId) });
+  async applyPush(spaceId: string, plan: SchemaPushPlan, accepted: AcceptedLosses[], deleteUnused: string[]): Promise<PushOutcome> {
+    const rules = { accepted, deleteUnused, locales: await this.locales(spaceId) };
+    return this.schemaRepository.applyPushPlan(spaceId, plan, pushedSchemas(plan), rules);
   }
 
   /** The locales the space serves content in. */

@@ -407,11 +407,16 @@
                   }
                 </hlm-select-trigger>
                 <hlm-select-content *hlmSelectPortal showScroll class="max-h-96">
-                  @for (option of offeredOptions(field); track option.value) {
-                    <hlm-select-item [value]="option.value">
-                      {{ option.name }}
+                  @for (choice of optionChoices(field); track choice.item.value) {
+                    @let option = choice.item;
+                    @if (choice.separated) {
+                      <hlm-select-separator />
+                    }
+                    <hlm-select-item class="data-disabled:opacity-100" [value]="option.value" [disabled]="choice.disabled">
                       @if (option.deprecated) {
-                        <ll-deprecated-badge />
+                        <ll-deprecated-choice [name]="option.name" [message]="option.deprecatedDescription" [disabled]="choice.disabled" />
+                      } @else {
+                        {{ option.name }}
                       }
                     </hlm-select-item>
                   }
@@ -474,11 +479,16 @@
                   }
                 </hlm-select-trigger>
                 <hlm-select-content *hlmSelectPortal showScroll class="max-h-96">
-                  @for (option of offeredOptions(field); track option.value) {
-                    <hlm-select-item [value]="option.value">
-                      {{ option.name }}
+                  @for (choice of optionChoices(field); track choice.item.value) {
+                    @let option = choice.item;
+                    @if (choice.separated) {
+                      <hlm-select-separator />
+                    }
+                    <hlm-select-item class="data-disabled:opacity-100" [value]="option.value" [disabled]="choice.disabled">
                       @if (option.deprecated) {
-                        <ll-deprecated-badge />
+                        <ll-deprecated-choice [name]="option.name" [message]="option.deprecatedDescription" [disabled]="choice.disabled" />
+                      } @else {
+                        {{ option.name }}
                       }
                     </hlm-select-item>
                   }
@@ -573,25 +583,12 @@
                     }
                   </span>
                   @if (!readOnly() && canAddBlock(field)) {
-                    <button
-                      hlmBtn
-                      variant="ghost"
-                      size="sm"
-                      [hlmDropdownMenuTrigger]="menu"
-                      hlmTooltip="Add Schema"
-                      aria-label="Add Schema"
-                      [disabled]="!!data()[field.name]">
-                      <ng-icon hlm size="sm" name="lucideCirclePlus" />
-                    </button>
-                    <ng-template #menu>
-                      <hlm-dropdown-menu class="w-60">
-                        @for (sch of filterSchema(field.schemas || []); track sch.id) {
-                          <button hlmDropdownMenuItem (click)="addSchemaOne(field, sch)" [hlmTooltip]="sch.description || ''">
-                            {{ sch.displayName || sch.name }}
-                          </button>
-                        }
-                      </hlm-dropdown-menu>
-                    </ng-template>
+                    <ll-add-schema-menu
+                      label="Add Schema"
+                      icon="lucideCirclePlus"
+                      [disabled]="!!data()[field.name]"
+                      [choices]="schemaChoices(field)"
+                      (add)="addSchemaOne(field, $event)" />
                   }
                 </legend>
                 @if (field.deprecated && field.deprecatedDescription; as message) {
@@ -673,24 +670,11 @@
                     }
                   </span>
                   @if (!readOnly() && canAddBlock(field)) {
-                    <button
-                      hlmBtn
-                      variant="ghost"
-                      size="sm"
-                      [hlmDropdownMenuTrigger]="menu"
-                      hlmTooltip="Add Schema at the end"
-                      aria-label="Add Schema at the end">
-                      <ng-icon hlm size="sm" name="lucideCirclePlus" />
-                    </button>
-                    <ng-template #menu>
-                      <hlm-dropdown-menu class="w-60">
-                        @for (sch of filterSchema(field.schemas || []); track sch.id) {
-                          <button hlmDropdownMenuItem (click)="addSchemaMany(field, sch)" [hlmTooltip]="sch.description || ''">
-                            {{ sch.displayName || sch.name }}
-                          </button>
-                        }
-                      </hlm-dropdown-menu>
-                    </ng-template>
+                    <ll-add-schema-menu
+                      label="Add Schema at the end"
+                      icon="lucideCirclePlus"
+                      [choices]="schemaChoices(field)"
+                      (add)="addSchemaMany(field, $event)" />
                   }
                 </legend>
                 @if (field.deprecated && field.deprecatedDescription; as message) {
@@ -749,48 +733,18 @@
                       @if (!readOnly()) {
                         <div role="none" hlmItemActions (click)="$event.preventDefault(); $event.stopImmediatePropagation()">
                           @if (canAddBlock(field)) {
-                            <button
-                              hlmBtn
+                            <ll-add-schema-menu
+                              label="Add Schema above"
+                              icon="tablerRowInsertTop"
                               variant="outline"
-                              size="sm"
-                              [hlmDropdownMenuTrigger]="schemasMenuAbove"
-                              hlmTooltip="Add Schema above"
-                              aria-label="Add Schema above">
-                              <ng-icon hlm size="sm" name="tablerRowInsertTop" />
-                            </button>
-                            <ng-template #schemasMenuAbove>
-                              <hlm-dropdown-menu class="w-60">
-                                @for (sch of filterSchema(field.schemas || []); track sch.id) {
-                                  <button
-                                    hlmDropdownMenuItem
-                                    (click)="addSchemaMany(field, sch, index)"
-                                    [hlmTooltip]="sch.description || ''">
-                                    {{ sch.displayName || sch.name }}
-                                  </button>
-                                }
-                              </hlm-dropdown-menu>
-                            </ng-template>
-                            <button
-                              hlmBtn
+                              [choices]="schemaChoices(field)"
+                              (add)="addSchemaMany(field, $event, index)" />
+                            <ll-add-schema-menu
+                              label="Add Schema below"
+                              icon="tablerRowInsertBottom"
                               variant="outline"
-                              size="sm"
-                              [hlmDropdownMenuTrigger]="schemasMenuBelow"
-                              hlmTooltip="Add Schema below"
-                              aria-label="Add Schema below">
-                              <ng-icon hlm size="sm" name="tablerRowInsertBottom" />
-                            </button>
-                            <ng-template #schemasMenuBelow>
-                              <hlm-dropdown-menu class="w-60">
-                                @for (sch of filterSchema(field.schemas || []); track sch.id) {
-                                  <button
-                                    hlmDropdownMenuItem
-                                    (click)="addSchemaMany(field, sch, index + 1)"
-                                    [hlmTooltip]="sch.description || ''">
-                                    {{ sch.displayName || sch.name }}
-                                  </button>
-                                }
-                              </hlm-dropdown-menu>
-                            </ng-template>
+                              [choices]="schemaChoices(field)"
+                              (add)="addSchemaMany(field, $event, index + 1)" />
                           }
                           @if (canCopyBlock(field, item)) {
                             <button

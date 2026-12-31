@@ -15,12 +15,26 @@ export interface LossDialogItem {
 /** Asks before a schema is saved that takes content off the website, or changes what it shows (`SchemaLossEffect`). */
 export interface LossDialogContext {
   items: LossDialogItem[];
-  /** Points at deprecating instead: a field, or an enum's value, goes that never was deprecated. */
+  /** Offers to keep what goes, a field or an enum's value that never was deprecated, and to deprecate it instead. */
   offerDeprecation?: 'field' | 'value';
+  /** The fields that change their kind and are not deprecated: what to do instead. */
+  kindChanges?: KindChange[];
 }
 
-/** `true`: save it anyway. Closed in any other way: don't. */
-export type LossDialogResult = true;
+/** A field changing its kind, by the names the editor shows. */
+export interface KindChange {
+  field: string;
+  kind: string;
+}
+
+/** `save`: save it anyway; `deprecate`: keep what goes, deprecated. Closed in any other way: don't save. */
+export type LossDialogResult = 'save' | 'deprecate';
+
+/**
+ * What to do about a save's losses: save, naming those accepted, or keep these fields (by name) or values, deprecated,
+ * and save that.
+ */
+export type LossAnswer = { action: 'save'; acceptedLosses: SchemaChangeLoss[] } | { action: 'deprecate'; names: string[] };
 
 /** A root or node schema's fields; none for an enum. */
 export const fieldsOf = (schema: Schema | undefined): SchemaField[] =>

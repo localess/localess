@@ -81,7 +81,7 @@ File-system-like browser that shows a breadcrumb path and lists folders/document
 - Narrow windows: the table's Schema (below `@md/table`) and Updated At (below `@lg/table`) columns step aside, the References picker's too; the document editor's title and toolbar wrap onto two lines, so Save and Publish stay on screen
 - `onRowSelect(item)` — opens a folder (`SpaceStore.changeContentFolder(id)`) or navigates to the document editor
 - `navigateToFolder(id)` — breadcrumb navigation (`null`: the root)
-- `openAddDocumentDialog()` — pick schema (none that is deprecated; the server refuses one too, 409) → creates `ContentDocument` with `kind: 'document'`
+- `openAddDocumentDialog()` — pick schema (a deprecated one is listed last, disabled, with its message; the server refuses it too, 409) → creates `ContentDocument` with `kind: 'document'`
 - `openAddFolderDialog()` — creates `ContentFolder` with `kind: 'folder'`
 - `openEditDialog(element)` — edit document/folder name and slug. Slugs are unique among siblings (a clash, even with a write that commits at the same moment, is a 409 "'x' is already used"); a folder rename changes one row, the paths under it follow (they are computed)
 - `openDeleteDialog(element)` — confirmation → deletes the document, or the folder with all its sub-folders and documents
@@ -135,10 +135,10 @@ Full schema-driven editor for a single `ContentDocument`. Loaded via `documentRe
   switch that nobody turned on gets no `false`, and one with a value has **Remove Value**.
 - **Deprecated schemas and enum values** ([rules](../../roadmap/schema-usage-in-blocks.md#part-4-deprecated-schemas-enums-and-enum-values-done)):
   the form of a document or block whose schema is deprecated opens with a notice (`ll-deprecation-notice`: "Banner is deprecated.
-  Use Card") and is edited as before. In a list, a block of a deprecated node has the badge and the message, and no Clone; the Add
-  menus leave the node out (`filterSchema()`), and are gone when the field allows nothing else (`canAddBlock()`). An
-  option field offers a deprecated value only where it is chosen, or was when the form was built (`offeredOptions()`), and says
-  under the field what to choose instead. A field that only deprecated ones could fill is not required.
+  Use Card") and is edited as before. In a list, a block of a deprecated node has the badge and the message, and no Clone. The Add
+  menus (`ll-add-schema-menu`, a button with its menu) list the node last, disabled, with its message (`schemaChoices()`), and still open when the field allows
+  nothing else. An option field lists a deprecated value the same way, and it can be chosen only where it is chosen already, or was when
+  the form was built (`optionChoices()`); under the field it says what to choose instead. A field that only deprecated ones could fill is not required.
 - A refused Save lists its errors under **Errors**. An item opens its field (`onErrorSelect()`): the error's locale, then its
   block (`onPreviewSchemaSelect()`, as a click on the page does), then the field, scrolled into view and focused
   (`clickSchemaField`, answered once by `EditDocumentSchemaComponent`): a rich text's or Markdown's text, else the first

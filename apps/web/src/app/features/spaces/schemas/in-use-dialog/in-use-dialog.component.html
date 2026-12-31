@@ -1,0 +1,18 @@
+<hlm-dialog-header>
+  <h2 hlmDialogTitle>{{ context.schema.displayName || context.schema.name }} can't be deleted</h2>
+  <p hlmDialogDescription>{{ text.why }}</p>
+</hlm-dialog-header>
+<ll-schema-usage [usage]="context.usage" />
+@if (context.schema.deprecated) {
+  <p class="text-sm">It is deprecated already. Delete it when nothing uses it any more.</p>
+} @else {
+  <p class="text-sm">Mark it as deprecated: {{ text.instead }}</p>
+}
+<hlm-dialog-footer>
+  @if (context.schema.deprecated) {
+    <button hlmBtn variant="outline" hlmDialogClose>Close</button>
+  } @else {
+    <button hlmBtn variant="outline" hlmDialogClose>Cancel</button>
+    <button hlmBtn (click)="deprecate()">Mark as Deprecated</button>
+  }
+</hlm-dialog-footer>

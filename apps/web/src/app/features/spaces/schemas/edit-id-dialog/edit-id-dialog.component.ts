@@ -1,7 +1,8 @@
-import { ChangeDetectionStrategy, Component, computed, inject, OnInit } from '@angular/core';
+import { ChangeDetectionStrategy, Component, inject, OnInit } from '@angular/core';
 import { FormBuilder, FormGroup, ReactiveFormsModule } from '@angular/forms';
 import { FormErrorHandlerService } from '@core/error-handler/form-error-handler.service';
 import { NameUtils } from '@core/utils/name-utils.service';
+import { isSchemaInUse } from '@localess/shared';
 import { provideIcons } from '@ng-icons/core';
 import { lucideWand2 } from '@ng-icons/lucide';
 import { CommonValidator } from '@shared/validators/common.validator';
@@ -13,7 +14,7 @@ import { HlmIconImports } from '@spartan-ng/helm/icon';
 import { HlmInputGroupImports } from '@spartan-ng/helm/input-group';
 
 import { SchemaValidator } from '../shared/schema.validator';
-import { describeSchemaUsage } from '../shared/schema-usage';
+import { SchemaUsageComponent } from '../shared/schema-usage.component';
 import { EditIdDialogContext, EditIdDialogResult } from './edit-id-dialog.model';
 
 @Component({
@@ -21,7 +22,15 @@ import { EditIdDialogContext, EditIdDialogResult } from './edit-id-dialog.model'
   templateUrl: './edit-id-dialog.component.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'grid gap-4' },
-  imports: [HlmDialogImports, ReactiveFormsModule, HlmButtonImports, HlmFieldImports, HlmIconImports, HlmInputGroupImports],
+  imports: [
+    HlmDialogImports,
+    ReactiveFormsModule,
+    HlmButtonImports,
+    HlmFieldImports,
+    HlmIconImports,
+    HlmInputGroupImports,
+    SchemaUsageComponent,
+  ],
   providers: [provideIcons({ lucideWand2 })],
 })
 export class EditIdDialogComponent implements OnInit {
@@ -30,7 +39,7 @@ export class EditIdDialogComponent implements OnInit {
   private readonly dialogRef = inject<BrnDialogRef<EditIdDialogResult>>(BrnDialogRef);
 
   /** Required: the caller always passes the current name and the names already taken. */
-  private readonly context = injectBrnDialogContext<EditIdDialogContext>();
+  protected readonly context = injectBrnDialogContext<EditIdDialogContext>();
 
   form: FormGroup = this.fb.group({
     name: this.fb.control('', [
@@ -40,11 +49,11 @@ export class EditIdDialogComponent implements OnInit {
     ]),
   });
 
-  /** Where the schema is in use, which forbids a rename; `undefined` when unused or when the usage could not be read. */
-  readonly inUse = computed(() => (this.context.usage ? describeSchemaUsage(this.context.usage) : undefined));
-
-  /** A schema in use keeps its name (the server refuses too). */
-  readonly canSave = computed(() => this.inUse() === undefined);
+  /**
+   * What uses the schema, which forbids a rename (the server refuses too); `undefined` when nothing does or when the usage
+   * could not be read.
+   */
+  readonly inUse = this.context.usage && isSchemaInUse(this.context.usage) ? this.context.usage : undefined;
 
   ngOnInit(): void {
     this.form.patchValue({ name: this.context.name });
@@ -57,6 +66,10 @@ export class EditIdDialogComponent implements OnInit {
   }
 
   save(): void {
-    this.dialogRef.close(this.form.value.name as EditIdDialogResult);
+    this.dialogRef.close({ name: this.form.value.name as string });
+  }
+
+  deprecate(): void {
+    this.dialogRef.close({ deprecate: true });
   }
 }

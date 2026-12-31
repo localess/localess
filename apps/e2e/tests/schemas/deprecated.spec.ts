@@ -1,5 +1,5 @@
 import { ContentsPage } from '../pages/contents.page';
-import { closeMenu, expectRowMenu } from '../pages/dialogs';
+import { closeDialog, closeMenu, expectRowMenu } from '../pages/dialogs';
 import { SchemasPage } from '../pages/schemas.page';
 import { CSRF } from '../support/app-api';
 import { Cdn, contentById } from '../support/contents';
@@ -178,12 +178,16 @@ test.describe('Schemas → deprecated schemas and enum values', () => {
     // A document without it can not choose it; the one that has it says what to use instead, and moves on.
     await contents.gotoDocument(space.id, about.id);
     await contents.field('Color').click();
-    await expect(page.getByRole('option')).toHaveText(['Red', 'Navy']);
+    // Listed last, with what to use instead, and not to be chosen.
+    await expect(page.getByRole('option')).toHaveText(['Red', 'Navy', /^Blue\s+Deprecated\s+Use Navy$/]);
+    await expect(option('Blue')).toBeDisabled();
+    await expect(option('Blue')).toBeVisible();
     await contents.gotoDocument(space.id, home.id);
     await expect(page.getByText('Blue is deprecated: Use Navy')).toBeVisible();
     await contents.field('Color').click();
-    await expect(option('Blue')).toHaveAccessibleName('Blue Deprecated');
-    await option('Navy').click();
+    await expect(option('Blue')).toHaveAccessibleName('Blue Deprecated Use Navy');
+    await expect(option('Blue')).toBeEnabled();
+    await page.getByRole('option', { name: 'Navy', exact: true }).click();
     await expect(page.getByText('Blue is deprecated: Use Navy')).toHaveCount(0);
     await contents.save();
     await page.reload();
@@ -227,12 +231,13 @@ test.describe('Schemas → deprecated schemas and enum values', () => {
     await expect(schemas.row(names.article)).not.toContainText('Deprecated');
     expect(await schemaNamed(api, space.id, names.page)).toMatchObject({ deprecated: true, deprecatedDescription: 'Use Article' });
 
-    // No new document of it: not offered, not cloned, and refused by the server too.
+    // No new document of it: listed last and not to be chosen, not cloned, and refused by the server too.
     await contents.goto(space.id);
     const form = await contents.openAdd('Document', { name: 'Next' });
     await form.getByLabel('Schema', { exact: true }).click();
-    await expect(page.getByRole('option')).toHaveText([/Article/]);
-    await page.getByRole('option').click();
+    await expect(page.getByRole('option')).toHaveText([/Article/, /^\s*Old Page\s+Deprecated\s+Use Article\s*$/]);
+    await expect(page.getByRole('option', { name: 'Old Page' })).toBeDisabled();
+    await page.getByRole('option', { name: 'Article', exact: true }).click();
     await form.getByRole('button', { name: 'Cancel' }).click();
     const cloneItem = (count: number) => async (menu: ReturnType<typeof page.getByRole>) => {
       await expect(menu.getByRole('menuitem', { name: 'Edit', exact: true })).toBeVisible({ timeout: 1_000 });
@@ -264,7 +269,7 @@ test.describe('Schemas → deprecated schemas and enum values', () => {
     expect(await schemaNamed(api, space.id, names.page)).toBeUndefined();
   });
 
-  test('a deprecated node is not offered for a new block; its blocks can be edited and deleted, not copied', async ({
+  test('a deprecated node can not be chosen for a new block; its blocks can be edited and deleted, not copied', async ({
     page,
     api,
     space,
@@ -317,7 +322,8 @@ test.describe('Schemas → deprecated schemas and enum values', () => {
       .getByRole('button', { name: /^Add Schema/ })
       .first()
       .click();
-    await expect(page.getByRole('menuitem')).toHaveText([/Card/]);
+    await expect(page.getByRole('menuitem')).toHaveText([/Card/, /^\s*Banner\s+Deprecated\s+Use Card\s*$/]);
+    await expect(page.getByRole('menuitem', { name: 'Banner' })).toBeDisabled();
     await closeMenu(page);
 
     // It can still be edited, and deleted.
@@ -334,10 +340,13 @@ test.describe('Schemas → deprecated schemas and enum values', () => {
     expect(await stored()).toMatchObject({ body: [{ _id: 'c1' }] });
     await schemas.goto(space.id);
     await expect(schemas.row(names.banner)).toContainText('No documents left');
-    await schemas.expectMenu(names.banner, false);
+    // The field still allows it: not deleted yet.
+    const info = await schemas.deleteRefused(names.banner, 'Banner');
+    await expect(info.getByRole('listitem').filter({ hasText: 'Fields' })).toContainText(`${names.page} › body`);
+    await closeDialog(info);
   });
 
-  test('a deprecated enum is not offered to a new field; the field that uses it keeps it', async ({ page, api, space }) => {
+  test('a deprecated enum can not be chosen for another field; the field that uses it keeps it', async ({ page, api, space }) => {
     const names = { page: uniqueId('Page'), old: uniqueId('Old'), brand: uniqueId('Brand') };
     const old = await createEnum(api, space.id, names.old, [{ name: 'Red', value: 'red' }]);
     await createEnum(api, space.id, names.brand, [{ name: 'Red', value: 'red' }]);
@@ -368,12 +377,16 @@ test.describe('Schemas → deprecated schemas and enum values', () => {
     await expect(schemas.row(names.old)).toContainText('Used by 1 field');
     expect(await schemaNamed(api, space.id, names.old)).toMatchObject({ deprecated: true, deprecatedDescription: 'Use Brand' });
 
-    // The other field is offered only the new one; the one that uses it says what to use instead, and moves on.
+    // The other field can take only the new one; the one that uses it says what to use instead, and moves on.
     await schemas.gotoEditor(space.id, schema);
     await schemas.item('accent').click();
     await source.click();
-    await expect(page.getByRole('option')).toHaveText([new RegExp(names.brand)]);
-    await page.getByRole('option').click();
+    await expect(page.getByRole('option')).toHaveText([
+      new RegExp(names.brand),
+      new RegExp(`^\\s*${names.old}\\s+Deprecated\\s+Use Brand\\s*$`),
+    ]);
+    await expect(page.getByRole('option', { name: names.old })).toBeDisabled();
+    await page.getByRole('option', { name: names.brand }).click();
     await schemas.closeSheet();
     await schemas.item('color').click();
     await expect(schemas.sheet.getByText(`${names.old} is deprecated: Use Brand`)).toBeVisible();
@@ -383,5 +396,52 @@ test.describe('Schemas → deprecated schemas and enum values', () => {
     await schemas.goto(space.id);
     await expect(schemas.row(names.old)).toContainText('Not used any more, can be deleted');
     expect((await schemaNamed(api, space.id, names.page))?.fields?.map(it => it.source)).toEqual([names.brand, names.brand]);
+  });
+
+  test('choices that are all deprecated still open, and say what to use instead', async ({ page, api, space }) => {
+    const names = { page: uniqueId('Page'), banner: uniqueId('Banner') };
+    const gone = { deprecated: true, deprecatedDescription: 'Ask the design team' };
+    await api.createSchema(space.id, { name: names.banner, type: 'node', displayName: 'Banner', ...gone });
+    const fields = [{ name: 'body', kind: 'schemas', displayName: 'Body', schemas: [names.banner] }];
+    const schema = await api.createSchema(space.id, { name: names.page, type: 'root', displayName: 'Page', fields });
+    const home = await api.createDocument(space.id, { name: 'Home', slug: 'home', schema: names.page });
+    const schemas = new SchemasPage(page);
+    const contents = new ContentsPage(page);
+
+    // The Add Schema menu of a field that allows nothing else.
+    await contents.gotoDocument(space.id, home.id);
+    await contents.blockField('Body').getByRole('button', { name: 'Add Schema at the end' }).click();
+    await expect(page.getByRole('menuitem')).toHaveText([/^\s*Banner\s+Deprecated\s+Ask the design team\s*$/]);
+    await expect(page.getByRole('menuitem')).toBeDisabled();
+    await closeMenu(page);
+
+    // With the keyboard alone: it is reached, for a screen reader to say, Enter adds nothing and Escape closes the menu.
+    const add = contents.blockField('Body').getByRole('button', { name: 'Add Schema at the end' });
+    await add.focus();
+    await page.keyboard.press('Enter');
+    await expect(page.getByRole('menuitem')).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(page.getByRole('menuitem')).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('menu')).toBeHidden();
+    await expect(add).toBeFocused();
+    await expect(contents.blocks(contents.blockField('Body'))).toHaveCount(0);
+
+    // The schemas a field allows: chosen there already, it can be taken out and put back.
+    await schemas.gotoEditor(space.id, schema);
+    await schemas.item('body').click();
+    const allowed = schemas.sheet.getByLabel('Schema', { exact: true });
+    await allowed.click();
+    await expect(page.getByRole('option', { name: 'Banner' })).toHaveAccessibleName('Banner Deprecated Ask the design team');
+    await expect(page.getByRole('option', { name: 'Banner' })).toBeEnabled();
+
+    // Another field can not take it.
+    await page.keyboard.press('Escape');
+    await schemas.closeSheet();
+    await schemas.addField('more');
+    await schemas.sheet.getByLabel('Kind', { exact: true }).click();
+    await page.getByRole('option', { name: 'Schemas (Multiple)' }).click();
+    await allowed.click();
+    await expect(page.getByRole('option', { name: 'Banner' })).toBeDisabled();
   });
 });

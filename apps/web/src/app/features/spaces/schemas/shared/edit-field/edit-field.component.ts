@@ -36,7 +36,7 @@ import {
   lucideType,
 } from '@ng-icons/lucide';
 import { tablerMarkdown, tablerNumber } from '@ng-icons/tabler-icons';
-import { DeprecationMessageComponent } from '@shared/components/deprecated';
+import { DeprecatedChoiceComponent, DeprecationMessageComponent, toChoices } from '@shared/components/deprecated';
 import { ChipRemoveLabelDirective } from '@shared/directives/chip-remove-label.directive';
 import { assetFileTypeDescriptions, deprecationText, schemaFieldKindDescriptions, sortSchema } from '@shared/models/schema.model';
 import { HlmAccordionImports } from '@spartan-ng/helm/accordion';
@@ -63,6 +63,7 @@ type FieldChoices = { source?: string; schemas?: string[] | null };
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
     EditDeprecationComponent,
+    DeprecatedChoiceComponent,
     DeprecationMessageComponent,
     ReactiveFormsModule,
     HlmAccordionImports,
@@ -151,7 +152,7 @@ export class EditFieldComponent {
       .sort(sortSchema),
   );
 
-  /** The schemas the field named when its panel opened: a deprecated one stays offered, to pick it again after a wrong click. */
+  /** The schemas the field named when its panel opened: a deprecated one can be picked again after a wrong click. */
   private readonly namedAtFirst = computed(() => {
     const value = this.form().value as FieldChoices;
     return new Set([value.source, ...(value.schemas ?? [])]);
@@ -162,8 +163,9 @@ export class EditFieldComponent {
     effect(() => void this.namedAtFirst());
   }
 
-  protected readonly offeredNodes = computed(() => this.nodeSchemas().filter(it => !it.deprecated || this.namedAtFirst().has(it.name)));
-  protected readonly offeredEnums = computed(() => this.enumSchemas().filter(it => !it.deprecated || this.namedAtFirst().has(it.name)));
+  /** The schemas to allow and the enums to take as source: a deprecated one is shown last, not for a field without it. */
+  protected readonly nodeChoices = computed(() => toChoices(this.nodeSchemas(), it => this.namedAtFirst().has(it.name)));
+  protected readonly enumChoices = computed(() => toChoices(this.enumSchemas(), it => this.namedAtFirst().has(it.name)));
 
   /** The field's enum, or the schemas it allows, that are deprecated: "Old Colors is deprecated: Use Brand Colors". */
   protected deprecatedChoices(): string[] {

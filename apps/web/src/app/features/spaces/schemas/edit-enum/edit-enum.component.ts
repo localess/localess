@@ -283,11 +283,30 @@ export class EditEnumComponent implements OnInit, DirtyFormGuardComponent {
     this.lossQuestion
       .confirm(this.spaceId(), stored, { values: body.values ?? [] }, this.schemas)
       .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe(acceptedLosses => {
+      .subscribe(answer => {
         this.asking = false;
-        if (acceptedLosses) this.update({ ...body, acceptedLosses }, sent);
-        else this.isSaveLoading.set(false);
+        if (answer?.action === 'save') return this.update({ ...body, acceptedLosses: answer.acceptedLosses }, sent);
+        this.isSaveLoading.set(false);
+        if (answer) {
+          this.keepDeprecated(stored, answer.names);
+          this.save();
+        }
       });
+  }
+
+  /** Puts deleted values back where they were, deprecated. What else was edited stays. */
+  private keepDeprecated(stored: Schema, names: string[]): void {
+    (stored.type === SchemaType.ENUM ? (stored.values ?? []) : []).forEach((value, index) => {
+      if (!names.includes(value.value)) return;
+      this.addValueForm({ ...value, deprecated: true });
+      const at = this.values.length - 1;
+      if (index >= at) return;
+      const form = this.values.at(at);
+      this.values.removeAt(at);
+      this.values.insert(index, form);
+    });
+    this.form.markAsDirty();
+    this.cd.markForCheck();
   }
 
   private update(body: SchemaUpdate, sent: string): void {

@@ -2,7 +2,7 @@
 
 > Status: built for 5.4.0 (2026-12): the blocks count as usage (part 1), nothing leaves the site without being accepted, in
 > the editor and from the CLI (part 2), deprecated fields (part 3), deprecated schemas, enums and enum values (part 4), a
-> field-by-field `schema diff` (part 5). Related: [Schemas](../features/spaces/schemas.md) ·
+> field-by-field `schema diff` (part 5), schemas that are never deleted while in use, in the app or from the CLI (part 6). Related: [Schemas](../features/spaces/schemas.md) ·
 > [Contents](../features/spaces/contents.md) · [V1 API](../v1-api.md#schema-push-post-schemas) · [Database structure](database-structure.md#schemas)
 
 Two kinds of team are served alike: **app first** (schemas made in the app, `type generate` in the code) and **code first**
@@ -31,8 +31,8 @@ refused (409), and the two dialogs list the documents.
 | Under a key the schema has no block field for (the field was deleted) | no | nobody can see it or remove it: the schema could never be deleted |
 | In the published snapshot only | no | the next publish builds it from the draft |
 
-So whatever counts can be removed in the editor, and nobody gets stuck. Only the app renames and deletes schemas: the
-CLI's push creates and updates, and is not concerned.
+So whatever counts can be removed in the editor, and nobody gets stuck. The CLI's push counts the same way before it deletes
+([part 6](#part-6-never-deleted-while-in-use-done)).
 
 ## Part 2: nothing leaves the site unasked (done)
 
@@ -78,6 +78,9 @@ neither takes alone; they wait before they take a database connection, `oneAtATi
 document saved in between, a colleague's field, an older tab or an older CLI can't take content off the site unseen. More
 documents with a loss already accepted don't matter.
 
+- **The safe way out is offered, not only advised.** For a field or an enum value that goes, the dialog's main button is **Mark as
+  Deprecated**: it puts back what was deleted, where it was, marked, and saves the rest. For a new kind it says "Better: keep Size as it is, mark it as deprecated, and
+  add a new Number field", and Cancel is the main button. Save Anyway stays, as the quieter one.
 - When the count fails, the editor's dialog says so and still offers Save Anyway; it only opens if the editor sees a loss
   itself (`possibleLosses()`).
 - **CLI**: `schema push` lists the losses and asks; `--accept-data-loss` accepts them, a pipeline without it stops, and `--dry-run` exits
@@ -125,7 +128,11 @@ counted, and at zero it can be deleted.**
 | Enum value | where it is chosen: kept, served, with the badge and the message | choose it | documents that have it |
 | Enum | the fields that use it | offered as the source of another field | the fields that use it |
 
-- A value is still offered where it is chosen, or was when the document was opened, so a wrong click can be undone. The same
+- **Listed, but not to be chosen:** wherever one of these is picked, the deprecated ones come last, after a line, disabled, with the badge
+  and the message always in view (`toChoices()`, `ll-deprecated-choice`): the options of a field, the Add Schema menus, Add Document, and the
+  Schema and Source pickers of the schema editor (no line there, as its list is searched). So nobody wonders where Banner went, and a
+  list with nothing else still opens and says why.
+- One can be chosen where it is chosen already, or was when the document was opened, so a wrong click can be undone. The same
   goes for a schema a field names, in the schema editor.
 - `required` does not apply to a field whose allowed nodes, or whose enum's values, are all deprecated
   (`hasOnlyDeprecatedChoices()`): nobody could fill it. The CLI's `validate` warns about such a field.
@@ -145,6 +152,32 @@ counted, and at zero it can be deleted.**
 Under each schema that differs, `schema diff` and the preview of `schema push` list what: settings, fields and enum values
 that come, go, differ or move. A field a colleague added in the app reads "in Localess, not in your code; a push deletes it",
 and `schema diff` marks what takes content off the site.
+
+## Part 6: never deleted while in use (done)
+
+**A schema that is in use can't be deleted, a page, a block or an enum alike, by nobody and with no option. A part of a schema can,
+after a warning.** Without its schema a document can't be opened, so its content could not even be moved: that is no loss somebody can
+sensibly accept. A field or a value that goes leaves the document editable, and its value in the draft.
+
+| | In the app | From code (`schema push`) |
+|---|---|---|
+| Field, enum value or allowed block deleted, field with a new kind | asks; Mark as Deprecated, Save Anyway | asks; `--accept-data-loss` |
+| Schema deleted, in use | refused; **Mark as Deprecated** in the same dialog (`InUseDialogComponent`) | kept, and says what uses it |
+| Schema renamed, in use | refused (Edit ID); Mark as Deprecated, and "create a new Schema with the new ID first" | the old name is not in the code any more: kept. The new one is created |
+| Schema deleted, not used | asks | kept; `--delete-schemas-not-in-code` deletes a deprecated one, and asks for any other (kept in a pipeline) |
+
+- The option's name says what goes. The push doesn't delete by itself, since "not in the code" may also mean "a colleague has just
+  made it in the app": that is why one that nobody deprecated needs a yes from a person.
+- What is kept fails no push (exit `0`), so a pipeline can always have the option.
+- `POST …/schemas/left-out` answers the usage of what a push leaves out **as the push leaves the space**: a field that the push takes
+  away no longer counts, and neither does one of a schema that goes too (`leftOutUsages()`), so a block and the enum only it uses go together.
+  `onlyWith` names those: when one of them stays, since nobody said yes to it, the CLI keeps the others too, and its dry run says so.
+- **Blocks that the push itself hides still count.** A push that deletes the field `body`, with the loss accepted, and asks to delete `banner`
+  keeps `banner` while drafts hold its blocks: undoing the change brings them back only with their schema. The next push finds them hidden, as
+  in part 1, and deletes it.
+- The push deletes in its own transaction and counts again there (`deleteUnused`), after the contents lock and the rows' locks. So do Delete and
+  Edit ID in the app: a document being saved at that moment is waited for, and its new block is seen.
+  [V1 API](../v1-api.md#schemas-a-push-leaves-out-post-schemasleft-out).
 
 ## Later (not in 5.4.0)
 

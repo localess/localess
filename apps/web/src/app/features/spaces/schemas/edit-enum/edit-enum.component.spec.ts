@@ -10,6 +10,7 @@ import { HlmDialogService } from '@spartan-ng/helm/dialog';
 import { BehaviorSubject, NEVER, Observable, of, Subject, throwError } from 'rxjs';
 import { vi } from 'vitest';
 
+import { LossDialogResult } from '../loss-dialog';
 import { EditEnumComponent } from './edit-enum.component';
 
 function enumSchema(overrides: Partial<Schema> = {}): Schema {
@@ -41,7 +42,7 @@ describe('EditEnumComponent', () => {
     const update = vi.fn().mockReturnValue(of(entity));
     const findLosses = vi.fn().mockReturnValue(of([]));
     const findDeprecations = vi.fn().mockReturnValue(of([]));
-    const answer = new Subject<true | undefined>();
+    const answer = new Subject<LossDialogResult | undefined>();
     const open = vi.fn().mockReturnValue({ closed$: answer });
     const success = vi.fn();
     const error = vi.fn();
@@ -372,8 +373,21 @@ describe('EditEnumComponent', () => {
       ]);
       expect(update).not.toHaveBeenCalled();
 
-      answer.next(true);
+      answer.next('save');
       expect(update.mock.calls[0][2]).toMatchObject({ values: [], acceptedLosses: [{ reason: 'value-removed', value: 'red' }] });
+    });
+
+    it('brings the value back, deprecated, and saves that', () => {
+      const { component, findLosses, open, answer, update } = deleted();
+      expect(open.mock.calls[0][1].context.offerDeprecation).toBe('value');
+      findLosses.mockReturnValue(of([]));
+
+      answer.next('deprecate');
+
+      expect(open).toHaveBeenCalledTimes(1);
+      expect(update).toHaveBeenCalledTimes(1);
+      expect(update.mock.calls[0][2]).toMatchObject({ values: [{ name: 'Dark red', value: 'red', deprecated: true }], acceptedLosses: [] });
+      expect(component.values.length).toBe(1);
     });
 
     it('keeps the unsaved change when cancelled; a second Save meanwhile asks nothing', () => {

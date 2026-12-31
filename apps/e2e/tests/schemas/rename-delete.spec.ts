@@ -60,9 +60,16 @@ test.describe('Schemas → edit ID and delete', () => {
     const schemas = new SchemasPage(page);
     await schemas.goto(space.id);
 
-    // The menu items are disabled …
-    await schemas.expectMenu(card, false);
-    // … and the server refuses too, saying where it is used.
+    // Both dialogs say where it is used …
+    const info = await schemas.deleteRefused(card);
+    await expect(info).toContainText('its blocks could no longer be edited without it');
+    await expect(info.getByRole('listitem').filter({ hasText: 'Fields' })).toContainText(/ › cards/);
+    await cancel(info);
+    const form = await schemas.openEditId(card, uniqueId('Renamed'));
+    await expect(form).toContainText(/ › cards/);
+    await expect(form.getByRole('button', { name: 'Save' })).toBeDisabled();
+    await cancel(form);
+    // … and the server refuses too.
     const del = await request.delete(`/api/app/spaces/${space.id}/schemas/${used.id}`, { headers: CSRF });
     expect(del.status()).toBe(409);
     expect(await del.text()).toContain("field 'cards'");
@@ -72,32 +79,54 @@ test.describe('Schemas → edit ID and delete', () => {
     });
     expect(rename.status()).toBe(409);
     expect(await schemaNamed(api, space.id, card)).toMatchObject({ id: used.id });
+    expect(await schemaNamed(api, space.id, card)).not.toHaveProperty('deprecated');
   });
 
-  test('a schema only contents use: delete and edit ID explain why not', async ({ page, api, space }) => {
+  test('a schema only contents use: delete and edit ID explain why not, and mark it as deprecated instead', async ({
+    page,
+    api,
+    space,
+  }) => {
     const name = uniqueId('Page');
-    await api.createSchema(space.id, { name, type: 'root' });
+    const fields = [{ name: 'title', kind: 'text', displayName: 'Title', required: true }];
+    const settings = { displayName: 'Landing Page', description: 'For campaigns', previewField: 'title' };
+    await api.createSchema(space.id, { name, type: 'root', ...settings, fields });
     await api.createDocument(space.id, { name: 'Home', slug: 'home', schema: name });
     const schemas = new SchemasPage(page);
     await schemas.goto(space.id);
 
-    // Delete: a dialog with the usage, and only Close.
-    await schemas.expectMenu(name, true);
-    await rowMenu(page, schemas.row(name), 'Delete');
-    const info = await dialog(page, 'Delete Schema');
-    await expect(info).toContainText(`Schema '${name}' can not be deleted while it is in use.`);
-    await expect(info).toContainText('Home');
-    await expect(info.getByRole('button', { name: 'OK' })).toHaveCount(0);
-    await closeDialog(info);
-    await expect(info).toBeHidden();
+    // Delete: a dialog with the usage. Cancel changes nothing.
+    let info = await schemas.deleteRefused(name, 'Landing Page');
+    await expect(info).toContainText('its documents could no longer be edited without it');
+    await expect(info.getByRole('listitem').filter({ hasText: 'Documents' })).toContainText('Home (home)');
+    await cancel(info);
 
-    // Edit ID: the dialog names the usage and keeps Save disabled.
+    // Edit ID: the dialog names the usage, says what to do and keeps Save disabled.
     const form = await schemas.openEditId(name, uniqueId('Renamed'));
-    await expect(form).toContainText('The ID can not be changed while the Schema is in use.');
+    await expect(form).toContainText("The ID can't be changed while the Schema is in use.");
+    await expect(form).toContainText('Create a new Schema with the new ID first.');
     await expect(form).toContainText('Home (home)');
     await expect(form.getByRole('button', { name: 'Save' })).toBeDisabled();
-    await form.getByRole('button', { name: 'Cancel' }).click();
-    expect(await schemaNamed(api, space.id, name)).toBeDefined();
+    await expect(form.getByRole('button', { name: 'Mark as Deprecated' })).toBeEnabled();
+    await cancel(form);
+    expect(await schemaNamed(api, space.id, name)).not.toHaveProperty('deprecated');
+
+    // Action: deprecated from the dialog that refuses to delete it.
+    info = await schemas.deleteRefused(name, 'Landing Page');
+    await schemas.deprecateInstead(name, info);
+
+    // Post-check: marked, also after a reload; nothing else of it changed.
+    await expect(schemas.row(name)).toContainText('1 document left');
+    await page.reload();
+    await expect(schemas.row(name)).toContainText('Deprecated');
+    expect(await schemaNamed(api, space.id, name)).toMatchObject({ ...settings, fields, deprecated: true });
+
+    // It is still not deleted, and there is nothing more to mark.
+    info = await schemas.deleteRefused(name, 'Landing Page');
+    await expect(info).toContainText('It is deprecated already.');
+    await expect(info.getByRole('button', { name: 'Mark as Deprecated' })).toHaveCount(0);
+    await closeDialog(info);
+    await expect(info).toBeHidden();
   });
 
   test('a schema no field allows any more, whose blocks a document holds: neither, until they are removed', async ({
@@ -116,21 +145,15 @@ test.describe('Schemas → edit ID and delete', () => {
     const schemas = new SchemasPage(page);
     const contents = new ContentsPage(page);
 
-    // Delete: a dialog naming the document, and only Close.
+    // Delete: a dialog naming the document.
     await schemas.goto(space.id);
-    await rowMenu(page, schemas.row(name), 'Delete');
-    const info = await dialog(page, 'Delete Schema');
-    await expect(info).toContainText(`Schema '${name}' can not be deleted while it is in use.`);
-    await expect(info).toContainText('Blocks in 1 document:');
-    await expect(info).toContainText('Home (home)');
-    await expect(info.getByRole('button', { name: 'OK' })).toHaveCount(0);
-    await closeDialog(info);
-    await expect(info).toBeHidden();
+    const info = await schemas.deleteRefused(name, 'Banner');
+    await expect(info.getByRole('listitem').filter({ hasText: /Documents with its blocks\s+1/ })).toContainText('Home (home)');
+    await cancel(info);
 
     // Edit ID: the same document, and Save disabled.
     const form = await schemas.openEditId(name, uniqueId('Renamed'));
-    await expect(form).toContainText('Blocks in 1 document:');
-    await expect(form).toContainText('Home (home)');
+    await expect(form.getByRole('listitem').filter({ hasText: /Documents with its blocks\s+1/ })).toContainText('Home (home)');
     await expect(form.getByRole('button', { name: 'Save' })).toBeDisabled();
     await form.getByRole('button', { name: 'Cancel' }).click();
 

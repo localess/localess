@@ -229,14 +229,16 @@ schema's effect shows). Specs in `tests/schemas/`.
 | A field deleted and a node taken off a list that documents hold: Save asks first, naming the documents (not a field no document fills); Cancel keeps the unsaved change and stores nothing, Save Anyway stores it; the CDN loses it at the next publish, the draft keeps it | UI + API + CDN | ✅ `schemas/losses` |
 | Deleting a field no document fills asks nothing | UI + API | ✅ `schemas/losses` |
 | An enum value deleted that a document has chosen: Save asks, naming the document (not for a value nobody chose); Cancel stores nothing, Save Anyway stores it; the CDN loses it at the next publish, the draft keeps it | UI + API + CDN | ✅ `schemas/losses` |
-| A text field that becomes a number: Save says the value no longer fits its field; saved anyway, the CDN still serves the text | UI + API + CDN | ✅ `schemas/losses` |
+| Mark as Deprecated, in the question about a deleted field or enum value: it is back where it was, deprecated, and saved with the other changes without another question; the CDN keeps it | UI + API + CDN | ✅ `schemas/losses` |
+| A text field that becomes a number: Save says the value no longer fits its field, and to deprecate it and add a new one instead (Cancel has the focus); saved anyway, the CDN still serves the text | UI + API + CDN | ✅ `schemas/losses` |
 | Translatable is turned off: Save says the translations stay in a draft only until its next save; a document saved then has none left. Turned on again, Save names only the document that still has old ones (Cancel stores nothing), and the CDN serves them after the next publish | UI + API + CDN | ✅ `schemas/losses` |
 | A field is deprecated with a message: Save asks nothing, its row shows the documents left, the CDN still serves it; the content editor shows the message, hides it in a document without a value (Show) and saves without it though it is required; once emptied it "can be deleted", without a question | UI + API + CDN | ✅ `schemas/deprecated` |
 | A deprecated switch is emptied with Remove Value (off is a value too), a deprecated block list offers no new blocks or copies and its blocks can be deleted | UI + API | ✅ `schemas/deprecated` |
-| An enum value is deprecated with a message: its row shows the documents left, the CDN still serves it; a document without it is not offered it, the one that has it says what to choose instead; once nobody has it, it is deleted without a question | UI + API + CDN | ✅ `schemas/deprecated` |
-| A deprecated root schema: the list counts its documents, Add Document and the row's Clone leave it out (409 from the server); its document says so, and is edited and published; without documents it can be deleted | UI + API | ✅ `schemas/deprecated` |
-| A deprecated node: the list says what still blocks deleting it (documents, fields); its block has the badge, the message and no Clone, a new block can't be one; it can be edited and deleted | UI + API | ✅ `schemas/deprecated` |
-| A deprecated enum is offered only to the field that uses it, which says what to use instead; the list counts that field | UI + API | ✅ `schemas/deprecated` |
+| An enum value is deprecated with a message: its row shows the documents left, the CDN still serves it; a document without it sees it last, disabled, with the message; the one that has it says what to choose instead; once nobody has it, it is deleted without a question | UI + API + CDN | ✅ `schemas/deprecated` |
+| A deprecated root schema: the list counts its documents, Add Document lists it last, disabled, with the message, and the row has no Clone (409 from the server); its document says so, and is edited and published; without documents it can be deleted | UI + API | ✅ `schemas/deprecated` |
+| A deprecated node: the list says what still blocks deleting it (documents, fields); its block has the badge, the message and no Clone, Add Schema lists it last, disabled, with the message; it can be edited and deleted | UI + API | ✅ `schemas/deprecated` |
+| A deprecated enum is listed last and disabled as the source of another field; the one that uses it says what to use instead; the list counts that field | UI + API | ✅ `schemas/deprecated` |
+| A field that allows only deprecated blocks: Add Schema still opens and says what to use instead, with the keyboard too (Escape closes it); the schema picker offers one only to the field that names it already | UI | ✅ `schemas/deprecated` |
 | Reorder fields by drag and drop; the content editor follows | UI + API + content editor | ✅ `schemas/fields` |
 | Leaving with unsaved changes asks first; Save keeps them | UI + API | ✅ `schemas/fields` |
 | Unsaved changes survive a colleague saving another schema | UI + API | ✅ `schemas/fields` |
@@ -249,8 +251,8 @@ schema's effect shows). Specs in `tests/schemas/`.
 | **Enum values**: add, edit, delete, reorder | UI + API | ✅ `schemas/enum` @smoke |
 | An existing value name refused; a value with spaces blocks Save until fixed | UI + API | ✅ `schemas/enum` |
 | **Edit ID** of an unused schema (same id); an existing ID refused | UI + API | ✅ `schemas/rename-delete` |
-| A schema another schema uses: Edit ID and Delete disabled, the server refuses (409, says where) | UI + API | ✅ `schemas/rename-delete` |
-| A schema only contents use: Delete and Edit ID explain why not | UI | ✅ `schemas/rename-delete` |
+| A schema another schema uses: Edit ID and Delete name the field and change nothing, the server refuses (409, says where) | UI + API | ✅ `schemas/rename-delete` |
+| A schema only contents use: Delete and Edit ID explain why not; Mark as Deprecated in the dialog marks it and changes nothing else; then the dialog has nothing more to offer | UI + API | ✅ `schemas/rename-delete` |
 | A schema no field allows any more, whose blocks a document holds: Delete and Edit ID name the document, the server refuses (409); deleted once the block is removed in the editor | UI + API | ✅ `schemas/rename-delete` |
 | **Delete** an unused schema; cancel keeps it | UI + API | ✅ `schemas/rename-delete` @smoke |
 | **List**: search by name, filter by one or another label, Reset | UI | ✅ `schemas/list` |
@@ -444,6 +446,7 @@ text file N is N bytes), `Nested/Deep`, `Empty`, a `Gallery` document (`support/
 | Management: read space, push translations | API | ✅ `api/management` @smoke |
 | Management: missing, public or foreign token refused | API | ✅ `api/management` |
 | Management: schema export; push creates and updates (created / updated / unchanged), keeps the schemas it leaves out | API + App API | ✅ `api/management-schemas` |
+| Management: `left-out` says what uses the schemas a push does not have; a push with `deleteUnused` deletes the unused ones and keeps one a document is made from | API + App API | ✅ `api/management-schemas` |
 | Management: an invalid push (the pre-5.0.0 `type` / `dryRun` body included) is refused and stores nothing; OpenAPI document of the space's schemas | API | ✅ `api/management-schemas` |
 
 ### 12. Cross-cutting

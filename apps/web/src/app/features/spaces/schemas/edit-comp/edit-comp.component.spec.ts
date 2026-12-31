@@ -11,6 +11,7 @@ import { HlmDialogService } from '@spartan-ng/helm/dialog';
 import { BehaviorSubject, filter, NEVER, Observable, of, Subject, throwError } from 'rxjs';
 import { vi } from 'vitest';
 
+import { LossDialogResult } from '../loss-dialog';
 import { EditCompComponent } from './edit-comp.component';
 
 function rootSchema(overrides: Partial<Schema> = {}): Schema {
@@ -42,7 +43,7 @@ describe('EditCompComponent', () => {
     const update = vi.fn().mockReturnValue(of(entity));
     const findLosses = vi.fn().mockImplementation(losses);
     const findDeprecations = vi.fn().mockReturnValue(of([]));
-    const answer = new Subject<true | undefined>();
+    const answer = new Subject<LossDialogResult | undefined>();
     const open = vi.fn().mockReturnValue({ closed$: answer });
     const success = vi.fn();
     const error = vi.fn();
@@ -501,11 +502,12 @@ describe('EditCompComponent', () => {
           { label: 'Banner, in the field Body', documents, effect: 'goes', untilSaved: false },
         ],
         offerDeprecation: 'field',
+        kindChanges: [],
       });
       expect(update).not.toHaveBeenCalled();
       expect(component.isSaveLoading()).toBe(true);
 
-      answer.next(true);
+      answer.next('save');
 
       expect(update.mock.calls[0][2].fields).toEqual(findLosses.mock.calls[0][2].fields);
       expect(update.mock.calls[0][2].acceptedLosses).toMatchObject([
@@ -514,7 +516,7 @@ describe('EditCompComponent', () => {
       ]);
     });
 
-    it('points at deprecating only for a deleted field that was not deprecated', () => {
+    it('offers to deprecate only a deleted field that was not deprecated', () => {
       const losing = (deprecated: boolean, reason: string) => {
         const it = setup(rootSchema({ fields: [{ ...title, deprecated }, body] as never }), [banner], true);
         it.component.removeComponent(new MouseEvent('click'), 0);
@@ -527,6 +529,47 @@ describe('EditCompComponent', () => {
       expect(losing(false, 'field-removed')).toBe('field');
       expect(losing(true, 'field-removed')).toBeUndefined();
       expect(losing(false, 'kind-changed')).toBeUndefined();
+    });
+
+    it('says what to do instead of changing the kind of a field, unless it is deprecated', () => {
+      const changing = (deprecated: boolean) => {
+        const it = setup(rootSchema({ fields: [{ ...title, deprecated }, body] as never }), [banner], true);
+        it.component.fieldControlAt(0, 'kind')?.setValue(SchemaFieldKind.NUMBER);
+        it.findLosses.mockReturnValue(of([{ reason: 'kind-changed', field: 'title', documents }]));
+        it.component.save();
+        TestBed.resetTestingModule();
+        return it.open.mock.calls[0][1].context;
+      };
+
+      expect(changing(false)).toMatchObject({ offerDeprecation: undefined, kindChanges: [{ field: 'Title', kind: 'Number' }] });
+      expect(changing(true).kindChanges).toEqual([]);
+    });
+
+    it('brings a deleted field back where it was, deprecated, and saves that with the other changes', () => {
+      const root = rootSchema({ previewField: 'title', fields: [title, body] } as never);
+      const { component, findLosses, open, answer, update } = setup(root, [banner], true);
+      component.removeComponent(new MouseEvent('click'), 0);
+      component.fieldControlAt(0, 'schemas')?.setValue([]);
+      const unlisted = { reason: 'schema-unlisted', field: 'body', schema: 'banner', documents };
+      findLosses.mockReturnValueOnce(of([{ reason: 'field-removed', field: 'title', documents }, unlisted]));
+      findLosses.mockReturnValue(of([unlisted]));
+
+      component.save();
+      answer.next('deprecate');
+
+      // What is still lost is asked about.
+      expect(open).toHaveBeenCalledTimes(2);
+      expect(open.mock.calls[1][1].context.items).toHaveLength(1);
+      expect(update).not.toHaveBeenCalled();
+      answer.next('save');
+      expect(update.mock.calls[0][2]).toMatchObject({
+        previewField: 'title',
+        fields: [
+          { name: 'title', kind: 'text', displayName: 'Title', deprecated: true },
+          { name: 'body', schemas: [] },
+        ],
+        acceptedLosses: [{ reason: 'schema-unlisted' }],
+      });
     });
 
     it('keeps the unsaved changes when cancelled, and Save asks again', () => {
@@ -566,7 +609,7 @@ describe('EditCompComponent', () => {
         { label: 'Deleted or renamed field Title', documents: undefined, effect: 'goes', untilSaved: false },
         { label: 'Banner, in the field Body', documents: undefined, effect: 'goes', untilSaved: false },
       ]);
-      answer.next(true);
+      answer.next('save');
       expect(update).toHaveBeenCalledTimes(1);
     });
 

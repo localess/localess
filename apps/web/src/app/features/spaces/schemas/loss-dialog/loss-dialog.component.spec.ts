@@ -99,23 +99,37 @@ describe('LossDialogComponent', () => {
     );
   });
 
-  it('points at deprecating when asked to', () => {
+  it('offers to keep what goes, deprecated, when asked to', () => {
     const items = [{ label: 'x', effect: 'goes' as const }];
-    expect(setup({ items }).text).not.toContain('deprecated');
-    TestBed.resetTestingModule();
-    expect(setup({ items, offerDeprecation: 'field' }).text).toContain('mark the field as deprecated instead of deleting it');
-    TestBed.resetTestingModule();
-    expect(setup({ items, offerDeprecation: 'value' }).text).toContain('mark the value as deprecated instead of deleting it');
-  });
-
-  it('answers true only on Save Anyway', () => {
-    const { element, close } = setup({ items: [{ label: 'x', effect: 'goes' }] });
+    const { text, element, close } = setup({ items, offerDeprecation: 'field' });
     const buttons = [...element.querySelectorAll('button')];
 
-    expect(buttons.map(it => it.textContent?.trim())).toEqual(['Cancel', 'Save Anyway']);
-    buttons[1].click();
+    expect(text).toContain('keep the field and mark it as deprecated');
+    expect(buttons.map(it => it.textContent?.trim())).toEqual(['Save Anyway', 'Cancel', 'Mark as Deprecated']);
+    expect(buttons.map(it => it.hasAttribute('cdkFocusInitial'))).toEqual([false, false, true]);
+    buttons[2].click();
+    expect(close).toHaveBeenCalledExactlyOnceWith('deprecate');
+    TestBed.resetTestingModule();
+    expect(setup({ items, offerDeprecation: 'value' }).text).toContain('keep the value and mark it as deprecated');
+  });
 
-    expect(close).toHaveBeenCalledExactlyOnceWith(true);
+  it('says what to do instead of changing the kind of a field', () => {
+    const items = [{ label: 'Field Size, changed to Number', effect: 'stays' as const }];
+    const { text } = setup({ items, kindChanges: [{ field: 'Size', kind: 'Number' }] });
+
+    expect(text).toContain('keep Size as it is, mark it as deprecated, and add a new Number field.');
+  });
+
+  it('saves only on Save Anyway; Cancel has the focus', () => {
+    const { element, text, close } = setup({ items: [{ label: 'x', effect: 'goes' }] });
+    const buttons = [...element.querySelectorAll('button')];
+
+    expect(text).not.toContain('Better:');
+    expect(buttons.map(it => it.textContent?.trim())).toEqual(['Save Anyway', 'Cancel']);
+    expect(buttons.map(it => it.hasAttribute('cdkFocusInitial'))).toEqual([false, true]);
+    buttons[0].click();
+
+    expect(close).toHaveBeenCalledExactlyOnceWith('save');
   });
 });
 

@@ -30,7 +30,6 @@ import {
   ContentLink,
   ContentReference,
   ContentValue,
-  hasOnlyDeprecatedChoices,
   isEmptyPointer,
   isEmptyRichText,
   isFieldRequired,
@@ -45,6 +44,8 @@ import {
   SchemaFieldKind,
   SchemaFieldOption,
   SchemaFieldOptions,
+  SchemaFieldSchema,
+  SchemaFieldSchemas,
   SchemaType,
   Space,
 } from '@localess/shared';
@@ -60,12 +61,18 @@ import {
   lucideX,
 } from '@ng-icons/lucide';
 import { tablerRowInsertBottom, tablerRowInsertTop } from '@ng-icons/tabler-icons';
-import { DeprecatedBadgeComponent, DeprecationMessageComponent, DeprecationNoticeComponent } from '@shared/components/deprecated';
+import {
+  Choice,
+  DeprecatedBadgeComponent,
+  DeprecatedChoiceComponent,
+  DeprecationMessageComponent,
+  DeprecationNoticeComponent,
+  toChoices,
+} from '@shared/components/deprecated';
 import { toProviderLocale } from '@shared/models/locale.model';
 import { deprecationText } from '@shared/models/schema.model';
 import { HlmAccordionImports } from '@spartan-ng/helm/accordion';
 import { HlmButtonImports } from '@spartan-ng/helm/button';
-import { HlmDropdownMenuImports } from '@spartan-ng/helm/dropdown-menu';
 import { HlmFieldImports } from '@spartan-ng/helm/field';
 import { HlmIconImports } from '@spartan-ng/helm/icon';
 import { HlmInputGroupImports } from '@spartan-ng/helm/input-group';
@@ -90,6 +97,7 @@ import { ReferencesSelectComponent } from '../shared/references-select/reference
 import { RichTextEditorComponent } from '../shared/rich-text-editor/rich-text-editor.component';
 import { staleBlockReason } from '../shared/stale-content';
 import { TranslateMenuComponent } from '../shared/translate-menu/translate-menu.component';
+import { AddSchemaMenuComponent } from './add-schema-menu.component';
 import { SchemaFieldFocus, SchemaSelectChange } from './edit-document-schema.model';
 
 // Preview updates are sent at most this often while typing.
@@ -127,12 +135,13 @@ const isBlock = (value: unknown): value is ContentData =>
     DragDropModule,
     HlmFieldImports,
     DeprecatedBadgeComponent,
+    DeprecatedChoiceComponent,
     DeprecationMessageComponent,
     DeprecationNoticeComponent,
+    AddSchemaMenuComponent,
     HlmButtonImports,
     HlmTooltipImports,
     HlmIconImports,
-    HlmDropdownMenuImports,
     HlmItemImports,
     HlmInputGroupImports,
     HlmSwitchImports,
@@ -509,21 +518,28 @@ export class EditDocumentSchemaComponent {
     }
   }
 
-  /** Whether a block can be added to the field: not to a deprecated one, nor when every schema it allows is. */
+  /**
+   * Whether a block can be added to the field: not to a deprecated one. When every schema it allows is deprecated the
+   * menu still opens, and says so.
+   */
   protected canAddBlock(field: SchemaField): boolean {
-    return !field.deprecated && !hasOnlyDeprecatedChoices(field, this.schemaMapByName());
+    return !field.deprecated;
   }
 
   protected canCopyBlock(field: SchemaField, item: ContentData): boolean {
     return !field.deprecated && !this.schemaMapByName().get(item._schema)?.deprecated;
   }
 
-  /** The schemas of `ids` a new block can have, by display name: a deprecated one is not offered. */
+  /** The Add Schema menu of a field: a new block can not be of a deprecated schema, which is shown last. */
+  protected schemaChoices(field: SchemaFieldSchema | SchemaFieldSchemas): Choice<SchemaComponent>[] {
+    return toChoices(this.filterSchema(field.schemas ?? []));
+  }
+
+  /** The node schemas of `ids`, by display name. */
   filterSchema(ids: string[]): SchemaComponent[] {
     return ids
       .map(id => this.schemaCompNodeByName().get(id))
       .filter(it => it !== undefined)
-      .filter(it => !it.deprecated)
       .sort((a, b) => {
         if (a.displayName) {
           if (b.displayName) {
@@ -671,12 +687,12 @@ export class EditDocumentSchemaComponent {
   private readonly chosenAtFirst = new Map<string, readonly string[]>();
 
   /**
-   * The values an OPTION/OPTIONS field offers: a deprecated one only where it is chosen, or was when the form was built,
-   * so that a wrong click can be undone.
+   * The values an OPTION/OPTIONS field lists: a deprecated one is last, and can be chosen only where it is already, or was
+   * when the form was built, so that a wrong click can be undone.
    */
-  protected offeredOptions(field: SchemaFieldOption | SchemaFieldOptions): SchemaEnumValue[] {
+  protected optionChoices(field: SchemaFieldOption | SchemaFieldOptions): Choice<SchemaEnumValue>[] {
     const kept = [...this.chosenValues(field), ...(this.chosenAtFirst.get(field.name) ?? [])];
-    return (this.schemaEnumMapByName().get(field.source)?.values ?? []).filter(it => !it.deprecated || kept.includes(it.value));
+    return toChoices(this.schemaEnumMapByName().get(field.source)?.values ?? [], it => kept.includes(it.value));
   }
 
   /** What to say under an OPTION/OPTIONS field of each deprecated value it holds. */

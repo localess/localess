@@ -10,7 +10,9 @@ import {
   type SchemaEnumValue,
   type SchemaField,
   SchemaFieldKind,
+  type SchemaLeftOut,
   type SchemaPushLosses,
+  type SchemaPushResponse,
   schemasLosing,
   SchemaType,
   schemaTypeNameClash,
@@ -19,20 +21,22 @@ import {
   unacceptedLosses,
 } from '@localess/shared';
 import { ConflictException, Inject, Injectable, ServiceUnavailableException } from '@nestjs/common';
-import { and, asc, eq, gt, ne, sql } from 'drizzle-orm';
+import { and, asc, eq, gt, inArray, sql } from 'drizzle-orm';
 
 import { DATABASE, type Database } from '../../../infra/database/database.module.js';
 import { newUuid } from '../../../infra/database/id.js';
 import { contents, schemas } from '../../../infra/database/schema.js';
 import { isUniqueViolation, type Transaction, transaction } from '../../../infra/database/transaction.js';
 import { EventService } from '../../../infra/events/event.service.js';
+import { lockContents } from '../../../shared/data-rules/content-snapshots.js';
 import type { SchemaEntity, SchemaInsertEntity } from '../../../shared/entities/schema.entity.js';
 import { folderPaths, withPaths } from '../../../shared/queries/content-tree.query.js';
 import { applySchemaPushPlan, lockSchemaReferences, lockSchemas, schemaNames } from '../../../shared/queries/schema.query.js';
 import { schemasByName, toSchema } from '../../../shared/transformers/schema.transformer.js';
-import { fieldRefersTo, newNameErrors, type SchemaPushPlan, typeNameClashMessage } from '../../../shared/utils/schema.utils.js';
+import { newNameErrors, type SchemaPushPlan, typeNameClashMessage } from '../../../shared/utils/schema.utils.js';
 import { KeyedWorkLimiter, WorkLimiterFullError } from '../../../shared/utils/work-limiter.js';
 import { inUseMessage, lossMessages, lostMessage, unaskedMessage } from '../utils/schema-conflicts.js';
+import { leftOutUsages, usedByFields } from '../utils/schema-usage.js';
 
 export type SchemaColumns = Pick<
   SchemaInsertEntity,
@@ -52,6 +56,11 @@ export interface LossRules<T> {
 }
 /** What a push may lose of one schema (its name as `id`). */
 export type AcceptedLosses = { id: string; losses: SchemaChangeLoss[] };
+
+/** Why a push was not written (`errors`, and `losses` when that is why), or what became of the schemas it asked to delete. */
+export type PushOutcome = { errors: string[]; losses: SchemaPushLosses[]; deleted: string[] } & Pick<SchemaPushResponse, 'kept'>;
+
+const refusedPush = (errors: string[], losses: SchemaPushLosses[] = []): PushOutcome => ({ errors, losses, deleted: [], kept: [] });
 
 type PlacedDocument = { name: string; parentId: string | null; slug: string };
 
@@ -124,34 +133,58 @@ export class SchemaRepository {
    */
   async findUsage(spaceId: string, name: string, tx?: Transaction): Promise<SchemaUsage> {
     const executor = tx ?? this.db;
-    const referring = await executor.query.schemas.findMany({
-      columns: { name: true, fields: true },
-      where: and(
-        eq(schemas.spaceId, spaceId),
-        ne(schemas.name, name),
-        sql`jsonb_path_exists(${schemas.fields}, 'lax $[*] ? (@.schemas[*] == $name || @.source == $name)', jsonb_build_object('name', ${name}::text))`,
-      ),
-      orderBy: [asc(sql`${schemas.name} collate "C"`)],
-    });
+    const schemas = await this.findAllByName(executor, spaceId);
+    return (await this.usages(executor, spaceId, [name], schemas, schemas)).get(name)!;
+  }
+
+  /**
+   * The schemas `names` of the space, and what uses each once `changed` are written, in the order of `names`. Of two that
+   * nothing but each other uses, neither is in use (`leftOutUsages`).
+   */
+  async findLeftOut(spaceId: string, names: string[], changed: Schema[], tx?: Transaction): Promise<SchemaLeftOut[]> {
+    if (!names.length) return [];
+    const executor = tx ?? this.db;
+    const before = await this.findAllByName(executor, spaceId);
+    const after = new Map([...before, ...changed.map(it => [it.name, it] as const)]);
+    return leftOutUsages(await this.usages(executor, spaceId, names, after, before));
+  }
+
+  /**
+   * `findUsage` of each of `names`, with the space's schemas as `byName` has them. A block counts too where only the
+   * schemas `before` show it: a push that takes its field away hides it, and undoing that has to find its schema.
+   */
+  private async usages(
+    executor: Database | Transaction,
+    spaceId: string,
+    names: string[],
+    byName: Map<string, Schema>,
+    before: Map<string, Schema>,
+  ): Promise<Map<string, SchemaUsage>> {
     const documents = await executor.query.contents.findMany({
-      columns: { name: true, parentId: true, slug: true },
-      where: and(eq(contents.spaceId, spaceId), eq(contents.schema, name)),
+      columns: { name: true, parentId: true, slug: true, schema: true },
+      where: and(eq(contents.spaceId, spaceId), inArray(contents.schema, names)),
     });
-    const byName = await this.findAllByName(executor, spaceId);
-    const holders: PlacedDocument[] = [];
-    if (byName.get(name)?.type === SchemaType.NODE) {
-      for await (const { data, ...document } of this.documentsNaming(executor, spaceId, [name])) {
-        if (holdsBlockOf(data, name, byName)) holders.push(document);
-      }
+    const nodes = names.filter(it => byName.get(it)?.type === SchemaType.NODE);
+    const holders = new Map(nodes.map(it => [it, [] as PlacedDocument[]]));
+    if (nodes.length) {
+      for await (const { data, ...document } of this.documentsNaming(executor, spaceId, nodes))
+        for (const [name, found] of holders)
+          if (holdsBlockOf(data, name, byName) || (before !== byName && holdsBlockOf(data, name, before))) found.push(document);
     }
     const folders = await folderPaths(executor, spaceId);
-    return {
-      fields: referring.flatMap(row =>
-        (row.fields ?? []).filter(field => fieldRefersTo(field, name)).map(field => ({ schema: row.name, field: field.name })),
-      ),
-      contents: usageDocuments(documents, folders),
-      blocks: usageDocuments(holders, folders),
-    };
+    return new Map(
+      names.map(name => [
+        name,
+        {
+          fields: usedByFields(name, byName),
+          contents: usageDocuments(
+            documents.filter(it => it.schema === name),
+            folders,
+          ),
+          blocks: usageDocuments(holders.get(name) ?? [], folders),
+        },
+      ]),
+    );
   }
 
   /**
@@ -305,31 +338,67 @@ export class SchemaRepository {
   }
 
   /**
-   * Writes a push plan (CLI schema push) in one transaction, one schema write of the space at a time (as `update`), then publishes one `schemas` change event without an id
-   * when it created or updated any (every open schema view refetches). Answers, writing nothing, why it no longer
+   * Writes a push plan (CLI schema push) in one transaction, one schema write of the space at a time (as `update`), and
+   * deletes the schemas `deleteUnused` that nothing uses once it is written; then publishes one `schemas` change event
+   * without an id when anything changed (every open schema view refetches). Answers, writing nothing, why it no longer
    * holds: since it was planned a new name was taken, or a schema its fields refer to went (the others stay locked
-   * until the commit); or, as `losses`, what it takes off the website that was not accepted.
+   * until the commit); or, as `losses`, what it takes off the website that was not accepted. A schema in use is `kept`,
+   * which refuses nothing.
    */
   applyPushPlan(
     spaceId: string,
     plan: SchemaPushPlan,
     changed: Schema[],
-    rules: LossRules<AcceptedLosses>,
+    rules: LossRules<AcceptedLosses> & { deleteUnused: string[] },
     tx?: Transaction,
-  ): Promise<{ errors: string[]; losses: SchemaPushLosses[] }> {
+  ): Promise<PushOutcome> {
     return this.oneAtATime(spaceId, tx, async t => {
       await lockSchemas(t, spaceId);
+      // Before any row of a schema is locked, as creating a document does it.
+      if (rules.deleteUnused.length) await lockContents(t, spaceId);
       const taken = plan.creates.length ? newNameErrors(plan, await schemaNames(t, spaceId)) : [];
-      if (taken.length) return { errors: taken, losses: [] };
+      if (taken.length) return refusedPush(taken);
       const written = [...plan.creates, ...plan.updates].map(it => ({ name: it.id, fields: 'fields' in it ? it.fields : undefined }));
       const lost = await lockSchemaReferences(t, spaceId, written);
-      if (lost.length) return { errors: [lostMessage(lost)], losses: [] };
+      if (lost.length) return refusedPush([lostMessage(lost)]);
       const losses = unacceptedLosses(await this.findLosses(spaceId, changed, rules.locales, t), rules.accepted);
-      if (losses.length) return { errors: lossMessages(losses), losses };
+      if (losses.length) return refusedPush(lossMessages(losses), losses);
+      const { deleted, kept } = await this.lockLeftOut(t, spaceId, rules.deleteUnused, changed);
       await applySchemaPushPlan(t, spaceId, plan);
-      if (written.length) await this.eventService.publish({ spaceId, entity: 'schemas', op: 'updated' }, t);
-      return { errors: [], losses: [] };
+      if (deleted.length) await t.delete(schemas).where(this.byNames(spaceId, deleted));
+      if (written.length || deleted.length) await this.eventService.publish({ spaceId, entity: 'schemas', op: 'updated' }, t);
+      return { errors: [], losses: [], deleted, kept };
     });
+  }
+
+  /**
+   * Which of the schemas `names` a push of `changed` deletes, since nothing uses them once it is written, and which it
+   * keeps: checked under their row locks as `delete`, before the push is written, as `left-out` answers it. Those not
+   * there are left out. In byte order of the name.
+   */
+  private async lockLeftOut(
+    t: Transaction,
+    spaceId: string,
+    names: string[],
+    changed: Schema[],
+  ): Promise<Pick<PushOutcome, 'deleted' | 'kept'>> {
+    if (!names.length) return { deleted: [], kept: [] };
+    const rows = await t
+      .select({ name: schemas.name })
+      .from(schemas)
+      .where(this.byNames(spaceId, names))
+      .orderBy(asc(sql`${schemas.name} collate "C"`))
+      .for('update');
+    const leftOut = await this.findLeftOut(
+      spaceId,
+      rows.map(it => it.name),
+      changed,
+      t,
+    );
+    return {
+      deleted: leftOut.filter(it => !isSchemaInUse(it.usage)).map(it => it.id),
+      kept: leftOut.filter(it => isSchemaInUse(it.usage)),
+    };
   }
 
   /** Locks schema `id` (`.for('update')`: the relational API has no lock); `undefined` when it is not there. */
@@ -338,8 +407,12 @@ export class SchemaRepository {
     return current;
   }
 
-  /** Locks schema `id`; `undefined` when it is not there, 409 when anything uses it. */
+  /**
+   * Locks schema `id`; `undefined` when it is not there, 409 when anything uses it. The contents lock comes first, as
+   * creating a document takes the two: a document being saved is waited for, and its blocks are seen.
+   */
   private async lockUnused(t: Transaction, spaceId: string, id: string): Promise<SchemaEntity | undefined> {
+    await lockContents(t, spaceId);
     const current = await this.lock(t, spaceId, id);
     if (!current) return undefined;
     const usage = await this.findUsage(spaceId, current.name, t);
@@ -372,6 +445,10 @@ export class SchemaRepository {
       if (isUniqueViolation(error)) throw new ConflictException('A schema with this name already exists');
       throw error;
     }
+  }
+
+  private byNames(spaceId: string, names: string[]) {
+    return and(eq(schemas.spaceId, spaceId), inArray(schemas.name, names));
   }
 
   private byId(spaceId: string, id: string) {

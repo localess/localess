@@ -2,6 +2,7 @@ import { Component, signal, viewChild, ChangeDetectionStrategy } from '@angular/
 import { TestBed } from '@angular/core/testing';
 import { FormBuilder, FormGroup } from '@angular/forms';
 import { Schema, SchemaFieldKind, SchemaType } from '@localess/shared';
+import { Choice } from '@shared/components/deprecated';
 import { describe, expect, it } from 'vitest';
 import { EditFieldComponent } from './edit-field.component';
 
@@ -196,14 +197,15 @@ describe('EditFieldComponent', () => {
 
   describe('deprecated enums and nodes', () => {
     const deprecated = (name: string) => ({ ...SCHEMAS.find(it => it.name === name), deprecated: true }) as Schema;
-    const offered = (all: Schema[]) => all.map(it => it.name);
+    // The names listed; one in brackets can not be chosen.
+    const offered = (all: Choice<Schema>[]) => all.map(it => (it.disabled ? `(${it.item.name})` : it.item.name));
 
-    it('are offered only to a field that names them already, and stay offered while it is edited', () => {
+    it('are listed last, to be chosen only for a field that names them already, also while it is edited', () => {
       const { host, editField, fixture } = setup();
       host.schemas.set([...SCHEMAS.filter(it => !['node-a', 'enum-a'].includes(it.name)), deprecated('node-a'), deprecated('enum-a')]);
       fixture.detectChanges();
-      expect(offered(editField['offeredNodes']())).toEqual(['node-b', 'node-c']);
-      expect(offered(editField['offeredEnums']())).toEqual([]);
+      expect(offered(editField['nodeChoices']())).toEqual(['node-b', 'node-c', '(node-a)']);
+      expect(offered(editField['enumChoices']())).toEqual(['(enum-a)']);
 
       const fb = new FormBuilder();
       const using = baseForm(fb);
@@ -212,8 +214,8 @@ describe('EditFieldComponent', () => {
       host.form.set(using);
       fixture.detectChanges();
       using.patchValue({ source: '', schemas: [] });
-      expect(offered(editField['offeredNodes']())).toEqual(['node-a', 'node-b', 'node-c']);
-      expect(offered(editField['offeredEnums']())).toEqual(['enum-a']);
+      expect(offered(editField['nodeChoices']())).toEqual(['node-b', 'node-c', 'node-a']);
+      expect(offered(editField['enumChoices']())).toEqual(['enum-a']);
     });
 
     it('are named under the field that uses them, with their message', () => {

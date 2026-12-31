@@ -125,6 +125,29 @@ describe('SchemaService', () => {
     expect(body).toEqual(before);
   });
 
+  it('deprecate() sends all of the schema as stored, so that nothing of it is cleared', async () => {
+    const service = setup();
+    const base = { id: 's1', name: 'x', createdAt: 'a', updatedAt: 'b', labels: ['l'], displayName: 'X', description: 'D' };
+    const settings = { labels: ['l'], displayName: 'X', description: 'D', deprecated: true };
+    const fields = [{ name: 'title', kind: SchemaFieldKind.TEXT }];
+    const values = [{ name: 'Red', value: 'red' }];
+
+    for (const [stored, own] of [
+      [
+        { ...base, type: SchemaType.ROOT, fields, previewField: 'title' },
+        { fields, previewField: 'title' },
+      ],
+      [{ ...base, type: SchemaType.ENUM, values }, { values }],
+    ]) {
+      const done = firstValueFrom(service.deprecate('space-1', 's1'));
+      http.expectOne({ method: 'GET', url: '/api/app/spaces/space-1/schemas/s1' }).flush(stored);
+      const request = http.expectOne({ method: 'PUT', url: '/api/app/spaces/space-1/schemas/s1' });
+      expect(request.request.body).toEqual({ ...settings, ...own });
+      request.flush({ id: 's1' });
+      await done;
+    }
+  });
+
   it('remove() deletes the schema', async () => {
     const service = setup();
     const done = firstValueFrom(service.remove('space-1', 'page'));
