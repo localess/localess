@@ -81,10 +81,13 @@ placeholders of the Visual Editor's environment URLs and removes spaces around d
 - **A file that a document uses, or a folder holding one, can no longer be deleted**, by anyone; before, a warning could be ignored. Drafts
   and published versions both count, and so does the file's address in a text. Take the file out of its documents, or use **Replace…** in
   its menu: it puts another file of the same kind in all of them, and what is published changes at once, without a publish. Addresses written
-  in a website's own code are not seen.
+  in a website's own code are not seen. A list that holds both files keeps the new one once, and can then hold fewer files than its
+  Min Values: the editor asks for another one at the next save.
 - **A save that brings in a file that was deleted meanwhile is refused**, naming the field. A document that already misses a file can still
   be saved.
-- **A field that is deleted and added again** under the same name shows its old values and translations again, without a question.
+- **A field that is deleted and added again** under the same name shows its old values and translations again, without a question. A file that only
+  such a field names doesn't count as used once its documents are published again: if it was deleted meanwhile, the field shows it as
+  missing, and a publish puts its address on the website.
 - **Names have one length everywhere**, in the forms and on the server: spaces, environments, access tokens and webhooks 2 to 50 characters
   (30 before, 50 for webhooks; two-letter names such as `QA` are new), a user's display name up to 100, documents, assets and their folders 1 to 250 (the API took 500), a content slug 1 to 200,
   with a letter or digit at its end (the server took `my-post-`, and 1 to 200 characters for the first four names). A stored one that
