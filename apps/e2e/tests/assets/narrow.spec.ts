@@ -35,6 +35,11 @@ test.describe('Assets → a narrow window', () => {
     const [folder, file] = await Promise.all([open('Images'), open('a-picture-with-a-rather-long-name.png')]);
     expect(file!.y).toBe(folder!.y);
     expect(file!.x).toBeGreaterThan(folder!.x);
+    // Each card shows all its buttons: none is cut off at its edge.
+    for (const name of ['Download', 'Edit', 'Move', 'Replace…', 'Delete'])
+      await expect(assets.card('a-picture-with-a-rather-long-name.png').getByRole('button', { name, exact: true })).toBeInViewport({
+        ratio: 1,
+      });
   });
 
   test('the picker keeps its actions and the Add button on screen; an Asset field keeps its Delete', async ({ page, api, space }) => {

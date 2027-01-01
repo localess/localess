@@ -113,6 +113,16 @@ After the first cache miss for the new cv, a CDN or caching proxy keeps the resp
 
 ---
 
+### What changes published data without a publish
+
+- **A new slug or a move** rewrites the `fullSlug` of the published versions under it.
+- **Replacing a file** puts the new file into every published version that shows the old one
+  ([Replacing a file](features/spaces/assets.md#replacing-a-file)). Nothing else of the draft goes online with it.
+
+Both move the published `cv`.
+
+---
+
 ## Where Published Data Lives
 
 ```

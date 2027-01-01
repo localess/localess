@@ -8,6 +8,10 @@ export const contentErrors = {
   noParent: 'No such folder',
   taken: (path: string): string => `'${path}' is already used`,
   intoItself: 'A folder cannot be moved into itself',
+  goneFiles: (fields: string[]): string => {
+    const named = fields.filter(it => it).map(it => `'${it}'`);
+    return `${named.length ? `${named.join(', ')}: the` : 'A'} file was deleted meanwhile. Remove it or pick another one, then save again`;
+  },
   notDocument: 'Only documents have data',
   cloneNotDocument: 'Only documents can be cloned',
 };

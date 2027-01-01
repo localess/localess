@@ -76,6 +76,13 @@ export const zAssetUpdate = z.strictObject({
 });
 export type AssetUpdate = z.infer<typeof zAssetUpdate>;
 
+/**
+ * `POST …/assets/:assetId/replace`: another file of the same kind (`isSameFileKind`) in its place in every document, draft
+ * and published; `remove`: and the file is deleted.
+ */
+export const zAssetReplace = z.strictObject({ replacementId: z.uuid(), remove: z.boolean() });
+export type AssetReplace = z.infer<typeof zAssetReplace>;
+
 /** `POST …/assets/files`: the multipart fields before the `file` part; an unknown field is refused. */
 export const zAssetUpload = z.strictObject({
   // A multipart field: absent or '' for the root.

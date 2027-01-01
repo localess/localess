@@ -531,6 +531,16 @@ describe('EditDocumentComponent', () => {
       expect(warning).not.toHaveBeenCalled();
     });
 
+    it('says why the server refused a save: a file picked here was deleted meanwhile', () => {
+      const { component, updateDocumentData, error } = setup(documentOf({ _id: 'd1', _schema: 'root1' }));
+      const message = "'Cover': the file was deleted meanwhile. Remove it or pick another one, then save again";
+      updateDocumentData.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 409, error: { message } })));
+
+      component.save();
+
+      expect(error).toHaveBeenCalledExactlyOnceWith('Content can not be saved.', { description: message });
+    });
+
     it('notifies an error on a failed save, and Save can be pressed again', async () => {
       vi.useFakeTimers();
       const { component, updateDocumentData, error } = setup(documentOf({ _id: 'd1', _schema: 'root1' }));

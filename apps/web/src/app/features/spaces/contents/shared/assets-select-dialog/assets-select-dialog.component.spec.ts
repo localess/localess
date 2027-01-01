@@ -108,6 +108,21 @@ describe('AssetsSelectDialogComponent', () => {
     expect(component.selection.selected.map(it => it.id)).toEqual(['a2']);
   });
 
+  it('picks a file in the place of another: from its folder, of its kind, not itself nor one without content', async () => {
+    const replaces = file({ id: 'a1', parentId: 'b' });
+    const { component, findAll } = setup({ spaceId: 'space-1', multiple: false, replaces });
+    await settle();
+    expect(lastQuery(findAll)).toContain('parentId=b');
+
+    const unfit = [replaces, file({ id: 'a2', type: 'application/pdf' }), file({ id: 'a3', missingFile: true })];
+    for (const it of unfit) component.onAssetSelect(it);
+    expect(unfit.map(it => component.unfit(it))).toEqual(['The file to replace', 'Another kind of file', 'File missing']);
+    expect(component.selection.isEmpty()).toBe(true);
+
+    for (const id of ['a4', 'a5']) component.onAssetSelect(file({ id, type: 'image/jpeg' }));
+    expect(component.selection.selected.map(it => it.id)).toEqual(['a5']);
+  });
+
   it('onAssetSelect() navigates into folders: one request, for the folder opened', async () => {
     const { component, findAll } = setup({ spaceId: 'space-1' });
     await settle();

@@ -7,12 +7,13 @@ import {
   type AssetFolderCreate,
   type AssetFolderSummary,
   type AssetPageable,
+  type AssetReplace,
   type AssetUpdate,
   type AssetUsage,
   CONTENT_WRITERS,
   type Page,
 } from '@localess/shared';
-import { zAssetCountQuery, zAssetFolderCreate, zAssetPageable, zAssetUpdate, zAssetUpload } from '@localess/shared/zod';
+import { zAssetCountQuery, zAssetFolderCreate, zAssetPageable, zAssetReplace, zAssetUpdate, zAssetUpload } from '@localess/shared/zod';
 import {
   BadRequestException,
   Body,
@@ -251,6 +252,18 @@ export class AssetController {
     @Body({ schema: zAssetUpdate }) body: AssetUpdate,
   ): Promise<Asset> {
     return this.assetService.update(spaceId, assetId, body);
+  }
+
+  /** Another file of the same kind in its place in every document, draft and published (online at once). */
+  @Post(':assetId/replace')
+  @HttpCode(204)
+  @RequireRole(CONTENT_WRITERS)
+  replace(
+    @Param('spaceId', UuidParamPipe) spaceId: string,
+    @Param('assetId', UuidParamPipe) assetId: string,
+    @Body({ schema: zAssetReplace }) body: AssetReplace,
+  ): Promise<void> {
+    return this.assetService.replace(spaceId, assetId, body);
   }
 
   /** 409 while a document uses it (a folder: any file under it). */

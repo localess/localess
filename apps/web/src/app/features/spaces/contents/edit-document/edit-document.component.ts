@@ -1,5 +1,6 @@
 import { ClipboardModule } from '@angular/cdk/clipboard';
 import { CommonModule } from '@angular/common';
+import { HttpErrorResponse } from '@angular/common/http';
 import {
   ChangeDetectionStrategy,
   ChangeDetectorRef,
@@ -26,6 +27,7 @@ import { SpaceTokenService } from '@core/services/space-token.service';
 import { TranslateService } from '@core/services/translate.service';
 import { LocalSettingsStore } from '@core/stores/local-settings.store';
 import { SpaceStore } from '@core/stores/space.store';
+import { serverReason } from '@core/utils/api-error';
 import { normalizeContent } from '@core/utils/content-data';
 import { ObjectUtils } from '@core/utils/object-utils.service';
 import { translateErrorMessage } from '@core/utils/translate-error';
@@ -418,8 +420,10 @@ export class EditDocumentComponent implements OnInit, DirtyFormGuardComponent {
           this.documentUpdatedAt.set(new Date().toISOString());
           this.savedDocumentData.set(normalizeContent(this.documentData));
         },
-        error: () => {
-          this.notificationService.error('Content can not be saved.');
+        error: (err: unknown) => {
+          // Refused (409): a file picked here was deleted meanwhile; the server names the field.
+          const reason = err instanceof HttpErrorResponse && err.status === 409 ? serverReason(err) : undefined;
+          this.notificationService.error('Content can not be saved.', ...(reason ? [{ description: reason }] : []));
           // An error ends the request without `complete`: Save must work again.
           this.stopSaveLoading();
         },

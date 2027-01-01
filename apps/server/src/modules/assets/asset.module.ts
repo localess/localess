@@ -4,6 +4,7 @@ import { AssetCdnController } from './controllers/asset.cdn.controller.js';
 import { AssetController } from './controllers/asset.controller.js';
 import { AssetRepository } from './repositories/asset.repository.js';
 import { AssetMetadataRepository } from './repositories/asset-metadata.repository.js';
+import { AssetUsageRepository } from './repositories/asset-usage.repository.js';
 import { AssetService } from './services/asset.service.js';
 import { AssetDeliveryService } from './services/asset-delivery.service.js';
 import { AssetMetadataRefreshService } from './services/asset-metadata-refresh.service.js';
@@ -15,6 +16,13 @@ import { AssetMetadataRefreshService } from './services/asset-metadata-refresh.s
  */
 @Module({
   controllers: [AssetController, AssetCdnController],
-  providers: [AssetService, AssetDeliveryService, AssetMetadataRefreshService, AssetRepository, AssetMetadataRepository],
+  providers: [
+    AssetService,
+    AssetDeliveryService,
+    AssetMetadataRefreshService,
+    AssetRepository,
+    AssetMetadataRepository,
+    AssetUsageRepository,
+  ],
 })
 export class AssetModule {}

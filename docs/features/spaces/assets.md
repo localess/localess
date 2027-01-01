@@ -59,6 +59,7 @@ File/folder browser driven by `SpaceStore.assetFolderId` (`null`: the root). Eve
 - `openEditFolderDialog(asset)` — rename folder
 - `openDeleteDialog(asset)` — delete file or folder (with cascade for folders, done by the server: the rows go in the transaction, which queues their stored files and renditions in `storage_deletions`; the storage sweeper deletes them right after the commit and retries if storage fails — see [Storage deletions](../../roadmap/database-structure.md#storage-deletions)). Before asking, it reads `GET …/assets/:assetId/usage`: one in use opens the dialog that says where instead ([below](#deleting-a-file-in-use))
 - `openMoveDialog(asset)` — moves a file or a folder (with everything under it) into another folder (`AssetService.move()`: `PATCH /api/app/spaces/:s/assets/:assetId { parentId }`, `null`: the root; the same route renames, as for contents): one row on the server. The dialog is a folder tree (`ll-tree` with `selectGroups`, as the Contents Move dialog): the root and every folder from `SpaceStore.assetFolders()`, the path to where the asset is open and marked "(current)" (not a target); for a folder, itself and everything under it are left out (400 "A folder cannot be moved into itself" on the server). The filter matches a folder's name or path and keeps its parents
+- `openReplaceDialog(assetId)` — another file in its place in every document ([below](#replacing-a-file)). A file no document uses has nothing to replace: a notice says so
 - `onDownload(asset)` — opens the asset `/download` route to force a browser download
 - `openUnsplashDialog()` — Unsplash integration, shown only when `UnsplashService.enabled()` (the runtime `plugins.unsplash` flag from `GET /api/config`, true when the Unsplash integration is on: `UNSPLASH_API_KEY`, or a key saved in Admin → Settings → Integrations; it updates live on an `integrations` change event) — opens `UnsplashAssetsSelectDialogComponent`. The `GET /api/app/plugins/unsplash/{search,random}` endpoints it uses require a content writer (`@RequireRole(CONTENT_WRITERS)`), because they spend the operator's Unsplash quota. `perPage` is capped at 30, Unsplash's own maximum (`apps/server/src/modules/plugins/utils/unsplash-paging.ts`)
 
@@ -67,13 +68,15 @@ File/folder browser driven by `SpaceStore.assetFolderId` (`null`: the root). Eve
 A file a document uses is **never deleted**, nor a folder holding such a file at any depth, by anyone (5.4.0). The server
 refuses (`DELETE …/assets/:assetId`: `409`, naming the first five documents); the web asks `GET …/assets/:assetId/usage`
 first and shows where it is used (`in-use-dialog`): the documents, and for a folder the files in use and where they are.
-Files that are not in use can be moved out or deleted on their own. A way to swap a file everywhere is
-[planned](../../roadmap/asset-replace.md).
+Files that are not in use can be moved out or deleted on their own. The way out is [Replace](#replacing-a-file) (in the dialog, for a
+folder one per file in use), or taking the file out of its documents.
 
 ```ts
 interface AssetUsage {
-  documents: { count: number; first: { name: string; fullSlug: string; publishedOnly?: true }[] }; // five, by path
-  files: { count: number; first: { name: string; extension: string; parentId?: string; documents: number }[] }; // five, by name
+  // `published`: how many are online with it, and whether this one is. `first`: five, by path.
+  documents: { count: number; published: number; first: { name: string; fullSlug: string; published?: true; publishedOnly?: true }[] };
+  // five, by name
+  files: { count: number; first: { id: string; name: string; extension: string; type: string; parentId?: string; documents: number }[] };
 }
 ```
 
@@ -86,10 +89,51 @@ interface AssetUsage {
 | Addresses outside Localess (written in a website's code) | No: Localess can't know them |
 
 The delete looks under the space's assets lock, then its contents lock, so no save or publish brings the file into use
-meanwhile. A document that was open in another editor can still save a file that is gone by then: a save does not check
-its assets. Meanwhile the other saves and publishes of the space wait. The search reads every draft and every published
+meanwhile. A document that was open in another editor can't bring it back: its save is
+[refused](#a-save-with-a-file-that-is-gone). Meanwhile the other saves and publishes of the space wait. The search reads every draft and every published
 version, one per locale, so its time grows with both: for 2,000 documents (20 KB of data each) 0.15 s with nothing
 published, about 0.7 s published in five locales, 1 to 2 s when every document names a file of the folder.
+
+## Replacing a file
+
+**Replace…** puts another file in the place of one in every document that uses it, in one step (5.4.0). It is in a file's menu
+(and on its card), and in the dialog of a refused delete. `openReplaceDialog()`: the asset picker (only files of the same
+kind, from the file's folder first, Upload included), then `replace-dialog`: both files, the documents and which are online, and
+"Delete … afterwards", ticked when the user came from Delete. From a folder's dialog, the folder is asked about again
+afterwards. Editors and up. There is no undo, other than replacing the other way round.
+
+`POST /api/app/spaces/:spaceId/assets/:assetId/replace` `{ replacementId, remove }`: `204`; `400` for a folder, a file of
+another kind (`isSameFileKind`: image, video, audio, text, application, font, …), the file itself, or a replacement that
+has no content or is not in the space; `404` when the file is gone.
+
+| What | How |
+|---|---|
+| Documents use **another file**; no file gets new bytes | A file's address never changes its content: browsers and CDNs keep it for 365 days |
+| Drafts | Every asset value, and every address in a text (Markdown, links), in all languages and blocks (`replaceAsset` in `@localess/shared`); also what a deleted field or a removed locale left, so nothing points to the old file any more |
+| Published versions | Changed **at once, without a publish**, in every locale. Only the file: other edits that are not published stay so |
+| Status | `updated_at` and `published_at` stay: a document is as published, or as changed, as it was |
+| Alt text | On an image in rich text or Markdown, one that is the old file's becomes the new file's (empty when it has none); one written for the document stays |
+| A list that holds both files | Keeps the new one once, where the first of them was. It can then hold fewer files than its Min Values: the editor asks for another one at the next save |
+| Caches | The `cv` of draft and published moves, once for the space |
+| Webhooks | After the commit, per document: `content.changed` for a changed draft, `content.published` for a changed published version |
+
+It is all done or not at all, the delete included: one transaction (`AssetRepository.replace`, `AssetUsageRepository.replace`)
+under the assets and the contents lock, so the space's other saves and publishes wait. For 2,000 documents of 20 KB that all use
+the file: 1.6 s as drafts, 4 s published in five locales too. Deleting it afterwards adds one more search (up to about 0.7 s, as above).
+A document that starts using the file while the dialog is open changes too, although the dialog did not list it.
+
+### A save with a file that is gone
+
+A document that was open while its file was replaced and deleted still holds the old one. Its save is refused (`409`, "'Cover':
+the file was deleted meanwhile. Remove it or pick another one, then save again"), and the editor shows the reason. It is checked
+in the save's transaction (`ContentRepository.updateData`) and only for what the save **brings in**:
+
+- A missing file the stored draft already names may be saved again, as before (older data, an import).
+- Only files the editor shows count, as for the usage above.
+- In a text, only addresses of this space's assets by UUID (`…/spaces/<this space>/assets/<id>`): another website may have a path
+  `/assets/…` of its own. An address with an id from Firebase is not checked.
+
+If the old file was kept, the save brings it back: as everywhere, the last save wins.
 
 ## Metadata
 
@@ -406,6 +450,8 @@ The Asset/Assets content fields show thumbnails for images and videos (`filePrev
 | `EditFileDialogComponent` | Edit name and alt text |
 | `EditFolderDialogComponent` | Rename folder |
 | `MoveDialogComponent` | Move a file or folder to another folder |
+| `InUseDialogComponent` | Why a file or folder can't be deleted, with Replace… |
+| `ReplaceDialogComponent` | The last step of Replace: both files, the documents, delete afterwards |
 | `UnsplashAssetsSelectDialogComponent`* | Browse and import from Unsplash |
 | `ImagePreviewDialogComponent`* | Full-size image preview |
 | `ConfirmationDialogComponent` | Delete confirmation |
@@ -416,7 +462,7 @@ The Asset/Assets content fields show thumbnails for images and videos (`filePrev
 
 | Service | Purpose |
 |---------|---------|
-| `AssetService` | `/api/app/spaces/:s/assets`: live reads, folder create, multipart file upload, rename/edit, move, delete |
+| `AssetService` | `/api/app/spaces/:s/assets`: live reads, folder create, multipart file upload, rename/edit, move, usage, replace, delete |
 | `UnsplashService` | Unsplash search/random via `/api/app/plugins/unsplash/*` |
 | `NotificationService` | Toast feedback |
 | `SpaceStore` | Current space + `assetFolderId` (the folder shown) |

@@ -12,10 +12,12 @@ import { type Mock, vi } from 'vitest';
 
 import { ConfirmationDialogComponent } from '@shared/components/confirmation-dialog';
 
+import { AssetsSelectDialogComponent } from '../contents/shared/assets-select-dialog';
 import { AssetsComponent } from './assets.component';
 import { InUseDialogComponent, InUseDialogContext } from './in-use-dialog';
+import { ReplaceDialogComponent } from './replace-dialog';
 
-const NOT_USED: AssetUsage = { documents: { count: 0, first: [] }, files: { count: 0, first: [] } };
+const NOT_USED: AssetUsage = { documents: { count: 0, published: 0, first: [] }, files: { count: 0, first: [] } };
 
 function file(overrides: Partial<AssetFile> = {}): AssetFile {
   return { id: 'a1', kind: AssetKind.FILE, name: 'photo', type: 'image/png', size: 10, ...overrides } as AssetFile;
@@ -47,6 +49,9 @@ describe('AssetsComponent', () => {
     const remove = vi.fn().mockReturnValue(of(undefined));
     const findUsage = vi.fn().mockReturnValue(of(NOT_USED));
     const move = vi.fn().mockReturnValue(of(undefined));
+    const findOne = vi.fn().mockReturnValue(of(file({ id: 'a1', name: 'photo', extension: '.png' })));
+    const replace = vi.fn().mockReturnValue(of(undefined));
+    const info = vi.fn();
     const uploadMissingFile = vi.fn().mockReturnValue(of({ id: 'a1' }));
     const success = vi.fn();
     const error = vi.fn();
@@ -72,11 +77,13 @@ describe('AssetsComponent', () => {
             update,
             remove,
             move,
+            findOne,
+            replace,
             findUsage,
             uploadMissingFile,
           },
         },
-        { provide: NotificationService, useValue: { success, error, warning } },
+        { provide: NotificationService, useValue: { success, error, warning, info } },
         { provide: HlmDialogService, useValue: { open } },
         { provide: UnsplashService, useValue: { enabled: () => false } },
         { provide: SpaceStore, useValue: { role: signal(role), assetFolderId, changeAssetFolder, assetFolders } },
@@ -94,6 +101,9 @@ describe('AssetsComponent', () => {
       update,
       remove,
       findUsage,
+      findOne,
+      replace,
+      info,
       move,
       success,
       error,
@@ -332,12 +342,13 @@ describe('AssetsComponent', () => {
     });
 
     const used: AssetUsage = {
-      documents: { count: 1, first: [{ name: 'Home', fullSlug: 'home' }] },
-      files: { count: 1, first: [{ name: 'photo', extension: '.png', parentId: 'f2', documents: 1 }] },
+      documents: { count: 1, published: 0, first: [{ name: 'Home', fullSlug: 'home' }] },
+      files: { count: 1, first: [{ id: 'a1', name: 'photo', extension: '.png', type: 'image/png', parentId: 'f2', documents: 1 }] },
     };
 
     it('says where one in use is used, and deletes nothing', () => {
       const { component, open, findUsage, remove } = setup();
+      open.mockReturnValue({ closed$: of(undefined) });
       findUsage.mockReturnValue(of(used));
       const asset = file({ id: 'a1', name: 'photo' });
 
@@ -372,6 +383,81 @@ describe('AssetsComponent', () => {
       component.openDeleteDialog(file({ id: 'a1' }));
 
       expect(remove).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('openReplaceDialog', () => {
+    const inUse: AssetUsage = {
+      documents: { count: 2, published: 1, first: [{ name: 'Home', fullSlug: 'home', published: true }] },
+      files: { count: 1, first: [{ id: 'a1', name: 'photo', extension: '.png', type: 'image/png', documents: 2 }] },
+    };
+    const beach = file({ id: 'a2', name: 'beach', extension: '.jpg', type: 'image/jpeg' });
+    const answers = (open: Mock, ...results: unknown[]) => results.forEach(it => open.mockReturnValueOnce({ closed$: of(it) }));
+
+    it('picks a file of the same kind, confirms with where it is used, and replaces it', () => {
+      const { component, open, findUsage, replace, success } = setup();
+      findUsage.mockReturnValue(of(inUse));
+      answers(open, [beach], { remove: false });
+
+      component.openReplaceDialog('a1');
+
+      const old = expect.objectContaining({ id: 'a1', name: 'photo' });
+      expect(open.mock.calls.map(it => it[0])).toEqual([AssetsSelectDialogComponent, ReplaceDialogComponent]);
+      expect(open.mock.calls[0][1].context).toEqual({ spaceId: 'space-1', multiple: false, fileType: 'image', replaces: old });
+      expect(open.mock.calls[1][1].context).toMatchObject({ file: old, replacement: beach, usage: inUse, remove: false });
+      expect(replace).toHaveBeenCalledExactlyOnceWith('space-1', 'a1', { replacementId: 'a2', remove: false });
+      expect(success).toHaveBeenCalledExactlyOnceWith("'photo.png' has been replaced by 'beach.jpg'.");
+    });
+
+    it('from a refused delete: deleting it afterwards is ticked', () => {
+      const { component, open, findUsage, replace, success } = setup();
+      findUsage.mockReturnValue(of(inUse));
+      answers(open, 'a1', [beach], { remove: true });
+
+      component.openDeleteDialog(file({ id: 'a1' }));
+
+      expect(open.mock.calls[2][1].context.remove).toBe(true);
+      expect(replace).toHaveBeenCalledWith('space-1', 'a1', { replacementId: 'a2', remove: true });
+      expect(success).toHaveBeenCalledWith("'photo.png' has been replaced by 'beach.jpg' and deleted.");
+    });
+
+    it('from a refused delete of a folder: asks about the folder again afterwards', () => {
+      const { component, open, findUsage } = setup();
+      findUsage.mockReturnValueOnce(of(inUse)).mockReturnValueOnce(of(inUse));
+      answers(open, 'a1', [beach], { remove: true }, undefined);
+
+      component.openDeleteDialog(folder({ id: 'f1' }));
+
+      expect(findUsage.mock.calls.map(it => it[1])).toEqual(['f1', 'a1', 'f1']);
+      expect(open.mock.calls.at(-1)![0]).toBe(ConfirmationDialogComponent);
+    });
+
+    it('changes nothing when closed at either step, and says so when no document uses it', () => {
+      const { component, open, findUsage, replace, info } = setup();
+      findUsage.mockReturnValue(of(inUse));
+      answers(open, undefined, [beach], undefined);
+      component.openReplaceDialog('a1');
+      component.openReplaceDialog('a1');
+      expect(open).toHaveBeenCalledTimes(3);
+
+      findUsage.mockReturnValue(of(NOT_USED));
+      component.openReplaceDialog('a1');
+      expect(open).toHaveBeenCalledTimes(3);
+      expect(info).toHaveBeenCalledWith("No document uses 'photo.png'", { description: 'There is nothing to replace.' });
+      expect(replace).not.toHaveBeenCalled();
+    });
+
+    it("shows the server's reason when refused", () => {
+      const { component, open, findUsage, replace, error } = setup();
+      findUsage.mockReturnValue(of(inUse));
+      answers(open, [beach], { remove: false });
+      replace.mockReturnValue(
+        throwError(() => new HttpErrorResponse({ status: 400, error: { message: 'No such file to replace it with' } })),
+      );
+
+      component.openReplaceDialog('a1');
+
+      expect(error).toHaveBeenCalledWith('File can not be replaced: No such file to replace it with');
     });
   });
 

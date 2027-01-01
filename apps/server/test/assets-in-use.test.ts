@@ -19,7 +19,7 @@ describe('app API: assets in use', () => {
   let spaceId: string;
   let base: string;
 
-  const NOT_USED: AssetUsage = { documents: { count: 0, first: [] }, files: { count: 0, first: [] } };
+  const NOT_USED: AssetUsage = { documents: { count: 0, published: 0, first: [] }, files: { count: 0, first: [] } };
   const asset = (uri: string) => ({ kind: 'asset', uri });
   const usage = async (id: string): Promise<AssetUsage> => (await editor.get(`${base}/assets/${id}/usage`)).json();
   const remove = (id: string) => editor.delete(`${base}/assets/${id}`);
@@ -82,8 +82,8 @@ describe('app API: assets in use', () => {
     const message = "Asset 'hero.png' is in use by 1 document: HOME (home)";
 
     expect(await usage(hero)).toEqual({
-      documents: { count: 1, first: [{ name: 'HOME', fullSlug: 'home' }] },
-      files: { count: 1, first: [{ name: 'hero', extension: '.png', documents: 1 }] },
+      documents: { count: 1, published: 0, first: [{ name: 'HOME', fullSlug: 'home' }] },
+      files: { count: 1, first: [{ id: hero, name: 'hero', extension: '.png', type: 'image/png', documents: 1 }] },
     });
     expect((await remove(hero)).json()).toMatchObject({ statusCode: 409, message });
     expect((await admin.delete(`${base}/assets/${hero}`)).json()).toMatchObject({ statusCode: 409, message });
@@ -100,11 +100,15 @@ describe('app API: assets in use', () => {
     const german = await addAsset('file', 'german');
     const home = await addDocument('home', { image: asset(hero), image_i18n_de: asset(german) });
     await publish(home);
-    expect((await usage(hero)).documents.first).toEqual([{ name: 'HOME', fullSlug: 'home' }]);
+    expect((await usage(hero)).documents).toEqual({ count: 1, published: 1, first: [{ name: 'HOME', fullSlug: 'home', published: true }] });
 
     await save(home, {});
     for (const id of [hero, german]) {
-      expect((await usage(id)).documents).toEqual({ count: 1, first: [{ name: 'HOME', fullSlug: 'home', publishedOnly: true }] });
+      expect((await usage(id)).documents).toEqual({
+        count: 1,
+        published: 1,
+        first: [{ name: 'HOME', fullSlug: 'home', published: true, publishedOnly: true }],
+      });
       expect((await remove(id)).statusCode).toBe(409);
     }
 
@@ -150,7 +154,7 @@ describe('app API: assets in use', () => {
     await publish(home);
     await save(home, {});
     expect((await usage(hero)).documents.first).toEqual([
-      { name: 'HOME', fullSlug: 'home', publishedOnly: true },
+      { name: 'HOME', fullSlug: 'home', published: true, publishedOnly: true },
       { name: 'VALUE', fullSlug: 'value' },
     ]);
   });
@@ -198,6 +202,7 @@ describe('app API: assets in use', () => {
     expect(await usage(photos)).toEqual({
       documents: {
         count: 2,
+        published: 0,
         first: [
           { name: 'HOME', fullSlug: 'home' },
           { name: 'NEWS', fullSlug: 'news' },
@@ -206,8 +211,8 @@ describe('app API: assets in use', () => {
       files: {
         count: 2,
         first: [
-          { name: 'a', extension: '.png', parentId: photos, documents: 1 },
-          { name: 'b', extension: '.png', parentId: year, documents: 2 },
+          { id: alsoUsed, name: 'a', extension: '.png', type: 'image/png', parentId: photos, documents: 1 },
+          { id: used, name: 'b', extension: '.png', type: 'image/png', parentId: year, documents: 2 },
         ],
       },
     });
@@ -231,8 +236,8 @@ describe('app API: assets in use', () => {
     await save(home, {});
 
     expect(await usage(photos)).toEqual({
-      documents: { count: 1, first: [{ name: 'HOME', fullSlug: 'home', publishedOnly: true }] },
-      files: { count: 1, first: [{ name: 'hero', extension: '.png', parentId: photos, documents: 1 }] },
+      documents: { count: 1, published: 1, first: [{ name: 'HOME', fullSlug: 'home', published: true, publishedOnly: true }] },
+      files: { count: 1, first: [{ id: hero, name: 'hero', extension: '.png', type: 'image/png', parentId: photos, documents: 1 }] },
     });
     expect((await remove(photos)).statusCode).toBe(409);
     await publish(home);
@@ -251,6 +256,7 @@ describe('app API: assets in use', () => {
     const found = await usage(photos);
     expect(found.documents).toEqual({
       count: 205,
+      published: 0,
       first: slugs.slice(0, 5).map(slug => ({ name: slug.toUpperCase(), fullSlug: `a/${slug}` })),
     });
     expect(found.files.count).toBe(7);
@@ -292,7 +298,7 @@ describe('app API: assets in use', () => {
         .where(eq(contents.id, home));
     });
     expect((await deleting!).statusCode).toBe(409);
-    expect((await usage(hero)).documents.first).toEqual([{ name: 'HOME', fullSlug: 'home', publishedOnly: true }]);
+    expect((await usage(hero)).documents.first).toEqual([{ name: 'HOME', fullSlug: 'home', published: true, publishedOnly: true }]);
   });
 
   it('leaves the published snapshots and another space alone', async () => {

@@ -13,10 +13,26 @@
         Files in use <span class="text-muted-foreground font-normal">{{ files.count }}</span>
       </div>
       <ul class="mt-1 list-disc pl-5">
-        @for (file of files.first; track $index) {
-          <li class="break-words"
-            >{{ file.name }}{{ file.extension }} <span class="text-muted-foreground">({{ context.locationOf(file.parentId) }})</span></li
-          >
+        @for (file of files.first; track file.id) {
+          <li class="break-words">
+            <div class="flex items-center justify-between gap-3">
+              <span class="min-w-0"
+                >{{ file.name }}{{ file.extension }}
+                <span class="text-muted-foreground"
+                  >({{ context.locationOf(file.parentId) }}) · {{ file.documents }}
+                  {{ file.documents === 1 ? 'document' : 'documents' }}</span
+                ></span
+              >
+              <button
+                hlmBtn
+                size="sm"
+                variant="outline"
+                [attr.aria-label]="'Replace ' + file.name + file.extension + '…'"
+                (click)="replace(file.id)">
+                Replace…
+              </button>
+            </div>
+          </li>
         }
         @if (files.count > files.first.length) {
           <li class="text-muted-foreground">and {{ files.count - files.first.length }} more</li>
@@ -48,10 +64,13 @@
 <p class="text-sm">
   {{
     isFolder
-      ? 'Move the files in use to another folder, or take them out of these documents and publish the ones that are online. Then delete the folder.'
-      : 'Take it out of these documents and publish the ones that are online. Then delete it.'
+      ? 'Replace the files in use, or move them to another folder. Then delete the folder.'
+      : 'Replace it with another file in all of these documents, or take it out of them one by one and publish the ones that are online.'
   }}
 </p>
 <hlm-dialog-footer>
   <button hlmBtn variant="outline" hlmDialogClose>Close</button>
+  @if (!isFolder) {
+    <button hlmBtn (click)="replace(context.asset.id)">Replace…</button>
+  }
 </hlm-dialog-footer>

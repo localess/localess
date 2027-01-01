@@ -5,10 +5,12 @@ import {
   type AssetFileSummary,
   type AssetFolderSummary,
   type AssetPageable,
+  type AssetReplace,
   type AssetUpdate,
   type AssetUsage,
   ITEM_NAME_MAX_LENGTH,
   type Page,
+  WebhookEvent,
 } from '@localess/shared';
 import {
   BadRequestException,
@@ -26,12 +28,14 @@ import type { AssetEntity } from '../../../shared/entities/asset.entity.js';
 import { SpaceLookupRepository } from '../../../shared/repositories/space-lookup.repository.js';
 import { AssetMetadataService } from '../../../shared/services/asset-metadata.service.js';
 import { StorageSweeperService } from '../../../shared/services/storage-sweeper.service.js';
+import { WebhookDispatcher } from '../../../shared/services/webhook-dispatcher.service.js';
 import { toAsset, toAssetFileSummary, toAssetFolderSummary } from '../../../shared/transformers/asset.transformer.js';
 import { toOriginalName } from '../../../shared/utils/asset-files.js';
 import { cutText } from '../../../shared/utils/cut-text.js';
 import { errorMessage } from '../../../shared/utils/error-message.js';
 import { toPage } from '../../../shared/utils/paging.js';
 import { AssetRepository } from '../repositories/asset.repository.js';
+import { AssetUsageRepository } from '../repositories/asset-usage.repository.js';
 import { assetErrors } from '../utils/asset-errors.js';
 import { splitFilename } from '../utils/split-filename.js';
 import { assetPrefix, originalKey } from '../utils/storage-keys.js';
@@ -65,10 +69,12 @@ export class AssetService {
 
   constructor(
     private readonly assetRepository: AssetRepository,
+    private readonly assetUsageRepository: AssetUsageRepository,
     private readonly spaceLookupRepository: SpaceLookupRepository,
     @Inject(STORAGE_DRIVER) private readonly storage: StorageDriver,
     private readonly assetMetadataService: AssetMetadataService,
     private readonly storageSweeperService: StorageSweeperService,
+    private readonly webhookDispatcher: WebhookDispatcher,
   ) {}
 
   /** One page of the list, folders first. */
@@ -238,7 +244,7 @@ export class AssetService {
   /** Where the file, or any file under the folder, is in use: such an asset can not be deleted. */
   async findUsage(spaceId: string, assetId: string): Promise<AssetUsage> {
     await this.requireAsset(spaceId, assetId);
-    return this.assetRepository.findUsage(spaceId, assetId);
+    return this.assetUsageRepository.find(spaceId, assetId);
   }
 
   /**
@@ -249,6 +255,19 @@ export class AssetService {
   async remove(spaceId: string, assetId: string): Promise<void> {
     await this.requireAsset(spaceId, assetId);
     if ((await this.assetRepository.delete(spaceId, assetId)).length) this.storageSweeperService.kick();
+  }
+
+  /**
+   * Another file in its place in every document, draft and published, in one write; with `remove`, the file is deleted.
+   * After the commit, the webhooks a save and a publish of each changed document would send: a site built from them shows
+   * the new file.
+   */
+  async replace(spaceId: string, assetId: string, input: AssetReplace): Promise<void> {
+    await this.requireAsset(spaceId, assetId);
+    const { drafts, published } = found(await this.assetRepository.replace(spaceId, assetId, input));
+    if (input.remove) this.storageSweeperService.kick();
+    for (const it of drafts) this.webhookDispatcher.dispatch(spaceId, WebhookEvent.CONTENT_CHANGED, it);
+    for (const it of published) this.webhookDispatcher.dispatch(spaceId, WebhookEvent.CONTENT_PUBLISHED, it);
   }
 
   /** Every route checks its space first (404 "Space not found"), then the asset (404 "Asset not found"). */
