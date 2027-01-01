@@ -77,6 +77,15 @@ describe('AssetsSelectComponent', () => {
     expect(form.value.map(it => it.uri)).toEqual(['a1', 'a2']);
   });
 
+  it('tells the dialog how many more fit, without counting a deleted file', () => {
+    const { component, open } = setup(['a1', 'gone'], [file('a1', 'First')], { kind: SchemaFieldKind.ASSETS, maxValues: 3 });
+    open.mockReturnValue({ closed$: of(undefined) });
+
+    component.openAssetSelectDialog();
+
+    expect(open.mock.calls[0][1].context.room).toBe(2);
+  });
+
   it('shows a rename at once (live from SpaceStore)', () => {
     const { component, assetFileById } = setup(['a1'], [file('a1', 'First')]);
 

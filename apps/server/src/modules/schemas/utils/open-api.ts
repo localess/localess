@@ -1,10 +1,13 @@
 import {
   type Deprecatable,
+  entryLimits,
   isFieldRequired,
   Schema,
   type SchemaEnumValue,
   SchemaField,
+  type SchemaFieldDateLimits,
   SchemaFieldKind,
+  type SchemaListField,
   SchemaType,
   schemaTypeName,
 } from '@localess/shared';
@@ -1289,7 +1292,7 @@ export function schemaToOpenApiSchemaDefinition(
       },
     };
     for (const item of schema.fields?.sort((a, b) => a.name.localeCompare(b.name)) || []) {
-      const [name, schema] = fieldToOpenApiSchemaDefinition(item, nameOf);
+      const [name, schema] = fieldToOpenApiSchemaDefinition(item, nameOf, schemas);
       schemasDefinition[name] = item.deprecated ? deprecatedDefinition(schema, item) : schema;
     }
     return [
@@ -1328,20 +1331,47 @@ const deprecatedValues = (values: SchemaEnumValue[]): string[] =>
  * ignores everything next to one.
  */
 function deprecatedDefinition(definition: SchemaObject | ReferenceObject, field: SchemaField): SchemaObject {
-  const description = described(field.description, deprecationOf(field));
-  if ('$ref' in definition) return { deprecated: true, description, allOf: [{ $ref: definition.$ref }] };
-  return { ...definition, deprecated: true, description };
+  if ('$ref' in definition) {
+    return { deprecated: true, description: described(field.description, deprecationOf(field)), allOf: [{ $ref: definition.$ref }] };
+  }
+  return { ...definition, deprecated: true, description: described(definition.description, deprecationOf(field)) };
 }
+
+/**
+ * A list's limits. An emptied list is stored as `[]`, so only a required one always holds its minimum: the description
+ * says the minimum of any other.
+ */
+function entryLimitsOf(
+  field: SchemaListField,
+  schemas: ReadonlyMap<string, Schema>,
+): Pick<SchemaObject, 'description' | 'minItems' | 'maxItems'> {
+  const { min, max } = entryLimits(field, schemas);
+  const required = isFieldRequired(field, schemas);
+  return {
+    description: described(
+      field.description,
+      !required && min ? `Empty, or at least ${min} ${min === 1 ? 'entry' : 'entries'}.` : undefined,
+    ),
+    minItems: required ? min : undefined,
+    maxItems: max,
+  };
+}
+
+/** OpenAPI has no earliest or latest date: the description says them. */
+const dateLimitsOf = ({ minDate, maxDate }: SchemaFieldDateLimits): string | undefined =>
+  [minDate && `Not before ${minDate}.`, maxDate && `Not after ${maxDate}.`].filter(Boolean).join(' ') || undefined;
 
 /**
  * Convert from Internal to OpenAPI
  * @param {SchemaField} field
  * @param {ComponentNameOf} nameOf the component of any schema of the space
+ * @param {Map<string, Schema>} schemas all schemas of the space, by name
  * @return {OpenApiSchema} OpenApiSchema
  */
 export function fieldToOpenApiSchemaDefinition(
   field: SchemaField,
   nameOf: ComponentNameOf = schemaTypeName,
+  schemas: ReadonlyMap<string, Schema> = new Map(),
 ): [string, SchemaObject | ReferenceObject] {
   if (field.kind === SchemaFieldKind.TEXT || field.kind === SchemaFieldKind.TEXTAREA || field.kind === SchemaFieldKind.MARKDOWN) {
     return [
@@ -1390,7 +1420,7 @@ export function fieldToOpenApiSchemaDefinition(
       {
         type: 'string',
         format: 'date',
-        description: field.description,
+        description: described(field.description, dateLimitsOf(field)),
       },
     ];
   }
@@ -1401,7 +1431,7 @@ export function fieldToOpenApiSchemaDefinition(
         type: 'string',
         // Wall-clock time without a time zone: no RFC 3339 `date-time`, which needs seconds and an offset.
         pattern: '^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}(:\\d{2})?$',
-        description: field.description,
+        description: described(field.description, dateLimitsOf(field)),
       },
     ];
   }
@@ -1430,9 +1460,7 @@ export function fieldToOpenApiSchemaDefinition(
       field.name,
       {
         type: 'array',
-        description: field.description,
-        minItems: field.minValues,
-        maxItems: field.maxValues,
+        ...entryLimitsOf(field, schemas),
         items: {
           $ref: `#/components/schemas/${pascalName}`,
         },
@@ -1462,7 +1490,7 @@ export function fieldToOpenApiSchemaDefinition(
       field.name,
       {
         type: 'array',
-        description: field.description,
+        ...entryLimitsOf(field, schemas),
         items: {
           $ref: '#/components/schemas/LocalessContentReference',
         },
@@ -1483,7 +1511,7 @@ export function fieldToOpenApiSchemaDefinition(
       field.name,
       {
         type: 'array',
-        description: field.description,
+        ...entryLimitsOf(field, schemas),
         items: {
           $ref: '#/components/schemas/LocalessContentAsset',
         },
@@ -1504,7 +1532,7 @@ export function fieldToOpenApiSchemaDefinition(
       field.name,
       {
         type: 'array',
-        description: field.description,
+        ...entryLimitsOf(field, schemas),
         items: oneOfSchemas(field.schemas ?? [], nameOf),
       },
     ];

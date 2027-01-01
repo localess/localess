@@ -4,6 +4,8 @@ import { FormBuilder, FormGroup } from '@angular/forms';
 import { Schema, SchemaFieldKind, SchemaType } from '@localess/shared';
 import { Choice } from '@shared/components/deprecated';
 import { describe, expect, it } from 'vitest';
+import { linkSettingsToKind } from '../field-settings';
+import { linkDeprecation } from '../link-deprecation';
 import { EditFieldComponent } from './edit-field.component';
 
 const SCHEMAS: Schema[] = [
@@ -13,8 +15,9 @@ const SCHEMAS: Schema[] = [
   { id: 'enum-a', name: 'enum-a', type: SchemaType.ENUM, displayName: 'Colors' } as Schema,
 ];
 
+/** As the editor builds a field's form. */
 function baseForm(fb: FormBuilder): FormGroup {
-  return fb.group({
+  const form = fb.group({
     name: [''],
     kind: [''],
     displayName: [''],
@@ -23,7 +26,12 @@ function baseForm(fb: FormBuilder): FormGroup {
     deprecated: [false],
     deprecatedDescription: [''],
   });
+  linkDeprecation(form);
+  linkSettingsToKind(fb, form);
+  return form;
 }
+
+const chooseKind = (form: FormGroup, kind: SchemaFieldKind) => form.controls['kind'].setValue(kind);
 
 @Component({
   template: `<ll-schema-field-edit [form]="form()" [schemas]="schemas()" />`,
@@ -69,7 +77,7 @@ describe('EditFieldComponent', () => {
     const host$ = fixture.nativeElement as HTMLElement;
     expect(host$.querySelector('#deprecatedDescription')).toBeNull();
 
-    editField.selectFieldKind(SchemaFieldKind.TEXT);
+    chooseKind(editField.form(), SchemaFieldKind.TEXT);
     host.form().patchValue({ kind: SchemaFieldKind.TEXT, deprecatedDescription: 'Use title' });
     host$.querySelector<HTMLElement>('hlm-switch:has(#deprecated) button, button#deprecated')!.click();
     fixture.detectChanges();
@@ -80,14 +88,14 @@ describe('EditFieldComponent', () => {
     expect(controls.at(-1)).toBe('deprecatedDescription');
     expect(controls).toContain('maxLength');
 
-    editField.selectFieldKind(SchemaFieldKind.NUMBER);
+    chooseKind(editField.form(), SchemaFieldKind.NUMBER);
     expect(host.form().value).toMatchObject({ deprecated: true, deprecatedDescription: 'Use title' });
   });
 
   describe('form input propagation (reference identity)', () => {
     it('mutations made by the child are visible on the parent-owned FormGroup instance', () => {
       const { host, editField } = setup();
-      editField.selectFieldKind(SchemaFieldKind.TEXT);
+      chooseKind(editField.form(), SchemaFieldKind.TEXT);
       expect(editField.form()).toBe(host.form());
       expect(host.form().contains('translatable')).toBe(true);
       expect(host.form().contains('minLength')).toBe(true);
@@ -103,7 +111,7 @@ describe('EditFieldComponent', () => {
     });
   });
 
-  describe('selectFieldKind', () => {
+  describe('the settings of a kind', () => {
     const ALL_CONTROLS = [
       'translatable',
       'minLength',
@@ -121,7 +129,7 @@ describe('EditFieldComponent', () => {
 
     function controlsAfter(kind: SchemaFieldKind): { present: string[]; absent: string[] } {
       const { editField } = setup();
-      editField.selectFieldKind(kind);
+      chooseKind(editField.form(), kind);
       const present = ALL_CONTROLS.filter(name => editField.form().contains(name));
       const absent = ALL_CONTROLS.filter(name => !editField.form().contains(name));
       return { present, absent };
@@ -162,7 +170,7 @@ describe('EditFieldComponent', () => {
 
     it.each([SchemaFieldKind.SCHEMA, SchemaFieldKind.SCHEMAS])('%s requires at least one allowed schema', kind => {
       const { editField } = setup();
-      editField.selectFieldKind(kind);
+      chooseKind(editField.form(), kind);
       const schemas = editField.form().controls['schemas'];
 
       expect(schemas.hasError('required')).toBe(true);
@@ -177,7 +185,7 @@ describe('EditFieldComponent', () => {
     '%s starts its allowed schemas as an empty list, so the multi-select can add to it',
     kind => {
       const { editField } = setup();
-      editField.selectFieldKind(kind);
+      chooseKind(editField.form(), kind);
 
       expect(editField.form().controls['schemas'].value).toEqual([]);
     },
@@ -192,6 +200,62 @@ describe('EditFieldComponent', () => {
     it('filters to ENUM type schemas', () => {
       const { editField } = setup();
       expect(editField.enumSchemas().map(s => s.id)).toEqual(['enum-a']);
+    });
+  });
+
+  describe('what Required says of itself', () => {
+    const note = (fixture: { nativeElement: unknown }) =>
+      (fixture.nativeElement as HTMLElement).querySelector('#required-note')?.textContent?.trim();
+    const requiredSwitch = (fixture: { nativeElement: unknown }) =>
+      (fixture.nativeElement as HTMLElement).querySelector<HTMLButtonElement>('hlm-switch:has(#required) button, button#required')!;
+
+    const formOf = (kind: SchemaFieldKind, value: object) => {
+      const form = baseForm(new FormBuilder());
+      chooseKind(form, kind);
+      form.patchValue(value);
+      return form;
+    };
+
+    it('is off, disabled and says why while the field is deprecated', () => {
+      const { host, fixture } = setup();
+      const clickDeprecated = () => {
+        (fixture.nativeElement as HTMLElement).querySelector<HTMLElement>('hlm-switch:has(#deprecated) button, button#deprecated')!.click();
+        fixture.detectChanges();
+      };
+      host.form.set(formOf(SchemaFieldKind.TEXT, { required: true }));
+      fixture.detectChanges();
+      expect(note(fixture)).toBeUndefined();
+      expect(requiredSwitch(fixture).disabled).toBe(false);
+
+      clickDeprecated();
+      expect(note(fixture)).toBe("A deprecated field can't be required.");
+      expect(requiredSwitch(fixture).disabled).toBe(true);
+      expect(requiredSwitch(fixture).getAttribute('aria-checked')).toBe('false');
+      expect(requiredSwitch(fixture).getAttribute('aria-describedby')).toContain('required-note');
+
+      clickDeprecated();
+      expect(note(fixture)).toBeUndefined();
+      expect(requiredSwitch(fixture).disabled).toBe(false);
+      expect(requiredSwitch(fixture).getAttribute('aria-checked')).toBe('true');
+    });
+
+    it('stays on, and says it does not apply, while all the field can hold is deprecated', () => {
+      const { host, fixture } = setup();
+      host.schemas.set([...SCHEMAS, { name: 'old', type: SchemaType.NODE, deprecated: true } as Schema]);
+      host.form.set(formOf(SchemaFieldKind.SCHEMAS, { required: true, schemas: ['old'] }));
+      fixture.detectChanges();
+      expect(note(fixture)).toBe('Not applied: everything this field can hold is deprecated.');
+      expect(requiredSwitch(fixture).disabled).toBe(false);
+      expect(requiredSwitch(fixture).getAttribute('aria-checked')).toBe('true');
+
+      for (const value of [
+        { required: true, schemas: ['old', 'node-a'] },
+        { required: false, schemas: ['old'] },
+      ]) {
+        host.form.set(formOf(SchemaFieldKind.SCHEMAS, value));
+        fixture.detectChanges();
+        expect(note(fixture)).toBeUndefined();
+      }
     });
   });
 
@@ -221,7 +285,7 @@ describe('EditFieldComponent', () => {
     it('are named under the field that uses them, with their message', () => {
       const { host, editField, fixture } = setup();
       host.schemas.set([{ ...deprecated('enum-a'), deprecatedDescription: 'Use brand' } as Schema, deprecated('node-a')]);
-      editField.selectFieldKind(SchemaFieldKind.OPTION);
+      chooseKind(editField.form(), SchemaFieldKind.OPTION);
       host.form().patchValue({ kind: SchemaFieldKind.OPTION, source: 'enum-a' });
       fixture.detectChanges();
 

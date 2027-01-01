@@ -11,12 +11,13 @@ describe('AddSchemaMenuComponent', () => {
   const node = (name: string, over: object = {}) => ({ id: name, name, ...over }) as SchemaComponent;
   const banner = node('banner', { displayName: 'Banner', deprecated: true, deprecatedDescription: 'Use Card' });
 
-  function create() {
+  function create(full?: string) {
     TestBed.configureTestingModule({ providers: [provideIcons({ lucideCirclePlus })] });
     const fixture = TestBed.createComponent(AddSchemaMenuComponent);
     fixture.componentRef.setInput('label', 'Add Schema');
     fixture.componentRef.setInput('icon', 'lucideCirclePlus');
     fixture.componentRef.setInput('choices', toChoices([banner, node('card', { displayName: 'Card' }), node('hero')]));
+    fixture.componentRef.setInput('full', full);
     const added: string[] = [];
     fixture.componentInstance.add.subscribe(it => added.push(it.name));
     fixture.detectChanges();
@@ -41,6 +42,15 @@ describe('AddSchemaMenuComponent', () => {
     // It takes the focus, for its message to be read out.
     items[2].focus();
     expect(document.activeElement).toBe(items[2]);
+  });
+
+  it('does not open while the field is full, and says why to a screen reader', () => {
+    const { open } = create('The field takes at most 5.');
+
+    expect(open()).toEqual([]);
+    const button = document.querySelector<HTMLButtonElement>('[aria-label="Add Schema"]');
+    expect(button?.disabled).toBe(true);
+    expect(button?.getAttribute('aria-description')).toBe('The field takes at most 5.');
   });
 
   it('adds the schema clicked, though the menu closes with the click', () => {

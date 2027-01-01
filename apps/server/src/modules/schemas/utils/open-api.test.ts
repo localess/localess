@@ -1,4 +1,4 @@
-import { isReservedSchemaName, Schema, SchemaFieldKind, SchemaType, TokenType } from '@localess/shared';
+import { isReservedSchemaName, Schema, SchemaField, SchemaFieldKind, SchemaType, TokenType } from '@localess/shared';
 import { zContentValue } from '@localess/shared/zod';
 import { describe, expect, it } from 'vitest';
 
@@ -289,6 +289,40 @@ describe('generateOpenApi', () => {
     expect(pattern(dateTime).test('2026-05-05T18:00')).toBe(true);
     expect(pattern(dateTime).test('2026-05-05T18:00:30')).toBe(true);
     expect(pattern(dateTime).test('2026-05-05T18:00Z')).toBe(false);
+  });
+
+  it.each([
+    { kind: SchemaFieldKind.OPTIONS, source: 'sizes' },
+    { kind: SchemaFieldKind.REFERENCES },
+    { kind: SchemaFieldKind.ASSETS },
+    { kind: SchemaFieldKind.SCHEMAS, schemas: ['card'] },
+  ])('gives the count limits of a $kind field, the minimum only where an empty list is none', field => {
+    const definitionOf = (it: object) => fieldToOpenApiSchemaDefinition({ name: 'list', ...field, ...it } as SchemaField)[1];
+
+    expect(definitionOf({ required: true, minValues: 2, maxValues: 5 })).toMatchObject({ type: 'array', minItems: 2, maxItems: 5 });
+    const optional = definitionOf({ description: 'The list', minValues: 2, maxValues: 5 });
+    expect(optional).toMatchObject({ maxItems: 5, description: 'The list\n\nEmpty, or at least 2 entries.' });
+    expect((optional as { minItems?: number }).minItems).toBeUndefined();
+    expect(JSON.parse(JSON.stringify(definitionOf({ maxValues: 0 })))).not.toHaveProperty('maxItems');
+  });
+
+  it('says the earliest and latest date in the description, of a deprecated field too', () => {
+    const limits = { minDate: '2026-01-01', maxDate: '2026-12-31' };
+    const [, day] = fieldToOpenApiSchemaDefinition({ name: 'day', kind: SchemaFieldKind.DATE, description: 'The day', ...limits });
+    const [, from] = fieldToOpenApiSchemaDefinition({ name: 'from', kind: SchemaFieldKind.DATETIME, minDate: '2026-01-01T09:00' });
+    const page = {
+      id: 'page',
+      name: 'Page',
+      type: SchemaType.ROOT,
+      fields: [{ name: 'day', kind: SchemaFieldKind.DATE, ...limits, deprecated: true, deprecatedDescription: 'Use starts' }],
+    } as unknown as Schema;
+    const component = generateOpenApi(new Map([['page', page]])).components?.schemas?.['Page'] as { properties: Record<string, object> };
+
+    expect(day).toMatchObject({ description: 'The day\n\nNot before 2026-01-01. Not after 2026-12-31.' });
+    expect(from).toMatchObject({ description: 'Not before 2026-01-01T09:00.' });
+    expect(component.properties['day']).toMatchObject({
+      description: 'Not before 2026-01-01. Not after 2026-12-31.\n\nDeprecated: Use starts',
+    });
   });
 
   it('marks a deprecated field, says what its message says, and never requires it', () => {

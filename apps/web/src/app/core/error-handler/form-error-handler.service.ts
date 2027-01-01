@@ -1,7 +1,10 @@
 import { Injectable } from '@angular/core';
 import { ValidationErrors } from '@angular/forms';
 import { CONTENT_SLUG_PATTERN, TRANSLATION_KEY_PATTERN } from '@localess/shared';
+import { dateLimitText } from '@shared/models/schema.model';
 import { CommonPattern } from '@shared/validators/common.validator';
+
+const entries = (count: number): string => (count === 1 ? '1 entry' : `${count} entries`);
 
 @Injectable({
   providedIn: 'root',
@@ -23,6 +26,18 @@ export class FormErrorHandlerService {
       }
       if (errors['max']) {
         return `Maximum value is ${errors['max'].max}.`;
+      }
+      if (errors['minEntries']) {
+        return `Should have at least ${entries(errors['minEntries'].min)}.`;
+      }
+      if (errors['maxEntries']) {
+        return `Should have at most ${entries(errors['maxEntries'].max)}.`;
+      }
+      if (errors['minDate']) {
+        return `Should not be before ${dateLimitText(errors['minDate'].min)}.`;
+      }
+      if (errors['maxDate']) {
+        return `Should not be after ${dateLimitText(errors['maxDate'].max)}.`;
       }
       if (errors['pattern']) {
         // ^$

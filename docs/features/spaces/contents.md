@@ -139,6 +139,13 @@ Full schema-driven editor for a single `ContentDocument`. Loaded via `documentRe
   menus (`ll-add-schema-menu`, a button with its menu) list the node last, disabled, with its message (`schemaChoices()`), and still open when the field allows
   nothing else. An option field lists a deprecated value the same way, and it can be chosen only where it is chosen already, or was when
   the form was built (`optionChoices()`); under the field it says what to choose instead. A field that only deprecated ones could fill is not required.
+- **Limits of lists and dates** ([lists](../../roadmap/list-count-limits.md), [dates](../../roadmap/date-min-max.md)):
+  `references`, `assets` and `schemas` fields with `minValues`/`maxValues` say "1 of 3, at least 2" at their name (`ll-entry-count`; an empty optional list only "0 of 3", as it may stay empty) and the
+  error under the list. At the maximum Add, Clone and the page's Duplicate are refused with the reason ("The field takes at most 3. Remove
+  one to add another."), which a screen reader also reads with the count, as no key reaches a disabled button; the select dialogs get
+  the `room` left and take no more. Stale entries do not count, in the message under the field as on Save (`liveCount()`); a
+  deprecated field, or one that only deprecated entries could fill, has no minimum (`entryLimits()`, which `options` uses too). A date input has
+  the field's `minDate`/`maxDate` as `min`/`max`, and a typed date outside them is an error (`ContentValidator.dateLimits`).
 - A refused Save lists its errors under **Errors**. An item opens its field (`onErrorSelect()`): the error's locale, then its
   block (`onPreviewSchemaSelect()`, as a click on the page does), then the field, scrolled into view and focused
   (`clickSchemaField`, answered once by `EditDocumentSchemaComponent`): a rich text's or Markdown's text, else the first

@@ -100,6 +100,7 @@ import {
   blockActions,
   duplicateBlock,
   findBlock,
+  fullAt,
   isInDeprecatedField,
   isInList,
   moveBlockDown,
@@ -698,7 +699,9 @@ export class EditDocumentComponent implements OnInit, DirtyFormGuardComponent {
       // The page's toolbar does not know the schemas: it offers this in every list.
       if (event.action === 'duplicate' && isInList(location)) {
         const what = isInDeprecatedField(location, this.schemaMapByName()) ? 'field' : 'schema';
-        this.notificationService.warning(`Block can not be duplicated: its ${what} is deprecated.`);
+        const max = fullAt(location, this.schemaMapByName());
+        const reason = max === undefined ? `its ${what} is deprecated` : `its field takes at most ${max}`;
+        this.notificationService.warning(`Block can not be duplicated: ${reason}.`);
       }
       return;
     }

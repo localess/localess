@@ -1,5 +1,7 @@
 import { copyBlock } from '@core/utils/content-data';
-import { ContentData, Schema, SchemaFieldKind, SchemaType } from '@localess/shared';
+import { ContentData, entryLimits, Schema, SchemaField, SchemaFieldKind, SchemaType } from '@localess/shared';
+
+import { liveCount } from './stale-content';
 
 /** A structure change on one block, offered by the preview toolbar. */
 export type BlockAction = 'moveUp' | 'moveDown' | 'duplicate' | 'remove';
@@ -46,22 +48,37 @@ export function findBlock(root: ContentData, id: string, schemas: ReadonlyMap<st
   return undefined;
 }
 
-/** The actions a block allows: one in a single field can only be removed, and one that is deprecated, or in a deprecated field, gets no copy. */
+/**
+ * The actions a block allows: one in a single field can only be removed, and one that is deprecated, or in a field that is
+ * deprecated or full, gets no copy.
+ */
 export function blockActions(location: BlockLocation, schemas: ReadonlyMap<string, Schema>): BlockAction[] {
   if (!isInList(location)) return ['remove'];
   const actions: BlockAction[] = [];
   if (location.index > 0) actions.push('moveUp');
   if (location.index < listOf(location).length - 1) actions.push('moveDown');
-  if (!isInDeprecatedField(location, schemas) && !isOfDeprecatedSchema(location, schemas)) actions.push('duplicate');
+  const closed = isInDeprecatedField(location, schemas) || isOfDeprecatedSchema(location, schemas);
+  if (!closed && fullAt(location, schemas) === undefined) actions.push('duplicate');
   actions.push('remove');
   return actions;
 }
 
 /** Whether the field that holds the block is deprecated. */
 export function isInDeprecatedField(location: BlockLocation, schemas: ReadonlyMap<string, Schema>): boolean {
+  return fieldOf(location, schemas)?.deprecated === true;
+}
+
+/** The most blocks the field that holds the block takes, once it holds them; `undefined` while there is room. */
+export function fullAt(location: BlockLocation, schemas: ReadonlyMap<string, Schema>): number | undefined {
+  const field = fieldOf(location, schemas);
+  if (field?.kind !== SchemaFieldKind.SCHEMAS) return undefined;
+  const { max } = entryLimits(field, schemas);
+  return max !== undefined && liveCount(field, location.parent[location.field], { schemas }) >= max ? max : undefined;
+}
+
+function fieldOf(location: BlockLocation, schemas: ReadonlyMap<string, Schema>): SchemaField | undefined {
   const schema = schemas.get(location.parent._schema);
-  if (!schema || schema.type === SchemaType.ENUM) return false;
-  return schema.fields?.find(it => it.name === location.field)?.deprecated === true;
+  return schema && schema.type !== SchemaType.ENUM ? schema.fields?.find(it => it.name === location.field) : undefined;
 }
 
 /** Whether the block's own schema is deprecated. */

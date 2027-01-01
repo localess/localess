@@ -1,5 +1,6 @@
 import { ContentsPage } from '../pages/contents.page';
 import { dialog } from '../pages/dialogs';
+import { expectToast } from '../pages/notifications';
 import { SchemasPage } from '../pages/schemas.page';
 import { Cdn, contentById, pageSchema } from '../support/contents';
 import { pdfFile, pngFile } from '../support/files';
@@ -199,6 +200,73 @@ test.describe('Contents → form: choices and relations', () => {
     expect(await api.get(`/api/app/spaces/${space.id}/assets/${hero.id}/usage`)).toEqual({ contents: 1 });
     await page.reload();
     for (const name of ['hero.png', 'one.png', 'two.png']) await expect(contents.pickedAsset(name)).toBeVisible();
+  });
+
+  test('References and Assets with limits: the picker takes no more than fit, and a deleted entry makes room', async ({
+    page,
+    api,
+    space,
+  }) => {
+    const schema = await pageSchema(api, space, [
+      { name: 'related', kind: 'references', displayName: 'Related', maxValues: 2 },
+      { name: 'gallery', kind: 'assets', displayName: 'Gallery', minValues: 2, maxValues: 2 },
+    ]);
+    const posts: Record<string, string> = {};
+    for (const name of ['Post A', 'Post B', 'Post C']) {
+      posts[name] = (await api.createDocument(space.id, { name, slug: name.toLowerCase().replace(' ', '-'), schema: schema.name })).id;
+    }
+    const files = [];
+    for (const name of ['one.png', 'two.png']) files.push(await api.uploadAsset(space.id, pngFile(name)));
+    const doc = await api.createDocument(space.id, { name: 'Article', slug: 'article', schema: schema.name });
+    const contents = new ContentsPage(page);
+    const addReferences = page.getByRole('button', { name: 'Add References', exact: true });
+
+    // Pre-check
+    await contents.gotoDocument(space.id, doc.id);
+    // Both may stay empty: a minimum shows once there is an entry.
+    await expect(page.getByText('0 of 2', { exact: true })).toHaveCount(2);
+
+    // Action: two documents. In the dialog the third can not be chosen until one is taken back.
+    await addReferences.click();
+    const picker = page.getByRole('dialog').filter({ has: page.getByRole('heading', { name: 'Contents' }) });
+    const box = (name: string) => picker.getByRole('row').filter({ hasText: name }).getByRole('checkbox');
+    await expect(picker.getByText('2 more can be added')).toBeVisible();
+    await box('Post A').click();
+    await box('Post B').click();
+    await expect(picker.getByText('No more can be added')).toBeVisible();
+    await expect(box('Post C')).toBeDisabled();
+    await expect(box('Post A')).toBeEnabled();
+    await picker.getByRole('button', { name: 'Add Selected Documents (2)' }).click();
+    await expect(picker).toBeHidden();
+    await expect(addReferences).toBeDisabled();
+
+    // One file where two are needed: refused.
+    await contents.pickAssets('Add Assets', ['one.png']);
+    await expect(page.getByText('1 of 2, at least 2')).toBeVisible();
+    await expect(page.getByText('Should have at least 2 entries.')).toBeVisible();
+    await contents.saveExpectInvalid();
+    expect((await contentById(api, space.id, doc.id)).data?.gallery).toBeUndefined();
+    await contents.pickAssets('Add Assets', ['two.png']);
+    await contents.save();
+
+    // Post-check: stored, and full after a reload.
+    const data = (await contentById(api, space.id, doc.id)).data!;
+    expect((data.related as { uri: string }[]).map(it => it.uri).sort()).toEqual([posts['Post A'], posts['Post B']].sort());
+    expect((data.gallery as { uri: string }[]).map(it => it.uri)).toEqual(files.map(it => it.id));
+    await page.reload();
+    await expect(contents.pickedDocument('Post A')).toBeVisible();
+    await expect(addReferences).toBeDisabled();
+
+    // A document deleted elsewhere no longer counts: there is room for another.
+    await api.delete(`/api/app/spaces/${space.id}/contents/${posts['Post A']}`);
+    await expect(addReferences).toBeEnabled();
+    await contents.pickDocuments('Add References', ['Post C']);
+    await expect(addReferences).toBeDisabled();
+    await page.getByRole('button', { name: /^Save/ }).click();
+    await expectToast(page, /Saved in draft\. 1 value points to deleted content/);
+    await expect
+      .poll(async () => ((await contentById(api, space.id, doc.id)).data!.related as { uri: string }[]).map(it => it.uri))
+      .toContain(posts['Post C']);
   });
 
   test('Asset and Assets fields show a renamed file at once, without a reload (live from the store)', async ({ page, api, space }) => {

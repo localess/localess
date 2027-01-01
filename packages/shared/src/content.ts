@@ -26,7 +26,7 @@ export function ownValue(content: ContentData, key: string): unknown {
  * Whether `value` is a block `field` holds: its schema is one the field lists (`schemas`) and a NODE of the space.
  * Any other block, one of a schema taken off the list or deleted since, is not served; the editor keeps it, flagged, until removed.
  */
-export function isListedBlock(field: SchemaField, value: unknown, schemas: Map<string, Schema>): value is ContentData {
+export function isListedBlock(field: SchemaField, value: unknown, schemas: ReadonlyMap<string, Schema>): value is ContentData {
   if (!isContentBlock(value)) return false;
   const schemaId = contentSchemaId(value);
   return (
@@ -70,7 +70,7 @@ function blockValues(holder: ContentData, schemas: Map<string, Schema>): unknown
  * The values of the ENUM an `OPTION`/`OPTIONS` field takes its values from. `undefined` for any other field, and when
  * the space has no such ENUM: then nothing says which values are gone, and every value is kept.
  */
-function enumValuesOf(field: SchemaField, schemas: Map<string, Schema>): Set<string> | undefined {
+function enumValuesOf(field: SchemaField, schemas: ReadonlyMap<string, Schema>): Set<string> | undefined {
   if (field.kind !== SchemaFieldKind.OPTION && field.kind !== SchemaFieldKind.OPTIONS) return undefined;
   const source = schemas.get(field.source);
   return source?.type === SchemaType.ENUM ? new Set((source.values ?? []).map(it => it.value)) : undefined;
@@ -81,7 +81,7 @@ function enumValuesOf(field: SchemaField, schemas: Map<string, Schema>): Set<str
  * `OPTION` keeps its value or has none (`undefined`), an `OPTIONS` list keeps the values still listed, and has none
  * when it held only such values. Any other field's value is returned as it is.
  */
-export function listedOptionValue(field: SchemaField, value: unknown, schemas: Map<string, Schema>): unknown {
+export function listedOptionValue(field: SchemaField, value: unknown, schemas: ReadonlyMap<string, Schema>): unknown {
   const values = enumValuesOf(field, schemas);
   if (!values || value === undefined) return value;
   if (field.kind === SchemaFieldKind.OPTION) return typeof value === 'string' && values.has(value) ? value : undefined;

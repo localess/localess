@@ -71,6 +71,14 @@ placeholders of the Visual Editor's environment URLs and removes spaces around d
 - **Security:** a very long field name in a schema request of a Developer or a management token could keep the server busy for
   minutes, for every space. Such a name is refused at once now.
 - **A field's name and display name** can have 50 characters now, 30 before.
+- **A deprecated field can't be required:** marking it turns Required off, and a push with both is refused.
+- **`schema diff` no longer shows changes nobody made:** the schema editor wrote `fileType: any` on every Asset field it saved, and empty
+  texts. They count as none now, in the editor, the push, the pull and the diff.
+- **Limits for lists and dates:** References, Assets and Schemas fields take Min and Max Values, as Options did, and Date and Date and Time
+  fields an Earliest and a Latest date. They are checked when a document is saved; nothing stored changes, and published pages stay as
+  they are. A document that breaks a new limit says so when it is next edited.
+- **Fixed: saving a schema in the editor turned off Translatable of its Date and Time fields**, whichever field was edited. Check these fields
+  before you edit documents: the next save of a document deletes the translations of a field that is not Translatable (below).
 - **Names have one length everywhere**, in the forms and on the server: spaces, environments, access tokens and webhooks 2 to 50 characters
   (30 before, 50 for webhooks; two-letter names such as `QA` are new), a user's display name up to 100, documents, assets and their folders 1 to 250 (the API took 500), a content slug 1 to 200. A longer
   one that is stored keeps working, and has to be shortened when it is next edited. A slug can start with a digit or a capital in the
@@ -87,7 +95,7 @@ placeholders of the Visual Editor's environment URLs and removes spaces around d
 - **Spaces around a schema's or field's display name** are refused in a push too, as the editor always did. The upgrade removes the stored
   ones; remove them from your code as well.
 - **Rolling back to 5.3.0** drops nothing by itself, but an environment URL with `{slug}` opens the last part of the full slug again, and the older editor saves schemas, fields and values without their
-  `deprecated`, and can't save a schema that has a field with a longer name or display name than 30 characters.
+  `deprecated` and their new limits, and can't save a schema that has a field with a longer name or display name than 30 characters.
 
 **5.3.0** imports and exports translations in the dialog itself, removes the zip exports and imports and the Regenerate
 Metadata button, and runs Translate Locale from the browser. With nothing left to run as a task, the **Tasks page is

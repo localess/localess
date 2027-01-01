@@ -11,6 +11,8 @@ import {
   type SchemaPushLosses,
   SchemaType,
   type SchemaUsage,
+  storedField,
+  storedSettings,
 } from '@localess/shared';
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 
@@ -121,8 +123,8 @@ export class SchemaService {
       description: input.description || null,
       labels: input.labels?.length ? input.labels : null,
       previewField: (component && input.previewField) || null,
-      fields: (component && input.fields) || null,
-      values: (!component && input.values) || null,
+      fields: (component && input.fields?.map(storedField)) || null,
+      values: (!component && input.values?.map(storedSettings)) || null,
       deprecated: input.deprecated ?? false,
       // Its message goes with it.
       deprecatedDescription: (input.deprecated && input.deprecatedDescription) || null,

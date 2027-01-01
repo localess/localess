@@ -96,13 +96,13 @@ Not planned: removing the blocks from every document at once.
 ## Part 3: deprecated fields (done)
 
 The warning says what would be lost; this is what to do instead while the content is being moved. Every field kind has
-`deprecated` (true: deprecated; absent or false: not) and `deprecatedDescription` (up to 250 characters, used only while it
+`deprecated` (true: deprecated; absent or false: not, and only true is stored) and `deprecatedDescription` (up to 250 characters, used only while it
 is deprecated). Fields are `jsonb`: no migration.
 
 | Where | A deprecated field |
 |---|---|
 | CDN API | is served exactly as before |
-| `required` | does not apply (`isFieldRequired()`): the field can be emptied, in the editor, the OpenAPI document and the generated types |
+| `required` | can't be on together with it: refused by the push, the App API and `validate()`, a type error in `defineField`, and turned off by the switch in the schema editor. So the field can be emptied, and is optional in the OpenAPI document and the generated types |
 | Content editor | shows a "Deprecated" badge at the name and the message under it (amber with an icon, above the description where that is text too); hidden while it has no value in any locale ("1 deprecated field without a value is hidden. Show"); a block field takes no new blocks and no copies, those there can be edited, moved and deleted |
 | Schema editor | has the badge and the number of documents left, or "Not used any more, can be deleted" |
 | OpenAPI document | `deprecated: true`, the message after the description |
@@ -134,7 +134,8 @@ counted, and at zero it can be deleted.**
 - One can be chosen where it is chosen already, or was when the document was opened, so a wrong click can be undone. The same
   goes for a schema a field names, in the schema editor.
 - `required` does not apply to a field whose allowed nodes, or whose enum's values, are all deprecated
-  (`hasOnlyDeprecatedChoices()`): nobody could fill it. The CLI's `validate` warns about such a field.
+  (`hasOnlyDeprecatedChoices()`): nobody could fill it. It stays on, and counts again once something else can be chosen; the schema
+  editor says so under the switch. The CLI's `validate` warns about such a field.
 - A block already there is never refused: saving content does not look at `deprecated`.
 - `deprecated` can always be taken off again, and the message goes with it.
 - **The counts**: `GET …/schemas/deprecated`, in the App API and the Management API ([shape](../v1-api.md#what-is-deprecated-get-schemasdeprecated)).

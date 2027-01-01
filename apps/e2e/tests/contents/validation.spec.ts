@@ -86,6 +86,41 @@ test.describe('Contents → form validation', () => {
     expect([...(data.tags as string[])].sort()).toEqual(['one', 'two']);
   });
 
+  test('dates have an earliest and a latest value, both allowed', async ({ page, api, space }) => {
+    const schema = await pageSchema(api, space, [
+      { name: 'day', kind: 'date', displayName: 'Day', minDate: '2026-01-01', maxDate: '2026-12-31' },
+      { name: 'starts', kind: 'datetime', displayName: 'Starts', maxDate: '2026-05-05T18:00' },
+    ]);
+    const doc = await api.createDocument(space.id, { name: 'Event', slug: 'event', schema: schema.name });
+    const contents = new ContentsPage(page);
+    const stored = (await contentById(api, space.id, doc.id)).data;
+
+    // Pre-check: the browser's picker knows the limits, and empty dates are no error.
+    await contents.gotoDocument(space.id, doc.id);
+    await expect(contents.field('Day')).toHaveAttribute('min', '2026-01-01');
+    await expect(contents.field('Day')).toHaveAttribute('max', '2026-12-31');
+    await expect(contents.field('Starts')).toHaveAttribute('max', '2026-05-05T18:00');
+
+    // Action: typed dates outside them. Post-check: refused, listed, nothing stored.
+    await contents.field('Day').fill('2025-12-31');
+    await contents.field('Starts').fill('2026-05-05T18:01');
+    await contents.field('Starts').blur(); // an error shows once its field is left
+    await expect(page.getByText('Should not be before 2026-01-01.')).toBeVisible();
+    await expect(page.getByText('Should not be after 2026-05-05 18:00.')).toBeVisible();
+    await contents.saveExpectInvalid();
+    await expect(await contents.errors()).toHaveCount(2);
+    await page.keyboard.press('Escape');
+    expect((await contentById(api, space.id, doc.id)).data).toEqual(stored);
+
+    // Action: the limits themselves. Post-check: saved, and there after a reload.
+    await contents.field('Day').fill('2026-01-01');
+    await contents.field('Starts').fill('2026-05-05T18:00');
+    await contents.save();
+    expect((await contentById(api, space.id, doc.id)).data).toMatchObject({ day: '2026-01-01', starts: '2026-05-05T18:00' });
+    await page.reload();
+    await expect(contents.field('Day')).toHaveValue('2026-01-01');
+  });
+
   test('an error in another locale is found on Save', async ({ page, api, space }) => {
     await api.addLocale(space.id, 'de');
     const schema = await pageSchema(api, space, [{ name: 'title', kind: 'text', displayName: 'Title', translatable: true, minLength: 3 }]);

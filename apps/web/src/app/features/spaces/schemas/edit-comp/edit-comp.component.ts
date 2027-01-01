@@ -15,7 +15,6 @@ import { SpaceStore } from '@core/stores/space.store';
 import { serverReason } from '@core/utils/api-error';
 import { formValueKey } from '@core/utils/form-value';
 import {
-  assetFieldFileType,
   AssetFileType,
   Schema,
   SCHEMA_PREVIEW_FIELD_KINDS,
@@ -24,7 +23,8 @@ import {
   SchemaFieldKind,
   SchemaType,
   SchemaUpdate,
-  withoutIdleDeprecation,
+  storedField,
+  storedSettings,
 } from '@localess/shared';
 import { provideIcons } from '@ng-icons/core';
 import {
@@ -54,7 +54,7 @@ import {
 } from '@ng-icons/lucide';
 import { tablerMarkdown, tablerNumber } from '@ng-icons/tabler-icons';
 import { DeprecatedBadgeComponent } from '@shared/components/deprecated';
-import { assetFileTypeDescriptions, DEPRECATED_BADGE, schemaFieldKindDescriptions } from '@shared/models/schema.model';
+import { assetFileTypeDescriptions, dateLimitText, DEPRECATED_BADGE, schemaFieldKindDescriptions } from '@shared/models/schema.model';
 import { CommonValidator } from '@shared/validators/common.validator';
 import { LabelValidator } from '@shared/validators/label.validator';
 import { HlmAccordionImports } from '@spartan-ng/helm/accordion';
@@ -81,7 +81,15 @@ import { fieldsOf, LossQuestionService } from '../loss-dialog';
 import { valueLeft } from '../shared/deprecation';
 import { EditDeprecationComponent } from '../shared/edit-deprecation/edit-deprecation.component';
 import { EditFieldComponent } from '../shared/edit-field/edit-field.component';
+import { linkSettingsToKind } from '../shared/field-settings';
+import { linkDeprecation } from '../shared/link-deprecation';
 import { SchemaValidator } from '../shared/schema.validator';
+
+/** A date input that was emptied gives `''`: the field has no such limit. */
+function withoutEmptyDates(field: SchemaField): SchemaField {
+  if (field.kind !== SchemaFieldKind.DATE && field.kind !== SchemaFieldKind.DATETIME) return field;
+  return { ...field, minDate: field.minDate || undefined, maxDate: field.maxDate || undefined };
+}
 
 @Component({
   selector: 'll-schema-edit-comp',
@@ -181,6 +189,7 @@ export class EditCompComponent implements OnInit, DirtyFormGuardComponent {
   /** A field kind's and an asset file type's name, icon and description (typed keys: form values are untyped). */
   protected readonly fieldKindDescription = (kind: SchemaFieldKind) => schemaFieldKindDescriptions[kind];
   protected readonly fileTypeDescription = (type: AssetFileType) => assetFileTypeDescriptions[type];
+  protected readonly dateLimitText = dateLimitText;
 
   selectedFieldIdx = signal<number | undefined>(undefined);
 
@@ -206,6 +215,7 @@ export class EditCompComponent implements OnInit, DirtyFormGuardComponent {
 
   constructor() {
     confirmLeavingPage(this);
+    linkDeprecation(this.form);
   }
 
   ngOnInit(): void {
@@ -367,11 +377,10 @@ export class EditCompComponent implements OnInit, DirtyFormGuardComponent {
     const fieldName = element?.name || this.newFieldName.value || '';
     this.fieldReservedNames.push(fieldName);
 
-    const defaultKind = SchemaFieldKind.TEXT;
     const fieldForm = this.fb.group<NonNullable<unknown>>({
       // Base
       name: this.fb.control(fieldName, [...SchemaValidator.FIELD_NAME, CommonValidator.reservedName(this.fieldReservedNames, fieldName)]),
-      kind: this.fb.control(element?.kind || defaultKind, SchemaValidator.FIELD_KIND),
+      kind: this.fb.control(element?.kind || SchemaFieldKind.TEXT, SchemaValidator.FIELD_KIND),
       displayName: this.fb.control<string | undefined>(element?.displayName, SchemaValidator.FIELD_DISPLAY_NAME),
       required: this.fb.control<boolean | undefined>(element?.required, SchemaValidator.FIELD_REQUIRED),
       description: this.fb.control<string | undefined>(element?.description, SchemaValidator.FIELD_DESCRIPTION),
@@ -379,117 +388,8 @@ export class EditCompComponent implements OnInit, DirtyFormGuardComponent {
       deprecatedDescription: this.fb.control<string | undefined>(element?.deprecatedDescription, SchemaValidator.DEPRECATED_DESCRIPTION),
     });
     fieldForm.addValidators(SchemaValidator.fieldRange);
-
-    switch (element?.kind) {
-      case SchemaFieldKind.TEXT:
-      case SchemaFieldKind.TEXTAREA:
-      case SchemaFieldKind.RICH_TEXT:
-      case SchemaFieldKind.MARKDOWN: {
-        fieldForm.addControl(
-          'translatable',
-          this.fb.control<boolean | undefined>(element.translatable, SchemaValidator.FIELD_TRANSLATABLE),
-        );
-        fieldForm.addControl('minLength', this.fb.control<number | undefined>(element.minLength, SchemaValidator.FIELD_MIN_LENGTH));
-        fieldForm.addControl('maxLength', this.fb.control<number | undefined>(element.maxLength, SchemaValidator.FIELD_MAX_LENGTH));
-        break;
-      }
-      case SchemaFieldKind.NUMBER: {
-        fieldForm.addControl(
-          'translatable',
-          this.fb.control<boolean | undefined>(element.translatable, SchemaValidator.FIELD_TRANSLATABLE),
-        );
-        fieldForm.addControl('minValue', this.fb.control<number | undefined>(element.minValue, SchemaValidator.FIELD_MIN_VALUE));
-        fieldForm.addControl('maxValue', this.fb.control<number | undefined>(element.maxValue, SchemaValidator.FIELD_MAX_VALUE));
-        break;
-      }
-      case SchemaFieldKind.COLOR: {
-        fieldForm.addControl(
-          'translatable',
-          this.fb.control<boolean | undefined>(element.translatable, SchemaValidator.FIELD_TRANSLATABLE),
-        );
-        break;
-      }
-      case SchemaFieldKind.DATE: {
-        fieldForm.addControl(
-          'translatable',
-          this.fb.control<boolean | undefined>(element.translatable, SchemaValidator.FIELD_TRANSLATABLE),
-        );
-        break;
-      }
-      case SchemaFieldKind.BOOLEAN: {
-        fieldForm.addControl(
-          'translatable',
-          this.fb.control<boolean | undefined>(element.translatable, SchemaValidator.FIELD_TRANSLATABLE),
-        );
-        break;
-      }
-      case SchemaFieldKind.OPTION: {
-        fieldForm.addControl(
-          'translatable',
-          this.fb.control<boolean | undefined>(element.translatable, SchemaValidator.FIELD_TRANSLATABLE),
-        );
-        fieldForm.addControl('source', this.fb.control<string>(element.source, SchemaValidator.FIELD_OPTION_SOURCE));
-        break;
-      }
-      case SchemaFieldKind.OPTIONS: {
-        fieldForm.addControl(
-          'translatable',
-          this.fb.control<boolean | undefined>(element.translatable, SchemaValidator.FIELD_TRANSLATABLE),
-        );
-        fieldForm.addControl('source', this.fb.control<string>(element.source, SchemaValidator.FIELD_OPTION_SOURCE));
-        fieldForm.addControl('minValues', this.fb.control<number | undefined>(element.minValues, SchemaValidator.FIELD_MIN_VALUES));
-        fieldForm.addControl('maxValues', this.fb.control<number | undefined>(element.maxValues, SchemaValidator.FIELD_MAX_VALUES));
-        break;
-      }
-      case SchemaFieldKind.LINK: {
-        fieldForm.addControl(
-          'translatable',
-          this.fb.control<boolean | undefined>(element.translatable, SchemaValidator.FIELD_TRANSLATABLE),
-        );
-        break;
-      }
-      case SchemaFieldKind.REFERENCE:
-      case SchemaFieldKind.REFERENCES: {
-        fieldForm.addControl('path', this.fb.control<string | undefined>(element.path, SchemaValidator.FIELD_REFERENCE_PATH));
-        break;
-      }
-      case SchemaFieldKind.ASSET: {
-        fieldForm.addControl(
-          'translatable',
-          this.fb.control<boolean | undefined>(element.translatable, SchemaValidator.FIELD_TRANSLATABLE),
-        );
-        fieldForm.addControl(
-          'fileType',
-          this.fb.control<AssetFileType | undefined>(assetFieldFileType(element), SchemaValidator.FIELD_FILE_TYPES),
-        );
-        break;
-      }
-      case SchemaFieldKind.ASSETS: {
-        fieldForm.addControl(
-          'translatable',
-          this.fb.control<boolean | undefined>(element.translatable, SchemaValidator.FIELD_TRANSLATABLE),
-        );
-        fieldForm.addControl(
-          'fileType',
-          this.fb.control<AssetFileType | undefined>(assetFieldFileType(element), SchemaValidator.FIELD_FILE_TYPES),
-        );
-        break;
-      }
-      case SchemaFieldKind.SCHEMA: {
-        fieldForm.addControl('schemas', this.fb.control<string[] | undefined>(element.schemas, SchemaValidator.FIELD_SCHEMA));
-        break;
-      }
-      case SchemaFieldKind.SCHEMAS: {
-        fieldForm.addControl('schemas', this.fb.control<string[] | undefined>(element.schemas, SchemaValidator.FIELD_SCHEMAS));
-        break;
-      }
-      // By default, it is a new TEXT
-      default: {
-        fieldForm.addControl('translatable', this.fb.control<boolean | undefined>(undefined, SchemaValidator.FIELD_TRANSLATABLE));
-        fieldForm.addControl('minLength', this.fb.control<number | undefined>(undefined, SchemaValidator.FIELD_MIN_LENGTH));
-        fieldForm.addControl('maxLength', this.fb.control<number | undefined>(undefined, SchemaValidator.FIELD_MAX_LENGTH));
-      }
-    }
+    linkDeprecation(fieldForm);
+    linkSettingsToKind(this.fb, fieldForm, element);
     this.fields.push(fieldForm);
     this.newFieldName.reset();
     if (!element) {
@@ -502,14 +402,14 @@ export class EditCompComponent implements OnInit, DirtyFormGuardComponent {
   private body(): SchemaUpdate {
     const value = this.form.value;
     const fields: SchemaField[] | undefined = value['fields'];
-    return withoutIdleDeprecation<SchemaUpdate>({
+    return storedSettings<SchemaUpdate>({
       displayName: value['displayName'],
       description: value['description'],
       previewField: value['previewField'],
       labels: value['labels'],
       deprecated: value['deprecated'],
       deprecatedDescription: value['deprecatedDescription'],
-      fields: fields?.map(withoutIdleDeprecation),
+      fields: fields?.map(it => storedField(withoutEmptyDates(it))),
     });
   }
 

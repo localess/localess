@@ -32,6 +32,14 @@ describe('FormErrorHandlerService', () => {
     expect(service.errors({ maxlength: { requiredLength: 10 } })).toBe('Maximum length is 10.');
   });
 
+  it('the limits of lists and dates', () => {
+    const service = setup();
+    expect(service.errors({ minEntries: { min: 2, actual: 1 } })).toBe('Should have at least 2 entries.');
+    expect(service.errors({ maxEntries: { max: 1, actual: 2 } })).toBe('Should have at most 1 entry.');
+    expect(service.errors({ minDate: { min: '2026-01-01' } })).toBe('Should not be before 2026-01-01.');
+    expect(service.errors({ maxDate: { max: '2026-05-05T18:00' } })).toBe('Should not be after 2026-05-05 18:00.');
+  });
+
   it('min includes the minimum value', () => {
     const service = setup();
     expect(service.errors({ min: { min: 1 } })).toBe('Minimum value is 1.');

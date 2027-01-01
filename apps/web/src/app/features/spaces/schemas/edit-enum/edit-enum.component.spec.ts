@@ -1,7 +1,7 @@
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { Router } from '@angular/router';
-import { Schema, SchemaType } from '@localess/shared';
+import { Schema, SchemaType, SchemaUpdate, storedSettings } from '@localess/shared';
 import { NotificationService } from '@core/services/notification.service';
 import { PlatformService } from '@core/services/platform.service';
 import { SchemaService } from '@core/services/schema.service';
@@ -285,7 +285,7 @@ describe('EditEnumComponent', () => {
 
     component.save();
 
-    const { deprecated: _, deprecatedDescription: __, ...settings } = component.form.value;
+    const settings: SchemaUpdate = storedSettings(component.form.value);
     expect(update).toHaveBeenCalledWith('space-1', 'enum1', { ...settings, acceptedLosses: [] });
     // The server refuses an unknown field (a strict body): only the schema's settings are sent.
     expect(

@@ -1,10 +1,11 @@
 import { CommonModule } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, effect, inject, input } from '@angular/core';
-import { FormArray, FormBuilder, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
+import { FormBuilder, FormGroup, ReactiveFormsModule } from '@angular/forms';
 import { FormErrorHandlerService } from '@core/error-handler/form-error-handler.service';
 import { LocalSettingsStore } from '@core/stores/local-settings.store';
 import {
   AssetFileType,
+  hasOnlyDeprecatedChoices,
   Schema,
   SCHEMA_FIELD_DISPLAY_NAME_MAX_LENGTH,
   SCHEMA_FIELD_NAME_MAX_LENGTH,
@@ -51,7 +52,7 @@ import { HlmTextareaImports } from '@spartan-ng/helm/textarea';
 import { HlmTooltipImports } from '@spartan-ng/helm/tooltip';
 
 import { EditDeprecationComponent } from '../edit-deprecation/edit-deprecation.component';
-import { SchemaValidator } from '../schema.validator';
+import { hasSetting } from '../field-settings';
 
 /** What a field's form says of the schemas it names. */
 type FieldChoices = { source?: string; schemas?: string[] | null };
@@ -110,22 +111,8 @@ type FieldChoices = { source?: string; schemas?: string[] | null };
 export class EditFieldComponent {
   readonly fe = inject(FormErrorHandlerService);
   private readonly fb = inject(FormBuilder);
-  readonly TRANSLATABLE_FIELDS = [
-    'text',
-    'textarea',
-    'richtext',
-    'markdown',
-    'number',
-    'color',
-    'date',
-    'datetime',
-    'boolean',
-    'option',
-    'options',
-    'link',
-    'asset',
-    'assets',
-  ];
+  /** Whether a field of the chosen kind has a setting. */
+  protected readonly has = (name: Parameters<typeof hasSetting>[1]): boolean => hasSetting(this.form().value.kind, name);
 
   // Input
   readonly form = input<FormGroup>(this.fb.group({}));
@@ -176,6 +163,17 @@ export class EditFieldComponent {
       .map(it => deprecationText(it.displayName || it.name, it));
   }
 
+  private readonly schemasByName = computed(() => new Map(this.schemas().map(it => [it.name, it])));
+
+  /** Why Required is off for good, or is on and does not apply; nothing where it means what it says. */
+  protected requiredNote(): string | undefined {
+    const field = this.form().value as Parameters<typeof hasOnlyDeprecatedChoices>[0];
+    if (field.deprecated) return "A deprecated field can't be required.";
+    return field.required && hasOnlyDeprecatedChoices(field, this.schemasByName())
+      ? 'Not applied: everything this field can hold is deprecated.'
+      : undefined;
+  }
+
   // Fields refer to schemas by name (`schemas`, `source`).
   schemaIdToString = (name: string): string => {
     const schema = this.nodeSchemas().find(s => s.name === name);
@@ -188,332 +186,4 @@ export class EditFieldComponent {
   };
 
   settingsStore = inject(LocalSettingsStore);
-
-  get options(): FormArray<FormGroup> | undefined {
-    return this.form().controls['options'] as FormArray<FormGroup>;
-  }
-
-  selectFieldKind(value: SchemaFieldKind): void {
-    switch (value) {
-      case SchemaFieldKind.TEXT:
-      case SchemaFieldKind.TEXTAREA:
-      case SchemaFieldKind.RICH_TEXT:
-      case SchemaFieldKind.MARKDOWN: {
-        // ADD
-        this.form().addControl('translatable', this.fb.control<boolean | undefined>(undefined, SchemaValidator.FIELD_TRANSLATABLE));
-        this.form().addControl('minLength', this.fb.control<number | undefined>(undefined, SchemaValidator.FIELD_MIN_LENGTH));
-        this.form().addControl('maxLength', this.fb.control<number | undefined>(undefined, SchemaValidator.FIELD_MAX_LENGTH));
-        // REMOVE
-        // Number
-        this.form().removeControl('minValue');
-        this.form().removeControl('maxValue');
-        // Option & Options
-        this.form().removeControl('source');
-        this.form().removeControl('options');
-        this.form().removeControl('minValues');
-        this.form().removeControl('maxValues');
-        // Schema
-        this.form().removeControl('schemas');
-        // Asset & Assets
-        this.form().removeControl('fileType');
-        // Reference
-        this.form().removeControl('slug');
-        break;
-      }
-      case SchemaFieldKind.NUMBER: {
-        // ADD
-        this.form().addControl('translatable', this.fb.control<boolean | undefined>(undefined, SchemaValidator.FIELD_TRANSLATABLE));
-        this.form().addControl('minValue', this.fb.control<number | undefined>(undefined, SchemaValidator.FIELD_MIN_VALUE));
-        this.form().addControl('maxValue', this.fb.control<number | undefined>(undefined, SchemaValidator.FIELD_MAX_VALUE));
-        // REMOVE
-        // Text & TextArea & RichTex & Markdown
-        this.form().removeControl('minLength');
-        this.form().removeControl('maxLength');
-        // Option & Options
-        this.form().removeControl('source');
-        this.form().removeControl('options');
-        this.form().removeControl('minValues');
-        this.form().removeControl('maxValues');
-        // Schema
-        this.form().removeControl('schemas');
-        // Asset & Assets
-        this.form().removeControl('fileType');
-        // Reference
-        this.form().removeControl('slug');
-        break;
-      }
-      case SchemaFieldKind.COLOR: {
-        // ADD
-        this.form().addControl('translatable', this.fb.control<boolean | undefined>(undefined, SchemaValidator.FIELD_TRANSLATABLE));
-        // REMOVE
-        // Text & TextArea & RichTex & Markdown
-        this.form().removeControl('minLength');
-        this.form().removeControl('maxLength');
-        // Number
-        this.form().removeControl('minValue');
-        this.form().removeControl('maxValue');
-        // Option & Options
-        this.form().removeControl('source');
-        this.form().removeControl('options');
-        this.form().removeControl('minValues');
-        this.form().removeControl('maxValues');
-        // Schema
-        this.form().removeControl('schemas');
-        // Asset & Assets
-        this.form().removeControl('fileType');
-        // Reference
-        this.form().removeControl('slug');
-        break;
-      }
-
-      case SchemaFieldKind.DATE: {
-        // ADD
-        this.form().addControl('translatable', this.fb.control<boolean | undefined>(undefined, SchemaValidator.FIELD_TRANSLATABLE));
-        // REMOVE
-        // Text & TextArea & RichTex & Markdown
-        this.form().removeControl('minLength');
-        this.form().removeControl('maxLength');
-        // Number
-        this.form().removeControl('minValue');
-        this.form().removeControl('maxValue');
-        // Option & Options
-        this.form().removeControl('source');
-        this.form().removeControl('options');
-        this.form().removeControl('minValues');
-        this.form().removeControl('maxValues');
-        // Schema
-        this.form().removeControl('schemas');
-        // Asset & Assets
-        this.form().removeControl('fileType');
-        // Reference
-        this.form().removeControl('path');
-        break;
-      }
-      case SchemaFieldKind.DATETIME: {
-        // ADD
-        this.form().addControl('translatable', this.fb.control<boolean | undefined>(undefined, SchemaValidator.FIELD_TRANSLATABLE));
-        // REMOVE
-        // Text & TextArea & RichTex & Markdown
-        this.form().removeControl('minLength');
-        this.form().removeControl('maxLength');
-        // Number
-        this.form().removeControl('minValue');
-        this.form().removeControl('maxValue');
-        // Option & Options
-        this.form().removeControl('source');
-        this.form().removeControl('options');
-        this.form().removeControl('minValues');
-        this.form().removeControl('maxValues');
-        // Schema
-        this.form().removeControl('schemas');
-        // Asset & Assets
-        this.form().removeControl('fileType');
-        // Reference
-        this.form().removeControl('path');
-        break;
-      }
-      case SchemaFieldKind.BOOLEAN: {
-        // ADD
-        this.form().addControl('translatable', this.fb.control<boolean | undefined>(undefined, SchemaValidator.FIELD_TRANSLATABLE));
-        // REMOVE
-        // Text & TextArea & RichTex & Markdown
-        this.form().removeControl('minLength');
-        this.form().removeControl('maxLength');
-        // Number
-        this.form().removeControl('minValue');
-        this.form().removeControl('maxValue');
-        // Option & Options
-        this.form().removeControl('source');
-        this.form().removeControl('options');
-        this.form().removeControl('minValues');
-        this.form().removeControl('maxValues');
-        // Schema
-        this.form().removeControl('schemas');
-        // Asset & Assets
-        this.form().removeControl('fileType');
-        // Reference
-        this.form().removeControl('path');
-        break;
-      }
-      case SchemaFieldKind.OPTION: {
-        // ADD
-        this.form().addControl('translatable', this.fb.control<boolean | undefined>(undefined, SchemaValidator.FIELD_TRANSLATABLE));
-        this.form().addControl('source', this.fb.control<string>('', SchemaValidator.FIELD_OPTION_SOURCE));
-        // REMOVE
-        // Text & TextArea & RichTex & Markdown
-        this.form().removeControl('minLength');
-        this.form().removeControl('maxLength');
-        // Number
-        this.form().removeControl('minValue');
-        this.form().removeControl('maxValue');
-        // Options
-        this.form().removeControl('minValues');
-        this.form().removeControl('maxValues');
-        // Schema
-        this.form().removeControl('schemas');
-        // Asset & Assets
-        this.form().removeControl('fileType');
-        // Reference
-        this.form().removeControl('path');
-        break;
-      }
-      case SchemaFieldKind.OPTIONS: {
-        // ADD
-        this.form().addControl('translatable', this.fb.control<boolean | undefined>(undefined, SchemaValidator.FIELD_TRANSLATABLE));
-        this.form().addControl('source', this.fb.control<string>('', SchemaValidator.FIELD_OPTION_SOURCE));
-        this.form().addControl('minValues', this.fb.control<number | undefined>(undefined, SchemaValidator.FIELD_MIN_VALUES));
-        this.form().addControl('maxValues', this.fb.control<number | undefined>(undefined, SchemaValidator.FIELD_MAX_VALUES));
-        // REMOVE
-        // Text & TextArea & RichTex & Markdown
-        this.form().removeControl('minLength');
-        this.form().removeControl('maxLength');
-        // Number
-        this.form().removeControl('minValue');
-        this.form().removeControl('maxValue');
-        // Schema
-        this.form().removeControl('schemas');
-        // Asset & Assets
-        this.form().removeControl('fileType');
-        // Reference
-        this.form().removeControl('path');
-        break;
-      }
-      case SchemaFieldKind.LINK: {
-        // ADD
-        this.form().addControl('translatable', this.fb.control<boolean | undefined>(undefined, SchemaValidator.FIELD_TRANSLATABLE));
-        // REMOVE
-        // Text & TextArea & RichTex & Markdown
-        this.form().removeControl('minLength');
-        this.form().removeControl('maxLength');
-        // Number
-        this.form().removeControl('minValue');
-        this.form().removeControl('maxValue');
-        // Option & Options
-        this.form().removeControl('source');
-        this.form().removeControl('options');
-        this.form().removeControl('minValues');
-        this.form().removeControl('maxValues');
-        // Schema
-        this.form().removeControl('schemas');
-        // Asset & Assets
-        this.form().removeControl('fileType');
-        // Reference
-        this.form().removeControl('path');
-        break;
-      }
-      case SchemaFieldKind.REFERENCE:
-      case SchemaFieldKind.REFERENCES: {
-        // ADD
-        this.form().addControl('path', this.fb.control<boolean | undefined>(undefined, SchemaValidator.FIELD_REFERENCE_PATH));
-        // REMOVE
-        this.form().removeControl('translatable');
-        // Text & TextArea & RichTex & Markdown
-        this.form().removeControl('minLength');
-        this.form().removeControl('maxLength');
-        // Number
-        this.form().removeControl('minValue');
-        this.form().removeControl('maxValue');
-        // Option & Options
-        this.form().removeControl('source');
-        this.form().removeControl('options');
-        this.form().removeControl('minValues');
-        this.form().removeControl('maxValues');
-        // Schema
-        this.form().removeControl('schemas');
-        // Asset & Assets
-        this.form().removeControl('fileType');
-        break;
-      }
-      case SchemaFieldKind.ASSET: {
-        // ADD
-        this.form().addControl('translatable', this.fb.control<boolean | undefined>(undefined, SchemaValidator.FIELD_TRANSLATABLE));
-        this.form().addControl('fileType', this.fb.control<AssetFileType | undefined>(AssetFileType.ANY, SchemaValidator.FIELD_FILE_TYPES));
-        // REMOVE
-        // Text & TextArea & RichTex & Markdown
-        this.form().removeControl('minLength');
-        this.form().removeControl('maxLength');
-        // Number
-        this.form().removeControl('minValue');
-        this.form().removeControl('maxValue');
-        // Option & Options
-        this.form().removeControl('source');
-        this.form().removeControl('options');
-        this.form().removeControl('minValues');
-        this.form().removeControl('maxValues');
-        // Schema
-        this.form().removeControl('schemas');
-        // Reference
-        this.form().removeControl('path');
-        break;
-      }
-      case SchemaFieldKind.ASSETS: {
-        // ADD
-        this.form().addControl('translatable', this.fb.control<boolean | undefined>(undefined, SchemaValidator.FIELD_TRANSLATABLE));
-        this.form().addControl('fileType', this.fb.control<AssetFileType | undefined>(AssetFileType.ANY, SchemaValidator.FIELD_FILE_TYPES));
-        // REMOVE
-        // Text & TextArea & RichTex & Markdown
-        this.form().removeControl('minLength');
-        this.form().removeControl('maxLength');
-        // Number
-        this.form().removeControl('minValue');
-        this.form().removeControl('maxValue');
-        // Option & Options
-        this.form().removeControl('source');
-        this.form().removeControl('options');
-        this.form().removeControl('minValues');
-        this.form().removeControl('maxValues');
-        // Schema
-        this.form().removeControl('schemas');
-        // Reference
-        this.form().removeControl('path');
-        break;
-      }
-      case SchemaFieldKind.SCHEMA: {
-        // ADD
-        // [], not undefined: the multi-select adds to the array, and could pick nothing (required still fails on []).
-        this.form().addControl('schemas', this.fb.control<string[]>([], Validators.required));
-        // REMOVE
-        this.form().removeControl('translatable');
-        // Text & TextArea & RichTex & Markdown
-        this.form().removeControl('minLength');
-        this.form().removeControl('maxLength');
-        // Number
-        this.form().removeControl('minValue');
-        this.form().removeControl('maxValue');
-        // Option & Options
-        this.form().removeControl('source');
-        this.form().removeControl('options');
-        this.form().removeControl('minValues');
-        this.form().removeControl('maxValues');
-        // Asset & Assets
-        this.form().removeControl('fileType');
-        // Reference
-        this.form().removeControl('path');
-        break;
-      }
-      case SchemaFieldKind.SCHEMAS: {
-        // ADD
-        // [], not undefined: the multi-select adds to the array, and could pick nothing (required still fails on []).
-        this.form().addControl('schemas', this.fb.control<string[]>([], Validators.required));
-        // REMOVE
-        this.form().removeControl('translatable');
-        // Text & TextArea & RichTex & Markdown
-        this.form().removeControl('minLength');
-        this.form().removeControl('maxLength');
-        // Number
-        this.form().removeControl('minValue');
-        this.form().removeControl('maxValue');
-        // Option & Options
-        this.form().removeControl('source');
-        this.form().removeControl('options');
-        this.form().removeControl('minValues');
-        this.form().removeControl('maxValues');
-        // Asset & Assets
-        this.form().removeControl('fileType');
-        // Reference
-        this.form().removeControl('path');
-        break;
-      }
-    }
-  }
 }

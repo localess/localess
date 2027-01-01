@@ -52,6 +52,11 @@ describe('SchemaValidator', () => {
         fieldRange: { message: 'Field minLength (5) is greater than maxLength (3): no value can satisfy both' },
       });
       expect(range({ minValues: 1, maxValues: 3 })).toBeNull();
+      expect(range({ kind: 'date', minDate: '2026-02-01', maxDate: '2026-01-01' })).toEqual({
+        fieldRange: { message: 'Earliest is after Latest: no value can satisfy both' },
+      });
+      expect(range({ kind: 'date', minDate: '12026-02-01' })?.['fieldRange'].message).toContain('is not a date');
+      expect(range({ kind: 'date', minDate: '2026-02-01', maxDate: '' })).toBeNull();
       expect(range({ minLength: -1 })).toBeNull();
     });
 

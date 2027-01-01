@@ -271,6 +271,8 @@
                   type="date"
                   [id]="'schema-field-' + field.name"
                   [formControlName]="field.name"
+                  [attr.min]="field.minDate"
+                  [attr.max]="field.maxDate"
                   autocomplete="off" />
                 @if (!form.controls[field.name]?.value && defaultLocaleValue(field); as value) {
                   <div hlmInputGroupAddon align="inline-end">
@@ -310,6 +312,8 @@
                   type="datetime-local"
                   [id]="'schema-field-' + field.name"
                   [formControlName]="field.name"
+                  [attr.min]="field.minDate"
+                  [attr.max]="field.maxDate"
                   autocomplete="off" />
                 @if (!form.controls[field.name]?.value && defaultLocaleValue(field); as value) {
                   <div hlmInputGroupAddon align="inline-end">
@@ -668,12 +672,18 @@
                     @if (field.deprecated) {
                       <ll-deprecated-badge />
                     }
+                    <ll-entry-count
+                      [count]="blockCount(field)"
+                      [limits]="limitsOf(field)"
+                      [required]="isRequiredHere(field)"
+                      [full]="readOnly() ? undefined : fullReasonOf(field)" />
                   </span>
                   @if (!readOnly() && canAddBlock(field)) {
                     <ll-add-schema-menu
                       label="Add Schema at the end"
                       icon="lucideCirclePlus"
                       [choices]="schemaChoices(field)"
+                      [full]="fullReasonOf(field)"
                       (add)="addSchemaMany(field, $event)" />
                   }
                 </legend>
@@ -738,24 +748,31 @@
                               icon="tablerRowInsertTop"
                               variant="outline"
                               [choices]="schemaChoices(field)"
+                              [full]="fullReasonOf(field)"
                               (add)="addSchemaMany(field, $event, index)" />
                             <ll-add-schema-menu
                               label="Add Schema below"
                               icon="tablerRowInsertBottom"
                               variant="outline"
                               [choices]="schemaChoices(field)"
+                              [full]="fullReasonOf(field)"
                               (add)="addSchemaMany(field, $event, index + 1)" />
                           }
                           @if (canCopyBlock(field, item)) {
-                            <button
-                              hlmBtn
-                              size="icon"
-                              variant="outline"
-                              (click)="duplicateSchemaMany(field, item, index)"
-                              hlmTooltip="Clone the schema"
-                              aria-label="Clone the schema">
-                              <ng-icon hlm size="sm" name="lucideBookCopy" />
-                            </button>
+                            @let full = fullReasonOf(field);
+                            <span class="inline-flex" [hlmTooltip]="full ?? ''" [tooltipDisabled]="!full">
+                              <button
+                                hlmBtn
+                                size="icon"
+                                variant="outline"
+                                [disabled]="!!full"
+                                (click)="duplicateSchemaMany(field, item, index)"
+                                hlmTooltip="Clone the schema"
+                                aria-label="Clone the schema"
+                                [attr.aria-description]="full">
+                                <ng-icon hlm size="sm" name="lucideBookCopy" />
+                              </button>
+                            </span>
                           }
                           <button
                             hlmBtn
@@ -781,6 +798,9 @@
                     </div>
                   }
                 </div>
+                @if (limitErrorsOf(field); as errors) {
+                  <hlm-field-error>{{ fe.errors(errors) }}</hlm-field-error>
+                }
               </fieldset>
             </div>
           }

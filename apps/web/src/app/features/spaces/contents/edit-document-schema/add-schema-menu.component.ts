@@ -16,16 +16,20 @@ import { HlmTooltipImports } from '@spartan-ng/helm/tooltip';
 @Component({
   selector: 'll-add-schema-menu',
   template: `
-    <button
-      hlmBtn
-      [variant]="variant()"
-      size="sm"
-      [hlmDropdownMenuTrigger]="menu"
-      [hlmTooltip]="label()"
-      [attr.aria-label]="label()"
-      [disabled]="disabled()">
-      <ng-icon hlm size="sm" [name]="icon()" />
-    </button>
+    <!-- The reason is on the span: a disabled button shows no tooltip. -->
+    <span class="inline-flex" [hlmTooltip]="full() ?? ''" [tooltipDisabled]="!full()">
+      <button
+        hlmBtn
+        [variant]="variant()"
+        size="sm"
+        [hlmDropdownMenuTrigger]="menu"
+        [hlmTooltip]="label()"
+        [attr.aria-label]="label()"
+        [attr.aria-description]="full()"
+        [disabled]="disabled() || !!full()">
+        <ng-icon hlm size="sm" [name]="icon()" />
+      </button>
+    </span>
     <ng-template #menu>
       <hlm-dropdown-menu class="w-60">
         @for (choice of choices(); track choice.item.id) {
@@ -62,5 +66,7 @@ export class AddSchemaMenuComponent {
   readonly choices = input.required<Choice<SchemaComponent>[]>();
   readonly variant = input<'ghost' | 'outline'>('ghost');
   readonly disabled = input(false);
+  /** Why no block can be added (`fullReason`): disables the button, and is its tooltip. */
+  readonly full = input<string>();
   readonly add = output<SchemaComponent>();
 }

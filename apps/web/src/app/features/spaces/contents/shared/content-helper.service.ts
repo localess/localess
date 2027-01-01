@@ -5,9 +5,11 @@ import {
   ContentAsset,
   ContentData,
   ContentReference,
+  entryLimits,
   isFieldRequired,
   isFieldTranslatable,
   isListedBlock,
+  isListField,
   Schema,
   SchemaComponent,
   SchemaField,
@@ -19,7 +21,7 @@ import { CommonValidator } from '@shared/validators/common.validator';
 
 import { extractSchemaContent } from './content.utils';
 import { ContentValidator } from './content.validator';
-import { liveValue, StaleTargets } from './stale-content';
+import { liveCount, liveValue, StaleTargets } from './stale-content';
 
 @Injectable({ providedIn: 'root' })
 export class ContentHelperService {
@@ -174,6 +176,24 @@ export class ContentHelperService {
             }
           }
         }
+        // How many entries a list holds, without the stale ones. OPTIONS has it in the form: its control is the list itself.
+        for (const field of schema.fields ?? []) {
+          if (!isListField(field) || field.kind === SchemaFieldKind.OPTIONS) continue;
+          const translated = isFieldTranslatable(field) && !isDefaultLocale;
+          if (!isDefaultLocale && !translated) continue;
+          const value = selectedContent[translated ? `${field.name}_i18n_${locale}` : field.name];
+          const broken = ContentValidator.entryErrors(liveCount(field, value, staleTargets), entryLimits(field, schemasByName));
+          if (broken) {
+            errors.push({
+              contentId: selectedContent._id,
+              locale: locale,
+              schema: schema.displayName || schema.name,
+              fieldName: field.name,
+              fieldDisplayName: field.displayName,
+              errors: broken,
+            });
+          }
+        }
         // Only the blocks a field still lists are validated: one of a deleted or unlisted schema can't be edited.
         for (const field of schema.fields ?? []) {
           if (field.kind !== SchemaFieldKind.SCHEMA && field.kind !== SchemaFieldKind.SCHEMAS) continue;
@@ -280,6 +300,7 @@ export class ContentHelperService {
           break;
         }
         case SchemaFieldKind.DATE: {
+          validators.push(ContentValidator.dateLimits(field));
           form.setControl(
             field.name,
             this.fb.control<string | undefined>(
@@ -293,6 +314,7 @@ export class ContentHelperService {
           break;
         }
         case SchemaFieldKind.DATETIME: {
+          validators.push(ContentValidator.dateLimits(field));
           form.setControl(
             field.name,
             this.fb.control<string | undefined>(
@@ -319,12 +341,7 @@ export class ContentHelperService {
           break;
         }
         case SchemaFieldKind.OPTIONS: {
-          if (field.minValues) {
-            validators.push(Validators.minLength(field.minValues));
-          }
-          if (field.maxValues) {
-            validators.push(Validators.maxLength(field.maxValues));
-          }
+          validators.push(ContentValidator.entries(entryLimits(field, schemas), value => liveCount(field, value, { schemas })));
           form.setControl(
             field.name,
             this.fb.control<string | undefined>(
