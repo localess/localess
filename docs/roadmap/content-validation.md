@@ -24,8 +24,8 @@ hold; Save does not let an incomplete document through (considered, as other CMS
 - **The rules live in `@localess/shared`**: built from a block's schema (`blockSchema(schema, { schemas, locales,
   defaultLocale })` or a plain function answering a list of errors). They replace the editor's `validateContent()`.
 - **What is checked**, in every locale and in nested blocks a field still lists: the type of the value, `required` (default locale
-  only, as today), `text` / `textarea` / `markdown` / `richtext` lengths (of its text), `number` limits, `options` counts, `color`
-  `#rrggbb`, `date` `YYYY-MM-DD`, `datetime` `YYYY-MM-DDTHH:mm`, `option` / `options` values of the source enum, `link` / `reference` /
+  only, as today), `text` / `textarea` / `markdown` / `richtext` lengths (of its text), `number` limits, the counts of lists, `color`
+  `#rrggbb`, `date` `YYYY-MM-DD` and `datetime` `YYYY-MM-DDTHH:mm` with their earliest and latest, `option` / `options` values of the source enum, `link` / `reference` /
   `asset` shapes, link URLs that run script, `schema` / `schemas` blocks of the allowed schemas.
 - **Save** (`PUT …/contents/:id/data`) and **Publish** of a document answer 400 with the list: the block, the field, the locale,
   the rule. The editor shows it in its Errors list.
@@ -48,5 +48,6 @@ hold; Save does not let an incomplete document through (considered, as other CMS
   save answers 500 (the server goes on). No real document comes near. Proposed: refuse more than 200 levels where
   `hasMoreValuesThan` (`infra/http/json-body.ts`) counts the values, with the same 413.
 - `datetime` stays local time without a timezone.
-- Mock-ups of the publish errors and the folder's result come before building. Related limits, not part of this:
-  [earliest and latest dates](date-min-max.md), [count limits for lists](list-count-limits.md).
+- Mock-ups of the publish errors and the folder's result come before building.
+- The [count limits of lists](list-count-limits.md) and the [earliest and latest dates](date-min-max.md) are shared rules already
+  (`packages/shared/src/field-limits.ts`, 5.4.0), checked by the editor only: the server takes them from there.

@@ -2,6 +2,7 @@
 // Types, enums and pure functions only; zod validators live in '@localess/shared/zod'.
 export * from './content.js';
 export * from './content-refs.js';
+export * from './field-limits.js';
 export * from './http-url.js';
 export * from './locales.js';
 export * from './models/app-config.model.js';

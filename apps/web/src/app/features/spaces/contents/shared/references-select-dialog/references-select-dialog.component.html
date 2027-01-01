@@ -63,6 +63,7 @@
               <hlm-checkbox
                 (click)="$event.stopPropagation()"
                 [checked]="selection.isSelected(row)"
+                [disabled]="!canSelect(row)"
                 (checkedChange)="selection.toggle(row)" />
             }
           }
@@ -120,6 +121,9 @@
   <ll-paginator [sticky]="true" [length]="page.total()" [(pageIndex)]="contentList.list.page" [(pageSize)]="contentList.list.size" />
 </div>
 <hlm-dialog-footer>
+  @if (room !== undefined) {
+    <p class="text-muted-foreground mr-auto self-center text-sm" aria-live="polite">{{ roomText() }}</p>
+  }
   <button hlmBtn variant="ghost" [disabled]="selection.isEmpty()" (click)="selection.clear()"
     >Deselect All ({{ selection.selected.length }})</button
   >

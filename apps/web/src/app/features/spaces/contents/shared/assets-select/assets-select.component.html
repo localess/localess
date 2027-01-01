@@ -12,17 +12,22 @@
         @if (component().deprecated) {
           <ll-deprecated-badge />
         }
+        <ll-entry-count [count]="count()" [limits]="limits()" [full]="full()" />
       </span>
-      <button
-        hlmBtn
-        variant="ghost"
-        size="sm"
-        hlmTooltip="Add Assets"
-        aria-label="Add Assets"
-        [disabled]="locked()"
-        (click)="openAssetSelectDialog()">
-        <ng-icon hlm size="sm" name="lucideFilePlusCorner" />
-      </button>
+      <!-- The reason is on the span: a disabled button shows no tooltip. -->
+      <span class="inline-flex" [hlmTooltip]="full() ?? ''" [tooltipDisabled]="!full()">
+        <button
+          hlmBtn
+          variant="ghost"
+          size="sm"
+          hlmTooltip="Add Assets"
+          aria-label="Add Assets"
+          [attr.aria-description]="full()"
+          [disabled]="locked() || !!full()"
+          (click)="openAssetSelectDialog()">
+          <ng-icon hlm size="sm" name="lucideFilePlusCorner" />
+        </button>
+      </span>
     </legend>
     @if (component().deprecated && component().deprecatedDescription; as message) {
       <ll-deprecation-message hlmFieldDescription [message]="message" />
@@ -116,7 +121,7 @@
         </div>
       </div>
     }
-    @if (form().errors; as errors) {
+    @if (form().errors ?? limitErrors(); as errors) {
       <hlm-field-error>{{ fe.errors(errors) }}</hlm-field-error>
     }
   </fieldset>

@@ -135,4 +135,63 @@ test.describe('Contents → form: nested blocks', () => {
     await page.reload();
     await expect.poll(order).toEqual([quote, card, card]);
   });
+
+  test('a Schemas field with limits: counts its blocks, takes no more than its maximum, and Save asks for the minimum', async ({
+    page,
+    api,
+    space,
+  }) => {
+    const card = uniqueId('Card');
+    await api.createSchema(space.id, { name: card, type: 'node', displayName: 'Card', fields: [{ name: 'heading', kind: 'text' }] });
+    const schema = await pageSchema(api, space, [
+      { name: 'body', kind: 'schemas', displayName: 'Body', schemas: [card], minValues: 2, maxValues: 3 },
+    ]);
+    const doc = await api.createDocument(space.id, { name: 'Landing', slug: 'landing', schema: schema.name });
+    const contents = new ContentsPage(page);
+    const body = contents.blockField('Body');
+    const blocks = contents.blocks(body);
+    const addAtEnd = body.getByRole('button', { name: 'Add Schema at the end' });
+    const stored = (await contentById(api, space.id, doc.id)).data;
+
+    // Pre-check: empty is allowed, as the field is not required.
+    await contents.gotoDocument(space.id, doc.id);
+    await expect(body.getByText('0 of 3, at least 2')).toBeVisible();
+    await expect(body.getByText('Should have at least 2 entries.')).toHaveCount(0);
+
+    // Action: one block. Post-check: too few, refused, nothing stored.
+    await addAtEnd.click();
+    await page.getByRole('menuitem', { name: 'Card' }).click();
+    await expect(body.getByText('1 of 3, at least 2')).toBeVisible();
+    await expect(body.getByText('Should have at least 2 entries.')).toBeVisible();
+    await contents.saveExpectInvalid();
+    await expect(await contents.errors()).toHaveText([/Body Should have at least 2 entries\./]);
+    await page.keyboard.press('Escape');
+    expect((await contentById(api, space.id, doc.id)).data).toEqual(stored);
+
+    // Action: clone it to the maximum. Post-check: every way to add one is disabled, and says why.
+    await blocks.first().getByRole('button', { name: 'Clone the schema' }).click();
+    await blocks.first().getByRole('button', { name: 'Clone the schema' }).click();
+    await expect(body.getByText('3 of 3', { exact: true })).toBeVisible();
+    await expect(addAtEnd).toBeDisabled();
+    await expect(addAtEnd).toHaveAccessibleDescription('The field takes at most 3. Remove one to add another.');
+    // No key reaches a disabled button: a screen reader reads the reason with the count.
+    await expect(body.getByText('The field takes at most 3. Remove one to add another.')).toHaveCount(1);
+    for (const name of ['Add Schema above', 'Add Schema below', 'Clone the schema']) {
+      await expect(blocks.first().getByRole('button', { name })).toBeDisabled();
+    }
+    await page.mouse.move(0, 0); // it is on the button since the click: a tooltip opens as the mouse comes in
+    await blocks.first().getByRole('button', { name: 'Clone the schema' }).locator('..').hover();
+    await expect(page.getByRole('tooltip').filter({ hasText: 'The field takes at most 3. Remove one to add another.' })).toBeVisible();
+    await contents.save();
+    expect((await contentById(api, space.id, doc.id)).data!.body).toHaveLength(3);
+
+    // One goes: there is room again, also after a reload.
+    await blocks.first().getByRole('button', { name: 'Delete' }).click();
+    await expect(addAtEnd).toBeEnabled();
+    await contents.save();
+    await expect.poll(async () => (await contentById(api, space.id, doc.id)).data!.body).toHaveLength(2);
+    await page.reload();
+    await expect(body.getByText('2 of 3', { exact: true })).toBeVisible();
+    await expect(addAtEnd).toBeEnabled();
+  });
 });

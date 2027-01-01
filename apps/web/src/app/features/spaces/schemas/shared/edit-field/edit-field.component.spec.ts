@@ -4,6 +4,7 @@ import { FormBuilder, FormGroup } from '@angular/forms';
 import { Schema, SchemaFieldKind, SchemaType } from '@localess/shared';
 import { Choice } from '@shared/components/deprecated';
 import { describe, expect, it } from 'vitest';
+import { applyKindSettings, linkRequiredToDeprecated } from '../field-settings';
 import { EditFieldComponent } from './edit-field.component';
 
 const SCHEMAS: Schema[] = [
@@ -192,6 +193,63 @@ describe('EditFieldComponent', () => {
     it('filters to ENUM type schemas', () => {
       const { editField } = setup();
       expect(editField.enumSchemas().map(s => s.id)).toEqual(['enum-a']);
+    });
+  });
+
+  describe('what Required says of itself', () => {
+    const note = (fixture: { nativeElement: unknown }) =>
+      (fixture.nativeElement as HTMLElement).querySelector('#required-note')?.textContent?.trim();
+    const requiredSwitch = (fixture: { nativeElement: unknown }) =>
+      (fixture.nativeElement as HTMLElement).querySelector<HTMLButtonElement>('hlm-switch:has(#required) button, button#required')!;
+
+    const formOf = (kind: SchemaFieldKind, value: object) => {
+      const form = baseForm(new FormBuilder());
+      applyKindSettings(new FormBuilder(), form, kind);
+      form.patchValue({ kind, ...value });
+      linkRequiredToDeprecated(form);
+      return form;
+    };
+
+    it('is off, disabled and says why while the field is deprecated', () => {
+      const { host, fixture } = setup();
+      const clickDeprecated = () => {
+        (fixture.nativeElement as HTMLElement).querySelector<HTMLElement>('hlm-switch:has(#deprecated) button, button#deprecated')!.click();
+        fixture.detectChanges();
+      };
+      host.form.set(formOf(SchemaFieldKind.TEXT, { required: true }));
+      fixture.detectChanges();
+      expect(note(fixture)).toBeUndefined();
+      expect(requiredSwitch(fixture).disabled).toBe(false);
+
+      clickDeprecated();
+      expect(note(fixture)).toBe("A deprecated field can't be required.");
+      expect(requiredSwitch(fixture).disabled).toBe(true);
+      expect(requiredSwitch(fixture).getAttribute('aria-checked')).toBe('false');
+      expect(requiredSwitch(fixture).getAttribute('aria-describedby')).toContain('required-note');
+
+      clickDeprecated();
+      expect(note(fixture)).toBeUndefined();
+      expect(requiredSwitch(fixture).disabled).toBe(false);
+      expect(requiredSwitch(fixture).getAttribute('aria-checked')).toBe('true');
+    });
+
+    it('stays on, and says it does not apply, while all the field can hold is deprecated', () => {
+      const { host, fixture } = setup();
+      host.schemas.set([...SCHEMAS, { name: 'old', type: SchemaType.NODE, deprecated: true } as Schema]);
+      host.form.set(formOf(SchemaFieldKind.SCHEMAS, { required: true, schemas: ['old'] }));
+      fixture.detectChanges();
+      expect(note(fixture)).toBe('Not applied: everything this field can hold is deprecated.');
+      expect(requiredSwitch(fixture).disabled).toBe(false);
+      expect(requiredSwitch(fixture).getAttribute('aria-checked')).toBe('true');
+
+      for (const value of [
+        { required: true, schemas: ['old', 'node-a'] },
+        { required: false, schemas: ['old'] },
+      ]) {
+        host.form.set(formOf(SchemaFieldKind.SCHEMAS, value));
+        fixture.detectChanges();
+        expect(note(fixture)).toBeUndefined();
+      }
     });
   });
 

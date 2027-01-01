@@ -1,7 +1,7 @@
 import { ContentData, Schema, SchemaFieldKind, SchemaType } from '@localess/shared';
 import { describe, expect, it } from 'vitest';
 
-import { blockActions, duplicateBlock, findBlock, moveBlockDown, moveBlockUp, removeBlock } from './block-actions';
+import { blockActions, duplicateBlock, findBlock, fullAt, moveBlockDown, moveBlockUp, removeBlock } from './block-actions';
 
 const schemas = new Map<string, Schema>(
   [
@@ -66,6 +66,19 @@ describe('blockActions', () => {
 
     expect(blockActions({ parent: data, field: 'body', index: 0 }, all)).toEqual(['moveDown', 'remove']);
     expect(blockActions({ parent: (data['body'] as ContentData[])[0], field: 'cards', index: 0 }, all)).toEqual(['duplicate', 'remove']);
+  });
+
+  it('offers no copy of a block in a list that holds the most it takes, until one goes', () => {
+    const body = { name: 'body', kind: SchemaFieldKind.SCHEMAS, schemas: ['section'], maxValues: 2 };
+    const all = new Map([...schemas, ['page', { ...schemas.get('page'), fields: [body] } as unknown as Schema]]);
+    const data = page();
+    const first = { parent: data, field: 'body', index: 0 };
+
+    expect(blockActions(first, all)).toEqual(['moveDown', 'remove']);
+    expect(fullAt(first, all)).toBe(2);
+    removeBlock({ ...first, index: 1 });
+    expect(blockActions(first, all)).toEqual(['duplicate', 'remove']);
+    expect(fullAt(first, all)).toBeUndefined();
   });
 
   it('offers only the moves a block can make', () => {

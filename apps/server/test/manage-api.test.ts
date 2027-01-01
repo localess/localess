@@ -1,4 +1,4 @@
-import { REQUEST_MAX_VALUES, SchemaFieldKind, SchemaType, TokenType, WebhookEvent } from '@localess/shared';
+import { REQUEST_MAX_VALUES, type SchemaField, SchemaFieldKind, SchemaType, TokenType, WebhookEvent } from '@localess/shared';
 import { and, eq } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, MockInstance, vi } from 'vitest';
 
@@ -398,6 +398,30 @@ describe('management API', () => {
       expect(events()).toEqual([]);
     });
 
+    it('stores the limits of lists and dates, gives them back, and refuses impossible ones', async () => {
+      const fields = [
+        { name: 'related', kind: 'references', minValues: 1, maxValues: 3 },
+        { name: 'gallery', kind: 'assets', maxValues: 5 },
+        { name: 'body', kind: 'schemas', schemas: ['card'], minValues: 2 },
+        { name: 'day', kind: 'date', minDate: '2026-01-01', maxDate: '2026-12-31' },
+        { name: 'starts', kind: 'datetime', minDate: '2026-01-01T09:00' },
+      ];
+      expect((await push({ schemas: [{ id: 'event', type: 'node', fields }] })).statusCode).toBe(200);
+      const pulled = (await get(`${base}/schemas`)).json().find((it: { id: string }) => it.id === 'event');
+      expect(pulled.fields).toEqual(fields);
+
+      for (const [field, message] of [
+        [{ ...fields[1], maxValues: -1 }, 'Field maxValues (-1) is negative'],
+        [{ ...fields[3], minDate: '2026-02-30' }, 'Field minDate (2026-02-30) is not a date (YYYY-MM-DD)'],
+        [{ ...fields[3], minDate: '2027-01-01' }, 'Field minDate (2027-01-01) is after maxDate (2026-12-31): no value can satisfy both'],
+      ] as const) {
+        const response = await push({ schemas: [{ id: 'event', type: 'node', fields: [field] }] });
+        expect(response.statusCode).toBe(400);
+        expect(response.json().details.issues[0].message).toBe(message);
+      }
+      await t.db.delete(schemas).where(eq(schemas.name, 'event'));
+    });
+
     it('says which value is wrong, for a schema of a known type and a field of a known kind too', async () => {
       const field = (it: object) => ({ schemas: [{ id: 'page', type: 'root', fields: [it] }] });
       for (const [body, path, message] of [
@@ -601,6 +625,29 @@ describe('management API', () => {
 
       expect(JSON.stringify(await stored())).not.toContain('eprecated');
       expect((await post(url, pushed, token)).json().counts).toMatchObject({ created: 0, updated: 0 });
+    });
+
+    it('refuses a deprecated field that is required, and says to take required off', async () => {
+      const response = await post(url, { schemas: [page({ ...title, required: true, deprecated: true }, body)] }, token);
+      expect(response.statusCode).toBe(400);
+      const [issue] = response.json().details.issues as { path: (string | number)[]; message: string }[];
+      expect(issue.path.at(-1)).toBe('required');
+      expect(issue.message).toBe("A deprecated field can't be required: remove required");
+    });
+
+    it('takes a switch that is off as one left out: stored, given back and compared so, one stored before included', async () => {
+      const off = { ...title, required: false, translatable: false };
+      await post(url, { schemas: [page(title, body)] }, token);
+      expect((await post(url, { schemas: [page(off, body)] }, token)).json().counts).toMatchObject({ unchanged: 1, updated: 0 });
+
+      // Stored by an older version.
+      const where = and(eq(schemas.spaceId, other), eq(schemas.name, 'page'));
+      await t.db
+        .update(schemas)
+        .set({ fields: [off, body] as SchemaField[] })
+        .where(where);
+      expect((await stored()).find((it: { id: string }) => it.id === 'page').fields[0]).toEqual(title);
+      expect((await post(url, { schemas: [page(title, body)] }, token)).json().counts).toMatchObject({ unchanged: 1, updated: 0 });
     });
 
     it('exports a deprecated field as it was pushed', async () => {

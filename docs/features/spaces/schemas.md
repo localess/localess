@@ -98,15 +98,32 @@ its kind (`packages/shared/src/models/schema.model.ts`):
 | `minLength`, `maxLength` | `text`, `textarea`, `richtext`, `markdown` |
 | `minValue`, `maxValue` | `number` |
 | `source` (an enum schema) | `option`, `options` |
-| `minValues`, `maxValues` | `options` |
+| `minValues`, `maxValues` | `options`, `references`, `assets`, `schemas` |
+| `minDate`, `maxDate` (**Earliest**, **Latest**) | `date`, `datetime` |
 | `schemas` (the node schemas allowed) | `schema`, `schemas` |
 | `path` (the folder to pick from) | `reference`, `references` |
 | `fileType` | `asset`, `assets` |
 
+**Switches** (`required`, `translatable`, `deprecated`) are stored only when they are on: off is the same as left out, in the editor, the
+push, the pull and the diff (`storedField()`, `@localess/shared`; a `false` stored by 5.3 or before is read as none).
+
+**A deprecated field is never required** (`DEPRECATED_REQUIRED`): the push and the App API refuse both together. In the form, turning
+Deprecated on turns Required off and disables it, with the reason under it; turned off again before Save, the field is as required as it was
+(`linkRequiredToDeprecated()`). **Mark as Deprecated** in the question about a deleted field does the same. A required field that only
+deprecated schemas or values could fill keeps Required, which does not apply until something else can (`isFieldRequired()`); the form says so.
+
 A minimum is at most its maximum, and lengths and counts are whole numbers, not negative (`schemaFieldRangeProblems`).
 
-`date` and `datetime` have no earliest or latest date yet ([roadmap](../../roadmap/date-min-max.md)); `references`, `assets`
-and `schemas` no count limits ([roadmap](../../roadmap/list-count-limits.md)).
+- **Dates** are in the field's own format, `2026-05-05` for a `date` and `2026-05-05T18:00` for a `datetime`, and both limits are
+  allowed values. They are fixed: there is no "today". A field whose kind changes between the two keeps its limits, in the
+  other format.
+- **Counts** say how many entries a list may have. A minimum does not make the field required: it is empty, or has at least that many.
+  0 is no limit.
+- What the editor does with them: [Contents](contents.md). The rules are in `packages/shared/src/field-limits.ts`, for the web app
+  and the OpenAPI document (`minItems` only for a required field, as an emptied list is stored as `[]`; else the description says it).
+
+Which kind has which setting is one table, `features/spaces/schemas/shared/field-settings.ts` (`hasSetting()`,
+`applyKindSettings()`): the field's form, its inputs and its stored values follow it. A new setting goes there.
 
 ## EditEnumComponent (routed)
 

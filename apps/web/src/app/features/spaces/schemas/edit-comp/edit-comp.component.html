@@ -131,6 +131,12 @@
                       @if (field.value.maxValues) {
                         <span hlmBadge variant="outline">Max Values: {{ field.value.maxValues }}</span>
                       }
+                      @if (field.value.minDate) {
+                        <span hlmBadge variant="outline">Earliest: {{ dateLimitText(field.value.minDate) }}</span>
+                      }
+                      @if (field.value.maxDate) {
+                        <span hlmBadge variant="outline">Latest: {{ dateLimitText(field.value.maxDate) }}</span>
+                      }
                     </div>
                   </div>
 

@@ -232,13 +232,13 @@ schema's effect shows). Specs in `tests/schemas/`.
 | Mark as Deprecated, in the question about a deleted field or enum value: it is back where it was, deprecated, and saved with the other changes without another question; the CDN keeps it | UI + API + CDN | ✅ `schemas/losses` |
 | A text field that becomes a number: Save says the value no longer fits its field, and to deprecate it and add a new one instead (Cancel has the focus); saved anyway, the CDN still serves the text | UI + API + CDN | ✅ `schemas/losses` |
 | Translatable is turned off: Save says the translations stay in a draft only until its next save; a document saved then has none left. Turned on again, Save names only the document that still has old ones (Cancel stores nothing), and the CDN serves them after the next publish | UI + API + CDN | ✅ `schemas/losses` |
-| A field is deprecated with a message: Save asks nothing, its row shows the documents left, the CDN still serves it; the content editor shows the message, hides it in a document without a value (Show) and saves without it though it is required; once emptied it "can be deleted", without a question | UI + API + CDN | ✅ `schemas/deprecated` |
+| A required field is deprecated with a message: Required goes off, disabled, with the reason, and comes back when Deprecated is taken back before Save; Save asks nothing and stores no `required`, its row shows the documents left, the CDN still serves it; the content editor shows the message, hides it in a document without a value (Show) and saves without it; once emptied it "can be deleted", without a question | UI + API + CDN | ✅ `schemas/deprecated` |
 | A deprecated switch is emptied with Remove Value (off is a value too), a deprecated block list offers no new blocks or copies and its blocks can be deleted | UI + API | ✅ `schemas/deprecated` |
 | An enum value is deprecated with a message: its row shows the documents left, the CDN still serves it; a document without it sees it last, disabled, with the message; the one that has it says what to choose instead; once nobody has it, it is deleted without a question | UI + API + CDN | ✅ `schemas/deprecated` |
 | A deprecated root schema: the list counts its documents, Add Document lists it last, disabled, with the message, and the row has no Clone (409 from the server); its document says so, and is edited and published; without documents it can be deleted | UI + API | ✅ `schemas/deprecated` |
 | A deprecated node: the list says what still blocks deleting it (documents, fields); its block has the badge, the message and no Clone, Add Schema lists it last, disabled, with the message; it can be edited and deleted | UI + API | ✅ `schemas/deprecated` |
 | A deprecated enum is listed last and disabled as the source of another field; the one that uses it says what to use instead; the list counts that field | UI + API | ✅ `schemas/deprecated` |
-| A field that allows only deprecated blocks: Add Schema still opens and says what to use instead, with the keyboard too (Escape closes it); the schema picker offers one only to the field that names it already | UI | ✅ `schemas/deprecated` |
+| A required field that allows only deprecated blocks: the document is saved without one, and the schema editor says Required does not apply; Add Schema still opens and says what to use instead, with the keyboard too (Escape closes it); the schema picker offers one only to the field that names it already | UI | ✅ `schemas/deprecated` |
 | Reorder fields by drag and drop; the content editor follows | UI + API + content editor | ✅ `schemas/fields` |
 | Leaving with unsaved changes asks first; Save keeps them | UI + API | ✅ `schemas/fields` |
 | Unsaved changes survive a colleague saving another schema | UI + API | ✅ `schemas/fields` |
@@ -257,6 +257,7 @@ schema's effect shows). Specs in `tests/schemas/`.
 | **Delete** an unused schema; cancel keeps it | UI + API | ✅ `schemas/rename-delete` @smoke |
 | **List**: search by name, filter by one or another label, Reset | UI | ✅ `schemas/list` |
 | Field kind settings (min/max length and value, min/max values) and their content validation | UI + content editor | ✅ `contents/validation` |
+| Min and Max Values of a list, Earliest and Latest of a date: stored and shown in the field's row; impossible ones refused; a Date and Time field edited keeps its kind, its limits and Translatable; a changed kind shows the limits it stores | UI + API | ✅ `schemas/fields` |
 | For developers and up: an editor does not get the Schemas screen | UI | ✅ `schemas/list` |
 | Schema (One) field, Reference / Link / Asset fields in the content editor | UI + content editor | ✅ `contents/blocks`, `contents/fields-relations` |
 
@@ -297,6 +298,9 @@ receives). Specs in `tests/contents/`.
 | Schemas field: add at the end and above, clone, delete, drag to reorder; order stored and on the CDN | UI + API + CDN | ✅ `contents/blocks` @smoke |
 | **Validation**: required fields of several kinds block Save, listed under Errors | UI + API | ✅ `contents/validation` @smoke |
 | Min/max length, min/max value (0 included), min/max number of options | UI + API | ✅ `contents/validation` |
+| Earliest and latest dates: the input's `min`/`max`, a typed date outside them refused (Date, Date and Time), the limits themselves saved | UI + API | ✅ `contents/validation` |
+| A Schemas field with limits: "1 of 3, at least 2", too few refused; at the maximum Add and Clone are disabled and say why; a deleted block makes room | UI + API | ✅ `contents/blocks` |
+| References and Assets with limits: the picker says how many more and takes no more; too few refused; a document deleted elsewhere no longer counts | UI + API | ✅ `contents/fields-relations` |
 | An error in another locale found on Save | UI | ✅ `contents/validation` |
 | An item of the Errors list opens its locale, its block (any depth) and its field: text, rich text, asset | UI | ✅ `contents/validation` |
 | **Locales** (en / de / ro): translatable per locale, shared read-only elsewhere; CDN per locale with fallback | UI + API + CDN | ✅ `contents/locales` @smoke |
@@ -523,6 +527,7 @@ regression test.
 | Reference / References: the field's Path ("Path to be filtered by") was stored but never used: the picker offered every document | The picker opens in the path's folder and offers only its documents ([reference-path-filter.md](../../docs/roadmap/reference-path-filter.md)); e2e still to write |
 | An open row menu closed whenever anything in its list changed: a list read again drew every row anew | `ll-table` tracks rows by their id (`lists/row-menus`) |
 | Text under WCAG AA's contrast (4.5:1) in the light theme: keyboard hints, the description on a selected choice card, destructive buttons, and the Danger Zone tab when not selected | A darker grey and red than Spartan's theme (`apps/web/src/styles.css`), the tab at 80 % instead of 60 % (`a11y/pages`) |
+| Saving a schema turned off Translatable of its Date and Time fields, whichever field was edited: the form read a stored one as a new text field | One table of the settings of each kind (`field-settings.ts`) for both the form and its stored values (`schemas/fields`) |
 
 The suite also caught bugs that were being fixed at the same time on `refactor/monorepo-structure`; their tests now
 guard those fixes: new tokens locked to Public and "Add Webhook" titled "Edit Webhook" (`b7dfc4ec`), inviting a Custom

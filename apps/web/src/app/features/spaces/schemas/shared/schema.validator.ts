@@ -52,10 +52,16 @@ export class SchemaValidator {
     return repeated === undefined ? null : { duplicateEnumValue: { value: repeated } };
   };
 
-  /** On a field's form: a minimum above its maximum (`schemaFieldRangeProblems`); each input checks its own sign. */
+  /**
+   * On a field's form: a minimum above its maximum, or a limit that is no date of the field's kind
+   * (`schemaFieldRangeProblems`); each number input checks its own sign.
+   */
   public static fieldRange: ValidatorFn = (control: AbstractControl): ValidationErrors | null => {
-    const order = schemaFieldRangeProblems(control.value ?? {}).find(it => it.kind === 'order');
-    return order ? { fieldRange: { message: order.message } } : null;
+    const problem = schemaFieldRangeProblems(control.value ?? {}).find(it => it.kind === 'order' || it.kind === 'format');
+    if (!problem) return null;
+    // The dates have other names in the form.
+    const ofDates = problem.kind === 'order' && problem.key === 'minDate';
+    return { fieldRange: { message: ofDates ? 'Earliest is after Latest: no value can satisfy both' : problem.message } };
   };
 
   public static TYPE: ValidatorFn[] = [Validators.required];
@@ -110,7 +116,10 @@ export class SchemaValidator {
 
   public static FIELD_MAX_LENGTH: ValidatorFn[] = [Validators.min(0), SchemaValidator.wholeNumber];
 
-  public static FIELD_OPTIONS: ValidatorFn[] = [];
+  /** Empty on purpose: `fieldRange` checks both dates, as their format depends on the field's kind. */
+  public static FIELD_MIN_DATE: ValidatorFn[] = [];
+
+  public static FIELD_MAX_DATE: ValidatorFn[] = [];
 
   public static FIELD_OPTION_SOURCE: ValidatorFn[] = [Validators.required];
 
@@ -128,8 +137,6 @@ export class SchemaValidator {
     Validators.minLength(1),
     Validators.maxLength(50),
   ];
-
-  public static FIELD_SCHEMA: ValidatorFn[] = [Validators.required];
 
   public static FIELD_SCHEMAS: ValidatorFn[] = [Validators.required];
 

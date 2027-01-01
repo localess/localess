@@ -16,7 +16,7 @@ import {
   viewChild,
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { FormArray, FormBuilder, FormControl, FormGroup, FormRecord, ReactiveFormsModule } from '@angular/forms';
+import { FormArray, FormBuilder, FormControl, FormGroup, FormRecord, ReactiveFormsModule, ValidationErrors } from '@angular/forms';
 import { FormErrorHandlerService } from '@core/error-handler/form-error-handler.service';
 import { NotificationService } from '@core/services/notification.service';
 import { TranslateService } from '@core/services/translate.service';
@@ -30,6 +30,8 @@ import {
   ContentLink,
   ContentReference,
   ContentValue,
+  EntryLimits,
+  entryLimits,
   isEmptyPointer,
   isEmptyRichText,
   isFieldRequired,
@@ -89,13 +91,15 @@ import { AssetSelectComponent } from '../shared/asset-select/asset-select.compon
 import { AssetsSelectComponent } from '../shared/assets-select/assets-select.component';
 import { duplicateBlock, removeBlock } from '../shared/block-actions';
 import { extractSchemaContent, hasStoredValue } from '../shared/content.utils';
+import { ContentValidator } from '../shared/content.validator';
 import { ContentHelperService } from '../shared/content-helper.service';
+import { EntryCountComponent, fullReason } from '../shared/entry-count/entry-count.component';
 import { LinkSelectComponent } from '../shared/link-select/link-select.component';
 import { MarkdownEditorComponent } from '../shared/markdown-editor/markdown-editor.component';
 import { ReferenceSelectComponent } from '../shared/reference-select/reference-select.component';
 import { ReferencesSelectComponent } from '../shared/references-select/references-select.component';
 import { RichTextEditorComponent } from '../shared/rich-text-editor/rich-text-editor.component';
-import { staleBlockReason } from '../shared/stale-content';
+import { liveCount, staleBlockReason } from '../shared/stale-content';
 import { TranslateMenuComponent } from '../shared/translate-menu/translate-menu.component';
 import { AddSchemaMenuComponent } from './add-schema-menu.component';
 import { SchemaFieldFocus, SchemaSelectChange } from './edit-document-schema.model';
@@ -139,6 +143,7 @@ const isBlock = (value: unknown): value is ContentData =>
     DeprecationMessageComponent,
     DeprecationNoticeComponent,
     AddSchemaMenuComponent,
+    EntryCountComponent,
     HlmButtonImports,
     HlmTooltipImports,
     HlmIconImports,
@@ -528,6 +533,24 @@ export class EditDocumentSchemaComponent {
 
   protected canCopyBlock(field: SchemaField, item: ContentData): boolean {
     return !field.deprecated && !this.schemaMapByName().get(item._schema)?.deprecated;
+  }
+
+  /** The limits of a list of blocks, and how many of its blocks count for them, as on Save: not the stale ones. */
+  protected limitsOf(field: SchemaFieldSchemas): EntryLimits {
+    return entryLimits(field, this.schemaMapByName());
+  }
+
+  protected blockCount(field: SchemaFieldSchemas): number {
+    return liveCount(field, this.data()[field.name], { schemas: this.schemaMapByName() });
+  }
+
+  /** Why no block can be added to the list, or cloned in it: it holds the most it takes. */
+  protected fullReasonOf(field: SchemaFieldSchemas): string | undefined {
+    return fullReason(this.blockCount(field), this.limitsOf(field));
+  }
+
+  protected limitErrorsOf(field: SchemaFieldSchemas): ValidationErrors | null {
+    return this.readOnly() ? null : ContentValidator.entryErrors(this.blockCount(field), this.limitsOf(field));
   }
 
   /** The Add Schema menu of a field: a new block can not be of a deprecated schema, which is shown last. */

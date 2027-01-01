@@ -7,6 +7,20 @@ import { checkSchemaFields, docSchemaToExport, isSchemaChanged, planSchemaPush }
 const stored = { id: 'stored', name: 'stored', createdAt: {} as never, updatedAt: {} as never };
 
 describe('isSchemaChanged', () => {
+  it('takes a switch that is off as one left out, on either side', () => {
+    const title = { name: 'title', kind: SchemaFieldKind.TEXT } as const;
+    const changed = (stored: object, pushed: object) =>
+      isSchemaChanged({ type: SchemaType.NODE, fields: [{ ...title, ...stored }] } as never, {
+        id: 'X',
+        type: SchemaType.NODE,
+        fields: [{ ...title, ...pushed }],
+      });
+    expect(changed({ required: false, translatable: false }, {})).toBe(false);
+    expect(changed({}, { required: false, deprecated: false })).toBe(false);
+    expect(changed({ required: false }, { required: true })).toBe(true);
+    expect(changed({ translatable: true }, {})).toBe(true);
+  });
+
   it('returns false for an identical component', () => {
     const existing: Schema = {
       type: SchemaType.NODE,

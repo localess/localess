@@ -325,6 +325,9 @@ export interface SchemaFieldInput {
   maxValue?: number;
   minValues?: number;
   maxValues?: number;
+  /** date: `2026-01-31`; datetime: `2026-01-31T09:00`. */
+  minDate?: string;
+  maxDate?: string;
 }
 
 export interface ContentDto {

@@ -16,7 +16,7 @@ import {
  */
 export interface StaleTargets {
   /** Every schema of the space, by name. */
-  schemas: Map<string, Schema>;
+  schemas: ReadonlyMap<string, Schema>;
   /** Whether a document of this id exists (a folder is not one). */
   documentExists?: (id: string) => boolean;
   /** Whether a file of this id exists. */
@@ -49,7 +49,7 @@ export interface StaleValue {
 export function staleBlockReason(
   field: SchemaField,
   block: ContentData,
-  schemas: Map<string, Schema>,
+  schemas: ReadonlyMap<string, Schema>,
 ): 'schema-deleted' | 'schema-unlisted' | undefined {
   if (isListedBlock(field, block, schemas)) return undefined;
   return schemas.has(contentSchemaId(block)) ? 'schema-unlisted' : 'schema-deleted';
@@ -139,6 +139,12 @@ export function liveValue(field: SchemaField, value: unknown, targets: StaleTarg
     default:
       return value;
   }
+}
+
+/** How many entries of a list field count for its limits: those that are not stale (`liveValue`). */
+export function liveCount(field: SchemaField, value: unknown, targets: StaleTargets): number {
+  const live = liveValue(field, value, targets);
+  return Array.isArray(live) ? live.length : 0;
 }
 
 /**

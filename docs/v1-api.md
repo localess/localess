@@ -234,12 +234,14 @@ against `GET …/schemas` and sends nothing with `--dry-run`.
 }
 ```
 
+A field's `required`, `translatable` and `deprecated` are stored only when `true`: `false` is the same as left out, and no change.
+
 A body that breaks a rule is refused with `400 invalid-argument "Bad request body"` and `details: { issues: { path,
 message }[] }`, one per problem (`path`: `['schemas', 0, 'fields', 2, 'source']`). So is any other key, the pre-5.0.0 `type` (`upsert` / `sync`) and
 `dryRun` included. Push also rejects (400
 `invalid-argument`) a `schema`/`schemas` field whose `schemas` list is missing or empty — the editor could add no block
 to it, a label with spaces, a range no value can satisfy (`Field minValues (3) is greater than maxValues (1): no value can
-satisfy both`; a negative or fractional length or count), and an enum value that is not valid or is used twice. A schema name that breaks the
+satisfy both`; a negative or fractional length or count; a `minDate` or `maxDate` that is not a date in its field's format, or the wrong way round), a field that is `deprecated` and `required` (`A deprecated field can't be required: remove required`), and an enum value that is not valid or is used twice. A schema name that breaks the
 [name rule](features/spaces/schemas.md#dialogs), a name whose type name starts with `Localess` included (`Schema names
 starting with Localess are reserved`), is refused too. Returns `404 not-found` when the space does not exist.
 

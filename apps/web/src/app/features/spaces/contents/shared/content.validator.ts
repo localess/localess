@@ -1,5 +1,14 @@
 import { AbstractControl, ValidationErrors, ValidatorFn, Validators } from '@angular/forms';
-import { CONTENT_SLUG_MAX_LENGTH, CONTENT_SLUG_PATTERN, isEmptyRichText, ITEM_NAME_MAX_LENGTH } from '@localess/shared';
+import {
+  CONTENT_SLUG_MAX_LENGTH,
+  CONTENT_SLUG_PATTERN,
+  dateLimitBroken,
+  entryLimitBroken,
+  EntryLimits,
+  isEmptyRichText,
+  ITEM_NAME_MAX_LENGTH,
+  SchemaFieldDateLimits,
+} from '@localess/shared';
 import { CommonValidator } from '@shared/validators/common.validator';
 
 import { richTextLength } from './content.utils';
@@ -39,6 +48,27 @@ export class ContentValidator {
 
   public static richTextRequired: ValidatorFn = (control: AbstractControl): ValidationErrors | null =>
     isEmptyRichText(control.value) ? { required: true } : null;
+
+  /** What `count` entries break of a list field's `minValues`/`maxValues` (`entryLimitBroken`); an empty list passes. */
+  public static entryErrors(count: number, limits: EntryLimits): ValidationErrors | null {
+    const broken = entryLimitBroken(count, limits);
+    if (!broken) return null;
+    return broken === 'min' ? { minEntries: { min: limits.min, actual: count } } : { maxEntries: { max: limits.max, actual: count } };
+  }
+
+  /** `entryErrors` of a control that holds the list itself (OPTIONS); `countOf` says how many of its entries count. */
+  public static entries(limits: EntryLimits, countOf: (value: unknown) => number): ValidatorFn {
+    return (control: AbstractControl): ValidationErrors | null => ContentValidator.entryErrors(countOf(control.value), limits);
+  }
+
+  /** A DATE or DATETIME field's `minDate`/`maxDate` (`dateLimitBroken`); an empty value passes. */
+  public static dateLimits({ minDate, maxDate }: SchemaFieldDateLimits): ValidatorFn {
+    return (control: AbstractControl): ValidationErrors | null => {
+      const broken = dateLimitBroken(control.value, { minDate, maxDate });
+      if (!broken) return null;
+      return broken === 'min' ? { minDate: { min: minDate } } : { maxDate: { max: maxDate } };
+    };
+  }
 
   /** A RICH_TEXT field's `minLength`/`maxLength`, over its text characters (`richTextLength`); an empty value passes. */
   public static richTextLength(min?: number, max?: number): ValidatorFn {

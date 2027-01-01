@@ -13,6 +13,7 @@ import {
   SchemaType,
   schemaTypeName,
   schemaTypeNameClash,
+  storedField,
   withoutIdleDeprecation,
 } from './schema.model.js';
 
@@ -42,6 +43,36 @@ describe('schemaFieldRangeProblems', () => {
     expect(schemaFieldRangeProblems({ maxLength: 3 })).toEqual([]);
     expect(schemaFieldRangeProblems({ minValue: -10, maxValue: -1 })).toEqual([]);
     expect(schemaFieldRangeProblems({ minLength: null, maxLength: '' })).toEqual([]);
+  });
+
+  it('finds an earliest date after the latest', () => {
+    expect(schemaFieldRangeProblems({ kind: SchemaFieldKind.DATE, minDate: '2026-02-01', maxDate: '2026-01-31' })).toEqual([
+      {
+        kind: 'order',
+        key: 'minDate',
+        message: 'Field minDate (2026-02-01) is after maxDate (2026-01-31): no value can satisfy both',
+      },
+    ]);
+    const time = { kind: SchemaFieldKind.DATETIME, minDate: '2026-02-01T10:30' };
+    expect(schemaFieldRangeProblems({ ...time, maxDate: '2026-02-01T10:29' }).map(it => it.kind)).toEqual(['order']);
+    expect(schemaFieldRangeProblems({ ...time, maxDate: '2026-02-01T10:30' })).toEqual([]);
+  });
+
+  it.each([
+    [SchemaFieldKind.DATE, '2026-02-30', 'Field minDate (2026-02-30) is not a date (YYYY-MM-DD)'],
+    [SchemaFieldKind.DATE, '2026-02-01T10:30', 'Field minDate (2026-02-01T10:30) is not a date (YYYY-MM-DD)'],
+    [SchemaFieldKind.DATE, 'today', 'Field minDate (today) is not a date (YYYY-MM-DD)'],
+    [SchemaFieldKind.DATETIME, '2026-02-01', 'Field minDate (2026-02-01) is not a datetime (YYYY-MM-DDTHH:mm)'],
+    [SchemaFieldKind.DATETIME, '2026-02-01T24:00', 'Field minDate (2026-02-01T24:00) is not a datetime (YYYY-MM-DDTHH:mm)'],
+    [SchemaFieldKind.DATETIME, '2026-02-01T10:30Z', 'Field minDate (2026-02-01T10:30Z) is not a datetime (YYYY-MM-DDTHH:mm)'],
+  ])('finds a limit of a %s that is none: %s', (kind, minDate, message) => {
+    expect(schemaFieldRangeProblems({ kind, minDate, maxDate: '1999-01-01' })).toContainEqual({ kind: 'format', key: 'minDate', message });
+  });
+
+  it('takes one date alone, a leap day, an emptied date, and looks at no other kind', () => {
+    expect(schemaFieldRangeProblems({ kind: SchemaFieldKind.DATE, minDate: '2028-02-29' })).toEqual([]);
+    expect(schemaFieldRangeProblems({ kind: SchemaFieldKind.DATE, minDate: '', maxDate: null })).toEqual([]);
+    expect(schemaFieldRangeProblems({ kind: SchemaFieldKind.TEXT, minDate: 'today' })).toEqual([]);
   });
 });
 
@@ -132,5 +163,22 @@ describe('withoutIdleDeprecation', () => {
     expect(off.deprecatedDescription).toBe('Use b');
     const on = { name: 'a', deprecated: true, deprecatedDescription: 'Use b' };
     expect(withoutIdleDeprecation(on)).toEqual(on);
+  });
+});
+
+describe('storedField', () => {
+  const title = { name: 'title', kind: SchemaFieldKind.TEXT } as const;
+
+  it('keeps only the switches that are on: off is the same as left out', () => {
+    const off = { ...title, required: false, translatable: false, deprecated: false, deprecatedDescription: 'Use lead' };
+    expect(storedField(off)).toEqual(title);
+    expect(off.required).toBe(false);
+    const on = { ...title, required: true, translatable: true };
+    expect(storedField(on)).toEqual(on);
+  });
+
+  it('keeps no required of a deprecated field, and everything else', () => {
+    const deprecated = { ...title, translatable: true, maxLength: 5, deprecated: true, deprecatedDescription: 'Use lead' };
+    expect(storedField({ ...deprecated, required: true })).toEqual(deprecated);
   });
 });

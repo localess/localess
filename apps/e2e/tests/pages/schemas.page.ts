@@ -41,6 +41,12 @@ export interface FieldInput {
   source?: string;
   /** For Schema / Schemas: allowed node schemas, by the display name the picker shows. */
   schemas?: string[];
+  /** For Options, References, Assets and Schemas; `''` empties it. */
+  minValues?: string;
+  maxValues?: string;
+  /** For Date (`2026-01-31`) and Date and Time (`2026-01-31T09:00`); `''` empties it. */
+  earliest?: string;
+  latest?: string;
   /** For Asset / Assets: the file type, as the select shows it ("Images", "Any File", ...). */
   fileType?: string;
 }
@@ -233,6 +239,14 @@ export class SchemasPage {
     if (input.translatable !== undefined) await this.setSwitch(sheet, 'Translatable', input.translatable);
     if (input.deprecated !== undefined) await this.setSwitch(sheet, 'Deprecated', input.deprecated);
     if (input.deprecationMessage !== undefined) await sheet.getByLabel('Message for editors').fill(input.deprecationMessage);
+    for (const [label, value] of [
+      ['Min Values', input.minValues],
+      ['Max Values', input.maxValues],
+      ['Earliest', input.earliest],
+      ['Latest', input.latest],
+    ] as const) {
+      if (value !== undefined) await sheet.getByLabel(label, { exact: true }).fill(value);
+    }
     // Source options read `name`, or `name (Display Name)`.
     if (input.source)
       await choose(this.page, sheet.getByLabel('Source', { exact: true }), new RegExp(`^${escapeRegExp(input.source)}(\\s|$)`));

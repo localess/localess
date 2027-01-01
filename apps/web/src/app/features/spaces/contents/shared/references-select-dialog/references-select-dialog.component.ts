@@ -101,6 +101,20 @@ export class ReferencesSelectDialogComponent {
     this.folderId.set(folderId ?? this.pathFolder()?.id ?? null);
   }
 
+  /** How many more the field takes; `undefined`: as many as you like. */
+  protected readonly room = this.context.room;
+
+  /** "2 more can be added", after what is chosen. */
+  protected roomText(): string {
+    const left = (this.room ?? 0) - this.selection.selected.length;
+    return left > 0 ? `${left} more can be added` : 'No more can be added';
+  }
+
+  /** Whether the entry can be chosen, or taken back: with all room used only the chosen ones can. A single choice replaces itself. */
+  canSelect(element: ContentDocument): boolean {
+    return this.room === undefined || this.selection.selected.length < this.room || this.selection.isSelected(element);
+  }
+
   /** Whether the field already holds the document: it can't be added again. */
   isPicked(element: Content): boolean {
     return !!this.context.picked?.includes(element.id);
@@ -108,7 +122,7 @@ export class ReferencesSelectDialogComponent {
 
   onRowSelect(element: Content): void {
     if (element.kind === ContentKind.DOCUMENT) {
-      if (this.isPicked(element)) return;
+      if (this.isPicked(element) || !this.canSelect(element)) return;
       this.selection.toggle(element);
       return;
     } else if (element.kind === ContentKind.FOLDER) {

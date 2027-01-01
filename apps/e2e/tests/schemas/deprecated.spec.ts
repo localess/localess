@@ -37,6 +37,20 @@ test.describe('Schemas → deprecated fields', () => {
     expect(await teaser()).not.toHaveProperty('deprecated');
     expect(await served()).toMatchObject({ teaser: 'New' });
 
+    // Action: deprecated, which turns Required off; taken back before Save, it is required as before.
+    const required = schemas.sheet.getByRole('switch', { name: 'Required' });
+    await schemas.item('teaser').click();
+    await expect(required).toBeChecked();
+    await schemas.sheet.getByRole('switch', { name: 'Deprecated' }).click();
+    await expect(required).not.toBeChecked();
+    await expect(required).toBeDisabled();
+    await expect(schemas.sheet.getByText("A deprecated field can't be required.")).toBeVisible();
+    await schemas.sheet.getByRole('switch', { name: 'Deprecated' }).click();
+    await expect(required).toBeChecked();
+    await expect(required).toBeEnabled();
+    await schemas.closeSheet();
+    await expect(schemas.item('teaser')).toContainText('Required');
+
     // Action: deprecated, with a message. Nothing leaves the website, so Save asks nothing.
     await schemas.editField('teaser', { deprecated: true, deprecationMessage: 'Use Lead' });
     await schemas.save();
@@ -46,11 +60,18 @@ test.describe('Schemas → deprecated fields', () => {
     await expect(schemas.item('teaser')).toContainText('1 document left');
     await page.reload();
     await expect(schemas.item('teaser')).toContainText('1 document left');
-    expect(await teaser()).toMatchObject({ required: true, deprecated: true, deprecatedDescription: 'Use Lead' });
+    await expect(schemas.item('teaser')).not.toContainText('Required');
+    expect(await teaser()).toEqual({
+      name: 'teaser',
+      kind: 'text',
+      displayName: 'Teaser',
+      deprecated: true,
+      deprecatedDescription: 'Use Lead',
+    });
     await api.publishContent(space.id, home.id);
     await expect.poll(served).toMatchObject({ teaser: 'New' });
 
-    // A document that never filled it hides it, and saves without it though it is required.
+    // A document that never filled it hides it, and saves without it.
     await contents.gotoDocument(space.id, about.id);
     await expect(page.getByText('1 deprecated field without a value is hidden.')).toBeVisible();
     await expect(contents.field('Teaser')).toHaveCount(0);
@@ -402,7 +423,7 @@ test.describe('Schemas → deprecated schemas and enum values', () => {
     const names = { page: uniqueId('Page'), banner: uniqueId('Banner') };
     const gone = { deprecated: true, deprecatedDescription: 'Ask the design team' };
     await api.createSchema(space.id, { name: names.banner, type: 'node', displayName: 'Banner', ...gone });
-    const fields = [{ name: 'body', kind: 'schemas', displayName: 'Body', schemas: [names.banner] }];
+    const fields = [{ name: 'body', kind: 'schemas', displayName: 'Body', schemas: [names.banner], required: true }];
     const schema = await api.createSchema(space.id, { name: names.page, type: 'root', displayName: 'Page', fields });
     const home = await api.createDocument(space.id, { name: 'Home', slug: 'home', schema: names.page });
     const schemas = new SchemasPage(page);
@@ -427,9 +448,14 @@ test.describe('Schemas → deprecated schemas and enum values', () => {
     await expect(add).toBeFocused();
     await expect(contents.blocks(contents.blockField('Body'))).toHaveCount(0);
 
-    // The schemas a field allows: chosen there already, it can be taken out and put back.
+    // Nobody can fill it, so it is saved without a value though it is required; the schema editor says so.
+    await contents.save();
     await schemas.gotoEditor(space.id, schema);
     await schemas.item('body').click();
+    await expect(schemas.sheet.getByRole('switch', { name: 'Required' })).toBeChecked();
+    await expect(schemas.sheet.getByText('Not applied: everything this field can hold is deprecated.')).toBeVisible();
+
+    // The schemas a field allows: chosen there already, it can be taken out and put back.
     const allowed = schemas.sheet.getByLabel('Schema', { exact: true });
     await allowed.click();
     await expect(page.getByRole('option', { name: 'Banner' })).toHaveAccessibleName('Banner Deprecated Ask the design team');

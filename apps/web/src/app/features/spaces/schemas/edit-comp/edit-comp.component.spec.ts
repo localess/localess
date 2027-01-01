@@ -170,6 +170,26 @@ describe('EditCompComponent', () => {
     expect(component.isFormDirty).toBe(true);
   });
 
+  it('keeps the settings of a stored DATETIME field (it was read as a new text field)', () => {
+    const { component } = setup(rootSchema());
+    component.addField({ name: 'starts', kind: SchemaFieldKind.DATETIME, translatable: true, minDate: '2026-01-01T09:00' });
+
+    expect(component.fields.at(-1)?.value).toMatchObject({ kind: 'datetime', translatable: true, minDate: '2026-01-01T09:00' });
+    expect(component.fields.at(-1)?.value).not.toHaveProperty('minLength');
+  });
+
+  it('save() sends no limit for a date that was emptied', () => {
+    const day = { name: 'day', kind: SchemaFieldKind.DATE, minDate: '2026-01-01', maxDate: '2026-12-31' } as const;
+    const { component, update } = setup(rootSchema({ fields: [{ ...day }] }));
+    component.fieldControlAt(0, 'minDate')?.setValue('');
+
+    component.save();
+
+    const [field] = update.mock.calls[0][2].fields;
+    expect(field).toMatchObject({ name: 'day', maxDate: '2026-12-31' });
+    expect(field.minDate).toBeUndefined();
+  });
+
   it('addField() adds kind-specific controls for an OPTION field', () => {
     const { component } = setup(rootSchema());
 
@@ -420,6 +440,23 @@ describe('EditCompComponent', () => {
       expect(left(component)).toEqual([]);
     });
 
+    it('sends a deprecated field without required, and no switch that is off', () => {
+      const required = { ...title, required: true, translatable: false };
+      const { component, update } = setup(rootSchema({ fields: [required, { ...required, name: 'lead' }] as never }), [], true);
+      component.fieldControlAt(0, 'deprecated')?.setValue(true);
+      component.fieldControlAt(1, 'required')?.setValue(false);
+
+      component.save();
+
+      const [sentTitle, sentLead] = update.mock.calls[0][2].fields;
+      expect(sentTitle).toMatchObject({ name: 'title', deprecated: true });
+      expect(sentLead).toMatchObject({ name: 'lead' });
+      for (const it of [sentTitle, sentLead]) {
+        expect(it).not.toHaveProperty('required');
+        expect(it).not.toHaveProperty('translatable');
+      }
+    });
+
     it('sends both keys while it is on, neither once it is off', () => {
       const { component, update } = setup(rootSchema({ fields: [title, old, older] as never }), [], true);
       component.fieldControlAt(2, 'deprecated')?.setValue(false);
@@ -546,7 +583,7 @@ describe('EditCompComponent', () => {
     });
 
     it('brings a deleted field back where it was, deprecated, and saves that with the other changes', () => {
-      const root = rootSchema({ previewField: 'title', fields: [title, body] } as never);
+      const root = rootSchema({ previewField: 'title', fields: [{ ...title, required: true }, body] } as never);
       const { component, findLosses, open, answer, update } = setup(root, [banner], true);
       component.removeComponent(new MouseEvent('click'), 0);
       component.fieldControlAt(0, 'schemas')?.setValue([]);
@@ -570,6 +607,7 @@ describe('EditCompComponent', () => {
         ],
         acceptedLosses: [{ reason: 'schema-unlisted' }],
       });
+      expect(update.mock.calls[0][2].fields[0]).not.toHaveProperty('required');
     });
 
     it('keeps the unsaved changes when cancelled, and Save asks again', () => {

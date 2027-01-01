@@ -80,6 +80,7 @@
                 <hlm-checkbox
                   (click)="$event.stopPropagation()"
                   [checked]="selection.isSelected(row)"
+                  [disabled]="!canSelect(row)"
                   (checkedChange)="selection.toggle(row)" />
               }
             }
@@ -187,7 +188,7 @@
             @if (isPicked(item)) {
               <hlm-checkbox [checked]="true" [disabled]="true" hlmTooltip="Already added" aria-label="Already added" />
             } @else {
-              <hlm-checkbox [checked]="selection.isSelected(item)" (checkedChange)="selection.toggle(item)" />
+              <hlm-checkbox [checked]="selection.isSelected(item)" [disabled]="!canSelect(item)" (checkedChange)="selection.toggle(item)" />
             }
           }
         </ll-asset-card>
@@ -197,6 +198,9 @@
   <ll-paginator [sticky]="true" [length]="page.total()" [(pageIndex)]="assetList.list.page" [(pageSize)]="assetList.list.size" />
 </div>
 <hlm-dialog-footer>
+  @if (room !== undefined) {
+    <p class="text-muted-foreground mr-auto self-center text-sm" aria-live="polite">{{ roomText() }}</p>
+  }
   <button hlmBtn variant="ghost" [disabled]="selection.isEmpty()" (click)="selection.clear()">
     Deselect All ({{ selection.selected.length }})
   </button>
