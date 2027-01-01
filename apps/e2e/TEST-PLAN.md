@@ -459,6 +459,7 @@ text file N is N bytes), `Nested/Deep`, `Empty`, a `Gallery` document (`support/
 | Management: missing, public or foreign token refused | API | ✅ `api/management` |
 | Management: schema export; push creates and updates (created / updated / unchanged), keeps the schemas it leaves out | API + App API | ✅ `api/management-schemas` |
 | Management: `left-out` says what uses the schemas a push does not have; a push with `deleteUnused` deletes the unused ones and keeps one a document is made from | API + App API | ✅ `api/management-schemas` |
+| Management: `losses` and `deprecated`, a push refused until its losses are accepted, 426 for a CLI before 5.4.0 | Server tests | ➖ `apps/server/test/manage-api.test.ts`, `schema-losses.test.ts`, `schema-deprecations.test.ts` |
 | Management: an invalid push (the pre-5.0.0 `type` / `dryRun` body included) is refused and stores nothing; OpenAPI document of the space's schemas | API | ✅ `api/management-schemas` |
 
 ### 12. Cross-cutting

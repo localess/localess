@@ -10,4 +10,4 @@ Repository tooling, not part of any workspace package.
 | `scripts/prune-images.mjs` | Deletes old test images from GHCR, never a release | CI (job `image-cleanup`); `--dry-run` lists them (needs a `GITHUB_TOKEN` with `read:packages`) |
 | `scripts/generate-locale-flags.mjs` | Regenerates `apps/web/src/app/shared/components/locale-icon/locale-flags.ts` from `circle-flags` | `node tools/scripts/generate-locale-flags.mjs` after upgrading the package |
 
-`pnpm test:scripts` runs the `*.test.mjs` suites here.
+`pnpm test:scripts` runs the `*.test.mjs` suites here, those of the upgrade test (`apps/e2e/upgrade`) and of `packages/visual-editor-sync`.

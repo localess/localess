@@ -4,13 +4,6 @@
 > [Assets](../features/spaces/assets.md) · [Contents (large) template](contents-large-template.md) ("Seen while
 > designing") · [Shared components: filter toolbar](../components/README.md)
 
-Contents and Assets have no search. Their pages and the pickers (references, assets) load one folder at a time and page
-and sort it in the browser; finding a document or a file means knowing its folder. The other list pages (Schemas,
-Webhooks, Tokens, Locales, Admin) filter what they already loaded, in the browser, with `ll-filter-toolbar`;
-Translations has its own filter. None of that scales to thousands of documents or files in many folders.
-
-Superseded: these lists are paged, sorted and searched on the server now ([Pagination](../server/pagination.md)); see the next section for what Contents and Assets have.
-
 ## What exists on the server
 
 `?name=` (a name prefix) is gone. The App API lists (`GET /api/app/spaces/:spaceId/contents`, `…/assets`) are paged on

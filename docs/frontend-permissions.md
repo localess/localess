@@ -9,7 +9,7 @@ Localess has **two separate access systems** that should not be confused:
 | System | Used by | Stored in | Enforced by |
 |--------|---------|-----------|-------------|
 | **User roles** | CMS users (editors, admins) | `users.role`, `space_members` | Server guard on `/api/app/**` (`@RequireRole`) + route guards + UI |
-| **API token types** | Programmatic API consumers | `tokens` table | `TokenAuthService` on `/api/cdn/v1/**` |
+| **API token types** | Programmatic API consumers | `tokens` table | The token guards (`TokenAuthService`) on `/api/cdn/v1/**` and `/api/management/v1/**` |
 
 This document covers **user roles**. See [Auth Tokens](auth-tokens.md) for API tokens.
 
@@ -33,7 +33,7 @@ Each role does everything the next one in the table does, and more:
 | Role | Who it is for | Can do |
 |---|---|---|
 | `admin` | runs the installation | Invites and manages users, creates and deletes spaces (Admin → Spaces, the Firebase import), connects integrations, and does everything a space admin does. Never a role in one space |
-| `space_admin` | runs a space | Everything a developer does, plus Space Settings (general, locales, environments, API tokens), members, webhooks, regenerating asset metadata, and deleting all translations |
+| `space_admin` | runs a space | Everything a developer does, plus Space Settings (general, locales, environments, API tokens), members, webhooks, and deleting all translations |
 | `developer` | builds the site that reads Localess | Everything an editor does, plus schemas (the section: view, edit), and import and export of translations |
 | `editor` | writes and publishes content | Contents, assets and translations (create, edit, delete, publish), translation keys (add, rename, labels), Translate Locale, machine translation, Unsplash, and the preview links (Links, Draft and Published JSON) |
 | `viewer` | reviews, follows along | Reads the Dashboard, contents, assets and translations; changes nothing |

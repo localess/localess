@@ -1,6 +1,7 @@
 # Management API: what is planned (TODO)
 
-> Status: to do (2026-12-13), from a review of the Management API; not needed for 5.0.0. Related:
+> Status: one item to do, publishing translations; what a push loses and deleting schemas are done (5.4.0). From a review of
+> the Management API (2026-12-13). Related:
 > [V1 API: Management API](../v1-api.md#management-api) · [API tokens](../auth-tokens.md) ·
 > [Translations](../features/spaces/translations.md) · CLI: `@localess/cli` in the `localess-js` repository
 

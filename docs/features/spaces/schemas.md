@@ -173,7 +173,7 @@ discriminators map it to the component.
 
 | Service | Purpose |
 |---------|---------|
-| `SchemaService` | `findAll` (every schema, for `SpaceStore`), `findOne` (live), `findUsage`, `findLosses` (what new fields take off the website), `create`, `update` (a component's or an enum's settings: `SchemaUpdate`), `rename`, `deprecate` (marks a stored schema, the rest unchanged), `remove` |
+| `SchemaService` | `findAll` (every schema, for `SpaceStore`), `findOne` (live), `findUsage`, `findDeprecations` (what still uses the deprecated ones), `findLosses` (what new fields take off the website), `create`, `update` (a component's or an enum's settings: `SchemaUpdate`), `rename`, `deprecate` (marks a stored schema, the rest unchanged), `remove` |
 | `NotificationService` | Toast feedback |
 
 ## Schemas as Code
@@ -182,6 +182,6 @@ To copy schemas to another space or install, or keep them in a repository, use t
 ([Import / Export](../../roadmap/import-export.md)). Schemas can be managed code-first with `@localess/schema` + `@localess/cli`:
 
 - `localess schema pull` — generates TypeScript definition files from the space (`GET /api/management/v1/spaces/:spaceId/schemas`, management token in `Authorization: Bearer`).
-- `localess schema push` — writes code-defined schemas back (`POST /api/management/v1/spaces/:spaceId/schemas`, management token in `Authorization: Bearer`): creates and updates; schemas left out of the code are kept, and `--delete-schemas-not-in-code` deletes the ones nothing uses. One in use is never deleted, here or there ([the rule](../../roadmap/schema-usage-in-blocks.md#part-6-never-deleted-while-in-use-done)). When documents hold content the push takes off the website, it lists them and asks (`--accept-data-loss` pushes without asking, a pipeline without it stops). `--dry-run` is checked and printed by the CLI and writes nothing. A push that changed something refreshes open schema views (one `schemas` change event).
+- `localess schema push` — writes code-defined schemas back (`POST /api/management/v1/spaces/:spaceId/schemas`, management token in `Authorization: Bearer`): creates and updates; schemas left out of the code are kept, and `--delete-schemas-not-in-code` deletes the ones nothing uses: deprecated ones at once, any other after a yes (kept in a pipeline). One in use is never deleted, here or there ([the rule](../../roadmap/schema-usage-in-blocks.md#part-6-never-deleted-while-in-use-done)). When documents hold content the push takes off the website, it lists them and asks (`--accept-data-loss` pushes without asking, a pipeline without it stops). `--dry-run` is checked and printed by the CLI and writes nothing. A push that changed something refreshes open schema views (one `schemas` change event).
 
 See [V1 API](../../v1-api.md) for the endpoint contract.

@@ -297,7 +297,7 @@ Every delivery adds a row; `WebhookLogCleanupService` deletes rows older than `L
 ```
 
 **Form validation** (`WebhookDialogComponent`):
-- `name`: required, 3–50 chars, no leading/trailing spaces
+- `name`: required, 2–50 chars, no spaces around it (`CommonValidator.SHORT_NAME`, the server's `zShortName`)
 - `url`: required, max 2048 chars, `https://` (or `http://localhost` / `http://127.0.0.1` for local development) — error key `webhookUrl`. That client check is feedback only: on create and update the server applies the delivery rule (`checkWebhookUrl` with `LOCALESS_WEBHOOK_ALLOW_INTERNAL`, in `WebhookService`) and answers 400 "Webhook URL is not allowed: <reason>", which the toast shows. So local http is saved only where it can be delivered. Delivery checks the resolved address again, see [Destination restrictions](#destination-restrictions-ssrf-protection).
 - When the URL has masked query values (editing), a hint says a `••••` keeps the stored value and a typed one replaces it
 - `events`: required, at least one selected

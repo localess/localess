@@ -53,6 +53,7 @@ There is no version per locale: the locale is in the URL already, and a publish 
 | Rename, move or delete of a published document, or of a folder | moves | moves |
 | Rename, move or delete of a document that is not published | moves | – |
 | A file's name, alt text, source or bytes changed, its metadata read anew with another result, the file deleted (alone or with its folder) | moves | moves |
+| A file replaced in its documents (**Replace…**) | moves | moves, when a published version used it |
 | A file uploaded, an asset folder created or renamed | – | – |
 | Default locale changed, a locale removed | moves | moves |
 | A locale added | moves | – |

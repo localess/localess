@@ -316,7 +316,7 @@ ignored). When documents lose anything else by the push, it is refused and nothi
   "message": "The push takes content off the website: deprecate what goes instead, or accept it with @localess/cli 5.4.0 or later",
   "details": {
     "errors": ["Schema 'page': field 'teaser' goes, with content in 1 document: Home (home)"],
-    "losses": [{ "id": "page", "losses": [{ "reason": "field-removed", "field": "teaser", "documents": { "count": 1, "first": [] } }] }]
+    "losses": [{ "id": "page", "losses": [{ "reason": "field-removed", "field": "teaser", "documents": { "count": 1, "first": [{ "name": "Home", "fullSlug": "home" }] } }] }]
   }
 }
 ```
@@ -444,7 +444,7 @@ Tokens are not imported from Firebase; a new space has none. See [Auth Tokens](a
 | `apps/server/src/modules/translations/controllers/translation.cdn.controller.ts` | CDN translations                                                                 |
 | `apps/server/src/modules/translations/controllers/translation.management.controller.ts` | Management — keys, stored values, translation actions                     |
 | `apps/server/src/modules/assets/controllers/asset.cdn.controller.ts` | CDN — asset delivery (transformed, original, download): ETag/304, Range, headers          |
-| `apps/server/src/modules/schemas/controllers/schema.management.controller.ts` | Management — OpenAPI, schema export, schema push                                 |
+| `apps/server/src/modules/schemas/controllers/schema.management.controller.ts` | Management — OpenAPI, schema export, what is deprecated, schema push with its losses and the schemas it leaves out |
 | `apps/server/src/modules/spaces/controllers/space.management.controller.ts` | Management — space metadata                                                        |
 | `apps/server/src/auth/token-auth.decorators.ts`, `apps/server/src/auth/guards/` | `@CdnToken`, `@ManagementToken` and their guards                                 |
 | `apps/server/src/infra/http/v1/`                                         | Shared plumbing: `v1-request.ts` (`assertValidIdParams`, `validIdParams`, `cv` redirects, `isDraft`), `v1-error.ts`, responses, Cache-Control, ID checks |

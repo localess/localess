@@ -105,8 +105,8 @@ injected as `spaceLookupRepository`): `exists(spaceId, tx?)` and `findOne(spaceI
     `@localess/shared`); services and repositories take `X` too (`SpacePageable` in `findAll` / `findAllCount`).
   - The web sends it: the body literal is checked against the type, `this.http.patch(url, { name } satisfies
     SpaceUpdate)`; multipart fields with `multipartForm(fields: AssetUpload, file)` (`core/utils/multipart.ts`).
-  - Shared helpers: `common.zod.ts` (`zLabels`, `zPreviewUrl`), `page.zod.ts` (`zPageable`, `zMultiValue`),
-    `content.zod.ts` (`zContentData`).
+  - Shared helpers: `common.zod.ts` (`zShortName`, `zItemName`, `zLabel`, `zDescription`, `zPreviewUrl`), `page.zod.ts`
+    (`zPageable`, `zMultiValue`), `content.zod.ts` (`zContentData`).
   - A hand-written type stays only where the inferred one is weaker, and the schema is then checked against it:
     `zTranslateData satisfies z.ZodType<TranslateData>` (its `?: never` members refuse `content` with `items`).
 - **Why:** the server and the web cannot drift: a field added to the schema is a compile error in the web until it

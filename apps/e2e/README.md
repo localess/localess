@@ -129,8 +129,8 @@ tests/
 ├── me/                     # profile
 ├── space/                  # settings (general, locales, environments, tokens, webhooks and their deliveries, members, danger zone), dashboard, navigation
 ├── translations/           # add, edit, delete, labels, search and language, machine translation, import and export, list and tree views, a large space
-├── assets/                 # upload, create folder, rename, move, delete, search, grid layout and preview, a narrow window, 1,000 files
-├── schemas/                # create, fields (and the content editor), settings, references, enum values, edit ID and delete, list
+├── assets/                 # upload, create folder, rename, move, delete (refused in use), replace, search, grid layout and preview, a narrow window, 1,000 files
+├── schemas/                # create, fields (and the content editor), settings, references, enum values, edit ID and delete, what a save takes off the website, deprecated, code and editor in sync, list
 ├── contents/               # folders and documents, lifecycle, every field kind, blocks, validation, locales, delivery, Visual Editor, a narrow window, the prepared spaces
 ├── confirmations/          # Cancel changes nothing: destructive confirmations and form dialogs
 ├── limits/                 # on the second server (low limits): a too-large upload, the sign-in rate limit

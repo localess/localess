@@ -33,7 +33,7 @@ pnpm prettier:fix      # Only the formatting
 
 # Testing
 pnpm test              # Vitest + happy-dom (via Angular's @angular/build:unit-test builder); specs use Jasmine-style describe/it
-pnpm test:scripts      # node:test suites for tools/scripts and packages/visual-editor-sync
+pnpm test:scripts      # node:test suites for tools/scripts, apps/e2e/upgrade and packages/visual-editor-sync
 pnpm server:test       # Server vitest suite (real embedded Postgres, one database per file)
 pnpm shared:test       # packages/shared: type-check + vitest (models, zod validators, roles, locales)
 pnpm e2e               # Playwright end-to-end tests (apps/e2e): builds SPA + server, runs them on a fresh embedded Postgres
@@ -215,7 +215,7 @@ Detailed documentation lives in `docs/`. Read the relevant file when working on 
 | UUIDv7 ids (`newUuid()`), `legacy_id` (assets only; a space's Firestore id is its `firebase_imports.source_space_id`, for old asset URLs), schema `name` / translation `key` / token `token` as references; the original migration plan, superseded by the space import | [docs/roadmap/firebase-migration-uuidv7.md](docs/roadmap/firebase-migration-uuidv7.md) | Any new table or id, schema/translation/token keys |
 | **Deployment & self-hosting** | | |
 | Deployment overview, requirements, ways to run, first admin, CLI | [docs/deployment/overview.md](docs/deployment/overview.md) | Any deployment/self-hosting question |
-| Docker image & Compose, the published image (`ghcr.io/localess/localess`: version tags, the test images `dev` + `5.0.0-dev.<date>` from dev, `edge` from main, no other branch; amd64 + arm64), making a release (`v*` tag on main) or a pre-release (`v*-rc.N`, any branch, `pnpm version:set`) | [docs/deployment/docker.md](docs/deployment/docker.md) | `Dockerfile`, `docker-compose.yml`, the `image*` / `release` jobs of `.github/workflows/build.yml` |
+| Docker image & Compose, the published image (`ghcr.io/localess/localess`: version tags, the test images `dev` + `<version>-dev.<date>` from dev, `edge` from main, no other branch; amd64 + arm64), making a release (`v*` tag on main) or a pre-release (`v*-rc.N`, any branch, `pnpm version:set`) | [docs/deployment/docker.md](docs/deployment/docker.md) | `Dockerfile`, `docker-compose.yml`, the `image*` / `release` jobs of `.github/workflows/build.yml` |
 | Cloud guides, each always running and on request: Cloud Run + Cloud SQL + Cloud Storage, ECS Express Mode + RDS + S3 (no "on request", only a schedule), Cloudflare Containers + R2 (the Worker's code is in the guide); the limits of every platform (upload size, temp folder, request time), `LOCALESS_HTTP2` with `--use-http2` for files over 32 MiB on Cloud Run (HTTP/2 only, off everywhere else), why Lambda Web Functions and Hyperdrive do not fit, `DATABASE_URL` for sockets and TLS | [docs/deployment/cloud.md](docs/deployment/cloud.md), [google-cloud.md](docs/deployment/google-cloud.md), [aws.md](docs/deployment/aws.md), [cloudflare.md](docs/deployment/cloudflare.md) | Cloud deployment questions, anything that changes shutdown, background work, HTTP limits or the database connection |
 | Every environment variable | [docs/deployment/configuration.md](docs/deployment/configuration.md) | `apps/server/src/infra/config/`, sign-in, storage |
 | Reverse proxy, CDN, backups, multiple instances | [docs/deployment/production.md](docs/deployment/production.md) | Production hardening, scaling |

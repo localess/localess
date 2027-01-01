@@ -4,7 +4,7 @@
 
 ## Overview
 
-Publishing takes a snapshot of content into `content_snapshots`, and of translations into `translation_snapshots` (`version = 'published'`). The public API serves published requests from those rows. Drafts (`?version=draft`) are snapshots too (`version = 'draft'`), built on the first draft request after a change; so are the `/links` lists (`content_link_snapshots`). Publishing is the only way to make content visible to `public` tokens, in `/links` too.
+Publishing takes a snapshot of content into `content_snapshots`, and of translations into `translation_snapshots` (`version = 'published'`). The public API serves published requests from those rows. Drafts (`?version=draft`) are snapshots too (`version = 'draft'`), built on the first draft request after a change; so are the `/links` lists (`content_link_snapshots`). Publishing is the only way to make content visible to `public` tokens, in `/links` too; two changes reach what is already published without it ([below](#what-changes-published-data-without-a-publish)).
 
 Every write follows the same shape on the server: one transaction that changes the rows, drops the snapshots it makes stale and moves the [`cv`](cdn-caching.md) (content: the changed documents' drafts and the `/links` lists, under the space's contents lock, and the space's content versions; translations: the draft maps, under the translations lock) and queues change events (`pg_notify`, delivered to the UI over SSE). Webhooks are dispatched only **after** the transaction commits, so a receiver that fetches the API sees the new state.
 

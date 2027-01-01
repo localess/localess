@@ -10,7 +10,7 @@ API tokens give programs access to one space. There are three types, and the typ
 |---|---|---|---|---|---|
 | `public` | `pub_` | CDN API (`/api/cdn/v1`) | `?token=` | Published content, links and translations | Safe in browser code: websites, apps, static builds |
 | `preview` | `prv_` | CDN API (`/api/cdn/v1`) | `?token=` | Published and drafts (`?version=draft`) | Preview sites, the Visual Editor, staging; not a production site |
-| `management` | `mgt_` | Management API (`/api/management/v1`) | `Authorization: Bearer` | The space, schemas (pull, push, OpenAPI), translation keys, values and actions | Secret: servers and CI only |
+| `management` | `mgt_` | Management API (`/api/management/v1`) | `Authorization: Bearer` | The space, schemas (pull, push with what it loses and leaves out, what is deprecated, OpenAPI), translation keys, values and actions | Secret: servers and CI only |
 
 On the CDN a `preview` token can do everything a `public` one can. The CDN refuses management tokens (before any lookup: a
 management value doesn't belong in a URL), and the Management API accepts only management tokens. There is no cookie-based
@@ -118,13 +118,15 @@ that carry them (and their requests need no `X-Requested-With`: they send no coo
    when there is none. Any other: cached lookup by hash → 401 when unknown or not a CDN type.
 4. The type the route needs: `draft` for `version=draft`, else `published` → 403 with `details.requiredTypes`.
 
-**`@ManagementToken()`** → `ManagementTokenGuard` (`auth/guards/management-token.guard.ts`):
+**`@ManagementToken({ minimumCliVersion? })`** → `ManagementTokenGuard` (`auth/guards/management-token.guard.ts`):
 
 1. Every response `Cache-Control: no-store`.
 2. Ids → 400.
 3. `Authorization: Bearer <value>` (scheme in any case, exactly one value), a `mgt_` value, found by hash in this space,
    uncached → otherwise the same 401 with `WWW-Authenticate: Bearer`.
-4. Only then: a space whose import from Firebase runs or failed → 503 (`Retry-After: 60`). The status stays hidden from a
+4. A controller that names a `minimumCliVersion` (the schema routes: 5.4.0): an older `@localess/cli` → 426
+   ([V1 API](v1-api.md#versions-x-localess-version-and-426)). Other clients are served.
+5. Only then: a space whose import from Firebase runs or failed → 503 (`Retry-After: 60`). The status stays hidden from a
    caller without the token.
 
 Guards throw `V1Error`; `V1ExceptionFilter` writes the v1 body `{ details?, message, status }`. The accepted token is on

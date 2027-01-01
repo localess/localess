@@ -187,7 +187,8 @@ The CDN endpoint (`/api/cdn/v1/spaces/:spaceId/assets/:assetId`) supports:
 - `?thumbnail` (or `=true`) — extract first frame of animated GIF/WebP or video thumbnail
 - `/api/cdn/v1/spaces/:spaceId/assets/:assetId/download` — the stored bytes as `Content-Disposition: attachment` (the old `?download` flag was removed and now returns `400`); `/original` serves them inline when the type is safe to render; HTML, XML and unknown types are always served as attachments (see [assets.md](features/spaces/assets.md))
 
-> Assets are referenced from Content documents via `asset` / `assets` schema fields.
+> Assets are referenced from Content documents via `asset` / `assets` schema fields, images in rich text and addresses in Markdown. A file a document
+> uses can't be deleted; **Replace…** puts another one in its place ([Assets](features/spaces/assets.md#deleting-a-file-in-use)).
 
 ---
 
@@ -236,4 +237,4 @@ spaces/{spaceId}/assets/{assetId}/renditions/…
 ```
 
 > Every space-owned table references `spaces` with `on delete cascade`, so deleting a Space removes all its rows in one statement; the server then deletes the `spaces/{spaceId}/` storage prefix.
-> Deleting a content folder deletes its whole subtree (the `parent_id` foreign key cascades), and their `content_snapshots` rows with it. Renaming or moving a folder rewrites its descendants' slugs in one statement.
+> Deleting a content folder deletes its whole subtree (the `parent_id` foreign key cascades), and their `content_snapshots` rows with it. Renaming or moving a folder changes one row, since the paths under it are computed; only the paths stored in published snapshots are rewritten.

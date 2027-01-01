@@ -22,7 +22,10 @@ apps/web/src/app/features/spaces/assets/
   add-folder-dialog/
   edit-file-dialog/                  ← edit file metadata (name, alt text)
   edit-folder-dialog/
+  in-use-dialog/                     ← why a file or folder can't be deleted, with Replace…
   move-dialog/
+  replace-dialog/                    ← last step of Replace: both files, the documents, delete afterwards
+  unsplash-alt.ts                    ← an Unsplash description as alt text, left out when too long
 ```
 
 ## AssetsComponent
@@ -114,7 +117,7 @@ has no content or is not in the space; `404` when the file is gone.
 | Status | `updated_at` and `published_at` stay: a document is as published, or as changed, as it was |
 | Alt text | On an image in rich text or Markdown, one that is the old file's becomes the new file's (empty when it has none); one written for the document stays |
 | A list that holds both files | Keeps the new one once, where the first of them was. It can then hold fewer files than its Min Values: the editor asks for another one at the next save |
-| Caches | The `cv` of draft and published moves, once for the space |
+| Caches | The draft `cv` moves, and the published one when a published version changed; once for the space |
 | Webhooks | After the commit, per document: `content.changed` for a changed draft, `content.published` for a changed published version |
 
 It is all done or not at all, the delete included: one transaction (`AssetRepository.replace`, `AssetUsageRepository.replace`)

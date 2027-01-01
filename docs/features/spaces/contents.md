@@ -210,7 +210,7 @@ blocks found on this page". An `unload` clears the reported blocks.
 dropped. `EditDocumentComponent` triggers it via `this.previewComponent()?.sendEvent(...)`.
 
 **Preview security.** The iframe `src` is trusted with `bypassSecurityTrustResourceUrl`, and the environment URL comes from the space,
-which a developer writes through `POST` / `PUT /api/app/spaces/:s/environments`. The server only checks that it is an absolute `http(s)` URL (`zPreviewUrl`), not
+which a space admin writes through `POST` / `PUT /api/app/spaces/:s/environments`. The server only checks that it is an absolute `http(s)` URL (`zPreviewUrl`), not
 the different-origin rule. So `ContentPreviewComponent` checks it at render time with `isSafePreviewUrl()`
 (`shared/validators/space.validator.ts`). The URL must be an absolute `http:`/`https:` URL on a different origin from the app. A value that fails
 the check is never loaded; `invalidEnvironmentUrl()` shows an "Invalid preview URL" message instead. Together these rules keep a
