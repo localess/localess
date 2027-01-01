@@ -8,8 +8,14 @@ describe('WebhookValidator', () => {
       expect(new FormControl('', WebhookValidator.NAME).hasError('required')).toBe(true);
     });
 
-    it('is invalid when shorter than 3 characters', () => {
-      expect(new FormControl('ab', WebhookValidator.NAME).hasError('minlength')).toBe(true);
+    it('is invalid when shorter than 2 characters', () => {
+      expect(new FormControl('a', WebhookValidator.NAME).hasError('minlength')).toBe(true);
+      expect(new FormControl('QA', WebhookValidator.NAME).valid).toBe(true);
+    });
+
+    it('is invalid when longer than 50 characters', () => {
+      expect(new FormControl('n'.repeat(50), WebhookValidator.NAME).valid).toBe(true);
+      expect(new FormControl('n'.repeat(51), WebhookValidator.NAME).hasError('maxlength')).toBe(true);
     });
 
     it('is valid for a well-formed name', () => {

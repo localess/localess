@@ -8,8 +8,10 @@ describe('ContentValidator', () => {
       expect(new FormControl('', ContentValidator.NAME).hasError('required')).toBe(true);
     });
 
-    it('is invalid when shorter than 2 characters', () => {
-      expect(new FormControl('a', ContentValidator.NAME).hasError('minlength')).toBe(true);
+    it('takes one character, up to 250', () => {
+      expect(new FormControl('a', ContentValidator.NAME).valid).toBe(true);
+      expect(new FormControl('a'.repeat(250), ContentValidator.NAME).valid).toBe(true);
+      expect(new FormControl('a'.repeat(251), ContentValidator.NAME).hasError('maxlength')).toBe(true);
     });
 
     it('is invalid with leading/trailing spaces', () => {
@@ -34,8 +36,17 @@ describe('ContentValidator', () => {
       expect(new FormControl('My_Slug!', ContentValidator.SLUG).hasError('pattern')).toBe(true);
     });
 
-    it('is valid for a well-formed slug', () => {
-      expect(new FormControl('my-slug_123', ContentValidator.SLUG).valid).toBe(true);
+    it.each(['my-slug_123', '2024', '3d-models', 'myPost', 'MyPost', 'a', '1'])('takes %s', slug => {
+      expect(new FormControl(slug, ContentValidator.SLUG).valid).toBe(true);
+    });
+
+    it.each(['-post', '_post', 'post-', 'post_', '-', 'a/b', 'a.b', 'größe'])('refuses %s', slug => {
+      expect(new FormControl(slug, ContentValidator.SLUG).hasError('pattern')).toBe(true);
+    });
+
+    it('takes at most what the server takes: 200 characters', () => {
+      expect(new FormControl('s'.repeat(200), ContentValidator.SLUG).valid).toBe(true);
+      expect(new FormControl('s'.repeat(201), ContentValidator.SLUG).hasError('maxlength')).toBe(true);
     });
   });
 

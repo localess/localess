@@ -51,6 +51,44 @@ still running 5.0.0, and going back to an older version. Tell your users to relo
 
 ### Upgrade notes
 
+**5.4.0** says what a schema change takes off the website before it is saved, and lets a schema, a field, an enum or one of its
+values be marked **Deprecated** while content is moved. Migration `0004` applies on boot; it adds two empty columns, rewrites the
+placeholders of the Visual Editor's environment URLs and removes spaces around display names of schemas and fields.
+
+- **Breaking: update `@localess/cli` to 5.4.0 together with Localess**, in every project and pipeline that runs `schema pull`, `schema diff`,
+  `schema push` or `type generate`. An older CLI is refused there with the command to update it, since its push would take the new
+  **Deprecated** marks off without a word. CLI 5.4.0 in turn needs Localess 5.4.0 for these commands. `login` and the `translation`
+  commands work with any 5.x on either side, and so do the SDKs on websites.
+- **Breaking: a push that takes content off the website stops in a pipeline.** In a terminal it asks. `schema push --accept-data-loss`
+  accepts such a change.
+- **A schema whose blocks are in documents** can no longer be renamed or deleted; the dialog lists the documents, and offers to mark it as
+  deprecated instead.
+- **`schema push --delete-schemas-not-in-code`** of the new CLI deletes schemas that the code no longer has and nothing uses. Without it
+  a push deletes none, as before.
+- **The translations of a field that is no longer Translatable are deleted** by the next save of each document. They used to stay in the
+  document, unseen. For documents not saved since, turning Translatable on again asks first when old translations would come back.
+- **A field that is deleted and added again** under the same name shows its old values and translations again, without a question.
+- **Security:** a very long field name in a schema request of a Developer or a management token could keep the server busy for
+  minutes, for every space. Such a name is refused at once now.
+- **A field's name and display name** can have 50 characters now, 30 before.
+- **Names have one length everywhere**, in the forms and on the server: spaces, environments, access tokens and webhooks 2 to 50 characters
+  (30 before, 50 for webhooks; two-letter names such as `QA` are new), a user's display name up to 100, documents, assets and their folders 1 to 250 (the API took 500), a content slug 1 to 200. A longer
+  one that is stored keeps working, and has to be shortened when it is next edited. A slug can start with a digit or a capital in the
+  dialogs too: `2024`. An uploaded file with a longer name is not refused: the asset's name is cut.
+- **Labels, descriptions and alt texts** have the limits of the forms on the server too: a translation's label 2 to 50 characters
+  without spaces (200 before), its description 250 (2,000 before), an image's alt text 500 (2,000 before). Stored ones keep working;
+  the dialog says what to change when it is next edited. An environment's URL can now have 2,048 characters in the form (250 before).
+- **A Visual Editor environment URL has two placeholders:** `{locale}` and `{slug}`, which is now the full slug (`blog/hello`) and was its last
+  part (`hello`). The upgrade rewrites the URLs that open the same page: `{fullSlug}` and `{parentSlug}/{slug}` become `{slug}`, and
+  `https://site.com/{locale/}{fullSlug}` becomes `https://site.com/`. Check the others in Space Settings → Visual Editor: one with `{slug}`
+  alone, such as `https://site.com/blog/{slug}`, now opens `/blog/blog/hello` (take `blog/` out), and one with another placeholder opens nothing until
+  it is edited; the list says so. Without `{locale/}`, `https://site.com/{slug}?token=…` opens the site's default locale for every locale, and a
+  connected page shows the text of the locale being edited.
+- **Spaces around a schema's or field's display name** are refused in a push too, as the editor always did. The upgrade removes the stored
+  ones; remove them from your code as well.
+- **Rolling back to 5.3.0** drops nothing by itself, but an environment URL with `{slug}` opens the last part of the full slug again, and the older editor saves schemas, fields and values without their
+  `deprecated`, and can't save a schema that has a field with a longer name or display name than 30 characters.
+
 **5.3.0** imports and exports translations in the dialog itself, removes the zip exports and imports and the Regenerate
 Metadata button, and runs Translate Locale from the browser. With nothing left to run as a task, the **Tasks page is
 gone**. Published pages now show changes to the pages, links and images they use at once. Migration `0003`

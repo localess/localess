@@ -1,7 +1,7 @@
 import { expect, type Locator, type Page } from '@playwright/test';
 
 import { escapeRegExp } from '../support/text';
-import { choose, dialog, expectRowMenu, rowMenu } from './dialogs';
+import { choose, dialog, rowMenu } from './dialogs';
 import { dragAbove } from './drag';
 import { confirmDialog, expectToast } from './notifications';
 
@@ -34,6 +34,9 @@ export interface FieldInput {
   required?: boolean;
   translatable?: boolean;
   description?: string;
+  deprecated?: boolean;
+  /** Shown only while the field is deprecated. */
+  deprecationMessage?: string;
   /** For Option / Options: the enum schema's name. */
   source?: string;
   /** For Schema / Schemas: allowed node schemas, by the display name the picker shows. */
@@ -115,15 +118,19 @@ export class SchemasPage {
     await expectToast(this.page, `Schema '${name}' has been deleted.`);
   }
 
-  /** Checks the row menu's items (Edit ID, Delete) enabled or disabled. */
-  async expectMenu(name: string, enabled: boolean): Promise<void> {
-    await expectRowMenu(this.page, this.row(name), async menu => {
-      for (const item of ['Edit ID', 'Delete']) {
-        const locator = menu.getByRole('menuitem', { name: item });
-        await (enabled ? expect(locator).toBeEnabled({ timeout: 1_000 }) : expect(locator).toBeDisabled({ timeout: 1_000 }));
-      }
-    });
-    await this.page.keyboard.press('Escape');
+  /** Delete of a schema in use, shown as `displayName`: the dialog that refuses it and says why. */
+  async deleteRefused(name: string, displayName = name): Promise<Locator> {
+    await rowMenu(this.page, this.row(name), 'Delete');
+    const info = await dialog(this.page, `${displayName} can't be deleted`);
+    await expect(info.getByRole('button', { name: 'OK' })).toHaveCount(0);
+    return info;
+  }
+
+  /** Mark as Deprecated, in the dialog that refuses to delete or rename a schema in use. */
+  async deprecateInstead(name: string, refusal: Locator): Promise<void> {
+    await refusal.getByRole('button', { name: 'Mark as Deprecated' }).click();
+    await expect(refusal).toBeHidden();
+    await expectToast(this.page, `Schema '${name}' has been marked as deprecated.`);
   }
 
   async search(text: string): Promise<void> {
@@ -157,6 +164,12 @@ export class SchemasPage {
   async save(): Promise<void> {
     await this.saveButton.click();
     await expectToast(this.page, 'Schema has been updated.');
+  }
+
+  /** Save, when documents hold content the change leaves out (or that stays, but no longer fits): the open question. */
+  async saveAsking(title = 'Content will disappear from your website'): Promise<Locator> {
+    await this.saveButton.click();
+    return dialog(this.page, title);
   }
 
   async tab(name: 'Fields' | 'Values' | 'Settings'): Promise<void> {
@@ -218,6 +231,8 @@ export class SchemasPage {
     if (input.description !== undefined) await sheet.getByLabel('Description').fill(input.description);
     if (input.required !== undefined) await this.setSwitch(sheet, 'Required', input.required);
     if (input.translatable !== undefined) await this.setSwitch(sheet, 'Translatable', input.translatable);
+    if (input.deprecated !== undefined) await this.setSwitch(sheet, 'Deprecated', input.deprecated);
+    if (input.deprecationMessage !== undefined) await sheet.getByLabel('Message for editors').fill(input.deprecationMessage);
     // Source options read `name`, or `name (Display Name)`.
     if (input.source)
       await choose(this.page, sheet.getByLabel('Source', { exact: true }), new RegExp(`^${escapeRegExp(input.source)}(\\s|$)`));
@@ -233,8 +248,17 @@ export class SchemasPage {
     await this.closeSheet();
   }
 
-  private async setSwitch(sheet: Locator, label: 'Required' | 'Translatable', on: boolean): Promise<void> {
-    const control = sheet.getByRole('switch', { name: label, exact: true });
+  /** Takes an allowed node schema (by its display name) off a Schema / Schemas field, in its Edit Field panel. */
+  async disallowSchema(field: string, schema: string): Promise<void> {
+    await this.item(field).click();
+    await expect(this.sheetTitle).toHaveText('Edit Field');
+    await this.sheet.getByRole('button', { name: `Remove ${schema}`, exact: true }).click();
+    await expect(this.sheet.getByText(schema, { exact: true })).toHaveCount(0);
+    await this.closeSheet();
+  }
+
+  private async setSwitch(scope: Locator, label: 'Required' | 'Translatable' | 'Deprecated', on: boolean): Promise<void> {
+    const control = scope.getByRole('switch', { name: label, exact: true });
     if ((await control.getAttribute('aria-checked')) !== String(on)) await control.click();
     await expect(control).toHaveAttribute('aria-checked', String(on));
   }
@@ -258,6 +282,14 @@ export class SchemasPage {
     return this.page.getByRole('tabpanel');
   }
 
+  /** Deprecates the schema on its Settings tab, with a message, and goes back to its fields or values. */
+  async deprecate(message: string, back: 'Fields' | 'Values'): Promise<void> {
+    await this.tab('Settings');
+    await this.setSwitch(this.settings, 'Deprecated', true);
+    await this.settings.getByLabel(back === 'Values' ? 'Message for developers' : 'Message for editors').fill(message);
+    await this.tab(back);
+  }
+
   async addSettingsLabel(label: string): Promise<void> {
     const input = this.page.getByPlaceholder('Enter new label name');
     await input.fill(label);
@@ -274,12 +306,22 @@ export class SchemasPage {
     await expect(this.sheetTitle).toHaveText('Edit Value');
   }
 
+  async deleteValue(value: string): Promise<void> {
+    await this.item(value).getByRole('button', { name: 'Delete' }).click();
+    await expect(this.item(value)).toHaveCount(0);
+  }
+
   /** Opens a value's Edit Value panel (it must be closed), sets what is given, then closes it. */
-  async editValue(name: string, input: { displayName?: string; value?: string }): Promise<void> {
+  async editValue(
+    name: string,
+    input: { displayName?: string; value?: string; deprecated?: boolean; deprecationMessage?: string },
+  ): Promise<void> {
     await this.item(name).click();
     await expect(this.sheetTitle).toHaveText('Edit Value');
     if (input.displayName !== undefined) await this.sheet.getByLabel('Display Name').fill(input.displayName);
     if (input.value !== undefined) await this.sheet.getByLabel('Value', { exact: true }).fill(input.value);
+    if (input.deprecated !== undefined) await this.setSwitch(this.sheet, 'Deprecated', input.deprecated);
+    if (input.deprecationMessage !== undefined) await this.sheet.getByLabel('Message for editors').fill(input.deprecationMessage);
     await this.closeSheet();
   }
 }

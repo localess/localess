@@ -8,7 +8,7 @@ type Listed = { items: { id: string; name: string; url: string; position: number
 /** The space's environments in the order they are added: its position order (two named alike: ties). */
 const ADDED = [
   { name: 'Production', url: 'https://www.example.com' },
-  { name: 'staging', url: 'https://staging.example.com/{locale/}{fullSlug}' },
+  { name: 'staging', url: 'https://staging.example.com/{locale}/{slug}' },
   { name: 'Preview', url: 'https://preview.example.com' },
   { name: 'Preview', url: 'https://twin.example.com' },
   { name: 'Local', url: 'http://localhost:3000/50%_off' },
@@ -72,7 +72,7 @@ describe('app API: space environments, one page at a time', () => {
   it('searches the name and the URL, case-insensitive and anywhere in them', async () => {
     expect(idsOf(await list('?search=PREVIEW'))).toEqual([ids[2], ids[3]]);
     expect(idsOf(await list('?search=twin'))).toEqual([ids[3]]);
-    expect(idsOf(await list('?search={locale/}'))).toEqual([ids[1]]);
+    expect(idsOf(await list('?search={locale}'))).toEqual([ids[1]]);
     expect(await list('?search=example&size=1')).toMatchObject({ total: 4 });
     // LIKE wildcards are text: only the URL that holds a `%` matches it.
     expect(idsOf(await list('?search=50%25_'))).toEqual([ids[4]]);

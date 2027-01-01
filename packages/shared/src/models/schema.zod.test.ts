@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
+import { SchemaFieldKind, SchemaType } from './schema.model.js';
 import { zSchemaCreate, zSchemaExportArraySchema, zSchemaName, zSchemaPush, zSchemaRename, zSchemaUpdate } from './schema.zod.js';
 
 const valid = [
@@ -43,6 +44,26 @@ describe('zSchemaExportArraySchema', () => {
     const pascal = [{ id: 'A1', type: 'node', fields: [{ name: 'Title', kind: 'text' }] }];
     expect(zSchemaExportArraySchema.safeParse(pascal).success).toBe(false);
   });
+  it('refuses a very long field name at once', () => {
+    const field = (name: string) => ({ name, kind: SchemaFieldKind.TEXT });
+    const accepts = (name: string) =>
+      zSchemaExportArraySchema.safeParse([{ id: 'page', type: SchemaType.ROOT, fields: [field(name)] }]).success;
+    const start = performance.now();
+    expect(accepts(`${'a'.repeat(200_000)}!`)).toBe(false);
+    expect(performance.now() - start).toBeLessThan(1000);
+    expect(['ab', 'a1', 'heroTitle', 'hero_title2', 'a'.repeat(50)].map(accepts)).toEqual([true, true, true, true, true]);
+    expect(accepts('a'.repeat(51))).toBe(false);
+    expect(['a', 'Ab', '1a', 'a_', 'a-b'].map(accepts)).toEqual([false, false, false, false, false]);
+  });
+
+  it('takes a display name of a field up to 50 characters', () => {
+    const accepts = (length: number) =>
+      zSchemaExportArraySchema.safeParse([
+        { id: 'page', type: SchemaType.ROOT, fields: [{ name: 'title', kind: SchemaFieldKind.TEXT, displayName: 'x'.repeat(length) }] },
+      ]).success;
+    expect([50, 51].map(accepts)).toEqual([true, false]);
+  });
+
   it('enforces length limits', () => {
     const longName = [{ id: 'A1', type: 'node', displayName: 'x'.repeat(51) }];
     expect(zSchemaExportArraySchema.safeParse(longName).success).toBe(false);
@@ -50,6 +71,36 @@ describe('zSchemaExportArraySchema', () => {
 });
 
 describe('zSchemaPush', () => {
+  it('keeps a deprecated field and its message, of every kind', () => {
+    const field = { name: 'old', kind: 'text', deprecated: true, deprecatedDescription: 'Use title' };
+    const push = (it: object) => zSchemaPush.safeParse({ schemas: [{ id: 'page', type: 'root', fields: [it] }] });
+
+    expect(push(field).data?.schemas[0]).toMatchObject({ fields: [field] });
+    expect(push({ ...field, kind: 'schemas', schemas: ['card'] }).data?.schemas[0]).toMatchObject({ fields: [{ deprecated: true }] });
+    expect(push({ ...field, deprecatedDescription: 'x'.repeat(251) }).success).toBe(false);
+    expect(push({ ...field, deprecated: 'yes' }).success).toBe(false);
+  });
+
+  it('keeps a deprecated schema of every type, and a deprecated enum value', () => {
+    const deprecation = { deprecated: true, deprecatedDescription: 'Use article' };
+    const values = [{ name: 'Red', value: 'red', ...deprecation }];
+    const schemas = [
+      { id: 'page', type: 'root', ...deprecation },
+      { id: 'card', type: 'node', ...deprecation },
+      { id: 'colors', type: 'enum', ...deprecation, values },
+    ];
+    expect(zSchemaPush.safeParse({ schemas }).data?.schemas).toEqual(schemas);
+    expect(zSchemaUpdate.safeParse({ ...deprecation, values }).data).toEqual({
+      ...deprecation,
+      values,
+    });
+
+    const long = { deprecatedDescription: 'x'.repeat(251) };
+    expect(zSchemaPush.safeParse({ schemas: [{ ...schemas[0], ...long }] }).success).toBe(false);
+    expect(zSchemaUpdate.safeParse(long).success).toBe(false);
+    expect(zSchemaUpdate.safeParse({ values: [{ name: 'Red', value: 'red', ...long }] }).success).toBe(false);
+  });
+
   it('accepts a list of schemas, an empty one included', () => {
     expect(zSchemaPush.safeParse({ schemas: [] }).success).toBe(true);
     expect(zSchemaPush.safeParse({ schemas: valid }).success).toBe(true);
@@ -156,6 +207,20 @@ describe('schema display name, description and labels: one rule for the App API 
       expect(pushed(bad).success).toBe(false);
     }
     expect(zSchemaCreate.safeParse({ name: 'card', type: 'node', displayName: 'x'.repeat(51) }).success).toBe(false);
+  });
+  it("refuses spaces around a display name, a schema's or a field's, saying where", () => {
+    for (const displayName of [' Page', 'Page ', '\tPage', 'Page\u00a0', ' ']) {
+      expect(zSchemaCreate.safeParse({ name: 'card', type: 'node', displayName }).success).toBe(false);
+      expect(zSchemaUpdate.safeParse({ displayName }).success).toBe(false);
+      expect(zSchemaUpdate.safeParse({ fields: [{ name: 'title', kind: 'text', displayName }] }).success).toBe(false);
+      expect(
+        pushed({ displayName, fields: [{ name: 'title', kind: 'text', displayName }] }).error?.issues.map(it => [it.path, it.message]),
+      ).toEqual([
+        [['schemas', 0, 'displayName'], 'Display names have no spaces around'],
+        [['schemas', 0, 'fields', 0, 'displayName'], 'Display names have no spaces around'],
+      ]);
+    }
+    expect(pushed({ displayName: 'Blog  Post', fields: [{ name: 'title', kind: 'text', displayName: '' }] }).success).toBe(true);
   });
   it('refuses a label too short, too long or with spaces', () => {
     for (const label of ['x', 'x'.repeat(51), 'two words']) {

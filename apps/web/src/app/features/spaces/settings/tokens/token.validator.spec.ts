@@ -8,8 +8,14 @@ describe('TokenValidator', () => {
       expect(new FormControl('', TokenValidator.NAME).hasError('required')).toBe(true);
     });
 
-    it('is invalid when shorter than 3 characters', () => {
-      expect(new FormControl('ab', TokenValidator.NAME).hasError('minlength')).toBe(true);
+    it('is invalid when shorter than 2 characters', () => {
+      expect(new FormControl('a', TokenValidator.NAME).hasError('minlength')).toBe(true);
+      expect(new FormControl('QA', TokenValidator.NAME).valid).toBe(true);
+    });
+
+    it('is invalid when longer than 50 characters', () => {
+      expect(new FormControl('n'.repeat(50), TokenValidator.NAME).valid).toBe(true);
+      expect(new FormControl('n'.repeat(51), TokenValidator.NAME).hasError('maxlength')).toBe(true);
     });
 
     it('is valid for a well-formed name', () => {

@@ -902,6 +902,263 @@ describe('EditDocumentSchemaComponent', () => {
     });
   });
 
+  describe('deprecated fields', () => {
+    const block = { id: 'block', name: 'block', displayName: 'Block', type: SchemaType.NODE, fields: [] } as unknown as Schema;
+    const page = schema([
+      { name: 'title', kind: SchemaFieldKind.TEXT },
+      { name: 'old', kind: SchemaFieldKind.TEXT, required: true, deprecated: true, deprecatedDescription: 'Use title' },
+      { name: 'flag', kind: SchemaFieldKind.BOOLEAN, deprecated: true },
+      { name: 'blocks', kind: SchemaFieldKind.SCHEMAS, schemas: ['block'], deprecated: true },
+    ] as never);
+
+    function render(data: ContentData, readOnly = false) {
+      const { fixture, component } = setup({ schemas: [page, block], data, readOnly });
+      fixture.componentRef.setInput('space', { id: 'space-1' });
+      fixture.detectChanges();
+      const host = fixture.nativeElement as HTMLElement;
+      const field = (name: string) => host.querySelector<HTMLElement>(`[data-schema-field="${name}"]`);
+      const shown = () => [...host.querySelectorAll('[data-schema-field]')].map(it => it.getAttribute('data-schema-field'));
+      const button = (text: string) => [...host.querySelectorAll('button')].find(it => it.textContent?.trim() === text);
+      const text = () => (host.textContent ?? '').replace(/\s+/g, ' ');
+      return { fixture, component, host, field, shown, button, text };
+    }
+
+    it('are marked, with their message, and never required', () => {
+      const { field, component } = render({ _id: '1', _schema: 'root-1', old: 'x' });
+
+      expect(field('old')?.querySelector('label')?.textContent).toMatch(/old\s*Deprecated/);
+      expect(field('old')?.querySelector('[data-slot="field-description"]')?.textContent?.trim()).toBe('Use title');
+      expect(field('old')?.textContent).not.toContain('(required)');
+      expect(field('title')?.querySelector('ll-deprecated-badge')).toBeNull();
+      component.form.controls['old'].setValue('');
+      expect(component.form.valid).toBe(true);
+    });
+
+    it.each(Object.values(SchemaFieldKind))('show the badge at the name and the message right under it: %s', kind => {
+      const fields = [{ name: 'gone', kind, displayName: 'Gone', deprecated: true, deprecatedDescription: 'Use title' }];
+      const { fixture } = setup({ schemas: [schema(fields as never)], data: { _id: '1', _schema: 'root-1' } });
+      fixture.componentRef.setInput('space', { id: 'space-1' });
+      fixture.detectChanges();
+      const show = [...(fixture.nativeElement as HTMLElement).querySelectorAll('button')].find(it => it.textContent?.trim() === 'Show');
+      show!.click();
+      fixture.detectChanges();
+
+      const field = (fixture.nativeElement as HTMLElement).querySelector('[data-schema-field="gone"]')!;
+      const badges = field.querySelectorAll('ll-deprecated-badge');
+      expect(badges).toHaveLength(1);
+      const name = badges[0].closest('label, legend');
+      expect(name?.textContent).toMatch(/Gone\s*Deprecated/);
+      expect(name?.nextElementSibling?.matches('ll-deprecation-message')).toBe(true);
+      expect(name?.nextElementSibling?.textContent?.trim()).toBe('Use title');
+    });
+
+    it('show the message above the description, where a block field has both', () => {
+      const fields = [
+        {
+          name: 'both',
+          kind: SchemaFieldKind.SCHEMAS,
+          deprecated: true,
+          deprecatedDescription: 'Use body',
+          description: 'Up to six cards',
+        },
+        { name: 'kept', kind: SchemaFieldKind.SCHEMAS, deprecatedDescription: 'Left over', description: 'The page' },
+      ];
+      const { fixture } = setup({ schemas: [schema(fields as never)], data: { _id: '1', _schema: 'root-1' } });
+      fixture.componentRef.setInput('space', { id: 'space-1' });
+      fixture.detectChanges();
+      const show = [...(fixture.nativeElement as HTMLElement).querySelectorAll('button')].find(it => it.textContent?.trim() === 'Show');
+      show!.click();
+      fixture.detectChanges();
+
+      const texts = (name: string) =>
+        [...(fixture.nativeElement as HTMLElement).querySelectorAll(`[data-schema-field="${name}"] [data-slot="field-description"]`)].map(
+          it => it.textContent?.trim(),
+        );
+      expect(texts('both')).toEqual(['Use body', 'Up to six cards']);
+      expect(texts('kept')).toEqual(['The page']);
+    });
+
+    it('are hidden without a value until Show; the next block hides its own again', () => {
+      const { fixture, shown, button, text } = render({ _id: '1', _schema: 'root-1', old: 'x' });
+      expect(shown()).toEqual(['title', 'old']);
+      expect(text()).toContain('2 deprecated fields without a value are hidden.');
+
+      button('Show')!.click();
+      fixture.detectChanges();
+      expect(shown()).toEqual(['title', 'old', 'flag', 'blocks']);
+      expect(text()).not.toContain('hidden');
+
+      fixture.componentRef.setInput('data', { _id: '2', _schema: 'root-1', old: 'x', flag: true });
+      fixture.detectChanges();
+      expect(shown()).toEqual(['title', 'old', 'flag']);
+      expect(text()).toContain('1 deprecated field without a value is hidden.');
+    });
+
+    it('stay while they are emptied', () => {
+      const { fixture, component, shown } = render({ _id: '1', _schema: 'root-1', old: 'x' });
+
+      component.form.controls['old'].setValue('');
+      fixture.detectChanges();
+
+      expect(shown()).toContain('old');
+    });
+
+    it('are shown when one is asked for (a click on the page)', () => {
+      const { fixture, shown } = render({ _id: '1', _schema: 'root-1' });
+
+      fixture.componentRef.setInput('clickSchemaField', { id: '1', field: 'old' });
+      fixture.detectChanges();
+
+      expect(shown()).toContain('old');
+    });
+
+    it('take no new blocks; those there can be moved and deleted', () => {
+      const { field } = render({ _id: '1', _schema: 'root-1', blocks: [{ _id: 'b1', _schema: 'block' }] });
+
+      const labels = [...field('blocks')!.querySelectorAll('button[aria-label]')].map(it => it.getAttribute('aria-label'));
+      expect(labels).toContain('Delete');
+      expect(labels.filter(it => /add|clone/i.test(it ?? ''))).toEqual([]);
+    });
+
+    it('get no value from an edit of another field, a switch neither', () => {
+      const data: ContentData = { _id: '1', _schema: 'root-1' };
+      const { component } = render(data);
+
+      component.form.controls['title'].setValue('Hello');
+
+      expect(JSON.parse(JSON.stringify(data))).toEqual({ _id: '1', _schema: 'root-1', title: 'Hello' });
+    });
+
+    it('can have the value of a switch removed, off included', () => {
+      const data: ContentData = { _id: '1', _schema: 'root-1', flag: false };
+      const { fixture, component, button } = render(data);
+
+      button('Remove Value')!.click();
+      fixture.detectChanges();
+      expect('flag' in data).toBe(false);
+      expect(button('Remove Value')).toBeUndefined();
+
+      component.form.controls['title'].setValue('Hello');
+      expect('flag' in data).toBe(false);
+    });
+
+    it('offer nothing that changes them when read-only', () => {
+      const { button, shown } = render({ _id: '1', _schema: 'root-1', flag: true }, true);
+
+      expect(button('Remove Value')).toBeUndefined();
+      expect(shown()).toEqual(['title', 'flag']);
+    });
+  });
+
+  describe('deprecated schemas and values', () => {
+    const node = (name: string, over: object = {}) =>
+      ({ id: name, name, displayName: name.toUpperCase(), type: SchemaType.NODE, fields: [], ...over }) as unknown as Schema;
+    const gone = { deprecated: true, deprecatedDescription: 'Use card' };
+    const colors = {
+      id: 'colors',
+      name: 'colors',
+      type: SchemaType.ENUM,
+      values: [
+        { name: 'Red', value: 'red' },
+        { name: 'Blue', value: 'blue', deprecated: true, deprecatedDescription: 'Use Navy' },
+        { name: 'Pink', value: 'pink', deprecated: true },
+      ],
+    } as unknown as Schema;
+    const color = { name: 'color', kind: SchemaFieldKind.OPTION, source: 'colors' };
+    const tags = { name: 'tags', kind: SchemaFieldKind.OPTIONS, source: 'colors' };
+
+    function render(root: SchemaComponent, others: Schema[], data: object) {
+      const { fixture, component } = setup({ schemas: [root, ...others], data: { _id: '1', _schema: 'root-1', ...data } });
+      fixture.componentRef.setInput('space', { id: 'space-1' });
+      fixture.detectChanges();
+      const host = fixture.nativeElement as HTMLElement;
+      const field = (name: string) => host.querySelector<HTMLElement>(`[data-schema-field="${name}"]`)!;
+      const buttons = (name: string) => [...field(name).querySelectorAll('button[aria-label]')].map(it => it.getAttribute('aria-label'));
+      const messages = (name: string) => [...field(name).querySelectorAll('ll-deprecation-message')].map(it => it.textContent?.trim());
+      // The values listed; one in brackets can not be chosen.
+      const offered = (it: object) =>
+        component['optionChoices'](it as never).map(({ item, disabled }) => (disabled ? `(${item.value})` : item.value));
+      return { fixture, component, host, buttons, messages, offered };
+    }
+
+    it('say so above the form of a document or block whose schema is deprecated, and leave it editable', () => {
+      const title = { name: 'title', kind: SchemaFieldKind.TEXT };
+      const { host, component } = render({ ...schema([title] as never), displayName: 'Page', ...gone } as SchemaComponent, [], {});
+      expect(host.querySelector('ll-deprecation-notice')?.textContent?.replace(/\s+/g, ' ').trim()).toBe('Page is deprecated. Use card');
+      expect(component.form.controls['title'].enabled).toBe(true);
+      TestBed.resetTestingModule();
+
+      expect(render(schema([title] as never), [], {}).host.querySelector('ll-deprecation-notice')).toBeNull();
+    });
+
+    it('a deprecated schema can not be chosen for a new block; a block of it gets a badge, the message and no copy', () => {
+      const body = { name: 'body', kind: SchemaFieldKind.SCHEMAS, schemas: ['card', 'banner'] };
+      const blocks = [
+        { _id: 'b1', _schema: 'banner' },
+        { _id: 'b2', _schema: 'card' },
+      ];
+      const { component, buttons, messages, host } = render(schema([body] as never), [node('card'), node('banner', gone)], {
+        body: blocks,
+      });
+
+      const choices = component['schemaChoices']({ ...body, schemas: ['banner', 'card'] } as never);
+      expect(choices.map(it => [it.item.name, it.disabled])).toEqual([
+        ['card', false],
+        ['banner', true],
+      ]);
+      expect(host.querySelectorAll('ll-deprecated-badge')).toHaveLength(1);
+      expect(messages('body')).toEqual(['Use card']);
+      expect(buttons('body').filter(it => /clone/i.test(it ?? ''))).toHaveLength(1);
+      expect(buttons('body').filter(it => it === 'Delete')).toHaveLength(2);
+    });
+
+    it('a field that allows only deprecated schemas still lists them, and is not required', () => {
+      const fields = [
+        { name: 'hero', kind: SchemaFieldKind.SCHEMA, schemas: ['banner'], required: true },
+        { name: 'body', kind: SchemaFieldKind.SCHEMAS, schemas: ['banner'], required: true },
+      ];
+      const { component, buttons } = render(schema(fields as never), [node('banner', gone)], { body: [{ _id: 'b1', _schema: 'banner' }] });
+
+      expect(buttons('hero').filter(it => /add|clone/i.test(it ?? ''))).toEqual(['Add Schema']);
+      expect(buttons('body').filter(it => /add|clone/i.test(it ?? ''))).toEqual([
+        'Add Schema at the end',
+        'Add Schema above',
+        'Add Schema below',
+      ]);
+      for (const field of fields) expect(component['schemaChoices'](field as never).map(it => it.disabled)).toEqual([true]);
+      expect(fields.map(it => component.isRequiredHere(it as never))).toEqual([false, false]);
+    });
+
+    it('a deprecated value is listed last, to be chosen only where it is already, and named under the field', () => {
+      const { offered, messages } = render(schema([color, tags] as never), [colors], { color: 'blue', tags: ['red', 'pink'] });
+
+      expect(offered(color)).toEqual(['red', 'blue', '(pink)']);
+      expect(offered(tags)).toEqual(['red', '(blue)', 'pink']);
+      expect(messages('color')).toEqual(['Blue is deprecated: Use Navy']);
+      expect(messages('tags')).toEqual(['Pink is deprecated.']);
+      TestBed.resetTestingModule();
+
+      const empty = render(schema([color, tags] as never), [colors], {});
+      expect([empty.offered(color), empty.offered(tags)]).toEqual([
+        ['red', '(blue)', '(pink)'],
+        ['red', '(blue)', '(pink)'],
+      ]);
+    });
+
+    it('a deprecated value changed by mistake can be picked again, until the document is opened anew', () => {
+      const { fixture, component, offered, messages } = render(schema([color] as never), [colors], { color: 'blue' });
+
+      component.form.controls['color'].setValue('red');
+      fixture.detectChanges();
+      expect(offered(color)).toEqual(['red', 'blue', '(pink)']);
+      expect(messages('color')).toEqual([]);
+
+      fixture.componentRef.setInput('data', { _id: '2', _schema: 'root-1', color: 'red' });
+      fixture.detectChanges();
+      expect(offered(color)).toEqual(['red', '(blue)', '(pink)']);
+    });
+  });
+
   describe('read-only', () => {
     const block = { id: 'block', name: 'block', displayName: 'Block', type: SchemaType.NODE, fields: [] } as unknown as Schema;
     const enumeration = {

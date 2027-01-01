@@ -270,7 +270,7 @@ describe('ContentPreviewComponent', () => {
     });
 
     it('fills a URL pattern, and talks only to the resolved origin', () => {
-      const pattern: IdNameUrl = env('e-localized', 'localized', 'https://{locale}.preview.example.com/{fullSlug}/');
+      const pattern: IdNameUrl = env('e-localized', 'localized', 'https://{locale}.preview.example.com/{slug}/');
       const { component, frameWindow, fixture } = setup({ selectedSpace: space({ environments: [pattern] }) });
       fixture.componentRef.setInput('selectedLocale', { id: 'de', name: 'German' });
       const postMessage = vi.spyOn(frameWindow as Window, 'postMessage').mockImplementation(() => undefined);
@@ -286,8 +286,19 @@ describe('ContentPreviewComponent', () => {
       expect(postMessage).toHaveBeenCalledWith({ type: 'pong' }, 'https://de.preview.example.com');
     });
 
+    it.each(['https://preview.example.com/{locale/}news/{slug}', 'https://preview.example.com/?id={documentId}'])(
+      'does not load %s: a placeholder it can not fill in',
+      url => {
+        const { component } = setup({ selectedSpace: space({ environments: [env('e-old', 'old', url)] }) });
+
+        expect(component.iframeUrl()).toBeUndefined();
+        expect(component.invalidEnvironmentUrl()).toBe(true);
+        expect(component.unknownPlaceholders()).toBe(/\{locale\/\}|\{documentId\}/.exec(url)?.[0]);
+      },
+    );
+
     it('uses the space default locale for {locale} on the default locale', () => {
-      const pattern: IdNameUrl = env('e-query', 'query', 'https://preview.example.com/{fullSlug}?lang={locale}');
+      const pattern: IdNameUrl = env('e-query', 'query', 'https://preview.example.com/{slug}?lang={locale}');
       const { component, fixture } = setup({ selectedSpace: space({ environments: [pattern] }) });
       fixture.componentRef.setInput('selectedLocale', { id: 'default', name: 'Default' });
 
@@ -338,6 +349,36 @@ describe('ContentPreviewComponent', () => {
       expect(spy).toHaveBeenCalled();
       // The pong goes only to the environment's origin.
       expect(postMessage).toHaveBeenCalledWith({ type: 'pong' }, 'https://preview.example.com');
+    });
+
+    it('asks for the document again when the locale changes and the page stays: its URL has no locale', () => {
+      const connectedAt = (url: string) => {
+        TestBed.resetTestingModule();
+        const { fixture, component, frameWindow } = setup({ selectedSpace: space({ environments: [env('e-1', 'preview', url)] }) });
+        vi.spyOn(frameWindow as Window, 'postMessage').mockImplementation(() => undefined);
+        component.onWindowMessage(messageEvent({ owner: 'LOCALESS', type: 'ping' }, { source: frameWindow }));
+        const connected = vi.fn();
+        component.connected.subscribe(connected);
+        const choose = (locale: Locale) => {
+          fixture.componentRef.setInput('selectedLocale', locale);
+          fixture.detectChanges();
+        };
+        return { component, connected, choose };
+      };
+
+      const same = connectedAt('https://preview.example.com/{slug}');
+      same.choose({ id: 'de', name: 'German' });
+      expect(same.component.iframeStatus()).toBe('connected');
+      expect(same.connected).toHaveBeenCalledOnce();
+      // The same locale again, as a new object: nothing to send.
+      same.choose({ id: 'de', name: 'German' });
+      expect(same.connected).toHaveBeenCalledOnce();
+
+      // Another URL: the page loads and connects by itself.
+      const other = connectedAt('https://preview.example.com/{locale}/{slug}');
+      other.choose({ id: 'de', name: 'German' });
+      expect(other.component.iframeStatus()).toBe('loading');
+      expect(other.connected).not.toHaveBeenCalled();
     });
 
     it('goes back to loading when the connected page unloads, and stops sending to it', () => {

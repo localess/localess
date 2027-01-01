@@ -18,6 +18,8 @@ function schemaColumns(schema: SchemaExport) {
     displayName: schema.displayName || null,
     description: schema.description || null,
     labels: schema.labels || null,
+    deprecated: schema.deprecated ?? false,
+    deprecatedDescription: schema.deprecatedDescription || null,
   };
   return schema.type === SchemaType.ENUM
     ? { ...base, previewField: null, fields: null, values: schema.values ?? null }
@@ -39,12 +41,19 @@ export async function applySchemaPushPlan(tx: Transaction, spaceId: string, plan
 }
 
 /**
- * The names of the space's schemas, locked: another create, rename, push or import of the space waits for the commit, so
- * a new name is checked against every name there is. No unique index can do it: a space may hold names that clash,
- * stored before 5.0.0 or imported from Firebase. Taken before any row lock, so that two writes never wait on each other.
+ * One schema write of the space at a time: another create, rename, update or push waits for the commit, so each is checked
+ * against the schemas as the one before leaves them, their names (`schemaNames`) and what the documents lose
+ * (`findLosses`) alike. Taken before any row lock, so that two writes never wait on each other.
  */
-export async function lockSchemaNames(tx: Transaction, spaceId: string): Promise<string[]> {
+export async function lockSchemas(tx: Transaction, spaceId: string): Promise<void> {
   await tx.execute(sql`select pg_advisory_xact_lock(hashtext('schemas'), hashtext(${spaceId}))`);
+}
+
+/**
+ * The names of the space's schemas, read under `lockSchemas` to check a new one against. No unique index can do it: a
+ * space may hold names that clash, stored before 5.0.0 or imported from Firebase.
+ */
+export async function schemaNames(tx: Transaction, spaceId: string): Promise<string[]> {
   return (await tx.select({ name: schemas.name }).from(schemas).where(eq(schemas.spaceId, spaceId))).map(it => it.name);
 }
 

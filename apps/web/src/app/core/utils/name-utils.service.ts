@@ -1,3 +1,5 @@
+import { CONTENT_SLUG_MAX_LENGTH } from '@localess/shared';
+
 export class NameUtils {
   public static sanitize(input: string): string {
     const replace = '';
@@ -6,8 +8,9 @@ export class NameUtils {
       .replace(/\s+/g, replace)
       .replace(/[^\w\d\s_-]/g, replace);
   }
+  /** A slug made from a name, or from a slug typed by hand: never longer than a slug may be. */
   public static slug(input: string): string {
-    return input
+    const slug = input
       .normalize('NFD') // Decompose accented characters
       .replace(/[\u0300-\u036f]/g, '') // Remove diacritics
       .trim()
@@ -15,6 +18,11 @@ export class NameUtils {
       .replace(/\s/g, '-')
       .replace(/[!*'();:@&=+$,/?%#[\]]/g, '') // Reserved
       .replace(/[.~]/g, ''); // no wish
+    // A letter or digit first and last: `Tips -` is `tips`, and a cut between two words leaves no dash behind.
+    return slug
+      .replace(/^[-_]+/, '')
+      .slice(0, CONTENT_SLUG_MAX_LENGTH)
+      .replace(/[-_]+$/, '');
   }
   public static schemaId(input: string): string {
     return input

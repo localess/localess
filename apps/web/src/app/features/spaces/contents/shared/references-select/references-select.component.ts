@@ -9,6 +9,7 @@ import { ContentDocumentWithPath } from '@core/utils/content-summaries';
 import { ContentDocument, ContentKind, SchemaFieldKind, SchemaFieldReferences, Space } from '@localess/shared';
 import { provideIcons } from '@ng-icons/core';
 import { lucideChevronDown, lucideFileSymlink, lucideTrash } from '@ng-icons/lucide';
+import { DeprecatedBadgeComponent, DeprecationMessageComponent } from '@shared/components/deprecated';
 import { DIALOG_WIDTH_XL } from '@shared/components/dialog/dialog-width';
 import { HlmAccordionImports } from '@spartan-ng/helm/accordion';
 import { HlmButtonImports } from '@spartan-ng/helm/button';
@@ -39,6 +40,8 @@ import { ReferencesSelectDialogComponent, ReferencesSelectDialogContext } from '
     DocumentStatusComponent,
     HlmSeparatorImports,
     HlmAccordionImports,
+    DeprecatedBadgeComponent,
+    DeprecationMessageComponent,
   ],
   providers: [
     provideIcons({

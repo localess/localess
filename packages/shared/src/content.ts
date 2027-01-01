@@ -15,6 +15,14 @@ export function contentSchemaId(content: ContentData): string {
 }
 
 /**
+ * What `content` itself holds under `key`: not what every object inherits, so that a field may be named `constructor` or
+ * `toString`.
+ */
+export function ownValue(content: ContentData, key: string): unknown {
+  return Object.hasOwn(content, key) ? content[key] : undefined;
+}
+
+/**
  * Whether `value` is a block `field` holds: its schema is one the field lists (`schemas`) and a NODE of the space.
  * Any other block, one of a schema taken off the list or deleted since, is not served; the editor keeps it, flagged, until removed.
  */
@@ -26,6 +34,36 @@ export function isListedBlock(field: SchemaField, value: unknown, schemas: Map<s
     !!field.schemas?.includes(schemaId) &&
     schemas.get(schemaId)?.type === SchemaType.NODE
   );
+}
+
+/**
+ * Whether `content` holds, at any depth, a block of schema `name` that the editor shows, and so lets remove: one in a
+ * `SCHEMA`/`SCHEMAS` field of its holder, listed by it or not (`isListedBlock`), or anywhere in a holder whose own schema
+ * was deleted. Not one left under a key the holder's schema has no block field for (a field deleted since): nobody
+ * sees it. `content` itself is no block. Without recursion: nothing limits how deep blocks nest.
+ */
+export function holdsBlockOf(content: ContentData, name: string, schemas: Map<string, Schema>): boolean {
+  const holders: ContentData[] = [content];
+  for (let holder = holders.pop(); holder; holder = holders.pop()) {
+    for (const value of blockValues(holder, schemas)) {
+      if (!isContentBlock(value)) continue;
+      if (contentSchemaId(value) === name) return true;
+      holders.push(value);
+    }
+  }
+  return false;
+}
+
+/** What may be a block among the values of `holder` the editor shows. */
+function blockValues(holder: ContentData, schemas: Map<string, Schema>): unknown[] {
+  const schema = schemas.get(contentSchemaId(holder));
+  if (!schema) return Object.values(holder).flat();
+  if (schema.type === SchemaType.ENUM) return [];
+  return (schema.fields ?? []).flatMap((field): unknown[] => {
+    const value = ownValue(holder, field.name);
+    if (field.kind === SchemaFieldKind.SCHEMA) return [value];
+    return field.kind === SchemaFieldKind.SCHEMAS && Array.isArray(value) ? value : [];
+  });
 }
 
 /**
@@ -64,8 +102,21 @@ export function isEmptyPointer(field: SchemaField, value: unknown): boolean {
   return typeof uri !== 'string' || uri === '';
 }
 
+/**
+ * Whether a RICH_TEXT value holds nothing: absent, `''`, or a document of empty paragraphs only, which is what an editor
+ * emptied by hand leaves. An image or a rule alone is content.
+ */
+export function isEmptyRichText(value: unknown): boolean {
+  if (value === undefined || value === null || value === '') return true;
+  if (typeof value !== 'object' || Array.isArray(value)) return false;
+  const { type, content } = value as { type?: string; content?: { type?: string; content?: unknown[] }[] };
+  // A value of another kind, stored before the field was rich text.
+  if (type !== 'doc' && !content && Object.keys(value).length) return false;
+  return (content ?? []).every(it => it.type === 'paragraph' && !it.content?.length);
+}
+
 /** A field's value as served: none for an empty pointer (`isEmptyPointer`), and options only their enum still has. */
-function servedValue(field: SchemaField, value: unknown, schemas: Map<string, Schema>): unknown {
+export function servedValue(field: SchemaField, value: unknown, schemas: Map<string, Schema>): unknown {
   return isEmptyPointer(field, value) ? undefined : listedOptionValue(field, value, schemas);
 }
 
@@ -85,21 +136,21 @@ export function extractContent(content: ContentData, schemas: Map<string, Schema
   if (schema && (schema.type === SchemaType.ROOT || schema.type === SchemaType.NODE)) {
     for (const field of schema?.fields || []) {
       if (field.kind === SchemaFieldKind.SCHEMA) {
-        const fieldContent = content[field.name];
+        const fieldContent = ownValue(content, field.name);
         if (isListedBlock(field, fieldContent, schemas)) {
           extractedContentData[field.name] = extractContent(fieldContent, schemas, locale);
         }
       } else if (field.kind === SchemaFieldKind.SCHEMAS) {
-        const fieldContent = content[field.name];
+        const fieldContent = ownValue(content, field.name);
         if (Array.isArray(fieldContent)) {
           extractedContentData[field.name] = fieldContent
             .filter(it => isListedBlock(field, it, schemas))
             .map(it => extractContent(it, schemas, locale));
         }
       } else {
-        let value = isFieldTranslatable(field) ? servedValue(field, content[`${field.name}_i18n_${locale}`], schemas) : undefined;
+        let value = isFieldTranslatable(field) ? servedValue(field, ownValue(content, `${field.name}_i18n_${locale}`), schemas) : undefined;
         if (value === undefined) {
-          value = servedValue(field, content[field.name], schemas);
+          value = servedValue(field, ownValue(content, field.name), schemas);
         }
         extractedContentData[field.name] = value as ContentData[string];
       }

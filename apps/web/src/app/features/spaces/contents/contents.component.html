@@ -173,7 +173,7 @@
                     <ng-icon hlm size="sm" name="lucidePencil" />
                     Edit
                   </button>
-                  @if (element.kind === 'document') {
+                  @if (element.kind === 'document' && !schemasMapByName().get(element.schema)?.deprecated) {
                     <button hlmDropdownMenuItem (click)="openCloneDialog(element)">
                       <ng-icon hlm size="sm" name="lucideBookCopy" />
                       Clone

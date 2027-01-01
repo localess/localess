@@ -1,6 +1,7 @@
 import { z } from 'zod';
 
-import { ASSET_SORT_FIELDS, AssetKind } from './asset.model.js';
+import { ASSET_ALT_MAX_LENGTH, ASSET_SORT_FIELDS, AssetKind } from './asset.model.js';
+import { zItemName } from './common.zod.js';
 import { zPageable, zSearch } from './page.zod.js';
 import { AssetFileType } from './schema.model.js';
 
@@ -39,7 +40,6 @@ export const zAssetExportArraySchema = z.array(assetSchema);
 
 /** The folder; null or absent: the root. */
 const zParentId = z.uuid().nullable().optional();
-const zAssetName = z.string().trim().min(1).max(500);
 
 /**
  * `GET …/assets`: one page, folders first, then by name unless sorted otherwise. `?parentId=` (absent: the root),
@@ -65,13 +65,13 @@ export const zAssetCountQuery = z.object({ kind: z.enum(['folder', 'file']).opti
 export type AssetCountQuery = z.infer<typeof zAssetCountQuery>;
 
 /** `POST …/assets/folders`. A folder is a name in a place: file fields are refused, not ignored. */
-export const zAssetFolderCreate = z.strictObject({ parentId: zParentId, name: zAssetName });
+export const zAssetFolderCreate = z.strictObject({ parentId: zParentId, name: zItemName });
 export type AssetFolderCreate = z.infer<typeof zAssetFolderCreate>;
 
 /** `PATCH …/assets/:assetId`: rename (name; alt for a file) and/or move (`parentId`; null is the root), as contents. */
 export const zAssetUpdate = z.strictObject({
-  name: zAssetName.optional(),
-  alt: z.string().max(2000).optional(),
+  name: zItemName.optional(),
+  alt: z.string().max(ASSET_ALT_MAX_LENGTH).optional(),
   parentId: z.uuid().nullable().optional(),
 });
 export type AssetUpdate = z.infer<typeof zAssetUpdate>;
@@ -80,12 +80,13 @@ export type AssetUpdate = z.infer<typeof zAssetUpdate>;
 export const zAssetUpload = z.strictObject({
   // A multipart field: absent or '' for the root.
   parentId: z.union([z.uuid(), z.literal('')]).optional(),
-  name: zAssetName.optional(),
+  // A longer name than an asset may have is cut (ITEM_NAME_MAX_LENGTH), as one from the file name: it never fails an upload.
+  name: z.string().trim().min(1).optional(),
   extension: z
     .string()
     .regex(/^(\.[^./\\\s]{1,31})?$/, 'extension is empty or starts with a dot (.png)')
     .optional(),
-  alt: z.string().max(2000).optional(),
+  alt: z.string().max(ASSET_ALT_MAX_LENGTH).optional(),
   source: z.string().max(2048).optional(),
 });
 export type AssetUpload = z.infer<typeof zAssetUpload>;

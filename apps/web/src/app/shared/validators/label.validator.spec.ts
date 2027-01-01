@@ -1,3 +1,5 @@
+import { FormControl } from '@angular/forms';
+
 import { LabelValidator } from './label.validator';
 
 describe('LabelValidator', () => {
@@ -10,5 +12,12 @@ describe('LabelValidator', () => {
 
   it('accepts a well-formed new label', () => {
     expect(LabelValidator.error('label', ['other'])).toBeUndefined();
+  });
+
+  it('names the label of a list that has to go: one stored before the limits were the same everywhere', () => {
+    const errors = (labels: unknown) => new FormControl(labels, LabelValidator.LIST).errors;
+    for (const labels of [null, [], ['ui', 'l'.repeat(50)]]) expect(errors(labels)).toBeNull();
+    expect(errors(['ui', 'two words', 'x'])).toEqual({ label: { label: 'two words', message: 'A label can not contain spaces.' } });
+    expect(errors(Array.from({ length: 101 }, (_, i) => `label-${i}`))).toHaveProperty('maxlength');
   });
 });

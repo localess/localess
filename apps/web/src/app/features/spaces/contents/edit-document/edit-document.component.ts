@@ -100,12 +100,13 @@ import {
   blockActions,
   duplicateBlock,
   findBlock,
+  isInDeprecatedField,
   isInList,
   moveBlockDown,
   moveBlockUp,
   removeBlock,
 } from '../shared/block-actions';
-import { collectTranslatableFields } from '../shared/content.utils';
+import { collectTranslatableFields, dropIdleTranslations } from '../shared/content.utils';
 import { ContentHelperService } from '../shared/content-helper.service';
 import { DeletedSchemaBlockComponent } from '../shared/deleted-schema-block/deleted-schema-block.component';
 import { DocumentStatusComponent } from '../shared/document-status/document-status.component';
@@ -407,6 +408,7 @@ export class EditDocumentComponent implements OnInit, DirtyFormGuardComponent {
     }
 
     if (this.contentErrors.length === 0) {
+      dropIdleTranslations(this.documentData, this.schemaMapByName());
       this.contentService.updateData(this.spaceId(), this.contentId(), this.documentData).subscribe({
         next: () => {
           if (!this.warnAboutStaleValues()) this.notificationService.success('Content has been saved in draft.');
@@ -691,7 +693,15 @@ export class EditDocumentComponent implements OnInit, DirtyFormGuardComponent {
     const path = this.schemaPath();
     if (path.length < 2 || path.at(-1)?.contentId !== event.id) return;
     const location = findBlock(this.documentData, event.id, this.schemaMapByName());
-    if (!location || !blockActions(location).includes(event.action)) return;
+    if (!location) return;
+    if (!blockActions(location, this.schemaMapByName()).includes(event.action)) {
+      // The page's toolbar does not know the schemas: it offers this in every list.
+      if (event.action === 'duplicate' && isInList(location)) {
+        const what = isInDeprecatedField(location, this.schemaMapByName()) ? 'field' : 'schema';
+        this.notificationService.warning(`Block can not be duplicated: its ${what} is deprecated.`);
+      }
+      return;
+    }
     if (event.action === 'remove') {
       removeBlock(location);
       // The form showed the removed block, so it goes up to the block that held it.

@@ -1,9 +1,16 @@
 import { CommonModule } from '@angular/common';
-import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, effect, inject, input } from '@angular/core';
 import { FormArray, FormBuilder, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { FormErrorHandlerService } from '@core/error-handler/form-error-handler.service';
 import { LocalSettingsStore } from '@core/stores/local-settings.store';
-import { AssetFileType, Schema, SchemaFieldKind, SchemaType } from '@localess/shared';
+import {
+  AssetFileType,
+  Schema,
+  SCHEMA_FIELD_DISPLAY_NAME_MAX_LENGTH,
+  SCHEMA_FIELD_NAME_MAX_LENGTH,
+  SchemaFieldKind,
+  SchemaType,
+} from '@localess/shared';
 import { provideIcons } from '@ng-icons/core';
 import {
   lucideCalendar,
@@ -29,8 +36,9 @@ import {
   lucideType,
 } from '@ng-icons/lucide';
 import { tablerMarkdown, tablerNumber } from '@ng-icons/tabler-icons';
+import { DeprecatedChoiceComponent, DeprecationMessageComponent, toChoices } from '@shared/components/deprecated';
 import { ChipRemoveLabelDirective } from '@shared/directives/chip-remove-label.directive';
-import { assetFileTypeDescriptions, schemaFieldKindDescriptions, sortSchema } from '@shared/models/schema.model';
+import { assetFileTypeDescriptions, deprecationText, schemaFieldKindDescriptions, sortSchema } from '@shared/models/schema.model';
 import { HlmAccordionImports } from '@spartan-ng/helm/accordion';
 import { HlmComboboxImports } from '@spartan-ng/helm/combobox';
 import { HlmFieldImports } from '@spartan-ng/helm/field';
@@ -42,7 +50,11 @@ import { HlmSwitchImports } from '@spartan-ng/helm/switch';
 import { HlmTextareaImports } from '@spartan-ng/helm/textarea';
 import { HlmTooltipImports } from '@spartan-ng/helm/tooltip';
 
+import { EditDeprecationComponent } from '../edit-deprecation/edit-deprecation.component';
 import { SchemaValidator } from '../schema.validator';
+
+/** What a field's form says of the schemas it names. */
+type FieldChoices = { source?: string; schemas?: string[] | null };
 
 @Component({
   selector: 'll-schema-field-edit',
@@ -50,6 +62,9 @@ import { SchemaValidator } from '../schema.validator';
   styleUrls: ['./edit-field.component.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    EditDeprecationComponent,
+    DeprecatedChoiceComponent,
+    DeprecationMessageComponent,
     ReactiveFormsModule,
     HlmAccordionImports,
     CommonModule,
@@ -120,6 +135,8 @@ export class EditFieldComponent {
   assetTypes = Object.values(AssetFileType);
 
   /** A field kind's and an asset file type's name, icon and description (typed keys: form values are untyped). */
+  protected readonly nameMaxLength = SCHEMA_FIELD_NAME_MAX_LENGTH;
+  protected readonly displayNameMaxLength = SCHEMA_FIELD_DISPLAY_NAME_MAX_LENGTH;
   protected readonly fieldKindDescription = (kind: SchemaFieldKind) => schemaFieldKindDescriptions[kind];
   protected readonly fileTypeDescription = (type: AssetFileType) => assetFileTypeDescriptions[type];
   nameReadonly = true;
@@ -134,6 +151,30 @@ export class EditFieldComponent {
       .filter(it => it.type === SchemaType.ENUM)
       .sort(sortSchema),
   );
+
+  /** The schemas the field named when its panel opened: a deprecated one can be picked again after a wrong click. */
+  private readonly namedAtFirst = computed(() => {
+    const value = this.form().value as FieldChoices;
+    return new Set([value.source, ...(value.schemas ?? [])]);
+  });
+
+  constructor() {
+    // Read as soon as there is a form: the list may open only after a schema was taken out by its chip.
+    effect(() => void this.namedAtFirst());
+  }
+
+  /** The schemas to allow and the enums to take as source: a deprecated one is shown last, not for a field without it. */
+  protected readonly nodeChoices = computed(() => toChoices(this.nodeSchemas(), it => this.namedAtFirst().has(it.name)));
+  protected readonly enumChoices = computed(() => toChoices(this.enumSchemas(), it => this.namedAtFirst().has(it.name)));
+
+  /** The field's enum, or the schemas it allows, that are deprecated: "Old Colors is deprecated: Use Brand Colors". */
+  protected deprecatedChoices(): string[] {
+    const { source, schemas = [] } = this.form().value as FieldChoices;
+    const named = [source, ...(schemas ?? [])];
+    return this.schemas()
+      .filter(it => it.deprecated && named.includes(it.name))
+      .map(it => deprecationText(it.displayName || it.name, it));
+  }
 
   // Fields refer to schemas by name (`schemas`, `source`).
   schemaIdToString = (name: string): string => {

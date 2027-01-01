@@ -1,7 +1,7 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
-import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
+import { FormControl, FormGroup, ReactiveFormsModule } from '@angular/forms';
 import { FormErrorHandlerService } from '@core/error-handler/form-error-handler.service';
 import { NotificationService } from '@core/services/notification.service';
 import { highestRole, SPACE_ROLES, SpaceRole, UserRole } from '@localess/shared';
@@ -11,6 +11,7 @@ import { RoleSelectComponent } from '@shared/components/role-select';
 import { TokenReminderComponent } from '@shared/components/token-reminder';
 import { managesTokens } from '@shared/models/token-reminder.model';
 import { hasNoEffect, roleLabel } from '@shared/models/user-role.model';
+import { CommonValidator } from '@shared/validators/common.validator';
 import { BrnDialogRef, injectBrnDialogContext } from '@spartan-ng/brain/dialog';
 import { HlmButtonImports } from '@spartan-ng/helm/button';
 import { HlmDialogImports } from '@spartan-ng/helm/dialog';
@@ -57,7 +58,7 @@ export class MemberDialogComponent {
   readonly member = this.context.member;
 
   readonly form = new FormGroup({
-    email: new FormControl(this.member?.email ?? '', { nonNullable: true, validators: [Validators.required, Validators.email] }),
+    email: new FormControl(this.member?.email ?? '', { nonNullable: true, validators: CommonValidator.EMAIL }),
     role: new FormControl<SpaceRole>(this.member?.spaceRole ?? roleAbove(this.member?.globalRole), { nonNullable: true }),
   });
 

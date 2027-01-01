@@ -240,13 +240,12 @@ describe('app API: schemas', () => {
       });
       // A NODE allowing itself as a block: nested cards.
       await editor.put(`${base}/${card}`, { fields: [{ name: 'children', kind: 'schemas', schemas: ['card'] }] });
-      // Blocks inside content data are not looked at: only `contents.schema`.
       await t.db.insert(contents).values({ spaceId: S1, id: docsFolder, kind: 'folder', name: 'Docs', slug: 'docs' });
       await t.db
         .insert(contents)
         .values([
           ...['f', 'b', 'e', 'a', 'd', 'c'].map(doc),
-          { ...doc('nested'), schema: 'other', data: { _id: 'n', _schema: 'other', items: [{ _id: 'n1', _schema: 'card' }] } },
+          { ...doc('nested'), data: { _id: 'n', _schema: 'blocks', items: [{ _id: 'n1', _schema: 'card' }] } },
         ]);
     });
 
@@ -254,6 +253,7 @@ describe('app API: schemas', () => {
       expect((await contentReader.get(`${base}/${card}/usage`)).json()).toEqual({
         fields: [{ schema: 'blocks', field: 'items' }],
         contents: { count: 0, first: [] },
+        blocks: { count: 1, first: [{ name: 'nested', fullSlug: 'docs/nested' }] },
       });
       expect((await contentReader.get(`${base}/${ids['colors']}/usage`)).json()).toEqual({
         fields: [
@@ -261,11 +261,13 @@ describe('app API: schemas', () => {
           { schema: 'blocks', field: 'tint' },
         ],
         contents: { count: 0, first: [] },
+        blocks: { count: 0, first: [] },
       });
       // Its own `children` field allowing `card` is no use: it goes with the schema.
       expect((await contentReader.get(`${base}/${blocks}/usage`)).json()).toEqual({
         fields: [],
-        contents: { count: 6, first: ['a', 'b', 'c', 'd', 'e'].map(name => ({ name, fullSlug: `docs/${name}` })) },
+        contents: { count: 7, first: ['a', 'b', 'c', 'd', 'e'].map(name => ({ name, fullSlug: `docs/${name}` })) },
+        blocks: { count: 0, first: [] },
       });
       expect((await contentReader.get(`${base}/${newUuid()}/usage`)).statusCode).toBe(404);
       expect((await other.get(`${base}/${card}/usage`)).statusCode).toBe(404);
@@ -274,11 +276,13 @@ describe('app API: schemas', () => {
     it('refuses to rename or delete a schema in use, saying where it is used', async () => {
       const rename = await editor.put(`${base}/${card}/name`, { name: 'tile' });
       expect(rename.statusCode).toBe(409);
-      expect(rename.json().message).toBe("Schema 'card' is in use: referenced by 'blocks' field 'items'");
+      expect(rename.json().message).toBe(
+        "Schema 'card' is in use: referenced by 'blocks' field 'items'; blocks in 1 document: nested (docs/nested)",
+      );
       const removal = await editor.delete(`${base}/${blocks}`);
       expect(removal.statusCode).toBe(409);
       expect(removal.json().message).toBe(
-        "Schema 'blocks' is in use: used by 6 contents: a (docs/a), b (docs/b), c (docs/c), d (docs/d), e (docs/e) and 1 more",
+        "Schema 'blocks' is in use: used by 7 contents: a (docs/a), b (docs/b), c (docs/c), d (docs/d), e (docs/e) and 2 more",
       );
       expect((await editor.delete(`${base}/${ids['colors']}`)).json().message).toBe(
         "Schema 'colors' is in use: referenced by 'blocks' field 'color', 'blocks' field 'tint'",
@@ -301,11 +305,13 @@ describe('app API: schemas', () => {
 
   it('writes no field that refers to a schema gone since the service checked it', async () => {
     const repository = t.app.get(SchemaRepository);
-    const gone = await repository.create(S1, { name: 'gone', type: 'node' });
+    const gone = await repository.create(S1, { name: 'gone', type: 'node' }, []);
     const stale = { fields: [{ name: 'hero', kind: SchemaFieldKind.SCHEMA, schemas: ['gone'] }] as SchemaField[] };
     await repository.delete(S1, gone);
     // As if the service checked while `gone` still existed: the same check again under the lock, a 409.
-    await expect(repository.update(S1, ids['page'], stale)).rejects.toThrow("Schema 'gone' was renamed or deleted meanwhile");
+    await expect(repository.update(S1, ids['page'], stale, { accepted: [], locales: [] })).rejects.toThrow(
+      "Schema 'gone' was renamed or deleted meanwhile",
+    );
     expect((await editor.get(`${base}/${ids['page']}`)).json().fields).toEqual([{ name: 'title', kind: 'text', translatable: true }]);
   });
 

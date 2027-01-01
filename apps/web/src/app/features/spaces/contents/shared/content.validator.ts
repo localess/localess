@@ -1,25 +1,25 @@
 import { AbstractControl, ValidationErrors, ValidatorFn, Validators } from '@angular/forms';
-import { CommonPattern, CommonValidator } from '@shared/validators/common.validator';
+import { CONTENT_SLUG_MAX_LENGTH, CONTENT_SLUG_PATTERN, isEmptyRichText, ITEM_NAME_MAX_LENGTH } from '@localess/shared';
+import { CommonValidator } from '@shared/validators/common.validator';
 
-import { isEmptyRichText, richTextLength } from './content.utils';
+import { richTextLength } from './content.utils';
 
 export class ContentValidator {
-  /** Name and slug limit, shared by the add and edit dialogs (counter, `maxlength`, validator). */
-  public static readonly MAX_LENGTH = 250;
+  /** Limits shared by the add and edit dialogs (counter, `maxlength`, validator). */
+  public static readonly NAME_MAX_LENGTH = ITEM_NAME_MAX_LENGTH;
+  public static readonly SLUG_MAX_LENGTH = CONTENT_SLUG_MAX_LENGTH;
 
   public static NAME: ValidatorFn[] = [
     Validators.required,
     CommonValidator.noSpaceAround,
-    Validators.minLength(2),
-    Validators.maxLength(ContentValidator.MAX_LENGTH),
+    Validators.maxLength(ContentValidator.NAME_MAX_LENGTH),
   ];
 
   public static SLUG: ValidatorFn[] = [
     Validators.required,
     CommonValidator.noSpace,
-    Validators.pattern(CommonPattern.URL_SLUG),
-    Validators.minLength(2),
-    Validators.maxLength(ContentValidator.MAX_LENGTH),
+    Validators.pattern(CONTENT_SLUG_PATTERN),
+    Validators.maxLength(ContentValidator.SLUG_MAX_LENGTH),
   ];
 
   public static SCHEMA: ValidatorFn[] = [Validators.required];

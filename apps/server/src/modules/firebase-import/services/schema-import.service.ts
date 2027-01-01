@@ -1,5 +1,13 @@
-import { isReservedSchemaName, type SchemaField, SchemaFieldKind, SchemaType, schemaTypeName, schemaTypeNameClash } from '@localess/shared';
-import { schemaFieldSchema, zSchemaEnumValue, zSchemaLabel } from '@localess/shared/zod';
+import {
+  DESCRIPTION_MAX_LENGTH,
+  isReservedSchemaName,
+  type SchemaField,
+  SchemaFieldKind,
+  SchemaType,
+  schemaTypeName,
+  schemaTypeNameClash,
+} from '@localess/shared';
+import { schemaFieldSchema, zSchemaEnumValue } from '@localess/shared/zod';
 import { Injectable } from '@nestjs/common';
 import type { z } from 'zod';
 
@@ -10,6 +18,7 @@ import { SchemaImportRepository } from '../repositories/schema-import.repository
 import type { FirebaseDoc } from '../utils/firebase-client.js';
 import { str, strings, timestamps, typeOf } from '../utils/firebase-docs.js';
 import type { ImportStage } from '../utils/firebase-import.utils.js';
+import { clipped, validLabels } from '../utils/text-limits.js';
 
 /**
  * Each item of a list that `schema` accepts, as parsed (keys it does not have dropped); the others are left out, with
@@ -176,19 +185,13 @@ function enumValues(list: unknown, warn: (warning: string) => void): z.infer<typ
   );
 }
 
-/** `value` cut to `max` characters, with a warning when it was longer (the app's limits, `zSchemaDisplayName`). */
-function clipped(value: string | null, name: string, max: number, warn: (warning: string) => void): string | null {
-  if (value === null || value.length <= max) return value;
-  warn(`${name} cut to ${max} characters`);
-  return value.slice(0, max);
-}
-
-/** The labels the app takes (`zSchemaLabel`); each other one is dropped with a warning. */
-function validLabels(labels: string[] | null, warn: (warning: string) => void): string[] | null {
-  if (labels === null) return null;
-  const kept = labels.filter(label => zSchemaLabel.safeParse(label).success);
-  for (const label of labels) if (!kept.includes(label)) warn(`label '${label}' dropped: labels are 2-50 characters without spaces`);
-  return kept;
+/** Display names without the spaces around them, which the app refuses: a field would be dropped for one. */
+function trimDisplayNames(list: unknown): unknown {
+  if (!Array.isArray(list)) return list;
+  return list.map((it: unknown) => {
+    const displayName = (it as { displayName?: unknown } | null)?.displayName;
+    return typeof displayName === 'string' ? { ...(it as object), displayName: displayName.trim() } : it;
+  });
 }
 
 /**
@@ -217,11 +220,11 @@ export class SchemaImportService {
           spaceId: stage.spaceId,
           name: doc.id,
           type,
-          displayName: clipped(str(doc['displayName']), 'displayName', 50, warn),
-          description: clipped(str(doc['description']), 'description', 250, warn),
+          displayName: clipped(str(doc['displayName'])?.trim() || null, 'displayName', 50, warn)?.trimEnd() ?? null,
+          description: clipped(str(doc['description']), 'description', DESCRIPTION_MAX_LENGTH, warn),
           labels: validLabels(strings(doc['labels']), warn),
           previewField: component ? str(doc['previewField']) : null,
-          fields: component ? validItems(doc['fields'], schemaFieldSchema, 'field', warn) : null,
+          fields: component ? validItems(trimDisplayNames(doc['fields']), schemaFieldSchema, 'field', warn) : null,
           values: component ? null : enumValues(doc['values'], warn),
           ...timestamps(doc),
         };

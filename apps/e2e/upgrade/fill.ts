@@ -56,6 +56,8 @@ export async function fill(admin: Client, version: string, webhookUrl: string, n
   await admin.send('PATCH', `${space}/webhooks/${disabled.id}/status`, { enabled: false });
   await admin.send('POST', `${space}/environments`, { name: 'Staging', url: 'https://staging.example.com/' });
   await admin.send('POST', `${space}/environments`, { name: 'Production', url: 'https://www.example.com/' });
+  // The placeholders before 5.4.0.
+  await admin.send('POST', `${space}/environments`, { name: 'Query', url: 'https://www.example.com/{fullSlug}?lang={locale}' });
   await admin.send('POST', `${space}/locales`, { localeId: 'ro' });
 
   // Files, one in folders.

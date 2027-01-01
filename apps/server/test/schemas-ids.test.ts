@@ -28,6 +28,7 @@ describe('app API: schemas check their space and ids', () => {
     () => admin.get(`${spaceBase}/${id}`),
     () => admin.get(`${spaceBase}/${id}/usage`),
     () => admin.post(spaceBase, { name: 'other', type: 'node' }),
+    () => admin.post(`${spaceBase}/${id}/losses`, { fields: [] }),
     () => admin.put(`${spaceBase}/${id}`, { description: 'x' }),
     () => admin.put(`${spaceBase}/${id}/name`, { name: 'renamed' }),
     () => admin.delete(`${spaceBase}/${id}`),
@@ -48,6 +49,7 @@ describe('app API: schemas check their space and ids', () => {
     for (const response of [
       await admin.get(`${base}/not-a-uuid`),
       await admin.get(`${base}/not-a-uuid/usage`),
+      await admin.post(`${base}/not-a-uuid/losses`, { fields: [] }),
       await admin.put(`${base}/not-a-uuid`, { description: 'x' }),
       await admin.put(`${base}/not-a-uuid/name`, { name: 'renamed' }),
       await admin.delete(`${base}/not-a-uuid`),
@@ -60,6 +62,7 @@ describe('app API: schemas check their space and ids', () => {
     for (const response of [
       await admin.get(`${otherBase}/${schemaId}`),
       await admin.get(`${otherBase}/${schemaId}/usage`),
+      await admin.post(`${otherBase}/${schemaId}/losses`, { fields: [] }),
       await admin.put(`${otherBase}/${schemaId}`, { description: 'x' }),
       await admin.put(`${otherBase}/${schemaId}/name`, { name: 'renamed' }),
       await admin.delete(`${otherBase}/${schemaId}`),

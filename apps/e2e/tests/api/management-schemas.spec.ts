@@ -33,7 +33,7 @@ async function exported(client: APIRequestContext, spaceId: string): Promise<Sch
   return response.json();
 }
 
-function push(client: APIRequestContext, spaceId: string, data: { schemas: SchemaExportDto[] }) {
+function push(client: APIRequestContext, spaceId: string, data: { schemas: SchemaExportDto[]; deleteUnused?: string[] }) {
   return client.post(`/api/management/v1/spaces/${spaceId}/schemas`, { data });
 }
 
@@ -82,8 +82,9 @@ test.describe('Management API → schemas', () => {
       expect(real.status(), await real.text()).toBe(200);
       expect(await real.json()).toEqual({
         message: 'Created 1, updated 1 schemas (1 unchanged)',
-        counts: { created: 1, updated: 1, unchanged: 1 },
-        ids: { created: ['card'], updated: ['page'] },
+        counts: { created: 1, updated: 1, unchanged: 1, deleted: 0 },
+        ids: { created: ['card'], updated: ['page'], deleted: [] },
+        kept: [],
       });
       const after = await stored(api, space.id);
       expect([...after.keys()].sort()).toEqual(['card', 'footer', 'page']);
@@ -109,6 +110,34 @@ test.describe('Management API → schemas', () => {
       expect(response.status(), await response.text()).toBe(200);
       expect([...(await stored(api, space.id)).keys()].sort()).toEqual(['legacy', 'page']);
       expect((await exported(client, space.id)).map(it => it.id).sort()).toEqual(['legacy', 'page']);
+    } finally {
+      await client.dispose();
+    }
+  });
+
+  test('a push deletes the schemas it names that nothing uses, and never one in use', async ({ api, space, playwright, baseURL }) => {
+    await api.createSchema(space.id, { name: 'page', type: 'root', displayName: 'Page', fields: [{ name: 'title', kind: 'text' }] });
+    const landing = [{ name: 'title', kind: 'text' }];
+    await api.createSchema(space.id, { name: 'landing', type: 'root', displayName: 'Landing', fields: landing });
+    await api.createSchema(space.id, { name: 'legacy', type: 'node' });
+    await api.createDocument(space.id, { name: 'Home', slug: 'home', schema: 'landing' });
+    const client = await managementClient(api, space.id, playwright, baseURL);
+    try {
+      // Pre-check: what the push leaves out, and what uses it. Asking changes nothing.
+      const usage = await client.post(`/api/management/v1/spaces/${space.id}/schemas/left-out`, { data: { schemas: [page()] } });
+      expect(usage.status(), await usage.text()).toBe(200);
+      const leftOut = (await usage.json()) as { id: string; usage: { contents: unknown } }[];
+      expect(leftOut.map(it => it.id)).toEqual(['landing', 'legacy']);
+      expect(leftOut[0].usage.contents).toEqual({ count: 1, first: [{ name: 'Home', fullSlug: 'home' }] });
+      expect([...(await stored(api, space.id)).keys()].sort()).toEqual(['landing', 'legacy', 'page']);
+
+      // Action: a push that asks for both. Post-check: only the unused one is gone, and the document can still be read.
+      const response = await push(client, space.id, { schemas: [page()], deleteUnused: ['landing', 'legacy'] });
+      expect(response.status(), await response.text()).toBe(200);
+      expect(await response.json()).toMatchObject({ ids: { deleted: ['legacy'] }, kept: [{ id: 'landing' }] });
+      const after = await stored(api, space.id);
+      expect([...after.keys()].sort()).toEqual(['landing', 'page']);
+      expect(after.get('landing')?.fields).toMatchObject(landing);
     } finally {
       await client.dispose();
     }

@@ -57,7 +57,7 @@ Creates a new user (row in `users`, argon2id password in `user_credentials` when
 none) and space roles via `POST /api/app/users`.
 
 Form fields: `email`, `password` (optional), `passwordChangeRequired` (**Change password at first sign-in**, ticked by
-default, shown once a password is typed), `displayName`, `access` (`role`: None or one of
+default, shown once a password is typed), `displayName` (optional, up to 100 characters), `access` (`role`: None or one of
 the five; `spaceMembers`: a space and a role each)
 
 An email another user has (whatever its case) is refused with 409 *A user with this email already exists*. The server

@@ -5,7 +5,7 @@
 > [Translations](../features/spaces/translations.md) · CLI: `@localess/cli` in the `localess-js` repository
 
 The Management API (`/api/management/v1/spaces/:spaceId`, `Authorization: Bearer mgt_…`) serves the CLI: the space,
-the OpenAPI document of its content models, schema pull and push (create and update), translation keys and stored values, and the
+the OpenAPI document of its content models, schema pull and push (and the delete of unused schemas), translation keys and stored values, and the
 translation actions (create, update, delete by key; the CLI's `translation push` plans them).
 This page records what it should do later, one item per section, each to be decided and built on its own.
 
@@ -36,22 +36,15 @@ new strings, publish, deploy" stops there and waits for a person.
 - Whether a read-only management token (planned separately) may publish: probably not, publishing is a write.
 - Publishing per locale: the app publishes all locales together today; keep the API the same unless the app changes.
 
-## Delete schemas from the API and the CLI (TODO)
+## Say what a schema push takes off the site (done, 5.4.0)
 
-**Problem.** The schema push creates and updates only. `localess schema push --delete` (a `sync` push that deleted the
-schemas the code left out) was removed before 5.0.0: a delete is refused while contents use the schema, and the
-Management API exposes no usage, so the CLI could not check a delete before sending it, nor show it in `--dry-run`.
-Schemas are deleted in the app today. The push as it is: [V1 API](../v1-api.md#schema-push-post-schemas).
+`POST …/schemas/losses` answers it, the CLI asks before it pushes, and the push is refused unless it names what was accepted:
+[V1 API](../v1-api.md#what-a-push-takes-off-the-website-post-schemaslosses),
+[how it counts](schema-usage-in-blocks.md#part-2-nothing-leaves-the-site-unasked-done).
 
-**Proposal.**
+## Delete schemas from the CLI (done, 5.4.0)
 
-- **Server:** a usage read first, e.g. the contents count per schema in `GET …/schemas` or `GET …/schemas/usage`
-  (the App API has `GET …/schemas/:schemaId/usage`: fields and contents); then `POST …/schemas/delete` with
-  `{ names: string[] }`, refused while a schema is in use (contents, or a field of a schema that stays), all or nothing,
-  one `schemas` change event.
-- **CLI:** `localess schema push --delete` again (or `schema delete <names…>`), its dry run showing what is in use.
-
-**To decide.**
-
-- Usage in the export or a route of its own; whether a delete skips used schemas (with `skipped`) or refuses the whole call.
-
+`POST …/schemas/left-out` says what uses each schema that a push does not have, and the push deletes the unused ones it names
+(`deleteUnused`): `localess schema push --delete-schemas-not-in-code`. One in use is never deleted:
+[V1 API](../v1-api.md#schemas-a-push-leaves-out-post-schemasleft-out),
+[the rule](schema-usage-in-blocks.md#part-6-never-deleted-while-in-use-done).

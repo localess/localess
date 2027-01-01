@@ -3,7 +3,7 @@ import { toSignal } from '@angular/core/rxjs-interop';
 import { FormBuilder, FormGroup, ReactiveFormsModule } from '@angular/forms';
 import { FormErrorHandlerService } from '@core/error-handler/form-error-handler.service';
 import { SpaceService } from '@core/services/space.service';
-import { SpaceTemplateId } from '@localess/shared';
+import { SHORT_NAME_MAX_LENGTH, SpaceTemplateId } from '@localess/shared';
 import { provideIcons } from '@ng-icons/core';
 import {
   lucideFile,
@@ -63,6 +63,7 @@ export class SpaceCreateDialogComponent {
   private readonly fb = inject(FormBuilder);
   private readonly dialogRef = inject<BrnDialogRef<SpaceCreateDialogResult>>(BrnDialogRef);
   readonly fe = inject(FormErrorHandlerService);
+  protected readonly nameMaxLength = SHORT_NAME_MAX_LENGTH;
 
   /**
    * What the server offers this user (by permission, and test templates only in development and e2e). A list that

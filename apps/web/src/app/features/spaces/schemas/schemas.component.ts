@@ -13,12 +13,14 @@ import {
   signal,
   viewChild,
 } from '@angular/core';
+import { toObservable, toSignal } from '@angular/core/rxjs-interop';
 import { Router } from '@angular/router';
 import { NotificationService } from '@core/services/notification.service';
 import { SchemaService } from '@core/services/schema.service';
 import { SpaceStore } from '@core/stores/space.store';
+import { serverReason } from '@core/utils/api-error';
 import { FilterPredicateUtils } from '@core/utils/filter-predicate-utils.service';
-import { Schema, SchemaCreate, SchemaFieldKind, SchemaType } from '@localess/shared';
+import { isSchemaInUse, Schema, SchemaCreate, SchemaType, SchemaUsage } from '@localess/shared';
 import { provideIcons } from '@ng-icons/core';
 import {
   lucideEllipsisVertical,
@@ -35,7 +37,7 @@ import {
   ConfirmationDialogContext,
   ConfirmationDialogResult,
 } from '@shared/components/confirmation-dialog';
-import { DIALOG_WIDTH_SM } from '@shared/components/dialog/dialog-width';
+import { DIALOG_WIDTH_LG, DIALOG_WIDTH_SM } from '@shared/components/dialog/dialog-width';
 import {
   FilterDef,
   FilterOption,
@@ -44,7 +46,7 @@ import {
 } from '@shared/components/filter-toolbar/filter-toolbar.imports';
 import { LlPaginatorImports, Paginator } from '@shared/components/paginator/paginator.imports';
 import { LlTableImports, TableDataSource, TableSort } from '@shared/components/table/table.imports';
-import { schemaTypeDescriptions, sortSchema } from '@shared/models/schema.model';
+import { DEPRECATED_BADGE, schemaTypeDescriptions, sortSchema } from '@shared/models/schema.model';
 import { HlmBadgeImports } from '@spartan-ng/helm/badge';
 import { HlmButtonImports } from '@spartan-ng/helm/button';
 import { HlmDialogService } from '@spartan-ng/helm/dialog';
@@ -58,7 +60,8 @@ import { catchError, filter, map, switchMap, take } from 'rxjs/operators';
 import { AddDialogComponent } from './add-dialog/add-dialog.component';
 import { AddDialogContext } from './add-dialog/add-dialog.model';
 import { EditIdDialogComponent, EditIdDialogContext, EditIdDialogResult } from './edit-id-dialog';
-import { describeSchemaUsage } from './shared/schema-usage';
+import { InUseDialogComponent, InUseDialogContext, InUseDialogResult } from './in-use-dialog';
+import { schemaLeft } from './shared/deprecation';
 
 @Component({
   selector: 'll-schemas',
@@ -115,7 +118,35 @@ export class SchemasComponent implements OnInit, AfterViewInit {
   readonly dataSource = new TableDataSource<Schema>(this.schemas, this.injector);
   /** Names (shown as IDs) already taken; content and fields refer to schemas by name. */
   schemaNames = computed(() => this.schemas().map(it => it.name));
-  schemasInUse = computed(() => this.inUseSchema(this.schemas()));
+
+  protected readonly deprecatedBadge = DEPRECATED_BADGE;
+  /**
+   * What each deprecated schema still waits for before it can be deleted, by its name: read again when the schemas
+   * change. Only a hint: without it (yet) a schema just shows as deprecated.
+   */
+  protected readonly deprecatedLeft: Signal<ReadonlyMap<string, string[]>> = toSignal(
+    toObservable(computed(() => ({ spaceId: this.spaceId(), schemas: this.schemas() }))).pipe(
+      switchMap(({ spaceId, schemas }) => {
+        const types = new Map(schemas.filter(it => it.deprecated).map(it => [it.name, it.type]));
+        if (!types.size) return of(new Map<string, string[]>());
+        return this.schemaService.findDeprecations(spaceId).pipe(
+          map(deprecations => {
+            const left = new Map<string, string[]>();
+            for (const { schema, usage } of deprecations) {
+              const type = types.get(schema);
+              if (type && usage) left.set(schema, schemaLeft(type, usage));
+            }
+            return left;
+          }),
+          catchError((err: unknown) => {
+            console.error(err);
+            return of(new Map<string, string[]>());
+          }),
+        );
+      }),
+    ),
+    { initialValue: new Map<string, string[]>() },
+  );
 
   // Loading
   readonly isLoading = computed(() => !this.spaceStore.schemasLoaded());
@@ -192,23 +223,45 @@ export class SchemasComponent implements OnInit, AfterViewInit {
                 name: element.name,
                 reservedNames: this.schemaNames(),
                 usage,
+                deprecated: element.deprecated,
               },
               contentClass: DIALOG_WIDTH_SM,
             })
             .closed$.pipe(take(1)),
         ),
         filter(it => it !== undefined),
-        switchMap(it => this.schemaService.rename(this.spaceId(), element.id, it!)),
       )
-      .subscribe({
-        next: () => {
-          this.notificationService.success('Schema ID has been updated.');
-        },
-        error: (err: unknown) => {
-          console.error(err);
-          this.notifyError('Schema ID can not be updated.', err);
-        },
+      .subscribe(result => {
+        if ('deprecate' in result) this.deprecate(element);
+        else this.rename(element, result.name);
       });
+  }
+
+  private rename(element: Schema, name: string): void {
+    this.schemaService.rename(this.spaceId(), element.id, name).subscribe({
+      next: () => {
+        this.notificationService.success('Schema ID has been updated.');
+      },
+      error: (err: unknown) => {
+        console.error(err);
+        this.notifyError('Schema ID can not be updated.', err);
+      },
+    });
+  }
+
+  /** The way out for a schema in use, which is neither renamed nor deleted. */
+  private deprecate(element: Schema): void {
+    this.schemaService.deprecate(this.spaceId(), element.id).subscribe({
+      next: () => {
+        this.notificationService.success(`Schema '${element.name}' has been marked as deprecated.`, {
+          description: 'Its Settings take a message that says what to use instead.',
+        });
+      },
+      error: (err: unknown) => {
+        console.error(err);
+        this.notifyError(`Schema '${element.name}' can not be marked as deprecated.`, err);
+      },
+    });
   }
 
   onRowSelect(element: Schema): void {
@@ -219,34 +272,45 @@ export class SchemasComponent implements OnInit, AfterViewInit {
     }
   }
 
-  /** While the schema is in use the dialog only says where (the server refuses too); otherwise it asks first. */
+  /** A schema in use is never deleted (the server refuses too): the dialog says where, and offers to deprecate it. */
   openDeleteDialog(event: MouseEvent, element: Schema): void {
     event.preventDefault();
     event.stopImmediatePropagation();
     this.schemaService
       .findUsage(this.spaceId(), element.id)
-      .pipe(
-        // Without the usage, the delete is still offered; the server refuses it if the schema is in use.
-        map(usage => describeSchemaUsage(usage)),
-        catchError(() => of(undefined)),
-        switchMap(inUse =>
-          this.dialog
-            .open<ConfirmationDialogResult, ConfirmationDialogContext>(ConfirmationDialogComponent, {
-              context: inUse
-                ? {
-                    title: 'Delete Schema',
-                    content: `Schema '${element.name}' can not be deleted while it is in use.\n${inUse}`,
-                    confirmable: false,
-                  }
-                : {
-                    title: 'Delete Schema',
-                    content: `Are you sure about deleting Schema with name '${element.name}'.`,
-                    variant: 'destructive',
-                  },
-              contentClass: CONFIRMATION_DIALOG_CONTENT_CLASS,
-            })
-            .closed$.pipe(take(1)),
-        ),
+      // Without the usage, the delete is still offered; the server refuses it if the schema is in use.
+      .pipe(catchError(() => of(undefined)))
+      .subscribe(usage => {
+        if (usage && isSchemaInUse(usage)) this.openInUseDialog(element, usage);
+        else this.confirmDelete(element);
+      });
+  }
+
+  private openInUseDialog(schema: Schema, usage: SchemaUsage): void {
+    this.dialog
+      .open<InUseDialogResult, InUseDialogContext>(InUseDialogComponent, {
+        context: { schema, usage },
+        contentClass: DIALOG_WIDTH_LG,
+      })
+      .closed$.pipe(
+        take(1),
+        filter(it => it === true),
+      )
+      .subscribe(() => this.deprecate(schema));
+  }
+
+  private confirmDelete(element: Schema): void {
+    this.dialog
+      .open<ConfirmationDialogResult, ConfirmationDialogContext>(ConfirmationDialogComponent, {
+        context: {
+          title: 'Delete Schema',
+          content: `Are you sure about deleting Schema with name '${element.name}'.`,
+          variant: 'destructive',
+        },
+        contentClass: CONFIRMATION_DIALOG_CONTENT_CLASS,
+      })
+      .closed$.pipe(
+        take(1),
         filter(it => it || false),
         switchMap(() => this.schemaService.remove(this.spaceId(), element.id)),
       )
@@ -262,42 +326,13 @@ export class SchemasComponent implements OnInit, AfterViewInit {
   }
 
   /**
-   * Schema names that are in use by other schemas
-   * @param schemas
+   * A refusal carries the server's reason as the description: a schema in use (409), or one from before today's rules that
+   * breaks one of them (400).
    */
-  inUseSchema(schemas: Schema[]): Record<string, string[]> {
-    const result: Record<string, string[]> = {};
-    for (const schema of schemas) {
-      if (schema.type === SchemaType.ROOT || schema.type === SchemaType.NODE) {
-        for (const field of schema.fields || []) {
-          if (field.kind === SchemaFieldKind.SCHEMA || field.kind === SchemaFieldKind.SCHEMAS) {
-            for (const fieldSchema of field.schemas || []) {
-              if (result[fieldSchema]) {
-                result[fieldSchema].push(schema.name);
-              } else {
-                result[fieldSchema] = [schema.name];
-              }
-            }
-          } else if (field.kind === SchemaFieldKind.OPTION || field.kind === SchemaFieldKind.OPTIONS) {
-            const fieldEnum = field.source;
-            if (result[fieldEnum]) {
-              result[fieldEnum].push(schema.name);
-            } else {
-              result[fieldEnum] = [schema.name];
-            }
-          }
-        }
-      }
-    }
-    return result;
-  }
-
-  /** A refusal (409, e.g. a schema in use) carries the server's reason as the description. */
   private notifyError(message: string, error: unknown): void {
-    if (error instanceof HttpErrorResponse && error.status === 409 && typeof error.error?.message === 'string') {
-      this.notificationService.error(message, { description: error.error.message });
-    } else {
-      this.notificationService.error(message);
-    }
+    const refused = error instanceof HttpErrorResponse && (error.status === 409 || error.status === 400);
+    const reason = refused ? serverReason(error) : undefined;
+    if (reason) this.notificationService.error(message, { description: reason });
+    else this.notificationService.error(message);
   }
 }

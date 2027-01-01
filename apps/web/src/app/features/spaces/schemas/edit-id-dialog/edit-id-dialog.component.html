@@ -19,11 +19,16 @@
     }
   </div>
 </form>
-@if (inUse(); as usage) {
-  <p class="text-destructive text-sm">
-    <strong class="block">The ID can not be changed while the Schema is in use.</strong>
-    @for (line of usage.split('\n'); track $index) {
-      <span class="block">{{ line }}</span>
+@if (inUse) {
+  <p class="text-destructive text-sm font-medium">The ID can't be changed while the Schema is in use.</p>
+  <ll-schema-usage [usage]="inUse" />
+  <p class="text-sm">
+    @if (context.deprecated) {
+      Create a new Schema with the new ID, and move the content to it. This one is deprecated already: delete it when nothing uses it any
+      more.
+    } @else {
+      Create a new Schema with the new ID first. Then mark this one as deprecated, move its content, and delete it when nothing uses it any
+      more.
     }
   </p>
 } @else {
@@ -35,5 +40,8 @@
 }
 <hlm-dialog-footer>
   <button hlmBtn variant="ghost" hlmDialogClose>Cancel</button>
-  <button hlmBtn [disabled]="!form.valid || !canSave()" (click)="save()">Save</button>
+  @if (inUse && !context.deprecated) {
+    <button hlmBtn variant="outline" (click)="deprecate()">Mark as Deprecated</button>
+  }
+  <button hlmBtn [disabled]="!form.valid || !!inUse" (click)="save()">Save</button>
 </hlm-dialog-footer>

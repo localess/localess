@@ -24,7 +24,7 @@
           @if (form().controls['name']?.errors; as errors) {
             <hlm-field-error>{{ fe.errors(errors) }}</hlm-field-error>
           } @else {
-            <p hlmFieldDescription class="content-end">{{ 30 - form().value.name.length }} characters left</p>
+            <p hlmFieldDescription class="content-end">{{ nameMaxLength - form().value.name.length }} characters left</p>
           }
         </div>
         <div hlmField>
@@ -64,7 +64,9 @@
           @if (form().controls['displayName']?.errors; as errors) {
             <hlm-field-error>{{ fe.errors(errors) }}</hlm-field-error>
           } @else {
-            <p hlmFieldDescription class="content-end">{{ 30 - (form().value.displayName?.length ?? 0) }} characters left</p>
+            <p hlmFieldDescription class="content-end"
+              >{{ displayNameMaxLength - (form().value.displayName?.length ?? 0) }} characters left</p
+            >
           }
         </div>
         <div hlmField orientation="horizontal">
@@ -161,16 +163,31 @@
                 <hlm-select-value />
               </hlm-select-trigger>
               <hlm-select-content *hlmSelectPortal showScroll class="max-h-96">
-                @for (schema of enumSchemas(); track schema.id) {
-                  <hlm-select-item [value]="schema.name" [hlmTooltip]="schema.description || ''">
-                    {{ schema.name }}
-                    @if (schema.displayName) {
-                      ({{ schema.displayName }})
+                @for (choice of enumChoices(); track choice.item.id) {
+                  @let schema = choice.item;
+                  @if (choice.separated) {
+                    <hlm-select-separator />
+                  }
+                  <hlm-select-item
+                    class="data-disabled:opacity-100"
+                    [value]="schema.name"
+                    [disabled]="choice.disabled"
+                    [hlmTooltip]="schema.description || ''">
+                    @if (schema.deprecated) {
+                      <ll-deprecated-choice
+                        [name]="enumSchemaIdToString(schema.name)"
+                        [message]="schema.deprecatedDescription"
+                        [disabled]="choice.disabled" />
+                    } @else {
+                      {{ enumSchemaIdToString(schema.name) }}
                     }
                   </hlm-select-item>
                 }
               </hlm-select-content>
             </hlm-select>
+            @for (message of deprecatedChoices(); track message) {
+              <ll-deprecation-message hlmFieldDescription [message]="message" />
+            }
             @if (form().controls['source']?.errors; as errors) {
               <hlm-field-error>{{ fe.errors(errors) }}</hlm-field-error>
             }
@@ -194,14 +211,29 @@
               <hlm-combobox-content *hlmComboboxPortal>
                 <hlm-combobox-empty>No schemas found.</hlm-combobox-empty>
                 <div hlmComboboxList>
-                  @for (schema of nodeSchemas(); track schema.id) {
-                    <hlm-combobox-item [value]="schema.name" [hlmTooltip]="schema.description || ''">
-                      {{ schema.displayName || schema.name }}
+                  @for (choice of nodeChoices(); track choice.item.id) {
+                    @let schema = choice.item;
+                    <hlm-combobox-item
+                      class="data-disabled:opacity-100"
+                      [value]="schema.name"
+                      [disabled]="choice.disabled"
+                      [hlmTooltip]="schema.description || ''">
+                      @if (schema.deprecated) {
+                        <ll-deprecated-choice
+                          [name]="schema.displayName || schema.name"
+                          [message]="schema.deprecatedDescription"
+                          [disabled]="choice.disabled" />
+                      } @else {
+                        {{ schema.displayName || schema.name }}
+                      }
                     </hlm-combobox-item>
                   }
                 </div>
               </hlm-combobox-content>
             </hlm-combobox-multiple>
+            @for (message of deprecatedChoices(); track message) {
+              <ll-deprecation-message hlmFieldDescription [message]="message" />
+            }
             @if (form().controls['schemas']?.errors; as errors) {
               <hlm-field-error>{{ fe.errors(errors) }}</hlm-field-error>
             }
@@ -253,6 +285,10 @@
             }
           </div>
         }
+        <!--On its way out: apart from the field's rules-->
+        <ll-schema-edit-deprecation
+          [form]="form()"
+          meaning="Never required, and hidden from editors when empty. The website still gets the value." />
       </div>
     </fieldset>
   </form>

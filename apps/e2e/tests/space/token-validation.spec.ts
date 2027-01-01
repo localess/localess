@@ -26,11 +26,11 @@ test.describe('Space settings → Access Tokens', () => {
     await expect(save).toBeDisabled();
 
     // Action: a name that is too short.
-    await nameInput.fill('ab');
+    await nameInput.fill('a');
     await nameInput.blur();
 
     // Post-check: an error, no way to save, nothing stored.
-    await expect(form.getByText('Minimum length is 3.')).toBeVisible();
+    await expect(form.getByText('Minimum length is 2.')).toBeVisible();
     await expect(save).toBeDisabled();
     expect(await tokenNames(api, space.id)).toEqual([]);
 
@@ -38,7 +38,7 @@ test.describe('Space settings → Access Tokens', () => {
     await nameInput.fill(name);
 
     // Post-check: the error is gone and the token is saved.
-    await expect(form.getByText('Minimum length is 3.')).toHaveCount(0);
+    await expect(form.getByText('Minimum length is 2.')).toHaveCount(0);
     await expect(save).toBeEnabled();
     await save.click();
     await expect(form).toBeHidden();

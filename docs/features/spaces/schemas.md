@@ -28,9 +28,14 @@ apps/web/src/app/features/spaces/schemas/
   edit-enum/                         ← enum values editor (routed)
   add-dialog/                        ← create new schema
   edit-id-dialog/                    ← rename schema ID (its `name`)
+  in-use-dialog/                     ← why a schema in use can't be deleted, with Mark as Deprecated
+  loss-dialog/                       ← asks before a save that takes content off the website (`LossQuestionService`), used by both editors
   shared/
     edit-field/                      ← EditFieldComponent (`ll-schema-field-edit`), one field of a root/node schema, used by edit-comp
     edit-value/                      ← EditValueComponent (`ll-schema-value-edit`), one enum value, used by edit-enum
+    edit-deprecation/                ← EditDeprecationComponent (`ll-schema-edit-deprecation`), the Deprecated box of a schema, a field and a value
+    deprecation.ts                   ← what a deprecated one still waits for, as its badges say it
+    schema-usage.component.ts        ← SchemaUsageComponent (`ll-schema-usage`), what uses a schema, in the Delete and Edit ID dialogs
 ```
 
 ## SchemasComponent
@@ -47,21 +52,44 @@ Displays all schemas in an `ll-table` (see [Table](../../components/table.md)), 
 - `dataSource.filterPredicate` — set once in `ngOnInit` via `FilterPredicateUtils.create()` (search across name/displayName/description + array-overlap on `labels`)
 - `onRowSelect(schema)` — navigates to `edit-comp` or `edit-enum` based on schema type
 - `openAddDialog()` — create a new schema (pick type: Root / Node / Enum)
-- `schemasInUse` — the schemas other schemas' fields use (a `schemas` list, an option `source`): their **Edit ID** and **Delete** are disabled, the row menu's tooltip naming those schemas ("Used by : …"). A schema only documents use keeps both items; the dialogs below then say where it is used. Either way **a schema in use, a root schema with documents included, can be neither renamed nor deleted**: the server refuses with a 409, and checks again under the row's lock
-- `openEditIdDialog(event, schema)` — takes the row-action `MouseEvent` (default prevented, propagation stopped so the row click doesn't fire); rename schema ID: changes the schema's `name` (shown as its ID), addressed by its UUID `id`. Before opening the dialog it reads `GET …/schemas/:schemaId/usage` (`{ fields, contents }`, see [Schemas](../../roadmap/database-structure.md#schemas)); while the schema is in use the dialog lists where (`describeSchemaUsage`, `shared/schema-usage.ts`) and Save stays disabled. A failed read opens the dialog without it; the server refuses a rename of a schema in use with a 409, whose message the error toast shows
-- `openDeleteDialog(event, schema)` — same `MouseEvent` handling; reads the usage first: in use → a `ConfirmationDialog` with `confirmable: false` (only Close) listing where; unused → the usual destructive confirmation. A 409 from the server shows its message in the error toast. The blocks of a node inside documents are not counted as usage ([roadmap](../../roadmap/schema-usage-in-blocks.md))
+- **A schema in use, by a field of another schema, by documents, or a node whose blocks sit in documents, can be neither renamed nor deleted**: **Edit ID** and **Delete** in the row menu say where it is used and offer Mark as Deprecated (below). The server refuses with a 409, and checks again under the row's lock
+- `deprecatedLeft` — what each deprecated schema still waits for before it can be deleted (`SchemaService.findDeprecations`, read again when the schemas change; not asked without one), as badges under its name: "7 documents left", "Allowed in 2 fields", "Used by 1 field" (an enum), or "Not used any more, can be deleted"
+- `openEditIdDialog(event, schema)` — takes the row-action `MouseEvent` (default prevented, propagation stopped so the row click doesn't fire); rename schema ID: changes the schema's `name` (shown as its ID), addressed by its UUID `id`. Before opening the dialog it reads `GET …/schemas/:schemaId/usage` (`{ fields, contents, blocks }`, see [Schemas](../../roadmap/database-structure.md#schemas)); while the schema is in use the dialog lists where (`ll-schema-usage`), Save stays disabled, and **Mark as Deprecated** marks it instead; for another ID, a new schema is made first. A failed read opens the dialog without it; the server refuses a rename of a schema in use with a 409, whose message the error toast shows
+- `openDeleteDialog(event, schema)` — same `MouseEvent` handling; reads the usage first: in use → `InUseDialogComponent`, which lists where and offers **Mark as Deprecated** (`SchemaService.deprecate()`: the schema as it is stored, with the mark; the message is added in its Settings); unused → the usual destructive confirmation. A 409 from the server shows its message in the error toast. `blocks` are the documents whose draft holds a block of a node where the editor shows it, so each one can be removed there ([how they are counted](../../roadmap/schema-usage-in-blocks.md))
 
 ## EditCompComponent (routed)
 
 Full field editor for `root` and `node` schemas. Fields can be added, reordered, and configured. Protected by `isFormDirtyGuard`. Field names are unique (the new-field and name inputs refuse a taken one); the Preview Field select offers the fields of a previewable kind (`SCHEMA_PREVIEW_FIELD_KINDS`), and removing that field clears it; block pickers list node schemas, option sources enum schemas. The server checks the same rules on save (see [Schemas](../../roadmap/database-structure.md#schemas)) and a refusal (400/409) shows its reason in the error toast.
+
+**A save that takes content off the website asks first**, of a component and of an enum alike. `LossQuestionService.confirm`
+sends the new fields, or the enum's values, to `POST …/schemas/:schemaId/losses` (`SchemaService.findLosses`, changes nothing).
+When documents hold content the change leaves out, `LossDialogComponent` lists it ("Banner, in the field Body", "Deleted or changed
+option Red (red)"), with how many documents and the first five; values that stay but no longer fit their field's new kind, and old
+translations that come back when a field is translatable again, are listed apart. **Mark as Deprecated**, the main button when a field or a value goes that never was deprecated, puts it back where it was, marked, and saves the rest (`keepDeprecated()`); for a field with a new kind the dialog advises to keep it and add a new one. **Cancel** keeps the unsaved change, **Save Anyway** saves with what was accepted (`acceptedLosses`): the server refuses (409)
+when documents lose anything else by then. When the count fails, a loss the editor sees itself is still asked about, uncounted.
+The rules: [roadmap](../../roadmap/schema-usage-in-blocks.md#part-2-nothing-leaves-the-site-unasked-done).
+
+**A schema, a field or an enum's value on its way out is marked Deprecated**, with a message, while its content is moved elsewhere
+(`EditDeprecationComponent`: at the end of the Edit Field and Edit Value panels, apart from the other rules; for the schema
+itself at the end of its Settings tab). The website still gets everything; nothing new is made of it. What that means for
+[a field](../../roadmap/schema-usage-in-blocks.md#part-3-deprecated-fields-done) and for
+[a schema, an enum or a value](../../roadmap/schema-usage-in-blocks.md#part-4-deprecated-schemas-enums-and-enum-values-done).
+
+- A deprecated field's or value's row shows the badge and the documents left (`documentsLeft`, from `findDeprecations` when the
+  schema is loaded or saved, not for an unsaved change), then "Not used any more, can be deleted".
+- The editors' message is for whoever edits content; an enum's is for developers, the only ones who meet it.
+- The Schema and Source pickers list a deprecated node or enum last, disabled, with its message; one that the field names already can be
+  chosen again.
+- `body()` sends neither key for one that is not deprecated (`withoutIdleDeprecation`).
 
 Both editors read their schema live (`SchemaService.findOne`) and the space's other schemas from `SpaceStore.schemas()` (what a block picker or an option source offers); a change elsewhere keeps unsaved edits. Save sends `SchemaUpdate` built from the form (only the settings: the server refuses other keys) and shows the schema the server answers, unless the form changed while it saved.
 
 Supported field kinds:
 `text`, `textarea`, `richtext`, `markdown`, `number`, `color`, `date`, `datetime`, `boolean`, `option`, `options`, `schema` (embed node), `schemas` (array of nodes), `link`, `reference`, `references`, `asset`, `assets`
 
-Every field has a name (2 to 30 characters: a lower-case letter first, then letters, digits and `_`, a letter or digit
-last; never holding `_i18n_`), a display name (up to 30), a description (up to 250) and `required`. The rest depends on
+Every field has a name (2 to 50 characters: a lower-case letter first, then letters, digits and `_`, a letter or digit
+last; never holding `_i18n_`), a display name (up to 50, no spaces around it), a description (up to 250), `required`, `deprecated` and
+`deprecatedDescription` (up to 250). The rest depends on
 its kind (`packages/shared/src/models/schema.model.ts`):
 
 | Setting | Kinds |
@@ -90,7 +118,8 @@ Editor for `enum` schemas. Each entry has a `name` (display) and a `value` (stor
 |--------|---------|
 | `AddDialogComponent` | Pick type (Root / Node / Enum), enter ID and display name |
 | `EditIdDialogComponent` | Rename schema ID |
-| `ConfirmationDialogComponent` | Delete confirmation |
+| `InUseDialogComponent` | Why a schema in use can't be deleted; Mark as Deprecated |
+| `ConfirmationDialogComponent` | Delete confirmation, when nothing uses it |
 
 **The ID (a schema's `name`)** follows one rule wherever a schema is made: the dialogs (`SchemaValidator.ID`), the App
 API create and rename and the push (Management API, `localess-js`) all check `zSchemaName`
@@ -106,8 +135,8 @@ that has a reserved name is refused until the schema is renamed.
 **One type name per schema.** A schema's type name is its name in PascalCase (`schemaTypeName`), which the CLI and the SDKs
 name its type and component by. No two schemas of a space take one type name (`hero-banner` and `HeroBanner`), nor two that
 differ only in case (`HeroCard` and `Herocard`: macOS and Windows take their component files for one). The dialogs say so
-while typing (`SchemaValidator.typeNameFree`); the server checks it in the write, one write at a time per space
-(`lockSchemaNames`), so of two people who add clashing names at the same moment one is refused.
+while typing (`SchemaValidator.typeNameFree`); the server checks it in the write, one write at a time per space,
+so of two people who add clashing names at the same moment one is refused.
 
 **In the OpenAPI spec**, a schema's component has its type name (`schemaTypeName`: `hero-banner` is `HeroBanner`,
 `blog.post` is `BlogPost`), as `localess type generate` names its type. `_schema` keeps the name as written; the
@@ -117,7 +146,7 @@ discriminators map it to the component.
 
 | Service | Purpose |
 |---------|---------|
-| `SchemaService` | `findAll` (every schema, for `SpaceStore`), `findOne` (live), `findUsage`, `create`, `update` (a component's or an enum's settings: `SchemaUpdate`), `rename`, `remove` |
+| `SchemaService` | `findAll` (every schema, for `SpaceStore`), `findOne` (live), `findUsage`, `findLosses` (what new fields take off the website), `create`, `update` (a component's or an enum's settings: `SchemaUpdate`), `rename`, `deprecate` (marks a stored schema, the rest unchanged), `remove` |
 | `NotificationService` | Toast feedback |
 
 ## Schemas as Code
@@ -126,6 +155,6 @@ To copy schemas to another space or install, or keep them in a repository, use t
 ([Import / Export](../../roadmap/import-export.md)). Schemas can be managed code-first with `@localess/schema` + `@localess/cli`:
 
 - `localess schema pull` — generates TypeScript definition files from the space (`GET /api/management/v1/spaces/:spaceId/schemas`, management token in `Authorization: Bearer`).
-- `localess schema push` — writes code-defined schemas back (`POST /api/management/v1/spaces/:spaceId/schemas`, management token in `Authorization: Bearer`): creates and updates only, schemas left out of the code are kept (delete them here, in the app). `--dry-run` is checked and printed by the CLI and sends nothing. A push that changed something refreshes open schema views (one `schemas` change event).
+- `localess schema push` — writes code-defined schemas back (`POST /api/management/v1/spaces/:spaceId/schemas`, management token in `Authorization: Bearer`): creates and updates; schemas left out of the code are kept, and `--delete-schemas-not-in-code` deletes the ones nothing uses. One in use is never deleted, here or there ([the rule](../../roadmap/schema-usage-in-blocks.md#part-6-never-deleted-while-in-use-done)). When documents hold content the push takes off the website, it lists them and asks (`--accept-data-loss` pushes without asking, a pipeline without it stops). `--dry-run` is checked and printed by the CLI and writes nothing. A push that changed something refreshes open schema views (one `schemas` change event).
 
 See [V1 API](../../v1-api.md) for the endpoint contract.

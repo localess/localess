@@ -6,10 +6,6 @@
   <ll-token-reminder [reminder]="reminder" />
 }
 <hlm-dialog-footer>
-  @if (context.confirmable === false) {
-    <button hlmBtn variant="outline" hlmDialogClose>Close</button>
-  } @else {
-    <button hlmBtn variant="outline" hlmDialogClose>Cancel</button>
-    <button hlmBtn [variant]="okVariant" (click)="confirm()">OK</button>
-  }
+  <button hlmBtn variant="outline" hlmDialogClose>Cancel</button>
+  <button hlmBtn [variant]="okVariant" (click)="confirm()">OK</button>
 </hlm-dialog-footer>

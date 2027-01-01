@@ -36,7 +36,7 @@ Displays the current user's profile card — avatar, name, email, email-verified
 ## Dialogs
 
 ### MeDialogComponent
-Form: `displayName`, `photoUrl` (plain URL text field — no upload; an http(s) URL, `''` clears it). The Me bodies are strict: an unknown field is a 400.
+Form: `displayName` (optional, up to 100 characters: `USER_DISPLAY_NAME_MAX_LENGTH`), `photoUrl` (plain URL text field — no upload; an http(s) URL, `''` clears it). `UserValidator` (`shared/validators`) checks both with the server's rules, before the dialog closes. The Me bodies are strict: an unknown field is a 400.
 
 ### MeEmailDialogComponent
 Form: `currentPassword` and `newEmail`, both required. Calls `MeService.updateEmail()` (`PUT /api/app/me/email`); `UserStore` takes the user it answers. The server checks the current password, rejects an address another user already has (409, also when another request takes it at the same moment: the unique

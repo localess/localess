@@ -152,12 +152,20 @@ test.describe('Contents → folders and documents', () => {
     await expectRefused(
       invalid,
       invalid.getByLabel('Slug', { exact: true }),
-      'Should contain with a-z, A-Z, 0-9, - and underscore (_). Should start with a-z and end with a-z or A-Z or 0-9.',
+      'Should contain only a-z, A-Z, 0-9, hyphen (-) and underscore (_). Should start and end with a letter or a digit.',
     );
     await invalid.getByRole('button', { name: 'Normalize Slug' }).click();
     await expect(invalid.getByLabel('Slug', { exact: true })).toHaveValue('has-space');
     await expect(invalid.getByRole('button', { name: 'Save' })).toBeEnabled();
     await cancel(invalid);
+    // 200 characters at most, as on the server: a longer one is refused, Normalize cuts it.
+    const long = await contents.openAdd('Folder', { name: 'Long', slug: 's'.repeat(201) });
+    await expect(long.getByText('201/200')).toBeVisible();
+    await expect(long.getByRole('button', { name: 'Save' })).toBeDisabled();
+    await long.getByRole('button', { name: 'Normalize Slug' }).click();
+    await expect(long.getByLabel('Slug', { exact: true })).toHaveValue('s'.repeat(200));
+    await expect(long.getByRole('button', { name: 'Save' })).toBeEnabled();
+    await cancel(long);
     // Cancelled: no folder made.
     expect((await contentsIn(api, space.id)).map(it => it.name).sort()).toEqual(['About', 'Blog']);
 
@@ -165,6 +173,54 @@ test.describe('Contents → folders and documents', () => {
     await contents.openFolder('Blog');
     await contents.addDocument('About', 'about', schema.displayName);
     expect((await contentsIn(api, space.id, blog.id)).map(it => it.fullSlug)).toEqual(['blog/about']);
+  });
+
+  test('a year is a slug: a folder made and edited in the dialogs', async ({ page, api, space }) => {
+    const contents = new ContentsPage(page);
+    await contents.goto(space.id);
+    expect(await contentsIn(api, space.id)).toEqual([]);
+
+    await contents.addFolder('2024', '2024');
+    expect(await contentsIn(api, space.id)).toMatchObject([{ name: '2024', slug: '2024' }]);
+
+    // A new name saves, the slug as it is.
+    await contents.rename('2024', { name: 'Year 2024' });
+    await expect(contents.row('Year 2024')).toBeVisible();
+    await page.reload();
+    await expect(contents.row('Year 2024')).toBeVisible();
+    expect(await contentsIn(api, space.id)).toMatchObject([{ name: 'Year 2024', slug: '2024' }]);
+  });
+
+  test('one letter is a name: an A to Z folder, renamed in the dialog', async ({ page, api, space }) => {
+    const contents = new ContentsPage(page);
+    await contents.goto(space.id);
+    expect(await contentsIn(api, space.id)).toEqual([]);
+
+    await contents.addFolder('A', 'a');
+    expect(await contentsIn(api, space.id)).toMatchObject([{ name: 'A', slug: 'a' }]);
+
+    await contents.rename('A', { name: 'B' });
+    await expect(contents.row('B')).toBeVisible();
+    await page.reload();
+    await expect(contents.row('B')).toBeVisible();
+    expect(await contentsIn(api, space.id)).toMatchObject([{ name: 'B', slug: 'a' }]);
+  });
+
+  test('a name longer than a slug may be: the slug made from it is cut, and saved', async ({ page, api, space }) => {
+    const contents = new ContentsPage(page);
+    await contents.goto(space.id);
+    expect(await contentsIn(api, space.id)).toEqual([]);
+
+    const name = 'n'.repeat(230);
+    const form = await contents.openAdd('Folder', { name });
+    await expect(form.getByLabel('Slug', { exact: true })).toHaveValue('n'.repeat(200));
+    await form.getByRole('button', { name: 'Save' }).click();
+    await expect(form).toBeHidden();
+
+    await expect(contents.row(name)).toBeVisible();
+    await page.reload();
+    await expect(contents.row(name)).toBeVisible();
+    expect(await contentsIn(api, space.id)).toMatchObject([{ name, slug: 'n'.repeat(200) }]);
   });
 
   test('renaming a slug moves the document and the folder contents to their new CDN paths', async ({ page, api, space, request }) => {

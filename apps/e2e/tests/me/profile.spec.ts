@@ -1,3 +1,4 @@
+import { expectRefused } from '../pages/dialogs';
 import { MePage } from '../pages/me.page';
 import { Shell } from '../pages/shell.page';
 import { CSRF } from '../support/app-api';
@@ -112,12 +113,37 @@ test.describe('Me → profile', () => {
       await expect(me.avatar).toHaveAttribute('src', avatarUrl);
       expect((await api.findUserByEmail(user.email))?.photoUrl).toBe(avatarUrl);
 
-      // Action 2: not a URL. Post-check: refused, the valid one stays.
-      const form = await me.openProfile({ photoUrl: 'not a url' });
-      await me.save(form, 'User can not be updated.');
+      // Action 2: a URL without https://. Post-check: refused in the dialog, the valid one stays.
+      const form = await me.openProfile({ photoUrl: 'images.example.com/avatar.png' });
+      await expectRefused(form, form.getByLabel('Avatar URL'), 'Should be a full URL that starts with https:// or http://.');
       await page.reload();
       await expect(me.avatar).toHaveAttribute('src', avatarUrl);
       expect((await api.findUserByEmail(user.email))?.photoUrl).toBe(avatarUrl);
+    });
+
+    test('a display name takes up to 100 characters; a longer one is refused in the dialog', async ({ api, createUser, signInAs }) => {
+      const user = await createUser({ displayName: 'Before', role: 'viewer' });
+      const page = await signInAs(user);
+      const me = new MePage(page);
+      const longest = 'n'.repeat(100);
+
+      // Pre-check
+      await me.goto(user.email);
+      await expect(me.heading).toHaveText('Before');
+
+      // Action 1: too long. Post-check: Save disabled, nothing changed.
+      const form = await me.openProfile({ displayName: `${longest}n` });
+      await expect(form.getByText('101/100')).toBeVisible();
+      await expectRefused(form, form.getByLabel('Display Name'), 'Maximum length is 100.');
+      expect(await api.findUserByEmail(user.email)).toMatchObject({ displayName: 'Before' });
+      await form.getByRole('button', { name: 'Cancel' }).click();
+      await expect(form).toBeHidden();
+
+      // Action 2: the longest one. Post-check.
+      await me.updateProfile({ displayName: longest });
+      await page.reload();
+      await expect(me.heading).toHaveText(longest);
+      expect(await api.findUserByEmail(user.email)).toMatchObject({ displayName: longest });
     });
 
     test('cancelling keeps the display name', async ({ api, createUser, signInAs }) => {

@@ -1,6 +1,7 @@
 import { ChangeDetectionStrategy, Component, inject, OnInit, signal } from '@angular/core';
 import { FormBuilder, FormGroup, ReactiveFormsModule } from '@angular/forms';
 import { FormErrorHandlerService } from '@core/error-handler/form-error-handler.service';
+import { DESCRIPTION_MAX_LENGTH } from '@localess/shared';
 import { provideIcons } from '@ng-icons/core';
 import { lucideCircleX } from '@ng-icons/lucide';
 import { BrnDialogRef, injectBrnDialogContext } from '@spartan-ng/brain/dialog';
@@ -33,6 +34,7 @@ import { EditDialogContext, EditDialogResult } from './edit-dialog.model';
 export class EditDialogComponent implements OnInit {
   private readonly fb = inject(FormBuilder);
   readonly fe = inject(FormErrorHandlerService);
+  readonly descriptionMaxLength = DESCRIPTION_MAX_LENGTH;
   private readonly dialogRef = inject<BrnDialogRef<EditDialogResult>>(BrnDialogRef);
 
   /** Optional so a dialog opened without a context still renders an empty form. */
@@ -47,6 +49,8 @@ export class EditDialogComponent implements OnInit {
     // `?.` because the injection above is optional - without it this throws when no context was passed.
     if (this.context != null) {
       this.form.patchValue(this.context);
+      // A stored value today's limits refuse says so at once: Save is disabled until it is changed.
+      if (this.form.invalid) this.form.markAllAsTouched();
     }
   }
 

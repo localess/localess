@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { WorkLimiter, WorkLimiterFullError } from './work-limiter.js';
+import { KeyedWorkLimiter, WorkLimiter, WorkLimiterFullError } from './work-limiter.js';
 
 /** A job that runs until `finish()` is called. */
 function gate<T>(value: T) {
@@ -54,5 +54,30 @@ describe('WorkLimiter', () => {
     const limiter = new WorkLimiter(1, 0);
     await expect(limiter.run(() => Promise.reject(new Error('sharp failed')))).rejects.toThrow('sharp failed');
     await expect(limiter.run(() => Promise.resolve('next'))).resolves.toBe('next');
+  });
+});
+
+describe('KeyedWorkLimiter', () => {
+  it('queues the jobs of one key, and does not hold back those of another', async () => {
+    const limiter = new KeyedWorkLimiter(1, 1);
+    const [a1, a2, b] = [gate('a1'), gate('a2'), gate('b')];
+    const results = [limiter.run('a', a1.job), limiter.run('a', a2.job), limiter.run('b', b.job)];
+    await tick();
+    expect([a1.started(), a2.started(), b.started()]).toEqual([true, false, true]);
+    await expect(limiter.run('a', gate('a3').job)).rejects.toBeInstanceOf(WorkLimiterFullError);
+
+    a1.finish();
+    await tick();
+    expect(a2.started()).toBe(true);
+    a2.finish();
+    b.finish();
+    expect(await Promise.all(results)).toEqual(['a1', 'a2', 'b']);
+  });
+
+  it('keeps nothing of a key whose jobs are done, failed ones included', async () => {
+    const limiter = new KeyedWorkLimiter(1, 1);
+    await limiter.run('a', () => Promise.resolve());
+    await expect(limiter.run('b', () => Promise.reject(new Error('refused')))).rejects.toThrow('refused');
+    expect((limiter as unknown as { limiters: Map<string, unknown> }).limiters.size).toBe(0);
   });
 });

@@ -1,6 +1,7 @@
 import { CdkDragDrop, DragDropModule } from '@angular/cdk/drag-drop';
 import { COMMA, ENTER, SPACE } from '@angular/cdk/keycodes';
 import { CommonModule } from '@angular/common';
+import { HttpErrorResponse } from '@angular/common/http';
 import { ChangeDetectionStrategy, ChangeDetectorRef, Component, computed, DestroyRef, inject, input, OnInit, signal } from '@angular/core';
 import { takeUntilDestroyed, toObservable } from '@angular/core/rxjs-interop';
 import { AbstractControl, FormArray, FormBuilder, FormGroup, FormRecord, ReactiveFormsModule } from '@angular/forms';
@@ -12,13 +13,17 @@ import { PlatformService } from '@core/services/platform.service';
 import { SchemaService } from '@core/services/schema.service';
 import { LocalSettingsStore } from '@core/stores/local-settings.store';
 import { SpaceStore } from '@core/stores/space.store';
+import { serverReason } from '@core/utils/api-error';
 import { formValueKey } from '@core/utils/form-value';
-import { Schema, SchemaEnumValue, SchemaType, SchemaUpdate } from '@localess/shared';
+import { Schema, SchemaEnumValue, SchemaType, SchemaUpdate, withoutIdleDeprecation } from '@localess/shared';
 import { provideIcons } from '@ng-icons/core';
 import { lucideArrowLeft, lucideCircleX, lucideGripVertical, lucideSave, lucideTrash } from '@ng-icons/lucide';
+import { DeprecatedBadgeComponent } from '@shared/components/deprecated';
+import { DEPRECATED_BADGE } from '@shared/models/schema.model';
 import { CommonValidator } from '@shared/validators/common.validator';
 import { LabelValidator } from '@shared/validators/label.validator';
 import { HlmAccordionImports } from '@spartan-ng/helm/accordion';
+import { HlmBadgeImports } from '@spartan-ng/helm/badge';
 import { HlmButtonImports } from '@spartan-ng/helm/button';
 import { HlmFieldImports } from '@spartan-ng/helm/field';
 import { HlmIconImports } from '@spartan-ng/helm/icon';
@@ -32,8 +37,11 @@ import { HlmSpinnerImports } from '@spartan-ng/helm/spinner';
 import { HlmTabsImports } from '@spartan-ng/helm/tabs';
 import { HlmTextareaImports } from '@spartan-ng/helm/textarea';
 import { HlmTooltipImports } from '@spartan-ng/helm/tooltip';
-import { combineLatest, filter } from 'rxjs';
+import { combineLatest, filter, Subscription } from 'rxjs';
 
+import { LossQuestionService } from '../loss-dialog';
+import { valueLeft } from '../shared/deprecation';
+import { EditDeprecationComponent } from '../shared/edit-deprecation/edit-deprecation.component';
 import { EditValueComponent } from '../shared/edit-value/edit-value.component';
 import { SchemaValidator } from '../shared/schema.validator';
 
@@ -47,6 +55,9 @@ import { SchemaValidator } from '../shared/schema.validator';
   },
   imports: [
     CommonModule,
+    DeprecatedBadgeComponent,
+    EditDeprecationComponent,
+    HlmBadgeImports,
     HlmTabsImports,
     ReactiveFormsModule,
     DragDropModule,
@@ -88,6 +99,9 @@ export class EditEnumComponent implements OnInit, DirtyFormGuardComponent {
     computed(() => (this.spaceStore.schemasLoaded() ? this.spaceStore.schemas() : undefined)),
   ).pipe(filter(it => it !== undefined));
   private readonly notificationService = inject(NotificationService);
+  private readonly lossQuestion = inject(LossQuestionService);
+
+  protected readonly deprecatedBadge = DEPRECATED_BADGE;
 
   // Input
   spaceId = input.required<string>();
@@ -112,6 +126,8 @@ export class EditEnumComponent implements OnInit, DirtyFormGuardComponent {
     displayName: this.fb.control<string | undefined>(undefined, SchemaValidator.DISPLAY_NAME),
     description: this.fb.control<string | undefined>(undefined, SchemaValidator.DESCRIPTION),
     labels: this.fb.control<string[] | undefined>([]),
+    deprecated: this.fb.control<boolean | undefined>(undefined, SchemaValidator.DEPRECATED),
+    deprecatedDescription: this.fb.control<string | undefined>(undefined, SchemaValidator.DEPRECATED_DESCRIPTION),
     values: this.fb.array<SchemaEnumValue>([], SchemaValidator.uniqueEnumValues),
   });
 
@@ -171,8 +187,34 @@ export class EditEnumComponent implements OnInit, DirtyFormGuardComponent {
       this.values.clear();
       schema.values?.forEach(it => this.addValueForm(it));
     }
+    this.countDocumentsLeft();
     this.isLoading.set(false);
     this.cd.markForCheck();
+  }
+
+  /**
+   * What each deprecated value, as stored, still waits for before it can be deleted, by its value. Without an entry:
+   * not deprecated when last saved, or not known (yet).
+   */
+  protected readonly documentsLeft = signal<ReadonlyMap<string, string>>(new Map());
+  private counting?: Subscription;
+
+  private countDocumentsLeft(): void {
+    this.counting?.unsubscribe();
+    this.documentsLeft.set(new Map());
+    const name = this.entity?.name;
+    if (!(this.entity?.type === SchemaType.ENUM ? (this.entity.values ?? []) : []).some(it => it.deprecated)) return;
+    this.counting = this.schemaService
+      .findDeprecations(this.spaceId())
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: deprecations => {
+          const values = deprecations.find(it => it.schema === name)?.values ?? [];
+          this.documentsLeft.set(new Map(values.map(it => [it.value, valueLeft(it.documents)] as const)));
+        },
+        // Only a hint: the value shows as deprecated without it.
+        error: (err: unknown) => console.error(err),
+      });
   }
 
   get isFormDirty(): boolean {
@@ -215,14 +257,60 @@ export class EditEnumComponent implements OnInit, DirtyFormGuardComponent {
   /** What Save sends: the enum's settings from the form, and only those (the server refuses other keys). */
   private body(): SchemaUpdate {
     const value = this.form.value;
-    return { displayName: value['displayName'], description: value['description'], labels: value['labels'], values: value['values'] };
+    const values: SchemaEnumValue[] | undefined = value['values'];
+    return withoutIdleDeprecation<SchemaUpdate>({
+      displayName: value['displayName'],
+      description: value['description'],
+      labels: value['labels'],
+      deprecated: value['deprecated'],
+      deprecatedDescription: value['deprecatedDescription'],
+      values: values?.map(withoutIdleDeprecation),
+    });
   }
 
+  /** From Save until its question, if there is one, is answered: Ctrl+S asks no second one meanwhile. */
+  private asking = false;
+
+  /** Saves the form as it is now, once what the change takes off the website is accepted (`LossQuestionService`). */
   save(): void {
-    //console.group('save')
+    const stored = this.entity;
+    if (this.asking || !stored) return;
+    this.asking = true;
     this.isSaveLoading.set(true);
+
     const sent = formValueKey(this.form.value);
-    this.schemaService.update(this.spaceId(), this.schemaId(), this.body()).subscribe({
+    const body = this.body();
+    this.lossQuestion
+      .confirm(this.spaceId(), stored, { values: body.values ?? [] }, this.schemas)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe(answer => {
+        this.asking = false;
+        if (answer?.action === 'save') return this.update({ ...body, acceptedLosses: answer.acceptedLosses }, sent);
+        this.isSaveLoading.set(false);
+        if (answer) {
+          this.keepDeprecated(stored, answer.names);
+          this.save();
+        }
+      });
+  }
+
+  /** Puts deleted values back where they were, deprecated. What else was edited stays. */
+  private keepDeprecated(stored: Schema, names: string[]): void {
+    (stored.type === SchemaType.ENUM ? (stored.values ?? []) : []).forEach((value, index) => {
+      if (!names.includes(value.value)) return;
+      this.addValueForm({ ...value, deprecated: true });
+      const at = this.values.length - 1;
+      if (index >= at) return;
+      const form = this.values.at(at);
+      this.values.removeAt(at);
+      this.values.insert(index, form);
+    });
+    this.form.markAsDirty();
+    this.cd.markForCheck();
+  }
+
+  private update(body: SchemaUpdate, sent: string): void {
+    this.schemaService.update(this.spaceId(), this.schemaId(), body).subscribe({
       next: schema => {
         this.savedOver = this.entity?.updatedAt;
         this.notificationService.success('Schema has been updated.');
@@ -234,13 +322,18 @@ export class EditEnumComponent implements OnInit, DirtyFormGuardComponent {
         this.form.markAsPristine();
         if (!this.isStale(schema)) this.applySchema(schema);
       },
-      error: () => {
-        this.notificationService.error('Schema can not be updated.');
+      error: (err: unknown) => {
+        // A refusal (400, 409) carries the server's reason.
+        const reason = err instanceof HttpErrorResponse && (err.status === 400 || err.status === 409) ? serverReason(err) : undefined;
+        if (reason) {
+          this.notificationService.error('Schema can not be updated.', { description: reason });
+        } else {
+          this.notificationService.error('Schema can not be updated.');
+        }
         this.stopSaveLoading();
       },
       complete: () => this.stopSaveLoading(),
     });
-    //console.groupEnd()
   }
 
   /** After a save, failed or not (an error ends the request without `complete`): Save works again. */
@@ -284,34 +377,27 @@ export class EditEnumComponent implements OnInit, DirtyFormGuardComponent {
     this.form.markAsDirty();
   }
 
+  /** Adds the form of a stored value, or of a new one named as typed, which opens. */
   addValueForm(element?: SchemaEnumValue): void {
-    if (element) {
-      this.values?.push(
-        this.fb.group({
-          name: this.fb.control(element.name, [
-            ...SchemaValidator.FIELD_ENUM_NAME,
-            CommonValidator.reservedName(this.fieldReservedNames, element.name),
-          ]),
-          value: this.fb.control(element.value, SchemaValidator.FIELD_ENUM_VALUE),
-        }),
-      );
-      this.fieldReservedNames.push(element.name);
-    } else {
-      const fieldName = this.newFieldName.value || '';
-      this.values?.push(
-        this.fb.group({
-          name: this.fb.control<string>(fieldName, [
-            ...SchemaValidator.FIELD_ENUM_NAME,
-            CommonValidator.reservedName(this.fieldReservedNames, fieldName),
-          ]),
-          value: this.fb.control<string>(fieldName, SchemaValidator.FIELD_ENUM_VALUE),
-        }),
-      );
-      this.fieldReservedNames.push(fieldName);
-      this.newFieldName.reset();
-      this.selectComponent(this.values.length - 1);
-      this.form.markAsDirty();
-    }
+    const { name, value, deprecated, deprecatedDescription } =
+      element ??
+      ({
+        name: this.newFieldName.value || '',
+        value: this.newFieldName.value || '',
+      } as SchemaEnumValue);
+    this.values.push(
+      this.fb.group({
+        name: this.fb.control(name, [...SchemaValidator.FIELD_ENUM_NAME, CommonValidator.reservedName(this.fieldReservedNames, name)]),
+        value: this.fb.control(value, SchemaValidator.FIELD_ENUM_VALUE),
+        deprecated: this.fb.control<boolean | undefined>(deprecated, SchemaValidator.DEPRECATED),
+        deprecatedDescription: this.fb.control<string | undefined>(deprecatedDescription, SchemaValidator.DEPRECATED_DESCRIPTION),
+      }),
+    );
+    this.fieldReservedNames.push(name);
+    if (element) return;
+    this.newFieldName.reset();
+    this.selectComponent(this.values.length - 1);
+    this.form.markAsDirty();
   }
 
   // Drag and Drop

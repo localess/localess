@@ -8,6 +8,7 @@ import { SpaceStore } from '@core/stores/space.store';
 import { assetFieldFileType, AssetFile, AssetFileSummary, SchemaFieldAssets, SchemaFieldKind, Space } from '@localess/shared';
 import { provideIcons } from '@ng-icons/core';
 import { lucideChevronDown, lucideFile, lucideFilePlusCorner, lucideGripVertical, lucideLanguages, lucideTrash } from '@ng-icons/lucide';
+import { DeprecatedBadgeComponent, DeprecationMessageComponent } from '@shared/components/deprecated';
 import { DIALOG_WIDTH_FULL_SCREEN, DIALOG_WIDTH_IMAGE_PREVIEW } from '@shared/components/dialog/dialog-width';
 import { ImagePreviewDialogComponent } from '@shared/components/image-preview-dialog/image-preview-dialog.component';
 import { ImagePreviewDialogContext } from '@shared/components/image-preview-dialog/image-preview-dialog.model';
@@ -43,6 +44,8 @@ import { AssetsSelectDialogComponent, AssetsSelectDialogContext } from '../asset
     HlmItemImports,
     HlmSeparatorImports,
     HlmAccordionImports,
+    DeprecatedBadgeComponent,
+    DeprecationMessageComponent,
   ],
   providers: [
     provideIcons({

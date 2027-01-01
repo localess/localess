@@ -51,14 +51,6 @@ describe('ConfirmationDialogComponent', () => {
     expect(buttons).toEqual(['Cancel', 'OK']);
   });
 
-  it('offers only Close when the action is not possible (`confirmable: false`)', () => {
-    const buttons = [...setup({ ...base, confirmable: false }).nativeElement.querySelectorAll('button')].map((it: HTMLElement) =>
-      it.textContent?.trim(),
-    );
-
-    expect(buttons).toEqual(['Close']);
-  });
-
   it('shows a token reminder when the action takes token access away', () => {
     expect(setup(base).nativeElement.querySelector('ll-token-reminder')).toBeNull();
     TestBed.resetTestingModule();

@@ -1,7 +1,10 @@
 import { AbstractControl, ValidationErrors, ValidatorFn, Validators } from '@angular/forms';
 import {
+  DESCRIPTION_MAX_LENGTH,
   isReservedSchemaName,
   RESERVED_SCHEMA_PREFIX,
+  SCHEMA_FIELD_DISPLAY_NAME_MAX_LENGTH,
+  SCHEMA_FIELD_NAME_MAX_LENGTH,
   SCHEMA_NAME_MAX_LENGTH,
   SCHEMA_NAME_PATTERN,
   schemaFieldRangeProblems,
@@ -57,7 +60,7 @@ export class SchemaValidator {
 
   public static TYPE: ValidatorFn[] = [Validators.required];
 
-  public static DESCRIPTION: ValidatorFn[] = [Validators.maxLength(250)];
+  public static DESCRIPTION: ValidatorFn[] = [Validators.maxLength(DESCRIPTION_MAX_LENGTH)];
 
   public static DISPLAY_NAME: ValidatorFn[] = [CommonValidator.noSpaceAround, Validators.maxLength(50)];
 
@@ -71,18 +74,25 @@ export class SchemaValidator {
     Validators.pattern(CommonPattern.SCHEMA_FIELD_NAME_TRANSLATION),
     CommonValidator.reservedName(SCHEMA_RESERVED_FIELD_NAMES),
     Validators.minLength(2),
-    Validators.maxLength(30),
+    Validators.maxLength(SCHEMA_FIELD_NAME_MAX_LENGTH),
   ];
 
   public static FIELD_KIND: ValidatorFn[] = [Validators.required];
 
-  public static FIELD_DISPLAY_NAME: ValidatorFn[] = [CommonValidator.noSpaceAround, Validators.maxLength(30)];
+  public static FIELD_DISPLAY_NAME: ValidatorFn[] = [
+    CommonValidator.noSpaceAround,
+    Validators.maxLength(SCHEMA_FIELD_DISPLAY_NAME_MAX_LENGTH),
+  ];
 
   public static FIELD_REQUIRED: ValidatorFn[] = [];
 
   public static FIELD_TRANSLATABLE: ValidatorFn[] = [];
 
-  public static FIELD_DESCRIPTION: ValidatorFn[] = [Validators.maxLength(250)];
+  public static FIELD_DESCRIPTION: ValidatorFn[] = [Validators.maxLength(DESCRIPTION_MAX_LENGTH)];
+
+  public static DEPRECATED: ValidatorFn[] = [];
+
+  public static DEPRECATED_DESCRIPTION: ValidatorFn[] = [Validators.maxLength(DESCRIPTION_MAX_LENGTH)];
 
   public static FIELD_MIN_VALUE: ValidatorFn[] = [];
 

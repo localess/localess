@@ -57,6 +57,19 @@ describe('isSchemaChanged', () => {
     expect(isSchemaChanged(existingBare, { id: 'X', type: SchemaType.NODE, displayName: 'Button', fields: [] })).toBe(true);
   });
 
+  it('returns true when the schema or an enum value is deprecated, or says otherwise what to use', () => {
+    const changed = (row: object, pushed: object) =>
+      isSchemaChanged({ type: SchemaType.NODE, ...stored, ...row }, { id: 'X', type: SchemaType.NODE, ...pushed });
+    expect(changed({}, { deprecated: true })).toBe(true);
+    expect(changed({ deprecated: true }, {})).toBe(true);
+    expect(changed({ deprecated: true, deprecatedDescription: 'A' }, { deprecated: true, deprecatedDescription: 'B' })).toBe(true);
+    // The same as leaving it out.
+    expect(changed({}, { deprecated: false })).toBe(false);
+    const value = { name: 'Red', value: 'red' };
+    const colors = { type: SchemaType.ENUM, values: [value] };
+    expect(changed(colors, { ...colors, values: [{ ...value, deprecated: true }] })).toBe(true);
+  });
+
   it('returns true when description changes', () => {
     const existing: Schema = { type: SchemaType.NODE, description: 'Old', fields: [], ...stored };
     expect(isSchemaChanged(existing, { id: 'X', type: SchemaType.NODE, description: 'New', fields: [] })).toBe(true);

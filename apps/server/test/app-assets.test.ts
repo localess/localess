@@ -126,6 +126,43 @@ describe('app API: assets', () => {
       await t.app.get(StorageSweeperService).whenIdle();
     });
 
+    it.each([
+      // [what, the file's name without its extension, the asset's name]
+      ['Latin', 'n'.repeat(300), 'n'.repeat(250)],
+      ['Cyrillic', 'я'.repeat(300), 'я'.repeat(250)],
+      ['Chinese', '图'.repeat(300), '图'.repeat(250)],
+      // 😀 counts as two: the one the limit would halve is left out.
+      ['emoji', `a${'😀'.repeat(150)}`, `a${'😀'.repeat(124)}`],
+      ['a space at the cut', `${'n'.repeat(249)} photo`, 'n'.repeat(249)],
+      ['250 characters, kept', 'k'.repeat(250), 'k'.repeat(250)],
+    ])('cuts a long name to 250 characters, and the file works as any other: %s', async (_, long, name) => {
+      const bytes = await jpeg(64, 48).toBuffer();
+      const created = await upload({}, { filename: `${long}.jpg`, type: 'image/jpeg', bytes });
+      expect(created.statusCode, created.body).toBe(201);
+      const id = created.json<{ id: string }>().id;
+      expect(created.json()).toMatchObject({ name, extension: '.jpg', metadata: { width: 64, height: 48 } });
+
+      const image = (path: string) => t.request({ method: 'GET', url: `${base}/${id}/${path}`, headers: { cookie } });
+      expect(await sharp((await image('thumbnail')).rawPayload).metadata()).toMatchObject({ format: 'webp', width: 64 });
+      const download = await image('download');
+      expect(download.rawPayload.equals(bytes)).toBe(true);
+      expect(download.headers['content-disposition']).toContain(encodeURIComponent(`${name}.jpg`));
+
+      // The Edit dialog can save it as it is.
+      const edited = await editor.patch(`${base}/${id}`, { name, alt: 'Long' });
+      expect(edited.statusCode, edited.body).toBe(200);
+      await editor.delete(`${base}/${id}`);
+      await t.app.get(StorageSweeperService).whenIdle();
+    });
+
+    it('cuts a long name sent with the file too', async () => {
+      const created = await upload({ name: 'n'.repeat(600) }, { filename: 'a.txt', type: 'text/plain', bytes: Buffer.from('x') });
+      expect(created.statusCode, created.body).toBe(201);
+      expect(created.json()).toMatchObject({ name: 'n'.repeat(250), extension: '.txt' });
+      await editor.delete(`${base}/${created.json().id}`);
+      await t.app.get(StorageSweeperService).whenIdle();
+    });
+
     it('refuses an extension without its dot, and a file with no name', async () => {
       const files = await storedFiles();
       const noDot = await upload({ extension: 'png' }, { filename: 'logo.png', type: 'image/png', bytes: Buffer.from('x') });

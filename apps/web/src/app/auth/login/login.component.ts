@@ -8,6 +8,7 @@ import { AuthApiService } from '@core/services/auth-api.service';
 import { LocalSettingsStore } from '@core/stores/local-settings.store';
 import { UserStore } from '@core/stores/user.store';
 import { InstanceLabelComponent } from '@shared/components/instance-label';
+import { CommonValidator } from '@shared/validators/common.validator';
 import { HlmButtonImports } from '@spartan-ng/helm/button';
 import { HlmFieldImports } from '@spartan-ng/helm/field';
 import { HlmInputImports } from '@spartan-ng/helm/input';
@@ -32,8 +33,8 @@ export class LoginComponent {
   pending = signal(false);
 
   form = this.fb.group({
-    email: this.fb.control<string>('', [Validators.required, Validators.minLength(2)]),
-    password: this.fb.control<string>('', [Validators.required, Validators.minLength(2)]),
+    email: this.fb.control<string>('', CommonValidator.EMAIL),
+    password: this.fb.control<string>('', Validators.required),
   });
 
   readonly message = computed(() => this.appConfig.config().auth.loginMessage);

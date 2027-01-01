@@ -1,5 +1,6 @@
 import { TestBed } from '@angular/core/testing';
-import { SCHEMA_NAME_PATTERN, TRANSLATION_KEY_PATTERN } from '@localess/shared';
+import { FormControl, Validators } from '@angular/forms';
+import { CONTENT_SLUG_PATTERN, SCHEMA_NAME_PATTERN, TRANSLATION_KEY_PATTERN } from '@localess/shared';
 import { CommonPattern } from '@shared/validators/common.validator';
 
 import { FormErrorHandlerService } from './form-error-handler.service';
@@ -111,10 +112,10 @@ describe('FormErrorHandlerService', () => {
     expect(message).toMatch(/^Should contain with a-z, A-Z, 0-9, and underscore/);
   });
 
-  it('pattern recognizes URL_SLUG', () => {
+  it('pattern recognizes a content slug, as the slug field reports it', () => {
     const service = setup();
-    const message = service.errors({ pattern: { requiredPattern: `^${CommonPattern.URL_SLUG}$` } });
-    expect(message).toMatch(/^Should contain with a-z, A-Z, 0-9, - and underscore/);
+    const message = service.errors(new FormControl('-post', Validators.pattern(CONTENT_SLUG_PATTERN)).errors);
+    expect(message).toMatch(/Should start and end with a letter or a digit\.$/);
   });
 
   it('pattern recognizes ID', () => {

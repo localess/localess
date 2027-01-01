@@ -9,6 +9,7 @@ import {
   SchemaType,
   schemaTypeName,
   schemaTypeNameClash,
+  withoutIdleDeprecation,
 } from '@localess/shared';
 
 import { isLabelsEqual } from './labels.utils.js';
@@ -114,6 +115,8 @@ export function docSchemaToExport(id: string, schema: Schema): SchemaExport {
     if (schema.displayName) out.displayName = schema.displayName;
     if (schema.description) out.description = schema.description;
     if (schema.labels) out.labels = schema.labels;
+    if (schema.deprecated) out.deprecated = true;
+    if (schema.deprecatedDescription) out.deprecatedDescription = schema.deprecatedDescription;
     if (schema.values) out.values = schema.values;
     return out;
   }
@@ -121,6 +124,8 @@ export function docSchemaToExport(id: string, schema: Schema): SchemaExport {
   if (schema.displayName) out.displayName = schema.displayName;
   if (schema.description) out.description = schema.description;
   if (schema.labels) out.labels = schema.labels;
+  if (schema.deprecated) out.deprecated = true;
+  if (schema.deprecatedDescription) out.deprecatedDescription = schema.deprecatedDescription;
   if (schema.previewField) out.previewField = schema.previewField;
   if (schema.fields) out.fields = schema.fields;
   return out;
@@ -128,7 +133,7 @@ export function docSchemaToExport(id: string, schema: Schema): SchemaExport {
 
 /**
  * Returns true if any imported field differs from the existing Firestore schema document.
- * Compares type, displayName, description, and labels for all schema types.
+ * Compares type, displayName, description, labels, deprecated and its description for all schema types.
  * For ROOT/NODE schemas, also compares previewField and fields array (deep, key-order-insensitive).
  * For ENUM schemas, also compares the values array (deep, key-order-insensitive).
  * @param {Schema} existing - the current Firestore schema document
@@ -140,6 +145,8 @@ export function isSchemaChanged(existing: Schema, imported: SchemaExport): boole
   if ((existing.displayName ?? undefined) !== (imported.displayName ?? undefined)) return true;
   if ((existing.description ?? undefined) !== (imported.description ?? undefined)) return true;
   if (!isLabelsEqual(existing.labels, imported.labels)) return true;
+  if ((existing.deprecated ?? false) !== (imported.deprecated ?? false)) return true;
+  if ((existing.deprecatedDescription || undefined) !== (imported.deprecatedDescription || undefined)) return true;
   if (
     (existing.type === SchemaType.ROOT || existing.type === SchemaType.NODE) &&
     (imported.type === SchemaType.ROOT || imported.type === SchemaType.NODE)
@@ -170,13 +177,22 @@ export function newNameErrors(plan: SchemaPushPlan, names: string[]): string[] {
   });
 }
 
+/** `schema`, its fields and its values as the app stores them: a message of what is not deprecated is not kept. */
+function withoutIdleDeprecations(schema: SchemaExport): SchemaExport {
+  const own = withoutIdleDeprecation(schema);
+  return own.type === SchemaType.ENUM
+    ? { ...own, ...(own.values && { values: own.values.map(withoutIdleDeprecation) }) }
+    : { ...own, ...(own.fields && { fields: own.fields.map(withoutIdleDeprecation) }) };
+}
+
 /**
  * The changes a schema push would apply: creates and updates only (schemas left out of the push are kept).
  * @param {Map<string, Schema>} existing current schemas keyed by name
- * @param {SchemaExport[]} incoming pushed schema definitions
+ * @param {SchemaExport[]} pushed the pushed schema definitions
  * @return {SchemaPushPlan} classified plan with the errors that block it
  */
-export function planSchemaPush(existing: Map<string, Schema>, incoming: SchemaExport[]): SchemaPushPlan {
+export function planSchemaPush(existing: Map<string, Schema>, pushed: SchemaExport[]): SchemaPushPlan {
+  const incoming = pushed.map(withoutIdleDeprecations);
   const creates: SchemaExport[] = [];
   const updates: SchemaExport[] = [];
   const unchanged: string[] = [];

@@ -16,6 +16,10 @@ export type Schema = SchemaComponent | SchemaEnum;
  */
 export const SCHEMA_NAME_PATTERN = /^[a-zA-Z][a-zA-Z0-9_.-]*[a-zA-Z0-9]$/;
 export const SCHEMA_NAME_MAX_LENGTH = 50;
+/** The longest name of a field: 30 before 5.4.0. */
+export const SCHEMA_FIELD_NAME_MAX_LENGTH = 50;
+/** The longest display name of a field: 30 before 5.4.0. */
+export const SCHEMA_FIELD_DISPLAY_NAME_MAX_LENGTH = 50;
 /**
  * The start of every type name Localess gives its own types: the fixed components of the generated OpenAPI spec
  * (`LocalessContent`) and the types the CLI's `type generate` declares (`LocalessContentAsset`). No schema can take one, so
@@ -47,7 +51,34 @@ export const schemaTypeNameClash = (name: string, names: Iterable<string>): stri
  */
 export const isReservedSchemaName = (name: string): boolean => schemaTypeName(name).startsWith(RESERVED_SCHEMA_PREFIX);
 
-export interface SchemaBase {
+/**
+ * On its way out, one meaning wherever it stands (a schema, a field, an enum's value): it works where it is used, and the
+ * API serves it as before, but it is not offered for new use. Its content is moved elsewhere, and it is deleted once
+ * nothing uses it any more (`SchemaDeprecation` counts what still does).
+ */
+export interface Deprecatable {
+  deprecated?: boolean;
+  /** What editors and developers are told while it is `deprecated`, e.g. what to use instead. */
+  deprecatedDescription?: string;
+}
+
+/**
+ * A schema, a field or an enum's value as it is stored: nothing about deprecation when it is not deprecated, its message
+ * included.
+ */
+export function withoutIdleDeprecation<T extends Deprecatable>(it: T): T {
+  if (it.deprecated) return it;
+  const kept = { ...it };
+  delete kept.deprecated;
+  delete kept.deprecatedDescription;
+  return kept;
+}
+
+/**
+ * `deprecated`, by type: no new documents of a ROOT, no new blocks of a NODE, and an ENUM is not offered to a field that
+ * does not use it yet.
+ */
+export interface SchemaBase extends Deprecatable {
   /** Row id (UUIDv7), used by the App API only. */
   id: string;
   /**
@@ -75,7 +106,8 @@ export interface SchemaEnum extends SchemaBase {
   values?: SchemaEnumValue[];
 }
 
-export interface SchemaEnumValue {
+/** `deprecated`: it stays where it is chosen, and can not be chosen anew. */
+export interface SchemaEnumValue extends Deprecatable {
   name: string;
   value: string;
 }
@@ -121,12 +153,43 @@ export enum SchemaFieldKind {
   SCHEMAS = 'schemas',
 }
 
-export interface SchemaFieldBase {
+/**
+ * `deprecated`: the editor marks it, no longer asks for a value (`isFieldRequired`), and hides it where there is none.
+ */
+export interface SchemaFieldBase extends Deprecatable {
   name: string;
   kind: SchemaFieldKind;
   displayName?: string;
   required?: boolean;
   description?: string;
+}
+
+/** What `isFieldRequired` and `hasOnlyDeprecatedChoices` read of a field: any `SchemaField`, or an editor's form value. */
+type FieldRule = Pick<SchemaFieldBase, 'required' | 'deprecated'> & { kind?: SchemaFieldKind; source?: string; schemas?: string[] };
+
+/**
+ * Whether a field must have a value: never while it is deprecated, so that it can be emptied, nor while all it could be
+ * filled with is (`hasOnlyDeprecatedChoices`), so that a document without a value can be saved. `schemas`: all of the
+ * space, by name.
+ */
+export function isFieldRequired(field: FieldRule, schemas: ReadonlyMap<string, Schema>): boolean {
+  return field.required === true && field.deprecated !== true && !hasOnlyDeprecatedChoices(field, schemas);
+}
+
+/**
+ * Whether every value of an OPTION/OPTIONS field's enum, or every schema a SCHEMA/SCHEMAS field allows, is deprecated:
+ * nothing can be chosen or added anew. An enum without values, or a field that allows no schema, is another problem, not
+ * this one.
+ */
+export function hasOnlyDeprecatedChoices(field: FieldRule, schemas: ReadonlyMap<string, Schema>): boolean {
+  let choices: (Deprecatable | undefined)[] = [];
+  if (field.kind === SchemaFieldKind.OPTION || field.kind === SchemaFieldKind.OPTIONS) {
+    const source = schemas.get(field.source ?? '');
+    choices = source?.type === SchemaType.ENUM ? (source.values ?? []) : [];
+  } else if (field.kind === SchemaFieldKind.SCHEMA || field.kind === SchemaFieldKind.SCHEMAS) {
+    choices = (field.schemas ?? []).map(it => schemas.get(it));
+  }
+  return choices.length > 0 && choices.every(it => it?.deprecated === true);
 }
 
 /**
@@ -263,8 +326,26 @@ export type SchemaExport = SchemaComponentExport | SchemaEnumExport;
 /** Answer of `POST /api/management/v1/spaces/:spaceId/schemas`: schema names, in the order of the push. */
 export interface SchemaPushResponse {
   message: string;
-  counts: { created: number; updated: number; unchanged: number };
-  ids: { created: string[]; updated: string[] };
+  counts: { created: number; updated: number; unchanged: number; deleted: number };
+  ids: { created: string[]; updated: string[]; deleted: string[] };
+  /** The ones of `deleteUnused` that were not deleted, since something uses them. */
+  kept: SchemaLeftOut[];
+}
+
+/**
+ * A schema that is in the space and not in a push, and what uses it once the push is applied
+ * (`POST …/schemas/left-out`). Fields count only those of schemas that stay: what `isSchemaInUse` says no for can be
+ * deleted with the push (`deleteUnused`), two that only use each other included.
+ */
+export interface SchemaLeftOut {
+  /** The schema's name. */
+  id: string;
+  usage: SchemaUsage;
+  /**
+   * The names of the other schemas left out, unused as well, that have a field naming this one: it is deleted together
+   * with all of them, and in use while one of them stays. In byte order.
+   */
+  onlyWith: string[];
 }
 export type SchemaComponentExport = Omit<SchemaComponent, 'id' | 'name' | 'createdAt' | 'updatedAt'> & { /** The name. */ id: string };
 
@@ -278,8 +359,19 @@ export type SchemaEnumExport = Omit<SchemaEnum, 'id' | 'name' | 'createdAt' | 'u
 export interface SchemaUsage {
   /** The fields of other schemas that allow it (`schemas`) or take their options from it (`source`). */
   fields: SchemaFieldRef[];
-  /** The contents whose document schema it is (`contents.schema`): how many, and the first five by full slug. */
-  contents: { count: number; first: { name: string; fullSlug: string }[] };
+  /** The documents created with it (`contents.schema`): a ROOT schema. */
+  contents: SchemaUsageDocuments;
+  /**
+   * The documents whose draft holds a block of it where the editor shows it (`holdsBlockOf`): a NODE schema. A document
+   * counts once, however many blocks it holds.
+   */
+  blocks: SchemaUsageDocuments;
+}
+
+/** How many documents, and the first five by full slug. */
+export interface SchemaUsageDocuments {
+  count: number;
+  first: { name: string; fullSlug: string }[];
 }
 
 export interface SchemaFieldRef {
@@ -290,7 +382,79 @@ export interface SchemaFieldRef {
 
 /** Whether anything uses the schema. */
 export function isSchemaInUse(usage: SchemaUsage): boolean {
-  return usage.fields.length > 0 || usage.contents.count > 0;
+  return usage.fields.length > 0 || usage.contents.count > 0 || usage.blocks.count > 0;
+}
+
+/** One schema of a push (its name as `id`) and what pushing it takes out of the documents (`SchemaLoss`), at least one. */
+export interface SchemaPushLosses {
+  id: string;
+  losses: SchemaLoss[];
+}
+
+/**
+ * What a change of the schemas does to a field's content that the website gets today (`possibleLosses`, `lossesIn`):
+ * - `field-removed`: the field is gone, deleted or renamed (a new name starts empty).
+ * - `kind-changed`: its new kind can not take the value, so it is no longer served (rich text to a link, text to an option).
+ * - `kind-mismatch`: takes nothing away: the old value is still served, but as the new kind does not have it (a text where
+ *   a number is expected).
+ * - `untranslated`: it is no longer translatable, and another locale has a value of its own.
+ * - `translations-restored`: takes nothing away either: it is translatable again, and the document still has a translation
+ *   from before, which replaces what the website shows in that locale now.
+ * - `source-changed`: it takes its options from another enum, which does not have the chosen one.
+ */
+export interface SchemaFieldChangeLoss {
+  reason: 'field-removed' | 'kind-changed' | 'kind-mismatch' | 'untranslated' | 'translations-restored' | 'source-changed';
+  /** The field's name, as stored. */
+  field: string;
+}
+
+/** A block field no longer allows blocks of `schema`. */
+export interface SchemaUnlistedLoss {
+  reason: 'schema-unlisted';
+  field: string;
+  /** The block schema's name. */
+  schema: string;
+}
+
+/** An enum no longer has `value`, deleted or changed: a loss of the enum, whichever fields take their options from it. */
+export interface SchemaValueLoss {
+  reason: 'value-removed';
+  value: string;
+}
+
+/** One loss of one schema: which one is said beside it. */
+export type SchemaChangeLoss = SchemaFieldChangeLoss | SchemaUnlistedLoss | SchemaValueLoss;
+
+/**
+ * App API `POST …/schemas/:id/losses`: what saving a schema otherwise does to the documents the website gets, each at its
+ * next publish. The draft keeps it.
+ */
+export type SchemaLoss = SchemaChangeLoss & {
+  /** The documents whose draft serves it today, at least one. */
+  documents: SchemaUsageDocuments;
+};
+
+/**
+ * What still uses the deprecated parts of one schema (App API and Management API `GET …/schemas/deprecated`): only schemas
+ * that are deprecated, or have a deprecated field or value. At zero it can be deleted without taking anything off the
+ * website.
+ */
+export interface SchemaDeprecation {
+  /** The schema's name. */
+  schema: string;
+  /** Of the schema itself, when it is deprecated. */
+  usage?: SchemaDeprecationUsage;
+  /** Its deprecated fields, in their order, and how many documents' drafts serve a value of them. */
+  fields: { name: string; documents: number }[];
+  /** An enum's deprecated values, in their order, and how many documents' drafts serve them. */
+  values: { value: string; documents: number }[];
+}
+
+export interface SchemaDeprecationUsage {
+  /** The documents created with a ROOT, or with a block of a NODE (as `SchemaUsage`). None of an ENUM: its `fields` say. */
+  documents: number;
+  /** The fields of other schemas that allow it or take their options from it. */
+  fields: number;
 }
 
 const SCHEMA_FIELD_RANGES = [

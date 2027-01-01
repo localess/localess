@@ -1,7 +1,8 @@
 import { z } from 'zod';
 
-import { zBoolean, zLabels } from './common.zod.js';
+import { zBoolean, zDescription, zLabel } from './common.zod.js';
 import { zMultiValue, zPageable, zSearch } from './page.zod.js';
+import { MAX_LABELS } from './text-limit.model.js';
 import {
   isTranslationKey,
   LOCALE_STATUSES,
@@ -40,7 +41,8 @@ export type TranslationKeysDelete = z.infer<typeof zTranslationKeysDelete>;
 
 // App API requests: strict, an unknown field is a 400.
 
-const zDescription = z.string().max(2000);
+/** A translation's labels. */
+const zLabels = z.array(zLabel).max(MAX_LABELS);
 
 /** `POST /api/app/spaces/:spaceId/translations`. */
 export const zTranslationCreate = z.strictObject({

@@ -186,6 +186,69 @@ describe('migrateDatabase', () => {
     expect(rows).toEqual([A, B].flatMap(id => ['draft', 'published'].map(version => ({ space_id: id, version, fresh: true }))));
   });
 
+  it('rewrites the preview URLs of 5.3 that open the same page with {locale} and {slug}, and leaves the others', async () => {
+    await migrateTo(4);
+    const urls = {
+      // The same page.
+      'https://site.com/': 'https://site.com/',
+      'https://site.com/{fullSlug}?lang={locale}': 'https://site.com/{slug}?lang={locale}',
+      'https://{locale}.site.com/{parentSlug}/{slug}': 'https://{locale}.site.com/{slug}',
+      'https://site.com/{locale/}{fullSlug}': 'https://site.com/',
+      'https://site.com/{locale/}{parentSlug}/{slug}': 'https://site.com/',
+      // Nothing opens the same page: the locale left out for the default one, with something after the slug.
+      'https://site.com/{locale/}{fullSlug}?token=t': 'https://site.com/{locale/}{slug}?token=t',
+      'https://{locale}.site.com/{locale/}{fullSlug}': 'https://{locale}.site.com/{locale/}{slug}',
+      'https://site.com/blog/{slug}': 'https://site.com/blog/{slug}',
+      'https://site.com/{parentSlug}?id={documentId}': 'https://site.com/{parentSlug}?id={documentId}',
+    };
+    await pool.query(`insert into spaces (id, name, default_locale_id) values ($1, 'S', 'en')`, [A]);
+    for (const [position, url] of Object.keys(urls).entries()) {
+      await pool.query(`insert into space_environments (id, space_id, name, url, position) values (gen_random_uuid(), $1, 'E', $2, $3)`, [
+        A,
+        url,
+        position,
+      ]);
+    }
+
+    await migrateDatabase(pool);
+
+    const { rows } = await pool.query<{ url: string }>(`select url from space_environments order by position`);
+    expect(rows.map(it => it.url)).toEqual(Object.values(urls));
+  });
+
+  it("takes the spaces around a schema's and its fields' display names away, and leaves the rest as it is", async () => {
+    await migrateTo(4);
+    await pool.query(`insert into spaces (id, name, default_locale_id) values ($1, 'S', 'en')`, [A]);
+    // Every character that JavaScript trims, which is what a save refuses.
+    const spaces = Array.from({ length: 0x10000 }, (_, code) => String.fromCharCode(code)).filter(it => it.trim() === '');
+    const around = (text: string) => `${spaces.join('')}${text}${spaces.join('')}`;
+    const fields = [
+      { name: 'title', kind: 'text', displayName: around('The  title'), description: ' kept ' },
+      { name: 'plain', kind: 'text', displayName: 'Plain' },
+      { name: 'unnamed', kind: 'text' },
+    ];
+    const old: [name: string, displayName: string | null, fields: object[] | null][] = [
+      ['page', around('My page'), fields],
+      ['empty', null, []],
+      ['enum', 'Colors', null],
+    ];
+    for (const [name, displayName, its] of old) {
+      await pool.query(
+        `insert into schemas (id, space_id, name, type, display_name, fields) values (gen_random_uuid(), $1, $2, 'node', $3, $4)`,
+        [A, name, displayName, its && JSON.stringify(its)],
+      );
+    }
+
+    await migrateDatabase(pool);
+
+    const { rows } = await pool.query(`select name, display_name, fields from schemas order by name`);
+    expect(rows).toEqual([
+      { name: 'empty', display_name: null, fields: [] },
+      { name: 'enum', display_name: 'Colors', fields: null },
+      { name: 'page', display_name: 'My page', fields: [{ ...fields[0], displayName: 'The  title' }, fields[1], fields[2]] },
+    ]);
+  });
+
   it('a space role is any but admin, one per user and space', async () => {
     await migrateDatabase(pool);
     await pool.query(`insert into spaces (id, name, default_locale_id) values ($1, 'S', 'en')`, [A]);

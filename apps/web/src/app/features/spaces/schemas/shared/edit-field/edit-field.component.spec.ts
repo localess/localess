@@ -2,6 +2,7 @@ import { Component, signal, viewChild, ChangeDetectionStrategy } from '@angular/
 import { TestBed } from '@angular/core/testing';
 import { FormBuilder, FormGroup } from '@angular/forms';
 import { Schema, SchemaFieldKind, SchemaType } from '@localess/shared';
+import { Choice } from '@shared/components/deprecated';
 import { describe, expect, it } from 'vitest';
 import { EditFieldComponent } from './edit-field.component';
 
@@ -19,6 +20,8 @@ function baseForm(fb: FormBuilder): FormGroup {
     displayName: [''],
     required: [false],
     description: [''],
+    deprecated: [false],
+    deprecatedDescription: [''],
   });
 }
 
@@ -50,6 +53,8 @@ describe('EditFieldComponent', () => {
         displayName: [null],
         required: [false],
         description: [null],
+        deprecated: [null],
+        deprecatedDescription: [null],
       }),
     );
     fixture.detectChanges();
@@ -57,6 +62,26 @@ describe('EditFieldComponent', () => {
     const text = (fixture.nativeElement as HTMLElement).textContent ?? '';
     expect(text).not.toContain('NaN');
     expect(text).toContain('250 characters left');
+  });
+
+  it('asks for the deprecation message only while the field is deprecated, and keeps both when the kind changes', () => {
+    const { host, editField, fixture } = setup();
+    const host$ = fixture.nativeElement as HTMLElement;
+    expect(host$.querySelector('#deprecatedDescription')).toBeNull();
+
+    editField.selectFieldKind(SchemaFieldKind.TEXT);
+    host.form().patchValue({ kind: SchemaFieldKind.TEXT, deprecatedDescription: 'Use title' });
+    host$.querySelector<HTMLElement>('hlm-switch:has(#deprecated) button, button#deprecated')!.click();
+    fixture.detectChanges();
+    expect(host$.querySelector<HTMLTextAreaElement>('#deprecatedDescription')?.value).toBe('Use title');
+    expect(host$.textContent).toContain('241 characters left');
+    // Its box comes last, after the settings of the kind.
+    const controls = [...host$.querySelectorAll('input[id], textarea[id]')].map(it => it.id);
+    expect(controls.at(-1)).toBe('deprecatedDescription');
+    expect(controls).toContain('maxLength');
+
+    editField.selectFieldKind(SchemaFieldKind.NUMBER);
+    expect(host.form().value).toMatchObject({ deprecated: true, deprecatedDescription: 'Use title' });
   });
 
   describe('form input propagation (reference identity)', () => {
@@ -167,6 +192,42 @@ describe('EditFieldComponent', () => {
     it('filters to ENUM type schemas', () => {
       const { editField } = setup();
       expect(editField.enumSchemas().map(s => s.id)).toEqual(['enum-a']);
+    });
+  });
+
+  describe('deprecated enums and nodes', () => {
+    const deprecated = (name: string) => ({ ...SCHEMAS.find(it => it.name === name), deprecated: true }) as Schema;
+    // The names listed; one in brackets can not be chosen.
+    const offered = (all: Choice<Schema>[]) => all.map(it => (it.disabled ? `(${it.item.name})` : it.item.name));
+
+    it('are listed last, to be chosen only for a field that names them already, also while it is edited', () => {
+      const { host, editField, fixture } = setup();
+      host.schemas.set([...SCHEMAS.filter(it => !['node-a', 'enum-a'].includes(it.name)), deprecated('node-a'), deprecated('enum-a')]);
+      fixture.detectChanges();
+      expect(offered(editField['nodeChoices']())).toEqual(['node-b', 'node-c', '(node-a)']);
+      expect(offered(editField['enumChoices']())).toEqual(['(enum-a)']);
+
+      const fb = new FormBuilder();
+      const using = baseForm(fb);
+      using.addControl('source', fb.control('enum-a'));
+      using.addControl('schemas', fb.control(['node-a']));
+      host.form.set(using);
+      fixture.detectChanges();
+      using.patchValue({ source: '', schemas: [] });
+      expect(offered(editField['nodeChoices']())).toEqual(['node-b', 'node-c', 'node-a']);
+      expect(offered(editField['enumChoices']())).toEqual(['enum-a']);
+    });
+
+    it('are named under the field that uses them, with their message', () => {
+      const { host, editField, fixture } = setup();
+      host.schemas.set([{ ...deprecated('enum-a'), deprecatedDescription: 'Use brand' } as Schema, deprecated('node-a')]);
+      editField.selectFieldKind(SchemaFieldKind.OPTION);
+      host.form().patchValue({ kind: SchemaFieldKind.OPTION, source: 'enum-a' });
+      fixture.detectChanges();
+
+      expect(editField['deprecatedChoices']()).toEqual(['Colors is deprecated: Use brand']);
+      const messages = [...(fixture.nativeElement as HTMLElement).querySelectorAll('ll-deprecation-message')];
+      expect(messages.map(it => it.textContent?.trim())).toEqual(['Colors is deprecated: Use brand']);
     });
   });
 

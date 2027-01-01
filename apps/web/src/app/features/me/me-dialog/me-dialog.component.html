@@ -4,11 +4,22 @@
 <form [formGroup]="form" class="flex flex-col gap-4">
   <div hlmField>
     <label hlmFieldLabel for="displayName">Display Name</label>
-    <input hlmInput id="displayName" type="text" formControlName="displayName" class="w-full" />
+    <div hlmInputGroup>
+      <input hlmInputGroupInput id="displayName" type="text" formControlName="displayName" autocomplete="off" />
+      <hlm-input-group-addon align="inline-end" class="text-muted-foreground text-xs"
+        >{{ form.controls['displayName'].value?.length || 0 }}/{{ displayNameMaxLength }}</hlm-input-group-addon
+      >
+    </div>
+    @if (form.controls['displayName'].errors; as errors) {
+      <hlm-field-error>{{ fe.errors(errors) }}</hlm-field-error>
+    }
   </div>
   <div hlmField>
     <label hlmFieldLabel for="photoUrl">Avatar URL</label>
     <input hlmInput id="photoUrl" type="text" formControlName="photoUrl" class="w-full" />
+    @if (form.controls['photoUrl'].errors; as errors) {
+      <hlm-field-error>{{ fe.errors(errors) }}</hlm-field-error>
+    }
   </div>
 </form>
 <hlm-dialog-footer>

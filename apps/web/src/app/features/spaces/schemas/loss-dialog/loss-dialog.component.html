@@ -1,0 +1,113 @@
+<hlm-dialog-header>
+  <h2 hlmDialogTitle>
+    @if (lost.length) {
+      Content {{ uncounted ? 'may' : 'will' }} disappear from your website
+    } @else if (returning.length) {
+      Old translations {{ uncounted ? 'may' : 'will' }} come back on your website
+    } @else {
+      Content {{ uncounted ? 'may' : 'will' }} not fit its field
+    }
+  </h2>
+  <p hlmDialogDescription>
+    @if (uncounted) {
+      The documents this change affects could not be counted.
+      @if (lost.length) {
+        If any hold content it leaves out, your website loses it the next time each document is published.
+      } @else if (returning.length) {
+        If any hold translations from before, your website shows them again the next time each document is published.
+      } @else {
+        Your website still gets values stored before it, as they are.
+      }
+    } @else if (lost.length) {
+      Documents hold content that this change leaves out. Your website loses it the next time each document is published.
+    } @else if (returning.length) {
+      Documents hold translations from when this field was translatable before. The next time each document is published, your website shows
+      them instead of what it shows now.
+    } @else {
+      Documents hold values of the old kind. Your website still gets them, as they are, until they are filled in again.
+    }
+  </p>
+</hlm-dialog-header>
+<div class="flex max-h-[50vh] flex-col gap-2 overflow-y-auto text-sm">
+  @if (lost.length) {
+    <ng-container [ngTemplateOutlet]="list" [ngTemplateOutletContext]="{ $implicit: lost }" />
+    @if (returning.length) {
+      <p class="mt-2">Old translations come back, instead of what your website shows now:</p>
+    }
+  }
+  @if (returning.length) {
+    <ng-container [ngTemplateOutlet]="list" [ngTemplateOutletContext]="{ $implicit: returning }" />
+  }
+  @if (staying.length) {
+    @if (lost.length || returning.length) {
+      <p class="mt-2">These values stay on your website as they are, but no longer fit their field until they are filled in again:</p>
+    }
+    <ng-container [ngTemplateOutlet]="list" [ngTemplateOutletContext]="{ $implicit: staying }" />
+  }
+</div>
+@if (keepsContent) {
+  <p class="text-muted-foreground text-sm">The content stays in the drafts. Undo the change in the schema and it is back.</p>
+}
+@if (dropsTranslations) {
+  <p class="text-sm">
+    The translations stay in a draft only until the document is saved again: then they are deleted, and undoing the change no longer brings
+    them back.
+  </p>
+}
+@if (returning.length) {
+  <p class="text-muted-foreground text-sm"
+    >To keep what your website shows now: cancel, and save each of these documents once. That deletes its old translations.</p
+  >
+}
+@if (context.offerDeprecation; as what) {
+  <p class="text-sm">
+    <strong class="font-medium">Better:</strong>
+    keep the {{ what }} and mark it as deprecated. Nothing leaves your website; move the content, then delete the {{ what }}.
+  </p>
+}
+@for (change of context.kindChanges; track change.field) {
+  <p class="text-sm">
+    <strong class="font-medium">Better:</strong>
+    keep {{ change.field }} as it is, mark it as deprecated, and add a new {{ change.kind }} field. Move the values, then delete
+    {{ change.field }}.
+  </p>
+}
+<!-- The way that loses nothing is the button that stands out, and has the focus. -->
+<hlm-dialog-footer>
+  <button hlmBtn variant="outline" (click)="close('save')">Save Anyway</button>
+  @if (context.offerDeprecation) {
+    <button hlmBtn variant="outline" hlmDialogClose>Cancel</button>
+    <button hlmBtn cdkFocusInitial (click)="close('deprecate')">Mark as Deprecated</button>
+  } @else {
+    <button hlmBtn cdkFocusInitial hlmDialogClose>Cancel</button>
+  }
+</hlm-dialog-footer>
+
+<ng-template #list let-items>
+  <ul class="flex flex-col gap-2">
+    @for (item of asItems(items); track $index) {
+      <li class="rounded-md border px-3 py-2">
+        <div class="flex justify-between gap-3 font-medium">
+          <span class="min-w-0 break-words">{{ item.label }}</span>
+          @if (item.documents; as documents) {
+            <span class="text-muted-foreground shrink-0 font-normal">
+              {{ documents.count }} {{ documents.count === 1 ? 'document' : 'documents' }}
+            </span>
+          }
+        </div>
+        @if (item.documents; as documents) {
+          <ul class="mt-1 list-disc pl-5">
+            @for (document of documents.first; track document.fullSlug) {
+              <li class="break-words">
+                {{ document.name }} <span class="text-muted-foreground">({{ document.fullSlug }})</span>
+              </li>
+            }
+            @if (documents.count > documents.first.length) {
+              <li class="text-muted-foreground">and {{ documents.count - documents.first.length }} more</li>
+            }
+          </ul>
+        }
+      </li>
+    }
+  </ul>
+</ng-template>

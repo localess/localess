@@ -43,6 +43,9 @@ Three schema types:
 
 Field kinds: `text`, `textarea`, `richtext`, `markdown`, `number`, `color`, `date`, `datetime`, `boolean`, `option`, `options`, `schema` (single node), `schemas` (array of nodes), `link`, `reference`, `references`, `asset`, `assets`.
 
+A schema, a field or an enum's value can be **deprecated**: it keeps working where it is used and is not offered for new use, while its
+content is moved elsewhere ([Schemas](features/spaces/schemas.md#editcompcomponent-routed)).
+
 New spaces can be created from a template that seeds a ready-made set of schemas — see [Admin → Spaces](features/admin/admin-spaces.md#space-templates).
 
 ---
@@ -60,7 +63,7 @@ Postgres: contents (space_id, id)                                  ← what the 
 
 Key properties on a `ContentDocument`:
 - `schema` — references a Schema by its name
-- `slug` — URL-safe segment for this node
+- `slug` — URL-safe segment for this node: 1–200 letters, digits, `-` and `_`, a letter or digit first and last (`CONTENT_SLUG_PATTERN`, `CONTENT_SLUG_MAX_LENGTH`)
 - `parentId` — the folder it is in (absent at the root): the tree itself
 - `fullSlug` — full path from root (e.g. `blog/2024/my-post`), computed by the server, read only
 - `parentSlug` — parent's fullSlug, computed the same way
@@ -114,7 +117,8 @@ shared by every locale, and nested blocks translate their own fields. Read it th
 ignores a leftover flag that schemas pushed through the API before the push started stripping it
 can still carry. A non-translatable field is read-only outside the default locale; reference and
 asset pickers keep their controls enabled to show the shared value but take `[locked]`, and
-`EditDocumentSchemaComponent` never writes a non-translatable field back from another locale.
+`EditDocumentSchemaComponent` never writes a non-translatable field back from another locale. The translations of a field
+that is no longer translatable are not served, and the document's next save deletes them (`dropIdleTranslations()`).
 
 **Only `_`-prefixed keys are internal.** A block's identity lives in `_id` and `_schema`, and those
 two are the only reserved field names, so `schema` is an ordinary field name. Blocks stored before

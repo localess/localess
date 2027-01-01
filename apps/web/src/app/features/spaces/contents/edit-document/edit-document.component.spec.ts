@@ -400,6 +400,23 @@ describe('EditDocumentComponent', () => {
       expect(component.isSaveLoading()).toBe(false);
     });
 
+    it('leaves out the translations of a field that is no longer translatable', () => {
+      const title = { name: 'title', kind: SchemaFieldKind.TEXT, translatable: false };
+      const root = { id: 'root1', name: 'root1', type: SchemaType.ROOT, fields: [title] } as unknown as Schema;
+      const { component, updateDocumentData } = setup(
+        documentOf({ _id: 'd1', _schema: 'root1', title: 'New', title_i18n_de: 'Alt' } as never),
+        {
+          schemas: [root],
+        },
+      );
+      expect(component.isFormDirty).toBe(false);
+
+      component.save();
+
+      expect(updateDocumentData).toHaveBeenCalledWith('space-1', 'doc1', { _id: 'd1', _schema: 'root1', title: 'New' });
+      expect(component.isFormDirty).toBe(false);
+    });
+
     it('keeps a block whose schema was deleted, and says so after the save', () => {
       const { component, updateDocumentData, success, warning } = setup(
         documentOf({ _id: 'd1', _schema: 'root1', child: { _id: 'c1', _schema: 'child1' } }),
@@ -928,8 +945,8 @@ describe('EditDocumentComponent', () => {
       { _id: 'c', _schema: 'child1' },
     ];
 
-    function setupList() {
-      const result = setup(documentOf({ _id: 'root-id', _schema: 'root1', children: children() }), { schemas: [listSchema, childSchema] });
+    function setupList(list = listSchema, child: Schema = childSchema) {
+      const result = setup(documentOf({ _id: 'root-id', _schema: 'root1', children: children() }), { schemas: [list, child] });
       const sendEvent = vi.fn();
       vi.spyOn(result.component, 'previewComponent').mockReturnValue({
         sendEvent,
@@ -967,6 +984,34 @@ describe('EditDocumentComponent', () => {
       expect(after[1]).toBe('b');
       expect(after[2]).not.toBe('b');
       expect(component.documentBlockIds().has(after[2])).toBe(true);
+    });
+
+    it('says why a block of a deprecated field gets no copy; it can still be moved and removed', () => {
+      const deprecating = {
+        ...listSchema,
+        fields: [{ ...(listSchema as unknown as { fields: object[] }).fields[0], deprecated: true }],
+      } as unknown as Schema;
+      const { component, warning, select, ids } = setupList(deprecating);
+      select('b');
+
+      component.onPreviewBlockAction({ id: 'b', action: 'duplicate' });
+
+      expect(ids()).toEqual(['a', 'b', 'c']);
+      expect(component.isFormDirty).toBe(false);
+      expect(warning).toHaveBeenCalledWith('Block can not be duplicated: its field is deprecated.');
+
+      component.onPreviewBlockAction({ id: 'b', action: 'moveUp' });
+      expect(ids()).toEqual(['b', 'a', 'c']);
+    });
+
+    it('says why a block of a deprecated schema gets no copy', () => {
+      const { component, warning, select, ids } = setupList(listSchema, { ...childSchema, deprecated: true } as Schema);
+      select('b');
+
+      component.onPreviewBlockAction({ id: 'b', action: 'duplicate' });
+
+      expect(ids()).toEqual(['a', 'b', 'c']);
+      expect(warning).toHaveBeenCalledWith('Block can not be duplicated: its schema is deprecated.');
     });
 
     it('removes the selected block and selects the block that held it', () => {

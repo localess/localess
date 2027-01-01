@@ -5,6 +5,7 @@ import { FormErrorHandlerService } from '@core/error-handler/form-error-handler.
 import { NameUtils } from '@core/utils/name-utils.service';
 import { provideIcons } from '@ng-icons/core';
 import { lucideWandSparkles } from '@ng-icons/lucide';
+import { DeprecatedChoiceComponent, toChoices } from '@shared/components/deprecated';
 import { CommonValidator } from '@shared/validators/common.validator';
 import { BrnDialogRef, injectBrnDialogContext } from '@spartan-ng/brain/dialog';
 import { HlmButtonImports } from '@spartan-ng/helm/button';
@@ -23,6 +24,7 @@ import { AddDocumentDialogContext, AddDocumentDialogResult } from './add-documen
 
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    DeprecatedChoiceComponent,
     HlmDialogImports,
     ReactiveFormsModule,
     HlmButtonImports,
@@ -36,11 +38,15 @@ import { AddDocumentDialogContext, AddDocumentDialogResult } from './add-documen
 export class AddDocumentDialogComponent {
   private readonly fb = inject(FormBuilder);
   readonly fe = inject(FormErrorHandlerService);
-  readonly maxLength = ContentValidator.MAX_LENGTH;
+  readonly nameMaxLength = ContentValidator.NAME_MAX_LENGTH;
+  readonly slugMaxLength = ContentValidator.SLUG_MAX_LENGTH;
   private readonly dialogRef = inject<BrnDialogRef<AddDocumentDialogResult>>(BrnDialogRef);
 
   /** Required, and read in the template: the schema picker is built from it. */
   readonly context = injectBrnDialogContext<AddDocumentDialogContext>();
+
+  /** A new document can not be of a deprecated schema, which is shown last. */
+  protected readonly choices = toChoices(this.context.schemas);
 
   form = this.fb.group({
     name: this.fb.control('', [...ContentValidator.NAME, CommonValidator.reservedName(this.context.reservedNames)]),

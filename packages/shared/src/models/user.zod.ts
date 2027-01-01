@@ -1,12 +1,26 @@
 import { z } from 'zod';
 
+import { isHttpUrl } from '../http-url.js';
 import { zPageable, zSearch } from './page.zod.js';
-import { PASSWORD_MIN_LENGTH, SPACE_ROLES, USER_ROLES, USER_SORT_FIELDS } from './user.model.js';
+import {
+  EMAIL_PATTERN,
+  PASSWORD_MIN_LENGTH,
+  SPACE_ROLES,
+  USER_DISPLAY_NAME_MAX_LENGTH,
+  USER_PHOTO_URL_MAX_LENGTH,
+  USER_ROLES,
+  USER_SORT_FIELDS,
+} from './user.model.js';
 
 // App API requests of Admin → Users and of the own profile (`/api/app/me`).
 
 /** An email address, trimmed first (zod 4's `z.email()` checks the format, not trimmed text). */
-export const zEmail = z.string().trim().pipe(z.email());
+export const zEmail = z
+  .string()
+  .trim()
+  .pipe(z.email({ pattern: EMAIL_PATTERN }));
+
+const zDisplayName = z.string().trim().max(USER_DISPLAY_NAME_MAX_LENGTH);
 
 /** A user's role in every space; `null`: none, only the spaces of `spaceMembers`. */
 const zRole = z.enum(USER_ROLES).nullable();
@@ -25,7 +39,7 @@ export const zUserAdd = z.strictObject({
   email: zEmail,
   password: z.string().min(PASSWORD_MIN_LENGTH).optional(),
   passwordChangeRequired: z.boolean().optional(),
-  displayName: z.string().trim().max(200).optional(),
+  displayName: zDisplayName.optional(),
   role: zRole.optional(),
   spaceMembers: zSpaceMembers.optional(),
 });
@@ -48,11 +62,12 @@ export type UserPageable = z.infer<typeof zUserPageable>;
 
 /** `PATCH /api/app/me`: a field left out is kept; `''` or `null` clears it. The avatar is an http(s) URL. */
 export const zMeUpdate = z.strictObject({
-  displayName: z.string().trim().max(200).nullish(),
+  displayName: zDisplayName.nullish(),
   photoUrl: z
     .string()
     .trim()
-    .pipe(z.union([z.literal(''), z.url({ protocol: /^https?$/ }).max(2048)]))
+    .max(USER_PHOTO_URL_MAX_LENGTH)
+    .refine(value => value === '' || isHttpUrl(value), 'The avatar is an http(s) URL')
     .nullish(),
 });
 export type MeUpdate = z.infer<typeof zMeUpdate>;

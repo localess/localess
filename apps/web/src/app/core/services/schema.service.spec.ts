@@ -5,7 +5,7 @@ import { ChangeEvent, ChangeEventsService } from '@core/api/change-events.servic
 import { firstValueFrom, Subject } from 'rxjs';
 import { vi } from 'vitest';
 
-import { Schema, SchemaType, SchemaUpdate } from '@localess/shared';
+import { Schema, SchemaFieldKind, SchemaType, SchemaUpdate } from '@localess/shared';
 import { SchemaService } from './schema.service';
 
 describe('SchemaService', () => {
@@ -74,9 +74,29 @@ describe('SchemaService', () => {
   it('findUsage() reads what uses the schema by name', async () => {
     const service = setup();
     const usage = firstValueFrom(service.findUsage('space-1', 'uuid-1'));
-    const body = { fields: [{ schema: 'page', field: 'items' }], contents: { count: 1, first: [{ name: 'Home', fullSlug: 'home' }] } };
+    const home = { count: 1, first: [{ name: 'Home', fullSlug: 'home' }] };
+    const body = { fields: [{ schema: 'page', field: 'items' }], contents: { count: 0, first: [] }, blocks: home };
     http.expectOne('/api/app/spaces/space-1/schemas/uuid-1/usage').flush(body);
     expect(await usage).toEqual(body);
+  });
+
+  it('findLosses() posts the fields as update() sends them, without empty values', async () => {
+    const service = setup();
+    const fields = [{ name: 'title', kind: SchemaFieldKind.TEXT, displayName: null }] as unknown as SchemaUpdate['fields'];
+    const losses = firstValueFrom(service.findLosses('space-1', 'uuid-1', { fields }));
+    const request = http.expectOne({ method: 'POST', url: '/api/app/spaces/space-1/schemas/uuid-1/losses' });
+    expect(request.request.body).toEqual({ fields: [{ name: 'title', kind: 'text' }] });
+    const body = [{ reason: 'field-removed', field: 'body', documents: { count: 1, first: [{ name: 'Home', fullSlug: 'home' }] } }];
+    request.flush(body);
+    expect(await losses).toEqual(body);
+  });
+
+  it('findDeprecations() reads what still uses the deprecated ones of the space', async () => {
+    const service = setup();
+    const deprecations = firstValueFrom(service.findDeprecations('space-1'));
+    const body = [{ schema: 'page', usage: { documents: 1, fields: 0 }, fields: [], values: [] }];
+    http.expectOne({ method: 'GET', url: '/api/app/spaces/space-1/schemas/deprecated' }).flush(body);
+    expect(await deprecations).toEqual(body);
   });
 
   it('rename() renames on the server, addressing the schema by id', async () => {
@@ -103,6 +123,29 @@ describe('SchemaService', () => {
     request.flush({ id: 'page' });
     expect(await done).toEqual({ id: 'page' });
     expect(body).toEqual(before);
+  });
+
+  it('deprecate() sends all of the schema as stored, so that nothing of it is cleared', async () => {
+    const service = setup();
+    const base = { id: 's1', name: 'x', createdAt: 'a', updatedAt: 'b', labels: ['l'], displayName: 'X', description: 'D' };
+    const settings = { labels: ['l'], displayName: 'X', description: 'D', deprecated: true };
+    const fields = [{ name: 'title', kind: SchemaFieldKind.TEXT }];
+    const values = [{ name: 'Red', value: 'red' }];
+
+    for (const [stored, own] of [
+      [
+        { ...base, type: SchemaType.ROOT, fields, previewField: 'title' },
+        { fields, previewField: 'title' },
+      ],
+      [{ ...base, type: SchemaType.ENUM, values }, { values }],
+    ]) {
+      const done = firstValueFrom(service.deprecate('space-1', 's1'));
+      http.expectOne({ method: 'GET', url: '/api/app/spaces/space-1/schemas/s1' }).flush(stored);
+      const request = http.expectOne({ method: 'PUT', url: '/api/app/spaces/space-1/schemas/s1' });
+      expect(request.request.body).toEqual({ ...settings, ...own });
+      request.flush({ id: 's1' });
+      await done;
+    }
   });
 
   it('remove() deletes the schema', async () => {

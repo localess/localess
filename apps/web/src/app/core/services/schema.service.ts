@@ -3,8 +3,18 @@ import { inject, Injectable } from '@angular/core';
 import { ChangeEventsService } from '@core/api/change-events.service';
 import { liveQueryWith } from '@core/api/live-query';
 import { ObjectUtils } from '@core/utils/object-utils.service';
-import { Schema, SchemaCreate, SchemaRename, SchemaType, SchemaUpdate, SchemaUsage } from '@localess/shared';
-import { Observable } from 'rxjs';
+import {
+  Schema,
+  SchemaCreate,
+  SchemaDeprecation,
+  SchemaLoss,
+  SchemaLossCheck,
+  SchemaRename,
+  SchemaType,
+  SchemaUpdate,
+  SchemaUsage,
+} from '@localess/shared';
+import { Observable, switchMap } from 'rxjs';
 
 /** Schemas of a space (`/api/app/spaces/:spaceId/schemas`); reads are live. */
 @Injectable({ providedIn: 'root' })
@@ -33,6 +43,11 @@ export class SchemaService {
     return this.http.get<SchemaUsage>(`${this.base(spaceId)}/${schemaId}/usage`);
   }
 
+  /** What still uses the deprecated schemas, fields and values of the space, by the schema they are of. */
+  findDeprecations(spaceId: string): Observable<SchemaDeprecation[]> {
+    return this.http.get<SchemaDeprecation[]>(`${this.base(spaceId)}/deprecated`);
+  }
+
   create(spaceId: string, body: SchemaCreate): Observable<Schema> {
     return this.http.post<Schema>(this.base(spaceId), {
       name: body.name,
@@ -49,6 +64,28 @@ export class SchemaService {
     const sent = structuredClone(body);
     ObjectUtils.clean(sent);
     return this.http.put<Schema>(`${this.base(spaceId)}/${schemaId}`, sent satisfies SchemaUpdate);
+  }
+
+  /** Marks the schema, as stored now, as deprecated: `update` clears what is left out, so all of it is sent. */
+  deprecate(spaceId: string, schemaId: string): Observable<Schema> {
+    return this.http.get<Schema>(`${this.base(spaceId)}/${schemaId}`).pipe(
+      switchMap(schema => {
+        const { displayName, description, labels, deprecatedDescription } = schema;
+        const own =
+          schema.type === SchemaType.ENUM ? { values: schema.values } : { fields: schema.fields, previewField: schema.previewField };
+        return this.update(spaceId, schemaId, { displayName, description, labels, deprecatedDescription, ...own, deprecated: true });
+      }),
+    );
+  }
+
+  /**
+   * What the website loses once the fields, or an enum's values, are saved (compared with the stored ones), and out of
+   * which documents: changes nothing. Sent as `update` sends them.
+   */
+  findLosses(spaceId: string, schemaId: string, change: SchemaLossCheck): Observable<SchemaLoss[]> {
+    const sent = structuredClone(change);
+    ObjectUtils.clean(sent);
+    return this.http.post<SchemaLoss[]>(`${this.base(spaceId)}/${schemaId}/losses`, sent satisfies SchemaLossCheck);
   }
 
   /** Changes the name; the id, fields and timestamps are kept. Refused (409) while the schema is in use. */

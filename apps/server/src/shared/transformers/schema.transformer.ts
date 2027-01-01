@@ -12,7 +12,13 @@ export function toSchema(entity: SchemaEntity): Schema {
   const base = {
     id: entity.id,
     name: entity.name,
-    ...present({ displayName: entity.displayName, description: entity.description, labels: entity.labels }),
+    ...present({
+      displayName: entity.displayName,
+      description: entity.description,
+      labels: entity.labels,
+      deprecated: entity.deprecated || null,
+      deprecatedDescription: entity.deprecatedDescription,
+    }),
   };
   const timestamps = { createdAt: entity.createdAt.toISOString(), updatedAt: entity.updatedAt.toISOString() };
   return entity.type === 'enum'

@@ -1,5 +1,6 @@
 import { randomBytes } from 'node:crypto';
 
+import { USER_DISPLAY_NAME_MAX_LENGTH } from '@localess/shared';
 import { ConflictException, Inject, Injectable, Logger, OnApplicationBootstrap } from '@nestjs/common';
 
 import { hashPassword, PASSWORD_MIN_LENGTH } from '../../../auth/utils/password.js';
@@ -108,13 +109,17 @@ export class FirstAdminService implements OnApplicationBootstrap {
 
   async create(admin: FirstAdmin): Promise<{ userId: string; spaceId: string }> {
     assertAdminPassword(admin.password);
+    const displayName = admin.displayName?.trim();
+    if (displayName && displayName.length > USER_DISPLAY_NAME_MAX_LENGTH) {
+      throw new Error(`The admin's name can have at most ${USER_DISPLAY_NAME_MAX_LENGTH} characters`);
+    }
     if (await this.firstAdminRepository.existsEmail(admin.email)) {
       throw new ConflictException(`A user with the email ${admin.email} already exists`);
     }
     const passwordHash = await hashPassword(admin.password);
     return this.firstAdminRepository.createWithStarterSpace({
       email: admin.email,
-      displayName: admin.displayName ?? DEFAULT_ADMIN_NAME,
+      displayName: displayName || DEFAULT_ADMIN_NAME,
       passwordHash,
       passwordChangeRequired: admin.passwordChangeRequired ?? false,
     });

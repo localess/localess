@@ -85,6 +85,7 @@ import { EditFileDialogContext } from './edit-file-dialog/edit-file-dialog.model
 import { EditFolderDialogComponent } from './edit-folder-dialog/edit-folder-dialog.component';
 import { EditFolderDialogContext } from './edit-folder-dialog/edit-folder-dialog.model';
 import { MoveDialogComponent, MoveDialogContext, MoveDialogResult } from './move-dialog';
+import { unsplashAlt } from './unsplash-alt';
 
 @Component({
   selector: 'll-assets',
@@ -266,7 +267,7 @@ export class AssetsComponent {
               url: asset.urls.raw,
               name: asset.slug,
               extension: '.jpg',
-              alt: asset.alt_description || asset.description || undefined,
+              alt: unsplashAlt(asset),
               source: asset.urls.raw,
             };
             this.enqueue(afi);

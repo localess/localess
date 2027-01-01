@@ -3,11 +3,17 @@ import { describe, expect, it } from 'vitest';
 import {
   assetFieldFileType,
   AssetFileType,
+  hasOnlyDeprecatedChoices,
+  isFieldRequired,
   isReservedSchemaName,
+  type Schema,
+  type SchemaExport,
   SchemaFieldKind,
   schemaFieldRangeProblems,
+  SchemaType,
   schemaTypeName,
   schemaTypeNameClash,
+  withoutIdleDeprecation,
 } from './schema.model.js';
 
 describe('schemaFieldRangeProblems', () => {
@@ -36,6 +42,46 @@ describe('schemaFieldRangeProblems', () => {
     expect(schemaFieldRangeProblems({ maxLength: 3 })).toEqual([]);
     expect(schemaFieldRangeProblems({ minValue: -10, maxValue: -1 })).toEqual([]);
     expect(schemaFieldRangeProblems({ minLength: null, maxLength: '' })).toEqual([]);
+  });
+});
+
+describe('isFieldRequired and hasOnlyDeprecatedChoices', () => {
+  const colors = (...values: { value: string; deprecated?: boolean }[]) =>
+    byName({ id: 'colors', type: SchemaType.ENUM, values: values.map(it => ({ name: it.value, ...it })) });
+  const byName = (...schemas: SchemaExport[]) => new Map(schemas.map(it => [it.id, { ...it, name: it.id } as Schema]));
+  const required = (field: object, schemas = byName()) => isFieldRequired({ required: true, ...field }, schemas);
+
+  it('requires no value of a deprecated field', () => {
+    expect(required({})).toBe(true);
+    expect(required({ required: false })).toBe(false);
+    expect(required({ deprecated: false })).toBe(true);
+    expect(required({ deprecated: true })).toBe(false);
+  });
+
+  it.each([SchemaFieldKind.OPTION, SchemaFieldKind.OPTIONS])('requires no %s whose values are all deprecated', kind => {
+    const field = { kind, source: 'colors' };
+    expect(required(field, colors({ value: 'red', deprecated: true }, { value: 'blue', deprecated: true }))).toBe(false);
+    expect(required(field, colors({ value: 'red', deprecated: true }, { value: 'blue' }))).toBe(true);
+    // Another problem, which deprecating did not make.
+    expect(required(field, colors())).toBe(true);
+    expect(required(field)).toBe(true);
+    // The enum itself: its fields keep working.
+    expect(
+      required(field, byName({ id: 'colors', type: SchemaType.ENUM, deprecated: true, values: [{ name: 'Red', value: 'red' }] })),
+    ).toBe(true);
+  });
+
+  it.each([SchemaFieldKind.SCHEMA, SchemaFieldKind.SCHEMAS])('requires no %s whose schemas are all deprecated', kind => {
+    const nodes = (card: boolean) =>
+      byName({ id: 'banner', type: SchemaType.NODE, deprecated: true }, { id: 'card', type: SchemaType.NODE, deprecated: card });
+    expect(required({ kind, schemas: ['banner', 'card'] }, nodes(true))).toBe(false);
+    expect(required({ kind, schemas: ['banner', 'card'] }, nodes(false))).toBe(true);
+    expect(required({ kind, schemas: ['banner', 'gone'] }, nodes(true))).toBe(true);
+    expect(required({ kind, schemas: [] }, nodes(true))).toBe(true);
+  });
+
+  it('says nothing of a kind without choices', () => {
+    expect(hasOnlyDeprecatedChoices({ kind: SchemaFieldKind.TEXT }, byName())).toBe(false);
   });
 });
 
@@ -76,5 +122,15 @@ describe('assetFieldFileType', () => {
 
   it('is ANY when unset', () => {
     expect(assetFieldFileType({ name: 'image', kind: SchemaFieldKind.ASSET })).toBe(AssetFileType.ANY);
+  });
+});
+
+describe('withoutIdleDeprecation', () => {
+  it('drops both keys once it is off, and leaves the given one as it was', () => {
+    const off = { name: 'a', deprecated: false, deprecatedDescription: 'Use b' };
+    expect(withoutIdleDeprecation(off)).toEqual({ name: 'a' });
+    expect(off.deprecatedDescription).toBe('Use b');
+    const on = { name: 'a', deprecated: true, deprecatedDescription: 'Use b' };
+    expect(withoutIdleDeprecation(on)).toEqual(on);
   });
 });

@@ -33,7 +33,19 @@
         </div>
         <div hlmField>
           <label hlmFieldLabel for="space-name">Space Name</label>
-          <input hlmInput id="space-name" formControlName="name" required minlength="3" maxlength="30" autocomplete="off" />
+          <div hlmInputGroup>
+            <input
+              hlmInputGroupInput
+              id="space-name"
+              type="text"
+              formControlName="name"
+              required
+              [maxlength]="nameMaxLength"
+              autocomplete="off" />
+            <hlm-input-group-addon align="inline-end" class="text-muted-foreground text-xs"
+              >{{ form.controls['name'].value?.length || 0 }}/{{ nameMaxLength }}</hlm-input-group-addon
+            >
+          </div>
           @if (form.controls['name'].errors; as errors) {
             <hlm-field-error>{{ fe.errors(errors) }}</hlm-field-error>
           }

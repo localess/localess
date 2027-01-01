@@ -36,6 +36,13 @@ export interface PasswordResetLink {
 /** The shortest password a user may set. Request schemas: `user.zod.ts`, `auth.zod.ts`. */
 export const PASSWORD_MIN_LENGTH = 6;
 
+/** An email address, spaces around removed: the same check in the forms and on the server (zod's own pattern). */
+export const EMAIL_PATTERN = /^(?:[A-Za-z0-9_'+-]+\.)*[A-Za-z0-9_'+-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9-]*\.)+[A-Za-z]{2,}$/;
+
+/** A person's full name, titles and all; optional. */
+export const USER_DISPLAY_NAME_MAX_LENGTH = 100;
+export const USER_PHOTO_URL_MAX_LENGTH = 2048;
+
 /** The fields Admin → Users may sort by (`name`: the display name). */
 export const USER_SORT_FIELDS = ['email', 'name', 'role', 'createdAt', 'updatedAt'] as const;
 export type UserSortField = (typeof USER_SORT_FIELDS)[number];

@@ -1,6 +1,15 @@
 import { z } from 'zod';
 
-import { CONTENT_SORT_FIELDS, type ContentData, ContentKind, type ContentRichText, type ContentValue } from './content.model.js';
+import { zItemName } from './common.zod.js';
+import {
+  CONTENT_SLUG_MAX_LENGTH,
+  CONTENT_SLUG_PATTERN,
+  CONTENT_SORT_FIELDS,
+  type ContentData,
+  ContentKind,
+  type ContentRichText,
+  type ContentValue,
+} from './content.model.js';
 import { zPageable, zSearch } from './page.zod.js';
 
 export const contentDataSchema = z.object({
@@ -85,14 +94,12 @@ export const zContentData: z.ZodType<ContentData> = z.lazy(() =>
 
 // App API requests.
 
-/** No `/` (it separates path segments) and nothing that needs URL encoding. */
 const zSlug = z
   .string()
-  .regex(/^[A-Za-z0-9][A-Za-z0-9_-]*$/, 'Slugs are letters, digits, - and _')
-  .max(200);
+  .regex(CONTENT_SLUG_PATTERN, 'Slugs are letters, digits, - and _, and start and end with a letter or digit')
+  .max(CONTENT_SLUG_MAX_LENGTH);
 /** The folder; null or absent: the root. */
 const zParentId = z.uuid().nullable().optional();
-const zContentName = z.string().trim().min(1).max(500);
 const zIds = z.array(z.string().max(128)).max(10_000);
 
 /**
@@ -119,8 +126,8 @@ export type ContentCountQuery = z.infer<typeof zContentCountQuery>;
 
 /** `POST …/contents`: a document or a folder. */
 export const zContentCreate = z.discriminatedUnion('kind', [
-  z.strictObject({ kind: z.literal('document'), parentId: zParentId, name: zContentName, slug: zSlug, schema: z.string().min(1).max(128) }),
-  z.strictObject({ kind: z.literal('folder'), parentId: zParentId, name: zContentName, slug: zSlug }),
+  z.strictObject({ kind: z.literal('document'), parentId: zParentId, name: zItemName, slug: zSlug, schema: z.string().min(1).max(128) }),
+  z.strictObject({ kind: z.literal('folder'), parentId: zParentId, name: zItemName, slug: zSlug }),
 ]);
 export type ContentCreate = z.infer<typeof zContentCreate>;
 /** What the Add Document dialog asks for (the kind and the folder come from where it was opened). */
@@ -129,7 +136,7 @@ export type ContentDocumentCreate = Omit<Extract<ContentCreate, { kind: 'documen
 export type ContentFolderCreate = Omit<Extract<ContentCreate, { kind: 'folder' }>, 'kind' | 'parentId'>;
 
 /** `PATCH …/contents/:contentId`: rename and/or move. */
-export const zContentUpdate = z.strictObject({ name: zContentName.optional(), slug: zSlug.optional(), parentId: zParentId });
+export const zContentUpdate = z.strictObject({ name: zItemName.optional(), slug: zSlug.optional(), parentId: zParentId });
 export type ContentUpdate = z.infer<typeof zContentUpdate>;
 
 /**
