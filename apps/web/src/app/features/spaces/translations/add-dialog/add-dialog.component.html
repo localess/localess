@@ -35,7 +35,9 @@
     <hlm-input-group>
       <textarea hlmInputGroupTextarea id="description" formControlName="description"></textarea>
       <hlm-input-group-addon align="block-end">
-        <span hlmInputGroupText class="text-muted-foreground text-xs">{{ form.controls['description'].value?.length || 0 }}/250</span>
+        <span hlmInputGroupText class="text-muted-foreground text-xs"
+          >{{ form.controls['description'].value?.length || 0 }}/{{ descriptionMaxLength }}</span
+        >
       </hlm-input-group-addon>
     </hlm-input-group>
     @if (form.controls['description'].errors; as errors) {
@@ -56,6 +58,8 @@
       (keydown.enter)="$event.preventDefault(); addLabel(labelInput)" />
     @if (labelError(); as error) {
       <hlm-field-error forceShow>{{ error }}</hlm-field-error>
+    } @else if (form.controls['labels'].errors; as errors) {
+      <hlm-field-error forceShow>{{ fe.errors(errors) }}</hlm-field-error>
     }
     <div class="flex flex-wrap gap-2">
       @for (label of form.controls['labels'].value; track label) {

@@ -1,10 +1,15 @@
 import {
   CONTENT_DEFAULT_LOCALE,
   ContentData,
+  contentSchemaId,
+  isContentBlock,
+  isEmptyPointer,
+  isEmptyRichText,
   isFieldTranslatable,
   isSchemaArray,
   Schema,
   SchemaComponent,
+  SchemaField,
   SchemaFieldKind,
   SchemaType,
 } from '@localess/shared';
@@ -26,14 +31,15 @@ export function richTextLength(value: unknown): number {
   return (typeof node.text === 'string' ? node.text.length : 0) + (node.content ?? []).reduce((sum, it) => sum + richTextLength(it), 0);
 }
 
-/**
- * Whether a RICH_TEXT value holds nothing: absent, `''`, or a document of empty paragraphs only, which is what an editor
- * emptied by hand leaves. An image or a rule alone is content.
- */
-export function isEmptyRichText(value: unknown): boolean {
-  if (value === undefined || value === null || value === '') return true;
-  if (typeof value !== 'object') return false;
-  return ((value as JSONContent).content ?? []).every(it => it.type === 'paragraph' && !it.content?.length);
+/** Whether `data` stores anything under `field`, in any locale, served or not: an emptied field is none. */
+export function hasStoredValue(data: ContentData, field: SchemaField): boolean {
+  const localised = `${field.name}_i18n_`;
+  return Object.keys(data).some(key => {
+    if (key !== field.name && !key.startsWith(localised)) return false;
+    const value: unknown = data[key];
+    if (value === undefined || value === null || value === '' || (Array.isArray(value) && !value.length)) return false;
+    return !isEmptyPointer(field, value) && !(field.kind === SchemaFieldKind.RICH_TEXT && isEmptyRichText(value));
+  });
 }
 
 /** Whether a TipTap document carries any text worth translating. */
@@ -106,6 +112,27 @@ export function extractSchemaContent(data: ContentData, schema: SchemaComponent,
 }
 
 /**
+ * Deletes from `data`, in place, the translations of the fields that are not translatable (any more), in every block of a
+ * known schema: nobody sees them, and they would come back the day the field is translatable again. Run on Save.
+ */
+export function dropIdleTranslations(data: ContentData, schemas: ReadonlyMap<string, Schema>): void {
+  const blocks: ContentData[] = [data];
+  for (let block = blocks.pop(); block; block = blocks.pop()) {
+    const schema = schemas.get(contentSchemaId(block));
+    if (!schema || schema.type === SchemaType.ENUM) continue;
+    for (const field of schema.fields ?? []) {
+      if (!isFieldTranslatable(field)) {
+        for (const key of Object.keys(block)) if (key.startsWith(`${field.name}_i18n_`)) delete block[key];
+      }
+      if (field.kind === SchemaFieldKind.SCHEMA || field.kind === SchemaFieldKind.SCHEMAS) {
+        const value: unknown = block[field.name];
+        for (const it of Array.isArray(value) ? (value as unknown[]) : [value]) if (isContentBlock(it)) blocks.push(it);
+      }
+    }
+  }
+}
+
+/**
  * Collect every field a whole-document translation should fill.
  *
  * Traverses the document by schema (Schema and Schemas fields into their blocks), reading the raw
@@ -114,6 +141,8 @@ export function extractSchemaContent(data: ContentData, schema: SchemaComponent,
  *
  * RICH_TEXT is serialized to HTML - the only shape a provider can translate without flattening
  * the document - and parsed back on apply. Everything else travels as plain text.
+ *
+ * A deprecated field is left out, and the blocks in it: its content is being moved elsewhere.
  *
  * Each entry carries its own `apply` closure, so the caller writes results back without parsing
  * ids or walking the tree a second time.
@@ -141,6 +170,7 @@ export function collectTranslatableFields(
     const schema = schemasByName.get(node._schema);
     if (schema && (schema.type === SchemaType.ROOT || schema.type === SchemaType.NODE)) {
       for (const field of (schema as SchemaComponent).fields || []) {
+        if (field.deprecated) continue;
         if (field.kind === SchemaFieldKind.SCHEMA) {
           const child: ContentData | undefined = node[field.name] as ContentData | undefined;
           if (child) contentIteration.push(child);

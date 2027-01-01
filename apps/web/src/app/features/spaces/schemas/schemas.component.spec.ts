@@ -7,9 +7,10 @@ import { Schema, SchemaComponent, SchemaFieldKind, SchemaType } from '@localess/
 import { NotificationService } from '@core/services/notification.service';
 import { SchemaService } from '@core/services/schema.service';
 import { SpaceStore } from '@core/stores/space.store';
-import { of, throwError } from 'rxjs';
+import { Observable, of, throwError } from 'rxjs';
 import { vi } from 'vitest';
 
+import { InUseDialogComponent } from './in-use-dialog';
 import { SchemasComponent } from './schemas.component';
 
 function schema(overrides: Partial<Schema> = {}): Schema {
@@ -21,10 +22,12 @@ describe('SchemasComponent', () => {
     vi.clearAllMocks();
   });
 
-  function setup(schemas: Schema[] = []) {
+  function setup(schemas: Schema[] = [], deprecations: () => Observable<unknown> = () => of([])) {
     const create = vi.fn().mockReturnValue(of(undefined));
     const rename = vi.fn().mockReturnValue(of(undefined));
-    const findUsage = vi.fn().mockReturnValue(of({ fields: [], contents: { count: 0, first: [] } }));
+    const findUsage = vi.fn().mockReturnValue(of({ fields: [], contents: { count: 0, first: [] }, blocks: { count: 0, first: [] } }));
+    const findDeprecations = vi.fn().mockImplementation(deprecations);
+    const deprecate = vi.fn().mockReturnValue(of(undefined));
     const deleteSchema = vi.fn().mockReturnValue(of(undefined));
     const navigate = vi.fn();
     const success = vi.fn();
@@ -36,7 +39,7 @@ describe('SchemasComponent', () => {
     });
     TestBed.configureTestingModule({
       providers: [
-        { provide: SchemaService, useValue: { create, rename, findUsage, remove: deleteSchema } },
+        { provide: SchemaService, useValue: { create, rename, findUsage, findDeprecations, deprecate, remove: deleteSchema } },
         { provide: SpaceStore, useValue: { schemas: signal(schemas), schemasLoaded: signal(true) } },
         { provide: NotificationService, useValue: { success, error } },
         { provide: HlmDialogService, useValue: { open } },
@@ -51,6 +54,8 @@ describe('SchemasComponent', () => {
       create,
       rename,
       findUsage,
+      findDeprecations,
+      deprecate,
       deleteSchema,
       navigate,
       success,
@@ -74,6 +79,73 @@ describe('SchemasComponent', () => {
 
     expect(component.schemas().map(s => s.id)).toEqual(['a', 'b']);
     expect(component.isLoading()).toBe(false);
+  });
+
+  it('says what each deprecated schema still waits for, by its type', () => {
+    const named = (name: string, type: SchemaType, deprecated = true) => schema({ id: name, name, type, deprecated } as Partial<Schema>);
+    const usage = (name: string, documents: number, fields: number) => ({
+      schema: name,
+      usage: { documents, fields },
+      fields: [],
+      values: [],
+    });
+    const { component, findDeprecations } = setup(
+      [
+        named('page', SchemaType.ROOT),
+        named('banner', SchemaType.NODE),
+        named('card', SchemaType.NODE),
+        named('colors', SchemaType.ENUM),
+        named('old', SchemaType.ENUM),
+        named('kept', SchemaType.ROOT, false),
+      ],
+      () =>
+        of([
+          usage('page', 1, 0),
+          usage('banner', 7, 2),
+          usage('card', 0, 1),
+          usage('colors', 0, 1),
+          usage('old', 0, 0),
+          // Only a field of it is deprecated.
+          { schema: 'kept', fields: [{ name: 'title', documents: 3 }], values: [] },
+        ]),
+    );
+
+    expect(findDeprecations).toHaveBeenCalledExactlyOnceWith('space-1');
+    expect([...component['deprecatedLeft']()]).toEqual([
+      ['page', ['1 document left']],
+      ['banner', ['7 documents left', 'Allowed in 2 fields']],
+      ['card', ['No documents left', 'Allowed in 1 field']],
+      ['colors', ['Used by 1 field']],
+      ['old', ['Not used any more, can be deleted']],
+    ]);
+  });
+
+  it('asks nothing without a deprecated schema, and says nothing when the server can not', () => {
+    const { findDeprecations } = setup([schema()]);
+    expect(findDeprecations).not.toHaveBeenCalled();
+    TestBed.resetTestingModule();
+
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const { component } = setup([schema({ deprecated: true })], () => throwError(() => new Error('offline')));
+    expect(component['deprecatedLeft']().size).toBe(0);
+    logged.mockRestore();
+  });
+
+  it("says the server's reason when a schema from before today's rules can not be marked as deprecated", () => {
+    const { component, open, findUsage, deprecate, error } = setup([schema({ id: 's1', name: 'old' })]);
+    const none = { count: 0, first: [] };
+    findUsage.mockReturnValue(of({ fields: [], contents: { count: 1, first: [{ name: 'Home', fullSlug: 'home' }] }, blocks: none }));
+    open.mockReturnValue({ closed$: of(true) });
+    const refused = new HttpErrorResponse({ status: 400, error: { message: ['labels.0: Labels have no spaces'] } });
+    deprecate.mockReturnValue(throwError(() => refused));
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+
+    component.openDeleteDialog(fakeEvent(), component.schemas()[0]);
+
+    expect(error).toHaveBeenCalledWith("Schema 'old' can not be marked as deprecated.", {
+      description: 'labels.0: Labels have no spaces',
+    });
+    logged.mockRestore();
   });
 
   it('onFilterChange() serializes the value and updates selectedLabels', () => {
@@ -117,7 +189,7 @@ describe('SchemasComponent', () => {
   it('openEditIdDialog() prevents default, updates the id, and notifies success', () => {
     const { component, open, rename, success } = setup();
     const event = fakeEvent();
-    open.mockReturnValue({ closed$: of('new-id') });
+    open.mockReturnValue({ closed$: of({ name: 'new-id' }) });
     const element = schema({ id: 's1' });
 
     component.openEditIdDialog(event, element);
@@ -130,7 +202,7 @@ describe('SchemasComponent', () => {
 
   it('openEditIdDialog() passes what uses the schema to the dialog, and opens it without when that fails', () => {
     const { component, open, findUsage } = setup();
-    const inUse = { fields: [{ schema: 'page', field: 'items' }], contents: { count: 0, first: [] } };
+    const inUse = { fields: [{ schema: 'page', field: 'items' }], contents: { count: 0, first: [] }, blocks: { count: 0, first: [] } };
     findUsage.mockReturnValue(of(inUse));
     open.mockReturnValue({ closed$: of(undefined) });
 
@@ -145,7 +217,7 @@ describe('SchemasComponent', () => {
 
   it("openEditIdDialog() shows the server's reason when it refuses the rename", () => {
     const { component, open, rename, error } = setup();
-    open.mockReturnValue({ closed$: of('tile') });
+    open.mockReturnValue({ closed$: of({ name: 'tile' }) });
     rename.mockReturnValue(throwError(() => conflict("Schema 'card' is in use: referenced by 'page' field 'items'")));
 
     component.openEditIdDialog(fakeEvent(), schema({ id: 's1', name: 'card' }));
@@ -155,19 +227,56 @@ describe('SchemasComponent', () => {
     });
   });
 
-  it('openDeleteDialog() lists what uses the schema and offers no delete while it is in use', () => {
-    const { component, open, findUsage, deleteSchema } = setup();
-    findUsage.mockReturnValue(of({ fields: [], contents: { count: 1, first: [{ name: 'Home', fullSlug: 'home' }] } }));
-    open.mockReturnValue({ closed$: of(undefined) });
+  describe('of a schema in use', () => {
+    const none = { count: 0, first: [] };
+    const home = { count: 1, first: [{ name: 'Home', fullSlug: 'home' }] };
 
-    component.openDeleteDialog(fakeEvent(), schema({ id: 's1', name: 'page' }));
+    it.each([
+      ['its documents', { fields: [], contents: home, blocks: none }],
+      ['documents with its blocks', { fields: [], contents: none, blocks: home }],
+      ['a field that names it', { fields: [{ schema: 'page', field: 'items' }], contents: none, blocks: none }],
+    ])('openDeleteDialog() deletes nothing because of %s, and says where', (_, usage) => {
+      const { component, open, findUsage, deleteSchema, deprecate } = setup();
+      findUsage.mockReturnValue(of(usage));
+      open.mockReturnValue({ closed$: of(undefined) });
+      const element = schema({ id: 's1', name: 'page' });
 
-    expect(open.mock.calls[0][1].context).toMatchObject({
-      title: 'Delete Schema',
-      content: "Schema 'page' can not be deleted while it is in use.\nUsed by 1 content:\n• Home (home)",
-      confirmable: false,
+      component.openDeleteDialog(fakeEvent(), element);
+
+      expect(open).toHaveBeenCalledExactlyOnceWith(InUseDialogComponent, expect.objectContaining({ context: { schema: element, usage } }));
+      expect(deleteSchema).not.toHaveBeenCalled();
+      expect(deprecate).not.toHaveBeenCalled();
     });
-    expect(deleteSchema).not.toHaveBeenCalled();
+
+    it('the delete and the rename dialog mark it as deprecated instead, on request', () => {
+      const { component, open, findUsage, deleteSchema, rename, deprecate, success } = setup();
+      findUsage.mockReturnValue(of({ fields: [], contents: home, blocks: none }));
+
+      open.mockReturnValue({ closed$: of(true) });
+      component.openDeleteDialog(fakeEvent(), schema({ id: 's1', name: 'page' }));
+      open.mockReturnValue({ closed$: of({ deprecate: true }) });
+      component.openEditIdDialog(fakeEvent(), schema({ id: 's2', name: 'card' }));
+
+      expect(deprecate.mock.calls).toEqual([
+        ['space-1', 's1'],
+        ['space-1', 's2'],
+      ]);
+      expect(success).toHaveBeenCalledWith("Schema 'page' has been marked as deprecated.", expect.anything());
+      expect(deleteSchema).not.toHaveBeenCalled();
+      expect(rename).not.toHaveBeenCalled();
+    });
+
+    it("shows the server's reason when it can not be marked", () => {
+      const { component, open, findUsage, deprecate, error } = setup();
+      vi.spyOn(console, 'error').mockImplementation(() => undefined);
+      findUsage.mockReturnValue(of({ fields: [], contents: home, blocks: none }));
+      open.mockReturnValue({ closed$: of(true) });
+      deprecate.mockReturnValue(throwError(() => conflict('Changed meanwhile')));
+
+      component.openDeleteDialog(fakeEvent(), schema({ id: 's1', name: 'page' }));
+
+      expect(error).toHaveBeenCalledWith("Schema 'page' can not be marked as deprecated.", { description: 'Changed meanwhile' });
+    });
   });
 
   it("openDeleteDialog() asks and deletes when nothing uses the schema, showing the server's reason if it refuses", () => {
@@ -175,7 +284,6 @@ describe('SchemasComponent', () => {
     open.mockReturnValue({ closed$: of(true) });
 
     component.openDeleteDialog(fakeEvent(), schema({ id: 's1', name: 'page' }));
-    expect(open.mock.calls[0][1].context.confirmable).toBeUndefined();
     expect(deleteSchema).toHaveBeenCalledWith('space-1', 's1');
 
     deleteSchema.mockReturnValue(throwError(() => conflict("Schema 'page' is in use: used by 1 content: Home (home)")));
@@ -188,7 +296,7 @@ describe('SchemasComponent', () => {
   it('openEditIdDialog() notifies an error on failure', () => {
     const { component, open, rename, error } = setup();
     rename.mockReturnValue(throwError(() => new Error('boom')));
-    open.mockReturnValue({ closed$: of('new-id') });
+    open.mockReturnValue({ closed$: of({ name: 'new-id' }) });
 
     component.openEditIdDialog(fakeEvent(), schema({ id: 's1' }));
 
@@ -230,64 +338,5 @@ describe('SchemasComponent', () => {
     component.openDeleteDialog(fakeEvent(), schema({ id: 's1' }));
 
     expect(deleteSchema).not.toHaveBeenCalled();
-  });
-
-  describe('inUseSchema', () => {
-    it('maps a SCHEMA/SCHEMAS field reference back to the owning schema id', () => {
-      const { component } = setup();
-      const owner: SchemaComponent = {
-        id: 'owner',
-        name: 'owner',
-        type: SchemaType.NODE,
-        fields: [{ name: 'ref', kind: SchemaFieldKind.SCHEMA, schemas: ['target'] } as never],
-      } as unknown as SchemaComponent;
-
-      const result = component.inUseSchema([owner]);
-
-      expect(result['target']).toEqual(['owner']);
-    });
-
-    it('maps an OPTION/OPTIONS field source back to the owning schema id', () => {
-      const { component } = setup();
-      const owner: SchemaComponent = {
-        id: 'owner',
-        name: 'owner',
-        type: SchemaType.NODE,
-        fields: [{ name: 'opt', kind: SchemaFieldKind.OPTION, source: 'my-enum' } as never],
-      } as unknown as SchemaComponent;
-
-      const result = component.inUseSchema([owner]);
-
-      expect(result['my-enum']).toEqual(['owner']);
-    });
-
-    it('accumulates multiple owners for the same referenced schema', () => {
-      const { component } = setup();
-      const ownerA: SchemaComponent = {
-        id: 'a',
-        name: 'a',
-        type: SchemaType.NODE,
-        fields: [{ name: 'ref', kind: SchemaFieldKind.SCHEMA, schemas: ['target'] } as never],
-      } as unknown as SchemaComponent;
-      const ownerB: SchemaComponent = {
-        id: 'b',
-        name: 'b',
-        type: SchemaType.NODE,
-        fields: [{ name: 'ref', kind: SchemaFieldKind.SCHEMAS, schemas: ['target'] } as never],
-      } as unknown as SchemaComponent;
-
-      const result = component.inUseSchema([ownerA, ownerB]);
-
-      expect(result['target']).toEqual(['a', 'b']);
-    });
-
-    it('ignores ENUM schemas and fields without schema/option references', () => {
-      const { component } = setup();
-      const enumSchema = schema({ id: 'e1', name: 'e1', type: SchemaType.ENUM });
-
-      const result = component.inUseSchema([enumSchema]);
-
-      expect(result).toEqual({});
-    });
   });
 });

@@ -1,10 +1,10 @@
-import type { ContentData, ContentPageable } from '@localess/shared';
+import { assetIdsIn, type ContentData, type ContentPageable, shownAssets } from '@localess/shared';
 import { BadRequestException, ConflictException, Inject, Injectable } from '@nestjs/common';
 import { and, asc, desc, eq, ilike, inArray, isNotNull, isNull, or, SQL, sql } from 'drizzle-orm';
 
 import { DATABASE, type Database } from '../../../infra/database/database.module.js';
-import { newUuid } from '../../../infra/database/id.js';
-import { contents, contentSnapshots, keepUpdatedAt, schemas } from '../../../infra/database/schema.js';
+import { isUuid, newUuid } from '../../../infra/database/id.js';
+import { assets, contents, contentSnapshots, keepUpdatedAt, schemas } from '../../../infra/database/schema.js';
 import { isUniqueViolation, type Transaction, transaction } from '../../../infra/database/transaction.js';
 import { EventService } from '../../../infra/events/event.service.js';
 import { dropContentDrafts, dropContentLinks, lockContents, moveContentVersions } from '../../../shared/data-rules/content-snapshots.js';
@@ -18,6 +18,7 @@ import {
   subtree,
   withPaths,
 } from '../../../shared/queries/content-tree.query.js';
+import { SpaceLookupRepository } from '../../../shared/repositories/space-lookup.repository.js';
 import { schemasByName } from '../../../shared/transformers/schema.transformer.js';
 import { containsPattern, offsetOf } from '../../../shared/utils/paging.js';
 import { contentErrors } from '../utils/content-errors.js';
@@ -84,6 +85,7 @@ export class ContentRepository {
   constructor(
     @Inject(DATABASE) private readonly db: Database,
     private readonly eventService: EventService,
+    private readonly spaceLookupRepository: SpaceLookupRepository,
   ) {}
 
   /**
@@ -143,7 +145,7 @@ export class ContentRepository {
   }
 
   /**
-   * A document's schema must be a ROOT schema of the space, whose row is locked (shared) until the commit: a rename
+   * A document's schema must be a ROOT schema of the space, and not a deprecated one (409), whose row is locked (shared) until the commit: a rename
    * or delete of it waits and then sees the new document, or runs first and this finds none. The parent folder is
    * locked the same way, so a delete of it waits for the insert (and then takes the new child with it).
    */
@@ -152,11 +154,12 @@ export class ContentRepository {
     await this.write(spaceId, tx, async t => {
       if (values.kind === 'document') {
         const [schema] = await t
-          .select({ type: schemas.type })
+          .select({ type: schemas.type, deprecated: schemas.deprecated })
           .from(schemas)
           .where(and(eq(schemas.spaceId, spaceId), eq(schemas.name, values.schema ?? '')))
           .for('share');
         if (schema?.type !== 'root') throw new BadRequestException(contentErrors.noSchema(values.schema));
+        if (schema.deprecated) throw new ConflictException(contentErrors.deprecatedSchema(values.schema));
       }
       const parentId = values.parentId ?? null;
       if (parentId && !(await this.lockFolder(t, spaceId, parentId))) throw new BadRequestException(contentErrors.noParent);
@@ -215,12 +218,17 @@ export class ContentRepository {
     });
   }
 
-  /** Saves the editor's data and the ids it references (assets, links, references). */
+  /**
+   * Saves the editor's data and the ids it references (assets, links, references). 409 when it brings in a file that is
+   * gone (the document was open while the file was replaced or taken out, and deleted).
+   */
   updateData(spaceId: string, id: string, values: ContentDataValues, tx?: Transaction): Promise<void> {
     return this.write(spaceId, tx, async t => {
       const current = await this.find(t, spaceId, id);
       if (!current) return undefined;
       if (current.kind !== 'document') throw new BadRequestException(contentErrors.notDocument);
+      const gone = await this.fieldsWithGoneFiles(t, spaceId, values.data, current.data);
+      if (gone.length) throw new ConflictException(contentErrors.goneFiles(gone));
       await t.update(contents).set(values).where(this.byId(spaceId, id));
       return { result: undefined, changed: [{ id, op: 'updated' }], published: false };
     });
@@ -390,6 +398,33 @@ export class ContentRepository {
     const ids = (await subtree(t, spaceId, id)).filter(it => it.kind === 'document').map(it => it.id);
     if (!ids.length) return [];
     return t.query.contents.findMany({ where: and(eq(contents.spaceId, spaceId), inArray(contents.id, ids)) });
+  }
+
+  /**
+   * The names of the fields that show a file the space does not have, and `before`, the draft as stored, did not name: one
+   * missing already may be saved again. Under the contents lock, as a file's delete is: none goes meanwhile.
+   */
+  private async fieldsWithGoneFiles(t: Transaction, spaceId: string, data: ContentData, before: ContentData | null): Promise<string[]> {
+    // In a text only an address of this space: any website may have a path `/assets/…`.
+    const address = new RegExp(`/spaces/${spaceId}/assets/([0-9a-f-]{36})(?![\\w-])`, 'gi');
+    const stored = assetIdsIn(before, address);
+    const added = [...assetIdsIn(data, address)].filter(it => !stored.has(it));
+    if (!added.length) return [];
+    const files = await t.query.assets.findMany({
+      columns: { id: true, legacyId: true },
+      where: and(
+        eq(assets.spaceId, spaceId),
+        eq(assets.kind, 'file'),
+        or(inArray(assets.id, added.filter(isUuid)), inArray(assets.legacyId, added)),
+      ),
+    });
+    const there = new Set(files.flatMap(it => [it.id, it.legacyId]));
+    const gone = added.filter(it => !there.has(it) && !there.has(it.toLowerCase()));
+    if (!gone.length) return [];
+    const schemaByName = schemasByName(await t.query.schemas.findMany({ where: eq(schemas.spaceId, spaceId) }));
+    const locales = ((await this.spaceLookupRepository.findOne(spaceId, t))?.spaceLocales ?? []).map(it => it.localeId);
+    const shown = shownAssets(data, schemaByName, locales, address);
+    return [...new Set(gone.filter(it => shown.has(it)).map(it => shown.get(it)?.displayName || shown.get(it)?.name || ''))];
   }
 
   /** Runs a write in a savepoint; `TAKEN` when a sibling has the slug (the transaction stays usable). */

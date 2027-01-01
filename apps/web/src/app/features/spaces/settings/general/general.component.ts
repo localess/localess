@@ -7,6 +7,7 @@ import { FormErrorHandlerService } from '@core/error-handler/form-error-handler.
 import { NotificationService } from '@core/services/notification.service';
 import { SpaceService } from '@core/services/space.service';
 import { SpaceStore } from '@core/stores/space.store';
+import { SHORT_NAME_MAX_LENGTH } from '@localess/shared';
 import { provideIcons } from '@ng-icons/core';
 import { lucideCopy, lucideSave } from '@ng-icons/lucide';
 import { SpaceValidator } from '@shared/validators/space.validator';
@@ -46,6 +47,7 @@ import { filter } from 'rxjs/operators';
 export class GeneralComponent {
   private readonly fb = inject(FormBuilder);
   readonly fe = inject(FormErrorHandlerService);
+  protected readonly nameMaxLength = SHORT_NAME_MAX_LENGTH;
   private readonly spaceService = inject(SpaceService);
   private readonly cd = inject(ChangeDetectorRef);
   private readonly notificationService = inject(NotificationService);

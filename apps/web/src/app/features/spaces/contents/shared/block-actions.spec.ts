@@ -1,7 +1,7 @@
 import { ContentData, Schema, SchemaFieldKind, SchemaType } from '@localess/shared';
 import { describe, expect, it } from 'vitest';
 
-import { blockActions, duplicateBlock, findBlock, moveBlockDown, moveBlockUp, removeBlock } from './block-actions';
+import { blockActions, duplicateBlock, findBlock, fullAt, moveBlockDown, moveBlockUp, removeBlock } from './block-actions';
 
 const schemas = new Map<string, Schema>(
   [
@@ -47,13 +47,50 @@ describe('findBlock', () => {
 });
 
 describe('blockActions', () => {
+  it('offers no copy of a block in a deprecated field', () => {
+    const deprecating = {
+      ...schemas.get('page'),
+      fields: [{ name: 'body', kind: SchemaFieldKind.SCHEMAS, deprecated: true }],
+    } as unknown as Schema;
+
+    expect(blockActions({ parent: page(), field: 'body', index: 0 }, new Map([...schemas, ['page', deprecating]]))).toEqual([
+      'moveDown',
+      'remove',
+    ]);
+  });
+
+  it('offers no copy of a block of a deprecated schema, one of its siblings stays free', () => {
+    const deprecated = { ...schemas.get('section'), deprecated: true } as Schema;
+    const all = new Map([...schemas, ['section', deprecated]]);
+    const data = page();
+
+    expect(blockActions({ parent: data, field: 'body', index: 0 }, all)).toEqual(['moveDown', 'remove']);
+    expect(blockActions({ parent: (data['body'] as ContentData[])[0], field: 'cards', index: 0 }, all)).toEqual(['duplicate', 'remove']);
+  });
+
+  it('offers no copy of a block in a list that holds the most it takes, until one goes', () => {
+    const body = { name: 'body', kind: SchemaFieldKind.SCHEMAS, schemas: ['section'], maxValues: 2 };
+    const all = new Map([...schemas, ['page', { ...schemas.get('page'), fields: [body] } as unknown as Schema]]);
+    const data = page();
+    const first = { parent: data, field: 'body', index: 0 };
+
+    expect(blockActions(first, all)).toEqual(['moveDown', 'remove']);
+    expect(fullAt(first, all)).toBe(2);
+    removeBlock({ ...first, index: 1 });
+    expect(blockActions(first, all)).toEqual(['duplicate', 'remove']);
+    expect(fullAt(first, all)).toBeUndefined();
+  });
+
   it('offers only the moves a block can make', () => {
     const data = page();
 
-    expect(blockActions({ parent: data, field: 'hero' })).toEqual(['remove']);
-    expect(blockActions({ parent: data, field: 'body', index: 0 })).toEqual(['moveDown', 'duplicate', 'remove']);
-    expect(blockActions({ parent: data, field: 'body', index: 1 })).toEqual(['moveUp', 'duplicate', 'remove']);
-    expect(blockActions({ parent: (data['body'] as ContentData[])[0], field: 'cards', index: 0 })).toEqual(['duplicate', 'remove']);
+    expect(blockActions({ parent: data, field: 'hero' }, schemas)).toEqual(['remove']);
+    expect(blockActions({ parent: data, field: 'body', index: 0 }, schemas)).toEqual(['moveDown', 'duplicate', 'remove']);
+    expect(blockActions({ parent: data, field: 'body', index: 1 }, schemas)).toEqual(['moveUp', 'duplicate', 'remove']);
+    expect(blockActions({ parent: (data['body'] as ContentData[])[0], field: 'cards', index: 0 }, schemas)).toEqual([
+      'duplicate',
+      'remove',
+    ]);
   });
 });
 

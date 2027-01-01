@@ -1,0 +1,1530 @@
+[
+  {
+    "name": "a deleted field",
+    "before": [
+      {
+        "id": "page",
+        "type": "root",
+        "fields": [
+          {
+            "name": "title",
+            "kind": "text",
+            "translatable": true
+          },
+          {
+            "name": "lead",
+            "kind": "text"
+          }
+        ]
+      }
+    ],
+    "change": [
+      {
+        "id": "page",
+        "type": "root",
+        "fields": [
+          {
+            "name": "lead",
+            "kind": "text"
+          }
+        ]
+      }
+    ],
+    "documents": [
+      {
+        "slug": "home",
+        "schema": "page",
+        "data": {
+          "title": "Home",
+          "lead": "x"
+        }
+      },
+      {
+        "slug": "german",
+        "schema": "page",
+        "data": {
+          "title_i18n_de": "Start"
+        }
+      },
+      {
+        "slug": "empty",
+        "schema": "page",
+        "data": {
+          "lead": "x"
+        }
+      }
+    ],
+    "losses": [
+      {
+        "schema": "page",
+        "loss": {
+          "reason": "field-removed",
+          "field": "title"
+        },
+        "documents": ["german", "home"]
+      }
+    ]
+  },
+  {
+    "name": "a renamed field",
+    "before": [
+      {
+        "id": "page",
+        "type": "root",
+        "fields": [
+          {
+            "name": "title",
+            "kind": "text"
+          }
+        ]
+      }
+    ],
+    "change": [
+      {
+        "id": "page",
+        "type": "root",
+        "fields": [
+          {
+            "name": "headline",
+            "kind": "text"
+          }
+        ]
+      }
+    ],
+    "documents": [
+      {
+        "slug": "home",
+        "schema": "page",
+        "data": {
+          "title": "Home"
+        }
+      }
+    ],
+    "losses": [
+      {
+        "schema": "page",
+        "loss": {
+          "reason": "field-removed",
+          "field": "title"
+        },
+        "documents": ["home"]
+      }
+    ]
+  },
+  {
+    "name": "a renamed field, the old one kept as deprecated",
+    "before": [
+      {
+        "id": "page",
+        "type": "root",
+        "fields": [
+          {
+            "name": "title",
+            "kind": "text"
+          }
+        ]
+      }
+    ],
+    "change": [
+      {
+        "id": "page",
+        "type": "root",
+        "fields": [
+          {
+            "name": "title",
+            "kind": "text",
+            "deprecated": true,
+            "deprecatedDescription": "Use headline"
+          },
+          {
+            "name": "headline",
+            "kind": "text"
+          }
+        ]
+      }
+    ],
+    "documents": [
+      {
+        "slug": "home",
+        "schema": "page",
+        "data": {
+          "title": "Home"
+        }
+      }
+    ],
+    "losses": []
+  },
+  {
+    "name": "a deleted field that holds nothing",
+    "before": [
+      {
+        "id": "page",
+        "type": "root",
+        "fields": [
+          {
+            "name": "title",
+            "kind": "text"
+          },
+          {
+            "name": "intro",
+            "kind": "richtext"
+          },
+          {
+            "name": "cover",
+            "kind": "asset"
+          },
+          {
+            "name": "tags",
+            "kind": "options",
+            "source": "colors"
+          },
+          {
+            "name": "body",
+            "kind": "schemas",
+            "schemas": ["banner"]
+          }
+        ]
+      },
+      {
+        "id": "banner",
+        "type": "node",
+        "fields": [
+          {
+            "name": "claim",
+            "kind": "text"
+          }
+        ]
+      },
+      {
+        "id": "colors",
+        "type": "enum",
+        "values": [
+          {
+            "name": "RED",
+            "value": "red"
+          }
+        ]
+      }
+    ],
+    "change": [
+      {
+        "id": "page",
+        "type": "root",
+        "fields": [
+          {
+            "name": "title",
+            "kind": "text"
+          }
+        ]
+      }
+    ],
+    "documents": [
+      {
+        "slug": "home",
+        "schema": "page",
+        "data": {
+          "title": "Home",
+          "intro": {
+            "type": "doc",
+            "content": [
+              {
+                "type": "paragraph"
+              }
+            ]
+          },
+          "cover": {
+            "kind": "ASSET",
+            "uri": ""
+          },
+          "tags": [],
+          "body": []
+        }
+      }
+    ],
+    "losses": []
+  },
+  {
+    "name": "a deleted field with a value only in a locale the space does not have",
+    "before": [
+      {
+        "id": "page",
+        "type": "root",
+        "fields": [
+          {
+            "name": "title",
+            "kind": "text",
+            "translatable": true
+          },
+          {
+            "name": "lead",
+            "kind": "text"
+          }
+        ]
+      }
+    ],
+    "change": [
+      {
+        "id": "page",
+        "type": "root",
+        "fields": [
+          {
+            "name": "lead",
+            "kind": "text"
+          }
+        ]
+      }
+    ],
+    "documents": [
+      {
+        "slug": "home",
+        "schema": "page",
+        "data": {
+          "title": "",
+          "title_i18n_fr": "Accueil",
+          "lead": "x"
+        }
+      }
+    ],
+    "losses": []
+  },
+  {
+    "name": "fields reordered, added and with other settings",
+    "before": [
+      {
+        "id": "page",
+        "type": "root",
+        "fields": [
+          {
+            "name": "title",
+            "kind": "text"
+          },
+          {
+            "name": "lead",
+            "kind": "text"
+          }
+        ]
+      }
+    ],
+    "change": [
+      {
+        "id": "page",
+        "type": "root",
+        "fields": [
+          {
+            "name": "lead",
+            "kind": "text",
+            "required": true,
+            "maxLength": 3
+          },
+          {
+            "name": "title",
+            "kind": "text",
+            "displayName": "Title",
+            "translatable": true
+          },
+          {
+            "name": "fresh",
+            "kind": "text"
+          }
+        ]
+      }
+    ],
+    "documents": [
+      {
+        "slug": "home",
+        "schema": "page",
+        "data": {
+          "title": "Home",
+          "lead": "A long lead"
+        }
+      }
+    ],
+    "losses": []
+  },
+  {
+    "name": "a text that becomes Markdown",
+    "before": [
+      {
+        "id": "page",
+        "type": "root",
+        "fields": [
+          {
+            "name": "title",
+            "kind": "text",
+            "translatable": true
+          }
+        ]
+      }
+    ],
+    "change": [
+      {
+        "id": "page",
+        "type": "root",
+        "fields": [
+          {
+            "name": "title",
+            "kind": "markdown",
+            "translatable": true
+          }
+        ]
+      }
+    ],
+    "documents": [
+      {
+        "slug": "home",
+        "schema": "page",
+        "data": {
+          "title": "Home",
+          "title_i18n_de": "Start"
+        }
+      }
+    ],
+    "losses": []
+  },
+  {
+    "name": "a text that becomes a number",
+    "before": [
+      {
+        "id": "page",
+        "type": "root",
+        "fields": [
+          {
+            "name": "size",
+            "kind": "text"
+          }
+        ]
+      }
+    ],
+    "change": [
+      {
+        "id": "page",
+        "type": "root",
+        "fields": [
+          {
+            "name": "size",
+            "kind": "number"
+          }
+        ]
+      }
+    ],
+    "documents": [
+      {
+        "slug": "home",
+        "schema": "page",
+        "data": {
+          "size": "12"
+        }
+      }
+    ],
+    "losses": [
+      {
+        "schema": "page",
+        "loss": {
+          "reason": "kind-mismatch",
+          "field": "size"
+        },
+        "documents": ["home"]
+      }
+    ]
+  },
+  {
+    "name": "an asset that becomes a list of assets",
+    "before": [
+      {
+        "id": "page",
+        "type": "root",
+        "fields": [
+          {
+            "name": "cover",
+            "kind": "asset"
+          }
+        ]
+      }
+    ],
+    "change": [
+      {
+        "id": "page",
+        "type": "root",
+        "fields": [
+          {
+            "name": "cover",
+            "kind": "assets"
+          }
+        ]
+      }
+    ],
+    "documents": [
+      {
+        "slug": "home",
+        "schema": "page",
+        "data": {
+          "cover": {
+            "kind": "ASSET",
+            "uri": "a"
+          }
+        }
+      }
+    ],
+    "losses": [
+      {
+        "schema": "page",
+        "loss": {
+          "reason": "kind-mismatch",
+          "field": "cover"
+        },
+        "documents": ["home"]
+      }
+    ]
+  },
+  {
+    "name": "a text that becomes an option",
+    "before": [
+      {
+        "id": "page",
+        "type": "root",
+        "fields": [
+          {
+            "name": "color",
+            "kind": "text"
+          }
+        ]
+      },
+      {
+        "id": "colors",
+        "type": "enum",
+        "values": [
+          {
+            "name": "RED",
+            "value": "red"
+          }
+        ]
+      }
+    ],
+    "change": [
+      {
+        "id": "page",
+        "type": "root",
+        "fields": [
+          {
+            "name": "color",
+            "kind": "option",
+            "source": "colors"
+          }
+        ]
+      }
+    ],
+    "documents": [
+      {
+        "slug": "home",
+        "schema": "page",
+        "data": {
+          "color": "Dark red"
+        }
+      },
+      {
+        "slug": "about",
+        "schema": "page",
+        "data": {
+          "color": "red"
+        }
+      }
+    ],
+    "losses": [
+      {
+        "schema": "page",
+        "loss": {
+          "reason": "kind-changed",
+          "field": "color"
+        },
+        "documents": ["home"]
+      }
+    ]
+  },
+  {
+    "name": "an option that becomes a list of options",
+    "before": [
+      {
+        "id": "page",
+        "type": "root",
+        "fields": [
+          {
+            "name": "color",
+            "kind": "option",
+            "source": "colors"
+          }
+        ]
+      },
+      {
+        "id": "colors",
+        "type": "enum",
+        "values": [
+          {
+            "name": "RED",
+            "value": "red"
+          }
+        ]
+      }
+    ],
+    "change": [
+      {
+        "id": "page",
+        "type": "root",
+        "fields": [
+          {
+            "name": "color",
+            "kind": "options",
+            "source": "colors"
+          }
+        ]
+      }
+    ],
+    "documents": [
+      {
+        "slug": "home",
+        "schema": "page",
+        "data": {
+          "color": "red"
+        }
+      }
+    ],
+    "losses": [
+      {
+        "schema": "page",
+        "loss": {
+          "reason": "kind-changed",
+          "field": "color"
+        },
+        "documents": ["home"]
+      }
+    ]
+  },
+  {
+    "name": "a rich text that becomes a link",
+    "before": [
+      {
+        "id": "page",
+        "type": "root",
+        "fields": [
+          {
+            "name": "more",
+            "kind": "richtext"
+          }
+        ]
+      }
+    ],
+    "change": [
+      {
+        "id": "page",
+        "type": "root",
+        "fields": [
+          {
+            "name": "more",
+            "kind": "link"
+          }
+        ]
+      }
+    ],
+    "documents": [
+      {
+        "slug": "home",
+        "schema": "page",
+        "data": {
+          "more": {
+            "type": "doc",
+            "content": [
+              {
+                "type": "paragraph",
+                "content": [
+                  {
+                    "type": "text",
+                    "text": "More"
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      },
+      {
+        "slug": "empty",
+        "schema": "page",
+        "data": {
+          "more": {
+            "type": "doc",
+            "content": [
+              {
+                "type": "paragraph"
+              }
+            ]
+          }
+        }
+      }
+    ],
+    "losses": [
+      {
+        "schema": "page",
+        "loss": {
+          "reason": "kind-changed",
+          "field": "more"
+        },
+        "documents": ["home"]
+      }
+    ]
+  },
+  {
+    "name": "a list of blocks that becomes one block",
+    "before": [
+      {
+        "id": "page",
+        "type": "root",
+        "fields": [
+          {
+            "name": "body",
+            "kind": "schemas",
+            "schemas": ["banner"]
+          }
+        ]
+      },
+      {
+        "id": "banner",
+        "type": "node",
+        "fields": [
+          {
+            "name": "claim",
+            "kind": "text"
+          }
+        ]
+      }
+    ],
+    "change": [
+      {
+        "id": "page",
+        "type": "root",
+        "fields": [
+          {
+            "name": "body",
+            "kind": "schema",
+            "schemas": ["banner"]
+          }
+        ]
+      }
+    ],
+    "documents": [
+      {
+        "slug": "home",
+        "schema": "page",
+        "data": {
+          "body": [
+            {
+              "_id": "banner-1",
+              "_schema": "banner",
+              "claim": "New"
+            }
+          ]
+        }
+      }
+    ],
+    "losses": [
+      {
+        "schema": "page",
+        "loss": {
+          "reason": "kind-changed",
+          "field": "body"
+        },
+        "documents": ["home"]
+      }
+    ]
+  },
+  {
+    "name": "a schema taken off one list, still on another",
+    "before": [
+      {
+        "id": "page",
+        "type": "root",
+        "fields": [
+          {
+            "name": "body",
+            "kind": "schemas",
+            "schemas": ["card", "banner"]
+          }
+        ]
+      },
+      {
+        "id": "card",
+        "type": "node",
+        "fields": [
+          {
+            "name": "items",
+            "kind": "schemas",
+            "schemas": ["banner"]
+          }
+        ]
+      },
+      {
+        "id": "banner",
+        "type": "node",
+        "fields": [
+          {
+            "name": "claim",
+            "kind": "text"
+          }
+        ]
+      }
+    ],
+    "change": [
+      {
+        "id": "page",
+        "type": "root",
+        "fields": [
+          {
+            "name": "body",
+            "kind": "schemas",
+            "schemas": ["card"]
+          }
+        ]
+      }
+    ],
+    "documents": [
+      {
+        "slug": "home",
+        "schema": "page",
+        "data": {
+          "body": [
+            {
+              "_id": "banner-1",
+              "_schema": "banner",
+              "claim": "New"
+            },
+            {
+              "_id": "card-1",
+              "_schema": "card"
+            }
+          ]
+        }
+      },
+      {
+        "slug": "nested",
+        "schema": "page",
+        "data": {
+          "body": [
+            {
+              "_id": "card-1",
+              "_schema": "card",
+              "items": [
+                {
+                  "_id": "banner-1",
+                  "_schema": "banner",
+                  "claim": "Deep"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "losses": [
+      {
+        "schema": "page",
+        "loss": {
+          "reason": "schema-unlisted",
+          "field": "body",
+          "schema": "banner"
+        },
+        "documents": ["home"]
+      }
+    ]
+  },
+  {
+    "name": "a deleted field of a block",
+    "before": [
+      {
+        "id": "page",
+        "type": "root",
+        "fields": [
+          {
+            "name": "body",
+            "kind": "schemas",
+            "schemas": ["card"]
+          }
+        ]
+      },
+      {
+        "id": "card",
+        "type": "node",
+        "fields": [
+          {
+            "name": "heading",
+            "kind": "text"
+          },
+          {
+            "name": "items",
+            "kind": "schemas",
+            "schemas": ["card"]
+          }
+        ]
+      }
+    ],
+    "change": [
+      {
+        "id": "card",
+        "type": "node",
+        "fields": [
+          {
+            "name": "items",
+            "kind": "schemas",
+            "schemas": ["card"]
+          }
+        ]
+      }
+    ],
+    "documents": [
+      {
+        "slug": "home",
+        "schema": "page",
+        "data": {
+          "body": [
+            {
+              "_id": "card-1",
+              "_schema": "card",
+              "items": [
+                {
+                  "_id": "card-1",
+                  "_schema": "card",
+                  "heading": "Deep"
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "slug": "empty",
+        "schema": "page",
+        "data": {
+          "body": [
+            {
+              "_id": "card-1",
+              "_schema": "card"
+            }
+          ]
+        }
+      }
+    ],
+    "losses": [
+      {
+        "schema": "card",
+        "loss": {
+          "reason": "field-removed",
+          "field": "heading"
+        },
+        "documents": ["home"]
+      }
+    ]
+  },
+  {
+    "name": "a field that is no longer translatable",
+    "before": [
+      {
+        "id": "page",
+        "type": "root",
+        "fields": [
+          {
+            "name": "title",
+            "kind": "text",
+            "translatable": true
+          }
+        ]
+      }
+    ],
+    "change": [
+      {
+        "id": "page",
+        "type": "root",
+        "fields": [
+          {
+            "name": "title",
+            "kind": "text"
+          }
+        ]
+      }
+    ],
+    "documents": [
+      {
+        "slug": "home",
+        "schema": "page",
+        "data": {
+          "title": "Home",
+          "title_i18n_de": "Start"
+        }
+      },
+      {
+        "slug": "same",
+        "schema": "page",
+        "data": {
+          "title": "Shop",
+          "title_i18n_de": "Shop"
+        }
+      },
+      {
+        "slug": "english",
+        "schema": "page",
+        "data": {
+          "title": "About"
+        }
+      }
+    ],
+    "losses": [
+      {
+        "schema": "page",
+        "loss": {
+          "reason": "untranslated",
+          "field": "title"
+        },
+        "documents": ["home"]
+      }
+    ]
+  },
+  {
+    "name": "a field that is translatable again, with translations left from before",
+    "before": [
+      {
+        "id": "page",
+        "type": "root",
+        "fields": [
+          {
+            "name": "title",
+            "kind": "text"
+          }
+        ]
+      }
+    ],
+    "change": [
+      {
+        "id": "page",
+        "type": "root",
+        "fields": [
+          {
+            "name": "title",
+            "kind": "text",
+            "translatable": true
+          }
+        ]
+      }
+    ],
+    "documents": [
+      {
+        "slug": "home",
+        "schema": "page",
+        "data": {
+          "title": "New price: 20",
+          "title_i18n_de": "Alter Preis: 10"
+        }
+      },
+      {
+        "slug": "same",
+        "schema": "page",
+        "data": {
+          "title": "Shop",
+          "title_i18n_de": "Shop"
+        }
+      },
+      {
+        "slug": "english",
+        "schema": "page",
+        "data": {
+          "title": "About"
+        }
+      }
+    ],
+    "losses": [
+      {
+        "schema": "page",
+        "loss": {
+          "reason": "translations-restored",
+          "field": "title"
+        },
+        "documents": ["home"]
+      }
+    ]
+  },
+  {
+    "name": "an option that takes its values from another enum",
+    "before": [
+      {
+        "id": "page",
+        "type": "root",
+        "fields": [
+          {
+            "name": "color",
+            "kind": "option",
+            "source": "colors"
+          }
+        ]
+      },
+      {
+        "id": "colors",
+        "type": "enum",
+        "values": [
+          {
+            "name": "RED",
+            "value": "red"
+          },
+          {
+            "name": "GREEN",
+            "value": "green"
+          }
+        ]
+      }
+    ],
+    "change": [
+      {
+        "id": "page",
+        "type": "root",
+        "fields": [
+          {
+            "name": "color",
+            "kind": "option",
+            "source": "palette"
+          }
+        ]
+      },
+      {
+        "id": "palette",
+        "type": "enum",
+        "values": [
+          {
+            "name": "RED",
+            "value": "red"
+          },
+          {
+            "name": "BLUE",
+            "value": "blue"
+          }
+        ]
+      }
+    ],
+    "documents": [
+      {
+        "slug": "home",
+        "schema": "page",
+        "data": {
+          "color": "green"
+        }
+      },
+      {
+        "slug": "about",
+        "schema": "page",
+        "data": {
+          "color": "red"
+        }
+      }
+    ],
+    "losses": [
+      {
+        "schema": "page",
+        "loss": {
+          "reason": "source-changed",
+          "field": "color"
+        },
+        "documents": ["home"]
+      }
+    ]
+  },
+  {
+    "name": "an enum value deleted, chosen in two schemas",
+    "before": [
+      {
+        "id": "page",
+        "type": "root",
+        "fields": [
+          {
+            "name": "color",
+            "kind": "option",
+            "source": "colors"
+          },
+          {
+            "name": "body",
+            "kind": "schemas",
+            "schemas": ["card"]
+          }
+        ]
+      },
+      {
+        "id": "card",
+        "type": "node",
+        "fields": [
+          {
+            "name": "tags",
+            "kind": "options",
+            "source": "colors"
+          }
+        ]
+      },
+      {
+        "id": "colors",
+        "type": "enum",
+        "values": [
+          {
+            "name": "RED",
+            "value": "red"
+          },
+          {
+            "name": "GREEN",
+            "value": "green"
+          },
+          {
+            "name": "BLUE",
+            "value": "blue"
+          }
+        ]
+      }
+    ],
+    "change": [
+      {
+        "id": "colors",
+        "type": "enum",
+        "values": [
+          {
+            "name": "RED",
+            "value": "red"
+          },
+          {
+            "name": "BLUE",
+            "value": "blue"
+          }
+        ]
+      }
+    ],
+    "documents": [
+      {
+        "slug": "home",
+        "schema": "page",
+        "data": {
+          "color": "green"
+        }
+      },
+      {
+        "slug": "nested",
+        "schema": "page",
+        "data": {
+          "color": "red",
+          "body": [
+            {
+              "_id": "card-1",
+              "_schema": "card",
+              "tags": ["red", "green"]
+            }
+          ]
+        }
+      },
+      {
+        "slug": "other",
+        "schema": "page",
+        "data": {
+          "color": "blue"
+        }
+      }
+    ],
+    "losses": [
+      {
+        "schema": "colors",
+        "loss": {
+          "reason": "value-removed",
+          "value": "green"
+        },
+        "documents": ["home", "nested"]
+      }
+    ]
+  },
+  {
+    "name": "enum values reordered, added and relabelled",
+    "before": [
+      {
+        "id": "page",
+        "type": "root",
+        "fields": [
+          {
+            "name": "color",
+            "kind": "option",
+            "source": "colors"
+          }
+        ]
+      },
+      {
+        "id": "colors",
+        "type": "enum",
+        "values": [
+          {
+            "name": "RED",
+            "value": "red"
+          },
+          {
+            "name": "GREEN",
+            "value": "green"
+          }
+        ]
+      }
+    ],
+    "change": [
+      {
+        "id": "colors",
+        "type": "enum",
+        "values": [
+          {
+            "name": "Green",
+            "value": "green"
+          },
+          {
+            "name": "Blue",
+            "value": "blue"
+          },
+          {
+            "name": "Dark red",
+            "value": "red"
+          }
+        ]
+      }
+    ],
+    "documents": [
+      {
+        "slug": "home",
+        "schema": "page",
+        "data": {
+          "color": "red"
+        }
+      }
+    ],
+    "losses": []
+  },
+  {
+    "name": "an option moved to a new enum in the change that empties the old one",
+    "before": [
+      {
+        "id": "page",
+        "type": "root",
+        "fields": [
+          {
+            "name": "color",
+            "kind": "option",
+            "source": "colors"
+          }
+        ]
+      },
+      {
+        "id": "colors",
+        "type": "enum",
+        "values": [
+          {
+            "name": "RED",
+            "value": "red"
+          },
+          {
+            "name": "GREEN",
+            "value": "green"
+          }
+        ]
+      }
+    ],
+    "change": [
+      {
+        "id": "page",
+        "type": "root",
+        "fields": [
+          {
+            "name": "color",
+            "kind": "option",
+            "source": "palette"
+          }
+        ]
+      },
+      {
+        "id": "colors",
+        "type": "enum",
+        "values": [
+          {
+            "name": "BLUE",
+            "value": "blue"
+          }
+        ]
+      },
+      {
+        "id": "palette",
+        "type": "enum",
+        "values": [
+          {
+            "name": "RED",
+            "value": "red"
+          },
+          {
+            "name": "GREEN",
+            "value": "green"
+          }
+        ]
+      }
+    ],
+    "documents": [
+      {
+        "slug": "home",
+        "schema": "page",
+        "data": {
+          "color": "red"
+        }
+      }
+    ],
+    "losses": []
+  },
+  {
+    "name": "losses in several schemas at once",
+    "before": [
+      {
+        "id": "page",
+        "type": "root",
+        "fields": [
+          {
+            "name": "title",
+            "kind": "text",
+            "translatable": true
+          },
+          {
+            "name": "color",
+            "kind": "option",
+            "source": "colors"
+          },
+          {
+            "name": "body",
+            "kind": "schemas",
+            "schemas": ["card"]
+          }
+        ]
+      },
+      {
+        "id": "card",
+        "type": "node",
+        "fields": [
+          {
+            "name": "heading",
+            "kind": "text"
+          }
+        ]
+      },
+      {
+        "id": "colors",
+        "type": "enum",
+        "values": [
+          {
+            "name": "RED",
+            "value": "red"
+          },
+          {
+            "name": "GREEN",
+            "value": "green"
+          }
+        ]
+      }
+    ],
+    "change": [
+      {
+        "id": "page",
+        "type": "root",
+        "fields": [
+          {
+            "name": "title",
+            "kind": "text"
+          },
+          {
+            "name": "color",
+            "kind": "option",
+            "source": "colors"
+          },
+          {
+            "name": "body",
+            "kind": "schemas",
+            "schemas": ["card"]
+          }
+        ]
+      },
+      {
+        "id": "card",
+        "type": "node",
+        "fields": [
+          {
+            "name": "headline",
+            "kind": "text"
+          }
+        ]
+      },
+      {
+        "id": "colors",
+        "type": "enum",
+        "values": [
+          {
+            "name": "RED",
+            "value": "red"
+          }
+        ]
+      },
+      {
+        "id": "fresh",
+        "type": "node",
+        "fields": [
+          {
+            "name": "heading",
+            "kind": "text"
+          }
+        ]
+      }
+    ],
+    "documents": [
+      {
+        "slug": "home",
+        "schema": "page",
+        "data": {
+          "title": "Home",
+          "title_i18n_de": "Start",
+          "color": "green",
+          "body": [
+            {
+              "_id": "card-1",
+              "_schema": "card",
+              "heading": "Hi"
+            }
+          ]
+        }
+      },
+      {
+        "slug": "about",
+        "schema": "page",
+        "data": {
+          "title": "About",
+          "color": "red"
+        }
+      }
+    ],
+    "losses": [
+      {
+        "schema": "card",
+        "loss": {
+          "reason": "field-removed",
+          "field": "heading"
+        },
+        "documents": ["home"]
+      },
+      {
+        "schema": "colors",
+        "loss": {
+          "reason": "value-removed",
+          "value": "green"
+        },
+        "documents": ["home"]
+      },
+      {
+        "schema": "page",
+        "loss": {
+          "reason": "untranslated",
+          "field": "title"
+        },
+        "documents": ["home"]
+      }
+    ]
+  }
+]

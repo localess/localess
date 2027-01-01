@@ -1,4 +1,5 @@
-import { AbstractControl, FormArray, ValidationErrors, ValidatorFn } from '@angular/forms';
+import { AbstractControl, FormArray, ValidationErrors, ValidatorFn, Validators } from '@angular/forms';
+import { EMAIL_PATTERN, PASSWORD_MIN_LENGTH, SHORT_NAME_MAX_LENGTH, SHORT_NAME_MIN_LENGTH } from '@localess/shared';
 
 function isEmptyInputValue(value: any): boolean {
   /**
@@ -10,6 +11,25 @@ function isEmptyInputValue(value: any): boolean {
 }
 
 export class CommonValidator {
+  /** The name of a space, an environment, an API token or a webhook, with the server's limits (`zShortName`). */
+  static readonly SHORT_NAME: ValidatorFn[] = [
+    Validators.required,
+    CommonValidator.noSpaceAround,
+    Validators.minLength(SHORT_NAME_MIN_LENGTH),
+    Validators.maxLength(SHORT_NAME_MAX_LENGTH),
+  ];
+
+  /** An email address, with the server's check (`zEmail`): `a@b` is refused, spaces around are removed by the server. */
+  static readonly EMAIL: ValidatorFn[] = [Validators.required, CommonValidator.email];
+
+  /** A password someone chooses, with the server's limit; one they sign in with is only `required`. */
+  static readonly NEW_PASSWORD: ValidatorFn[] = [Validators.required, Validators.minLength(PASSWORD_MIN_LENGTH)];
+
+  static email(control: AbstractControl): ValidationErrors | null {
+    if (isEmptyInputValue(control.value)) return null; // `required` reports empty values
+    return EMAIL_PATTERN.test(String(control.value).trim()) ? null : { email: true };
+  }
+
   static noSpace(control: AbstractControl): ValidationErrors | null {
     if (isEmptyInputValue(control.value)) {
       return null; // don't validate empty values to allow optional controls
@@ -44,7 +64,8 @@ export class CommonValidator {
     if (isEmptyInputValue(control.value)) {
       return null; // don't validate empty values to allow optional controls
     }
-    if ((control.value as string).startsWith(' ') || (control.value as string).endsWith(' ')) {
+    // As the server checks it: a tab or a non-breaking space, pasted with the text, is one too.
+    if ((control.value as string).trim() !== control.value) {
       return { noSpaceAround: true };
     }
     return null;
@@ -86,10 +107,10 @@ export class CommonValidator {
   }
 }
 
+/** No `+` at the ends: each would match the same text in many ways, and a long text that breaks the pattern would freeze the page. */
 export enum CommonPattern {
-  JSON_NAME = '[a-z]+[a-zA-Z0-9_]*[a-zA-Z0-9]+',
-  URL_SLUG = '[a-z]+[a-zA-Z0-9-_]*[a-zA-Z0-9]+',
-  ID = '[a-zA-Z]+[a-zA-Z0-9-_.]*[a-zA-Z0-9]+',
+  JSON_NAME = '[a-z][a-zA-Z0-9_]*[a-zA-Z0-9]',
+  ID = '[a-zA-Z][a-zA-Z0-9-_.]*[a-zA-Z0-9]',
   SCHEMA_FIELD_NAME_TRANSLATION = '^(?!.*_i18n_).+$',
   // SCHEMA_ENUM_VALUE_PATTERN: a single letter, or a letter first and a letter or digit last.
   ENUM_VALUE = '[a-zA-Z]([a-zA-Z0-9-_]*[a-zA-Z0-9])?',

@@ -1,5 +1,13 @@
 import type { Timestamp } from './timestamp.js';
 
+/**
+ * A document's or folder's slug, one path segment, the same rule in the dialogs and on the server: letters, digits, `-`
+ * and `_`, a letter or digit first and last (`2024`, `my-post`, `a`). No `/`, and nothing that needs URL encoding.
+ */
+export const CONTENT_SLUG_PATTERN = /^[a-zA-Z0-9]([a-zA-Z0-9_-]*[a-zA-Z0-9])?$/;
+/** The longest slug: for the dialogs, the server, one made from a name and a clone's. */
+export const CONTENT_SLUG_MAX_LENGTH = 200;
+
 export type Content = ContentDocument | ContentFolder;
 
 export interface ContentBase {

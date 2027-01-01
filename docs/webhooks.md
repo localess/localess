@@ -97,9 +97,9 @@ the **path** (Netlify, Vercel or Slack hook URLs) can't be told apart from a pla
 
 | Event                   | Value                   | Triggered by                                      |
 |-------------------------|-------------------------|---------------------------------------------------|
-| `CONTENT_PUBLISHED`     | `content.published`     | `ContentService.publish()` (`POST …/contents/:id/publish`) |
+| `CONTENT_PUBLISHED`     | `content.published`     | `ContentService.publish()` (`POST …/contents/:id/publish`); `AssetService.replace()`, for each document whose published version got [another file](features/spaces/assets.md#replacing-a-file) |
 | `CONTENT_UNPUBLISHED`   | `content.unpublished`   | `ContentService.unpublish()` (`POST …/contents/:id/unpublish`) |
-| `CONTENT_CHANGED`       | `content.changed`       | Document data save, document metadata edit, a new slug or a move of a document or folder (one, with `previousFullSlug`; a folder's stands for everything under it), delete (one per deleted item, folders and their subtrees included) |
+| `CONTENT_CHANGED`       | `content.changed`       | Document data save, document metadata edit, a new slug or a move of a document or folder (one, with `previousFullSlug`; a folder's stands for everything under it), delete (one per deleted item, folders and their subtrees included), a file replaced in its draft |
 | `TRANSLATION_PUBLISHED` | `translation.published` | `TranslationService.publish()` (`POST …/translations/publish`) |
 | `TRANSLATION_CHANGED`   | `translation.changed`   | Every translation write through the app API (`TranslationService`: `create`, `update`, `updateLocale`, `rename`, `remove`, `removeAll`), translation import with changes, Translate Locale (one for the whole run, about ten seconds after its last step that wrote something), a Management API translation action (`POST /api/management/v1/spaces/:s/translations/:locale/create`, `…/:locale/update`, `…/translations/delete`) that wrote something (not when every key was skipped) |
 
@@ -297,7 +297,7 @@ Every delivery adds a row; `WebhookLogCleanupService` deletes rows older than `L
 ```
 
 **Form validation** (`WebhookDialogComponent`):
-- `name`: required, 3–50 chars, no leading/trailing spaces
+- `name`: required, 2–50 chars, no spaces around it (`CommonValidator.SHORT_NAME`, the server's `zShortName`)
 - `url`: required, max 2048 chars, `https://` (or `http://localhost` / `http://127.0.0.1` for local development) — error key `webhookUrl`. That client check is feedback only: on create and update the server applies the delivery rule (`checkWebhookUrl` with `LOCALESS_WEBHOOK_ALLOW_INTERNAL`, in `WebhookService`) and answers 400 "Webhook URL is not allowed: <reason>", which the toast shows. So local http is saved only where it can be delivered. Delivery checks the resolved address again, see [Destination restrictions](#destination-restrictions-ssrf-protection).
 - When the URL has masked query values (editing), a hint says a `••••` keeps the stored value and a typed one replaces it
 - `events`: required, at least one selected

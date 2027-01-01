@@ -11,8 +11,10 @@ import {
   AssetFolder,
   AssetFolderCreate,
   AssetFolderSummary,
+  AssetReplace,
   AssetUpdate,
   AssetUpload,
+  AssetUsage,
   Page,
 } from '@localess/shared';
 import { AssetFileImport, AssetFolderCreateForm } from '@shared/models/asset.model';
@@ -59,9 +61,19 @@ export class AssetService {
     );
   }
 
-  /** How many contents use the asset (a folder: any file under it). */
-  findUsage(spaceId: string, assetId: string): Observable<{ contents: number }> {
-    return this.http.get<{ contents: number }>(`${this.base(spaceId)}/${assetId}/usage`);
+  /** Where the asset is in use (a folder: any file under it). One in use can not be deleted. */
+  findUsage(spaceId: string, assetId: string): Observable<AssetUsage> {
+    return this.http.get<AssetUsage>(`${this.base(spaceId)}/${assetId}/usage`);
+  }
+
+  /** One file or folder, once. */
+  findOne(spaceId: string, assetId: string): Observable<Asset> {
+    return this.http.get<Asset>(`${this.base(spaceId)}/${assetId}`);
+  }
+
+  /** Another file of the same kind in its place in every document, draft and published; with `remove`, it is deleted. */
+  replace(spaceId: string, assetId: string, entity: AssetReplace): Observable<void> {
+    return this.http.post<void>(`${this.base(spaceId)}/${assetId}/replace`, entity);
   }
 
   /** `parentId` absent: the root. */

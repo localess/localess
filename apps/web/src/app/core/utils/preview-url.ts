@@ -2,39 +2,39 @@ import { CONTENT_DEFAULT_LOCALE } from '@localess/shared';
 
 /** Values a preview environment URL can be filled with, see {@link resolvePreviewUrl}. */
 export interface PreviewUrlContext {
-  documentId: string;
-  /** e.g. `blog/hello` */
+  /** The document's full slug, e.g. `blog/hello`. */
   fullSlug: string;
-  /** e.g. `hello` */
-  slug: string;
-  /** e.g. `blog`; empty at the root */
-  parentSlug: string;
   /** The selected locale id; `default` for the default locale. */
   localeId: string;
   /** The space's default locale id, used for `{locale}` on the default locale. */
   defaultLocaleId: string;
 }
 
-export const PREVIEW_URL_PLACEHOLDERS = ['fullSlug', 'slug', 'parentSlug', 'locale', 'locale/', 'documentId'] as const;
+/** What an environment URL can have in braces: the locale's id, and the document's full slug. */
+export const PREVIEW_URL_PLACEHOLDERS = ['{locale}', '{slug}'] as const;
 
-const PLACEHOLDER = /\{([^{}]*)\}/g;
+const PLACEHOLDER = /\{[^{}]*\}/g;
 
 /** Placeholders in `url` that {@link resolvePreviewUrl} doesn't know, e.g. `{lang}`. */
 export function unknownPreviewUrlPlaceholders(url: string): string[] {
-  return [...url.matchAll(PLACEHOLDER)]
-    .map(match => match[1])
-    .filter(name => !(PREVIEW_URL_PLACEHOLDERS as readonly string[]).includes(name))
-    .map(name => `{${name}}`);
+  return (url.match(PLACEHOLDER) ?? []).filter(it => !(PREVIEW_URL_PLACEHOLDERS as readonly string[]).includes(it));
+}
+
+/**
+ * Whether the locale is part of what `url` opens. Not in `https://site.com/{slug}`: every locale opens the same page, where
+ * the site shows its default locale.
+ */
+export function previewUrlHasLocale(url: string): boolean {
+  return !url.includes('{') || url.includes('{locale}');
 }
 
 /**
  * Builds the preview URL of a document from an environment URL.
  *
- * A URL without placeholders keeps the original convention: `url + locale/ + fullSlug`, leaving
- * the locale out for the default locale. Otherwise each placeholder is replaced, URL-encoded per
- * path segment: `{fullSlug}`, `{slug}`, `{parentSlug}`, `{documentId}`, `{locale}` (the space's
- * space's default locale on the `default` sentinel) and `{locale/}` (`de/`, or nothing for the default
- * locale). Unknown placeholders are left as they are; the settings form rejects them.
+ * A URL without placeholders gets the locale and the full slug at its end, the locale left out for the default locale:
+ * `url + locale/ + fullSlug`. Otherwise each placeholder is replaced, URL-encoded: `{locale}` (for the default locale the
+ * space's default locale id) and `{slug}` (the full slug, encoded per path segment). Unknown placeholders are left as they
+ * are; the settings form refuses them and the preview doesn't load them.
  *
  * The result is not checked here: pass it through `isSafePreviewUrl` before loading it.
  */
@@ -44,17 +44,9 @@ export function resolvePreviewUrl(url: string, context: PreviewUrlContext): stri
     const localePart = isDefaultLocale ? '' : `${context.localeId}/`;
     return `${url}${localePart}${context.fullSlug}`;
   }
-  const values: Record<(typeof PREVIEW_URL_PLACEHOLDERS)[number], string> = {
-    fullSlug: encodePath(context.fullSlug),
-    slug: encodePath(context.slug),
-    parentSlug: encodePath(context.parentSlug),
-    documentId: encodeURIComponent(context.documentId),
-    locale: encodeURIComponent(isDefaultLocale ? context.defaultLocaleId : context.localeId),
-    'locale/': isDefaultLocale ? '' : `${encodeURIComponent(context.localeId)}/`,
-  };
-  return url.replace(PLACEHOLDER, (match, name: string) => (name in values ? values[name as keyof typeof values] : match));
-}
-
-function encodePath(path: string): string {
-  return path.split('/').map(encodeURIComponent).join('/');
+  const values: Record<string, string | undefined> = {
+    '{locale}': encodeURIComponent(isDefaultLocale ? context.defaultLocaleId : context.localeId),
+    '{slug}': context.fullSlug.split('/').map(encodeURIComponent).join('/'),
+  } satisfies Record<(typeof PREVIEW_URL_PLACEHOLDERS)[number], string>;
+  return url.replace(PLACEHOLDER, match => values[match] ?? match);
 }

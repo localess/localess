@@ -5,6 +5,7 @@ import {
   ContentAsset,
   ContentData,
   ContentReference,
+  Schema,
   SchemaComponent,
   SchemaField,
   SchemaFieldKind,
@@ -25,6 +26,9 @@ function nodeSchema(fields: SchemaField[], id: string): SchemaComponent {
   return { id, name: id, type: SchemaType.NODE, fields } as SchemaComponent;
 }
 
+/** For the fields that name none. */
+const NO_SCHEMAS = new Map<string, Schema>();
+
 function setup() {
   return { service: TestBed.inject(ContentHelperService) };
 }
@@ -35,17 +39,49 @@ describe('ContentHelperService', () => {
       const { service } = setup();
       const schema = rootSchema([field({ name: 'title', kind: SchemaFieldKind.TEXT, required: true })]);
 
-      const requiredOnDefault = service.generateSchemaForm(schema, true);
+      const requiredOnDefault = service.generateSchemaForm(schema, NO_SCHEMAS, true);
       expect(requiredOnDefault.controls['title'].errors).toEqual({ required: true });
 
-      const notRequiredOnNonDefault = service.generateSchemaForm(schema, false);
+      const notRequiredOnNonDefault = service.generateSchemaForm(schema, NO_SCHEMAS, false);
       expect(notRequiredOnNonDefault.controls['title'].errors).toBeNull();
+    });
+
+    it('requires no value of a deprecated field, whatever its kind', () => {
+      const { service } = setup();
+      const kinds = Object.values(SchemaFieldKind);
+      const schema = rootSchema(kinds.map(kind => field({ name: kind, kind, required: true, deprecated: true })));
+
+      expect(service.generateSchemaForm(schema, NO_SCHEMAS, true).valid).toBe(true);
+      expect(service.validateContent({ _id: '1', _schema: 'root-1' }, [schema], CONTENT_DEFAULT_LOCALE.id)).toEqual([]);
+    });
+
+    it('requires no value while all it could be filled with is deprecated', () => {
+      const { service } = setup();
+      const schema = rootSchema([
+        field({ name: 'color', kind: SchemaFieldKind.OPTION, source: 'colors', required: true }),
+        field({ name: 'colors', kind: SchemaFieldKind.OPTIONS, source: 'colors', required: true }),
+        field({ name: 'hero', kind: SchemaFieldKind.SCHEMA, schemas: ['banner'], required: true }),
+        field({ name: 'body', kind: SchemaFieldKind.SCHEMAS, schemas: ['banner', 'card'], required: true }),
+      ]);
+      const colors = (...deprecated: boolean[]) =>
+        ({
+          name: 'colors',
+          type: SchemaType.ENUM,
+          values: deprecated.map((it, i) => ({ name: `${i}`, value: `v${i}`, deprecated: it })),
+        }) as Schema;
+      const node = (id: string, deprecated: boolean): Schema => ({ ...nodeSchema([], id), deprecated });
+      const missing = (...others: Schema[]) =>
+        service.validateContent({ _id: '1', _schema: 'root-1' }, [schema, ...others], CONTENT_DEFAULT_LOCALE.id).map(it => it.fieldName);
+
+      expect(missing(colors(true, true), node('banner', true), node('card', true))).toEqual([]);
+      expect(missing(colors(true, false), node('banner', true), node('card', false))).toEqual(['color', 'colors', 'body']);
+      expect(missing(colors(false), node('banner', false), node('card', true))).toEqual(['color', 'colors', 'hero', 'body']);
     });
 
     it('applies minLength/maxLength validators for text-like fields', () => {
       const { service } = setup();
       const schema = rootSchema([field({ name: 'title', kind: SchemaFieldKind.TEXT, minLength: 3, maxLength: 5 })]);
-      const form = service.generateSchemaForm(schema, true);
+      const form = service.generateSchemaForm(schema, NO_SCHEMAS, true);
       form.controls['title'].setValue('ab');
       expect(form.controls['title'].errors).toEqual({ minlength: { requiredLength: 3, actualLength: 2 } });
       form.controls['title'].setValue('abcdef');
@@ -55,7 +91,7 @@ describe('ContentHelperService', () => {
     it('takes an emptied RICH_TEXT editor as empty for required, and counts its text for min/maxLength', () => {
       const { service } = setup();
       const schema = rootSchema([field({ name: 'body', kind: SchemaFieldKind.RICH_TEXT, required: true, minLength: 3, maxLength: 5 })]);
-      const body = service.generateSchemaForm(schema, true).controls['body'];
+      const body = service.generateSchemaForm(schema, NO_SCHEMAS, true).controls['body'];
 
       body.setValue({ type: 'doc', content: [{ type: 'paragraph' }] });
       expect(body.errors).toEqual({ required: true });
@@ -70,7 +106,7 @@ describe('ContentHelperService', () => {
     it('lets a RICH_TEXT field that is not required stay empty, whatever its minLength', () => {
       const { service } = setup();
       const schema = rootSchema([field({ name: 'body', kind: SchemaFieldKind.RICH_TEXT, minLength: 3 })]);
-      const body = service.generateSchemaForm(schema, true).controls['body'];
+      const body = service.generateSchemaForm(schema, NO_SCHEMAS, true).controls['body'];
 
       body.setValue({ type: 'doc', content: [{ type: 'paragraph' }] });
       expect(body.errors).toBeNull();
@@ -79,7 +115,7 @@ describe('ContentHelperService', () => {
     it('applies min/max validators for number fields', () => {
       const { service } = setup();
       const schema = rootSchema([field({ name: 'count', kind: SchemaFieldKind.NUMBER, minValue: 1, maxValue: 10 })]);
-      const form = service.generateSchemaForm(schema, true);
+      const form = service.generateSchemaForm(schema, NO_SCHEMAS, true);
       form.controls['count'].setValue(0);
       expect(form.controls['count'].errors).toEqual({ min: { min: 1, actual: 0 } });
       form.controls['count'].setValue(11);
@@ -92,7 +128,7 @@ describe('ContentHelperService', () => {
         field({ name: 'price', kind: SchemaFieldKind.NUMBER, minValue: 0 }),
         field({ name: 'debt', kind: SchemaFieldKind.NUMBER, maxValue: 0 }),
       ]);
-      const form = service.generateSchemaForm(schema, true);
+      const form = service.generateSchemaForm(schema, NO_SCHEMAS, true);
       form.controls['price'].setValue(-5);
       expect(form.controls['price'].errors).toEqual({ min: { min: 0, actual: -5 } });
       form.controls['debt'].setValue(3);
@@ -105,7 +141,7 @@ describe('ContentHelperService', () => {
         field({ name: 'nonTranslatable', kind: SchemaFieldKind.TEXT, translatable: false }),
         field({ name: 'translatable', kind: SchemaFieldKind.TEXT, translatable: true }),
       ]);
-      const form = service.generateSchemaForm(schema, false);
+      const form = service.generateSchemaForm(schema, NO_SCHEMAS, false);
       expect(form.controls['nonTranslatable'].disabled).toBe(true);
       expect(form.controls['translatable'].disabled).toBe(false);
     });
@@ -113,7 +149,7 @@ describe('ContentHelperService', () => {
     it('never disables fields on the default locale, translatable or not', () => {
       const { service } = setup();
       const schema = rootSchema([field({ name: 'nonTranslatable', kind: SchemaFieldKind.TEXT, translatable: false })]);
-      const form = service.generateSchemaForm(schema, true);
+      const form = service.generateSchemaForm(schema, NO_SCHEMAS, true);
       expect(form.controls['nonTranslatable'].disabled).toBe(false);
     });
 
@@ -124,7 +160,7 @@ describe('ContentHelperService', () => {
         field({ name: 'reference', kind: SchemaFieldKind.REFERENCE }),
         field({ name: 'asset', kind: SchemaFieldKind.ASSET }),
       ]);
-      const form = service.generateSchemaForm(schema, true);
+      const form = service.generateSchemaForm(schema, NO_SCHEMAS, true);
       expect(form.controls['link']).toBeInstanceOf(FormGroup);
       expect((form.controls['link'] as FormGroup).controls['kind'].value).toBe(SchemaFieldKind.LINK);
       expect((form.controls['reference'] as FormGroup).controls['kind'].value).toBe(SchemaFieldKind.REFERENCE);
@@ -134,12 +170,28 @@ describe('ContentHelperService', () => {
     it('builds an empty FormArray for REFERENCES/ASSETS, requiring at least one item when required', () => {
       const { service } = setup();
       const schema = rootSchema([field({ name: 'references', kind: SchemaFieldKind.REFERENCES, required: true })]);
-      const form = service.generateSchemaForm(schema, true);
+      const form = service.generateSchemaForm(schema, NO_SCHEMAS, true);
       const fa = form.controls['references'] as FormArray;
       expect(fa.length).toBe(0);
       expect(fa.errors).not.toBeNull();
       fa.push(service.referenceContentToForm({ kind: 'reference', uri: 'id-1' }));
       expect(fa.errors).toBeNull();
+    });
+
+    it('counts the values of an OPTIONS field as Save does: not the ones its enum no longer has', () => {
+      const { service } = setup();
+      const schema = rootSchema([field({ name: 'sizes', kind: SchemaFieldKind.OPTIONS, source: 'size', minValues: 2, maxValues: 2 })]);
+      const size = { name: 'size', type: SchemaType.ENUM, values: ['s', 'm', 'l'].map(it => ({ name: it, value: it })) } as Schema;
+      const sizes = service.generateSchemaForm(schema, new Map([[size.name, size]]), true).controls['sizes'];
+      const errorsOf = (...values: string[]) => {
+        sizes.setValue(values);
+        return sizes.errors;
+      };
+
+      expect(errorsOf()).toBeNull();
+      expect(errorsOf('s', 'm', 'gone')).toBeNull();
+      expect(errorsOf('s', 'gone')).toEqual({ minEntries: { min: 2, actual: 1 } });
+      expect(errorsOf('s', 'm', 'l')).toEqual({ maxEntries: { max: 2, actual: 3 } });
     });
   });
 
@@ -157,12 +209,13 @@ describe('ContentHelperService', () => {
       const data: ContentData = { _id: '1', _schema: 'root-1' };
       expect(service.validateContent(data, [schema], CONTENT_DEFAULT_LOCALE.id)).toEqual([]);
 
-      const form = service.generateSchemaForm(schema, true);
+      const form = service.generateSchemaForm(schema, NO_SCHEMAS, true);
       form.reset();
       expect(form.controls['flag'].value).toBe(false);
 
       const translated = service.generateSchemaForm(
         rootSchema([field({ name: 'flag', kind: SchemaFieldKind.BOOLEAN, translatable: true })]),
+        NO_SCHEMAS,
         false,
       );
       expect(translated.controls['flag'].value).toBeUndefined();
@@ -210,6 +263,76 @@ describe('ContentHelperService', () => {
       }
       const filled: ContentData = { _id: '1', _schema: 'root-1', body: [{ _id: '2', _schema: 'child-1' }] };
       expect(service.validateContent(filled, [schema, childSchema], CONTENT_DEFAULT_LOCALE.id)).toEqual([]);
+    });
+
+    describe('limits of lists and dates', () => {
+      const ref = (kind: string, uri: string) => ({ kind, uri });
+      const broken = (fields: SchemaField[], data: object, locale = CONTENT_DEFAULT_LOCALE.id, others: Schema[] = [], targets = {}) =>
+        setup()
+          .service.validateContent(
+            { _id: '1', _schema: 'root-1', ...data } as ContentData,
+            [rootSchema(fields), ...others],
+            locale,
+            targets,
+          )
+          .map(it => [it.fieldName, it.errors]);
+
+      it.each([SchemaFieldKind.REFERENCES, SchemaFieldKind.ASSETS])('counts the entries of a %s field, none of an empty one', kind => {
+        const list = field({ name: 'list', kind, minValues: 2, maxValues: 3 });
+        const entry = (uri: string) => ref(kind === SchemaFieldKind.ASSETS ? 'asset' : 'reference', uri);
+        const of = (...uris: string[]) => broken([list], { list: uris.map(entry) });
+
+        expect(of()).toEqual([]);
+        expect(broken([list], {})).toEqual([]);
+        expect(of('a')).toEqual([['list', { minEntries: { min: 2, actual: 1 } }]]);
+        expect(of('a', 'b', 'c')).toEqual([]);
+        expect(of('a', 'b', 'c', 'd')).toEqual([['list', { maxEntries: { max: 3, actual: 4 } }]]);
+        expect(broken([{ ...list, required: true } as SchemaField], { list: [] })).toEqual([
+          ['list', expect.objectContaining({ required: true })],
+        ]);
+      });
+
+      it('does not count an entry whose target was deleted', () => {
+        const list = field({ name: 'list', kind: SchemaFieldKind.REFERENCES, minValues: 2, maxValues: 2 });
+        const data = { list: ['a', 'b', 'gone'].map(it => ref('reference', it)) };
+        const targets = { documentExists: (id: string) => id !== 'gone' };
+
+        expect(broken([list], data)).toEqual([['list', { maxEntries: { max: 2, actual: 3 } }]]);
+        expect(broken([list], data, CONTENT_DEFAULT_LOCALE.id, [], targets)).toEqual([]);
+      });
+
+      it('counts the blocks of a SCHEMAS field in the default locale, only those it lists, and asks for no more of a deprecated one', () => {
+        const body = { name: 'body', kind: SchemaFieldKind.SCHEMAS, schemas: ['card'], minValues: 2 };
+        const blocks = (...names: string[]) => ({ body: names.map((it, i) => ({ _id: `${i}`, _schema: it })) });
+        const nodes = [nodeSchema([], 'card'), nodeSchema([], 'other')];
+        const of = (over: object, data: object, locale?: string) => broken([field({ ...body, ...over })], data, locale, nodes);
+
+        expect(of({}, blocks('card', 'other'))).toEqual([['body', { minEntries: { min: 2, actual: 1 } }]]);
+        expect(of({}, blocks('card', 'card'))).toEqual([]);
+        expect(of({}, blocks('card'), 'de')).toEqual([]);
+        expect(of({ deprecated: true }, blocks('card'))).toEqual([]);
+      });
+
+      it('checks the own value of another locale, of a translatable field only', () => {
+        const images = { kind: SchemaFieldKind.ASSETS, maxValues: 1 } as const;
+        const two = ['a', 'b'].map(it => ref('asset', it));
+        const fields = [field({ name: 'own', ...images, translatable: true }), field({ name: 'shared', ...images })];
+
+        expect(broken(fields, { own: [], own_i18n_de: two, shared: two }, 'de')).toEqual([['own', { maxEntries: { max: 1, actual: 2 } }]]);
+        expect(broken(fields, { own: two }, 'de')).toEqual([]);
+      });
+
+      it('checks dates, both limits allowed, and no empty value', () => {
+        const day = field({ name: 'day', kind: SchemaFieldKind.DATE, minDate: '2026-01-01', maxDate: '2026-12-31' });
+        const from = field({ name: 'from', kind: SchemaFieldKind.DATETIME, maxDate: '2026-05-05T18:00' });
+
+        expect(broken([day, from], { day: '2026-01-01', from: '2026-05-05T18:00' })).toEqual([]);
+        expect(broken([day, from], {})).toEqual([]);
+        expect(broken([day, from], { day: '2025-12-31', from: '2026-05-05T18:01' })).toEqual([
+          ['day', { minDate: { min: '2026-01-01' } }],
+          ['from', { maxDate: { max: '2026-05-05T18:00' } }],
+        ]);
+      });
     });
 
     it('validates the blocks of a SCHEMAS field', () => {

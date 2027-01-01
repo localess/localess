@@ -1,25 +1,34 @@
 import { AbstractControl, ValidationErrors, ValidatorFn, Validators } from '@angular/forms';
-import { CommonPattern, CommonValidator } from '@shared/validators/common.validator';
+import {
+  CONTENT_SLUG_MAX_LENGTH,
+  CONTENT_SLUG_PATTERN,
+  dateLimitBroken,
+  entryLimitBroken,
+  EntryLimits,
+  isEmptyRichText,
+  ITEM_NAME_MAX_LENGTH,
+  SchemaFieldDateLimits,
+} from '@localess/shared';
+import { CommonValidator } from '@shared/validators/common.validator';
 
-import { isEmptyRichText, richTextLength } from './content.utils';
+import { richTextLength } from './content.utils';
 
 export class ContentValidator {
-  /** Name and slug limit, shared by the add and edit dialogs (counter, `maxlength`, validator). */
-  public static readonly MAX_LENGTH = 250;
+  /** Limits shared by the add and edit dialogs (counter, `maxlength`, validator). */
+  public static readonly NAME_MAX_LENGTH = ITEM_NAME_MAX_LENGTH;
+  public static readonly SLUG_MAX_LENGTH = CONTENT_SLUG_MAX_LENGTH;
 
   public static NAME: ValidatorFn[] = [
     Validators.required,
     CommonValidator.noSpaceAround,
-    Validators.minLength(2),
-    Validators.maxLength(ContentValidator.MAX_LENGTH),
+    Validators.maxLength(ContentValidator.NAME_MAX_LENGTH),
   ];
 
   public static SLUG: ValidatorFn[] = [
     Validators.required,
     CommonValidator.noSpace,
-    Validators.pattern(CommonPattern.URL_SLUG),
-    Validators.minLength(2),
-    Validators.maxLength(ContentValidator.MAX_LENGTH),
+    Validators.pattern(CONTENT_SLUG_PATTERN),
+    Validators.maxLength(ContentValidator.SLUG_MAX_LENGTH),
   ];
 
   public static SCHEMA: ValidatorFn[] = [Validators.required];
@@ -39,6 +48,27 @@ export class ContentValidator {
 
   public static richTextRequired: ValidatorFn = (control: AbstractControl): ValidationErrors | null =>
     isEmptyRichText(control.value) ? { required: true } : null;
+
+  /** What `count` entries break of a list field's `minValues`/`maxValues` (`entryLimitBroken`); an empty list passes. */
+  public static entryErrors(count: number, limits: EntryLimits): ValidationErrors | null {
+    const broken = entryLimitBroken(count, limits);
+    if (!broken) return null;
+    return broken === 'min' ? { minEntries: { min: limits.min, actual: count } } : { maxEntries: { max: limits.max, actual: count } };
+  }
+
+  /** `entryErrors` of a control that holds the list itself (OPTIONS); `countOf` says how many of its entries count. */
+  public static entries(limits: EntryLimits, countOf: (value: unknown) => number): ValidatorFn {
+    return (control: AbstractControl): ValidationErrors | null => ContentValidator.entryErrors(countOf(control.value), limits);
+  }
+
+  /** A DATE or DATETIME field's `minDate`/`maxDate` (`dateLimitBroken`); an empty value passes. */
+  public static dateLimits({ minDate, maxDate }: SchemaFieldDateLimits): ValidatorFn {
+    return (control: AbstractControl): ValidationErrors | null => {
+      const broken = dateLimitBroken(control.value, { minDate, maxDate });
+      if (!broken) return null;
+      return broken === 'min' ? { minDate: { min: minDate } } : { maxDate: { max: maxDate } };
+    };
+  }
 
   /** A RICH_TEXT field's `minLength`/`maxLength`, over its text characters (`richTextLength`); an empty value passes. */
   public static richTextLength(min?: number, max?: number): ValidatorFn {

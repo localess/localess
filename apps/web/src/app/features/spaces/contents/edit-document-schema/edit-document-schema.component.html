@@ -9,7 +9,12 @@
         ? '**:data-[slot=input-group]:opacity-100! **:data-[slot=select-trigger]:opacity-100! **:[input]:opacity-100! **:[textarea]:opacity-100!'
         : ''
     ">
-    @for (field of rootSchema()!.fields; track field.name) {
+    @if (rootSchema(); as schema) {
+      @if (schema.deprecated) {
+        <ll-deprecation-notice [name]="schema.displayName || schema.name" [message]="schema.deprecatedDescription" />
+      }
+    }
+    @for (field of visibleFields(); track field.name) {
       <div [attr.data-schema-field]="field.name" (mouseenter)="onFieldHover(field.name)" (mouseleave)="onSchemaLeave()">
         @switch (field.kind) {
           <!--TEXT-->
@@ -26,7 +31,13 @@
                 @if (field.translatable) {
                   <ng-icon hlm size="sm" name="lucideLanguages" hlmTooltip="The field is translatable" />
                 }
+                @if (field.deprecated) {
+                  <ll-deprecated-badge />
+                }
               </label>
+              @if (field.deprecated && field.deprecatedDescription; as message) {
+                <ll-deprecation-message hlmFieldDescription [message]="message" />
+              }
               <div hlmInputGroup>
                 <input
                   hlmInputGroupInput
@@ -72,7 +83,13 @@
                 @if (field.translatable) {
                   <ng-icon hlm size="sm" name="lucideLanguages" hlmTooltip="The field is translatable" />
                 }
+                @if (field.deprecated) {
+                  <ll-deprecated-badge />
+                }
               </label>
+              @if (field.deprecated && field.deprecatedDescription; as message) {
+                <ll-deprecation-message hlmFieldDescription [message]="message" />
+              }
               <div hlmInputGroup>
                 <textarea
                   hlmInputGroupTextarea
@@ -148,7 +165,13 @@
                 @if (field.translatable) {
                   <ng-icon hlm size="sm" name="lucideLanguages" hlmTooltip="The field is translatable" />
                 }
+                @if (field.deprecated) {
+                  <ll-deprecated-badge />
+                }
               </label>
+              @if (field.deprecated && field.deprecatedDescription; as message) {
+                <ll-deprecation-message hlmFieldDescription [message]="message" />
+              }
               <div hlmInputGroup>
                 <input
                   hlmInputGroupInput
@@ -179,7 +202,13 @@
                 @if (field.translatable) {
                   <ng-icon hlm size="sm" name="lucideLanguages" hlmTooltip="The field is translatable" />
                 }
+                @if (field.deprecated) {
+                  <ll-deprecated-badge />
+                }
               </label>
+              @if (field.deprecated && field.deprecatedDescription; as message) {
+                <ll-deprecation-message hlmFieldDescription [message]="message" />
+              }
               <div hlmInputGroup>
                 <input
                   hlmInputGroupInput
@@ -229,13 +258,21 @@
                 @if (field.translatable) {
                   <ng-icon hlm size="sm" name="lucideLanguages" hlmTooltip="The field is translatable" />
                 }
+                @if (field.deprecated) {
+                  <ll-deprecated-badge />
+                }
               </label>
+              @if (field.deprecated && field.deprecatedDescription; as message) {
+                <ll-deprecation-message hlmFieldDescription [message]="message" />
+              }
               <div hlmInputGroup>
                 <input
                   hlmInputGroupInput
                   type="date"
                   [id]="'schema-field-' + field.name"
                   [formControlName]="field.name"
+                  [attr.min]="field.minDate"
+                  [attr.max]="field.maxDate"
                   autocomplete="off" />
                 @if (!form.controls[field.name]?.value && defaultLocaleValue(field); as value) {
                   <div hlmInputGroupAddon align="inline-end">
@@ -262,13 +299,21 @@
                 @if (field.translatable) {
                   <ng-icon hlm size="sm" name="lucideLanguages" hlmTooltip="The field is translatable" />
                 }
+                @if (field.deprecated) {
+                  <ll-deprecated-badge />
+                }
               </label>
+              @if (field.deprecated && field.deprecatedDescription; as message) {
+                <ll-deprecation-message hlmFieldDescription [message]="message" />
+              }
               <div hlmInputGroup>
                 <input
                   hlmInputGroupInput
                   type="datetime-local"
                   [id]="'schema-field-' + field.name"
                   [formControlName]="field.name"
+                  [attr.min]="field.minDate"
+                  [attr.max]="field.maxDate"
                   autocomplete="off" />
                 @if (!form.controls[field.name]?.value && defaultLocaleValue(field); as value) {
                   <div hlmInputGroupAddon align="inline-end">
@@ -285,7 +330,7 @@
           @case ('boolean') {
             <div hlmField orientation="horizontal" class="gap-2">
               <hlm-switch [inputId]="'schema-field-' + field.name" [formControlName]="field.name" />
-              <div hlmFieldContent>
+              <div hlmFieldContent [class]="field.deprecated ? 'gap-1.5!' : ''">
                 <label hlmFieldLabel [for]="'schema-field-' + field.name">
                   {{ field.displayName || field.name }}
                   @if (isRequiredHere(field)) {
@@ -297,7 +342,18 @@
                   @if (field.translatable) {
                     <ng-icon hlm size="sm" name="lucideLanguages" hlmTooltip="The field is translatable" />
                   }
+                  @if (field.deprecated) {
+                    <ll-deprecated-badge />
+                  }
                 </label>
+                @if (field.deprecated && field.deprecatedDescription; as message) {
+                  <ll-deprecation-message hlmFieldDescription [message]="message" />
+                }
+                @if (canRemoveSwitch(field)) {
+                  <button hlmBtn variant="outline" size="sm" type="button" class="w-fit" (click)="clearValue(field.name)">
+                    Remove Value
+                  </button>
+                }
                 @if (booleanDefaultHint(field); as hint) {
                   @if (form.controls[field.name]?.value === null || form.controls[field.name]?.value === undefined) {
                     <span class="text-muted-foreground text-sm">{{ hint }}</span>
@@ -329,7 +385,13 @@
                 @if (field.translatable) {
                   <ng-icon hlm size="sm" name="lucideLanguages" hlmTooltip="The field is translatable" />
                 }
+                @if (field.deprecated) {
+                  <ll-deprecated-badge />
+                }
               </label>
+              @if (field.deprecated && field.deprecatedDescription; as message) {
+                <ll-deprecation-message hlmFieldDescription [message]="message" />
+              }
               <hlm-select
                 [id]="'schema-field-' + field.name"
                 [formControlName]="field.name"
@@ -349,13 +411,24 @@
                   }
                 </hlm-select-trigger>
                 <hlm-select-content *hlmSelectPortal showScroll class="max-h-96">
-                  @if (schemaEnumMapByName().get(field.source); as source) {
-                    @for (option of source.values; track option.value) {
-                      <hlm-select-item [value]="option.value"> {{ option.name }}</hlm-select-item>
+                  @for (choice of optionChoices(field); track choice.item.value) {
+                    @let option = choice.item;
+                    @if (choice.separated) {
+                      <hlm-select-separator />
                     }
+                    <hlm-select-item class="data-disabled:opacity-100" [value]="option.value" [disabled]="choice.disabled">
+                      @if (option.deprecated) {
+                        <ll-deprecated-choice [name]="option.name" [message]="option.deprecatedDescription" [disabled]="choice.disabled" />
+                      } @else {
+                        {{ option.name }}
+                      }
+                    </hlm-select-item>
                   }
                 </hlm-select-content>
               </hlm-select>
+              @for (message of deprecatedOptions(field); track message) {
+                <ll-deprecation-message hlmFieldDescription [message]="message" />
+              }
               @if (unlistedOptionsMessage(field); as message) {
                 <div class="flex items-center justify-between gap-2">
                   <p class="text-destructive text-sm">{{ message }}</p>
@@ -384,7 +457,13 @@
                 @if (field.translatable) {
                   <ng-icon hlm size="sm" name="lucideLanguages" hlmTooltip="The field is translatable" />
                 }
+                @if (field.deprecated) {
+                  <ll-deprecated-badge />
+                }
               </label>
+              @if (field.deprecated && field.deprecatedDescription; as message) {
+                <ll-deprecation-message hlmFieldDescription [message]="message" />
+              }
               <hlm-select-multiple
                 [id]="'schema-field-' + field.name"
                 [formControlName]="field.name"
@@ -404,13 +483,24 @@
                   }
                 </hlm-select-trigger>
                 <hlm-select-content *hlmSelectPortal showScroll class="max-h-96">
-                  @if (schemaEnumMapByName().get(field.source); as source) {
-                    @for (option of source.values; track option.value) {
-                      <hlm-select-item [value]="option.value"> {{ option.name }}</hlm-select-item>
+                  @for (choice of optionChoices(field); track choice.item.value) {
+                    @let option = choice.item;
+                    @if (choice.separated) {
+                      <hlm-select-separator />
                     }
+                    <hlm-select-item class="data-disabled:opacity-100" [value]="option.value" [disabled]="choice.disabled">
+                      @if (option.deprecated) {
+                        <ll-deprecated-choice [name]="option.name" [message]="option.deprecatedDescription" [disabled]="choice.disabled" />
+                      } @else {
+                        {{ option.name }}
+                      }
+                    </hlm-select-item>
                   }
                 </hlm-select-content>
               </hlm-select-multiple>
+              @for (message of deprecatedOptions(field); track message) {
+                <ll-deprecation-message hlmFieldDescription [message]="message" />
+              }
               @if (unlistedOptionsMessage(field); as message) {
                 <div class="flex items-center justify-between gap-2">
                   <p class="text-destructive text-sm">{{ message }}</p>
@@ -487,32 +577,27 @@
             <div hlmFieldGroup>
               <fieldset hlmFieldSet class="gap-2" [attr.aria-label]="field.displayName || field.name">
                 <legend hlmFieldLegend class="flex w-full justify-between">
-                  {{ field.displayName || field.name }}
-                  @if (isRequiredHere(field)) {
-                    <span class="text-destructive" aria-hidden="true">*</span><span class="sr-only">(required)</span>
-                  }
-                  @if (!readOnly()) {
-                    <button
-                      hlmBtn
-                      variant="ghost"
-                      size="sm"
-                      [hlmDropdownMenuTrigger]="menu"
-                      hlmTooltip="Add Schema"
-                      aria-label="Add Schema"
-                      [disabled]="!!data()[field.name]">
-                      <ng-icon hlm size="sm" name="lucideCirclePlus" />
-                    </button>
-                    <ng-template #menu>
-                      <hlm-dropdown-menu class="w-60">
-                        @for (sch of filterSchema(field.schemas || []); track sch.id) {
-                          <button hlmDropdownMenuItem (click)="addSchemaOne(field, sch)" [hlmTooltip]="sch.description || ''">
-                            {{ sch.displayName || sch.name }}
-                          </button>
-                        }
-                      </hlm-dropdown-menu>
-                    </ng-template>
+                  <span class="flex items-center gap-2">
+                    {{ field.displayName || field.name }}
+                    @if (isRequiredHere(field)) {
+                      <span class="text-destructive" aria-hidden="true">*</span><span class="sr-only">(required)</span>
+                    }
+                    @if (field.deprecated) {
+                      <ll-deprecated-badge />
+                    }
+                  </span>
+                  @if (!readOnly() && canAddBlock(field)) {
+                    <ll-add-schema-menu
+                      label="Add Schema"
+                      icon="lucideCirclePlus"
+                      [disabled]="!!data()[field.name]"
+                      [choices]="schemaChoices(field)"
+                      (add)="addSchemaOne(field, $event)" />
                   }
                 </legend>
+                @if (field.deprecated && field.deprecatedDescription; as message) {
+                  <ll-deprecation-message hlmFieldDescription [message]="message" />
+                }
                 @if (field.description) {
                   <p hlmFieldDescription class="line-clamp-2">{{ field.description }}</p>
                 }
@@ -534,7 +619,13 @@
                         @if (schemaCompNodeByName().get(item._schema); as sch) {
                           <div hlmItemTitle class="line-clamp-1">
                             {{ sch.displayName }} <span class="text-muted-foreground">#{{ sch.name }}</span>
+                            @if (sch.deprecated) {
+                              <ll-deprecated-badge class="ml-1 align-middle" />
+                            }
                           </div>
+                          @if (sch.deprecated && sch.deprecatedDescription; as message) {
+                            <ll-deprecation-message class="text-sm" [message]="message" />
+                          }
                           @if (isUnlistedBlock(field, item)) {
                             <p hlmItemDescription class="text-destructive line-clamp-2">
                               No longer allowed in this field: the API leaves it out. Remove it, or open it to copy its content.
@@ -573,31 +664,32 @@
             <div hlmFieldGroup>
               <fieldset hlmFieldSet class="gap-2" [attr.aria-label]="field.displayName || field.name">
                 <legend hlmFieldLegend class="flex w-full justify-between">
-                  {{ field.displayName || field.name }}
-                  @if (isRequiredHere(field)) {
-                    <span class="text-destructive" aria-hidden="true">*</span><span class="sr-only">(required)</span>
-                  }
-                  @if (!readOnly()) {
-                    <button
-                      hlmBtn
-                      variant="ghost"
-                      size="sm"
-                      [hlmDropdownMenuTrigger]="menu"
-                      hlmTooltip="Add Schema at the end"
-                      aria-label="Add Schema at the end">
-                      <ng-icon hlm size="sm" name="lucideCirclePlus" />
-                    </button>
-                    <ng-template #menu>
-                      <hlm-dropdown-menu class="w-60">
-                        @for (sch of filterSchema(field.schemas || []); track sch.id) {
-                          <button hlmDropdownMenuItem (click)="addSchemaMany(field, sch)" [hlmTooltip]="sch.description || ''">
-                            {{ sch.displayName || sch.name }}
-                          </button>
-                        }
-                      </hlm-dropdown-menu>
-                    </ng-template>
+                  <span class="flex items-center gap-2">
+                    {{ field.displayName || field.name }}
+                    @if (isRequiredHere(field)) {
+                      <span class="text-destructive" aria-hidden="true">*</span><span class="sr-only">(required)</span>
+                    }
+                    @if (field.deprecated) {
+                      <ll-deprecated-badge />
+                    }
+                    <ll-entry-count
+                      [count]="blockCount(field)"
+                      [limits]="limitsOf(field)"
+                      [required]="isRequiredHere(field)"
+                      [full]="readOnly() ? undefined : fullReasonOf(field)" />
+                  </span>
+                  @if (!readOnly() && canAddBlock(field)) {
+                    <ll-add-schema-menu
+                      label="Add Schema at the end"
+                      icon="lucideCirclePlus"
+                      [choices]="schemaChoices(field)"
+                      [full]="fullReasonOf(field)"
+                      (add)="addSchemaMany(field, $event)" />
                   }
                 </legend>
+                @if (field.deprecated && field.deprecatedDescription; as message) {
+                  <ll-deprecation-message hlmFieldDescription [message]="message" />
+                }
                 @if (field.description) {
                   <p hlmFieldDescription class="line-clamp-2">{{ field.description }}</p>
                 }
@@ -627,7 +719,13 @@
                         @if (schemaCompNodeByName().get(item._schema); as sch) {
                           <div hlmItemTitle class="line-clamp-1">
                             {{ sch.displayName }} <span class="text-muted-foreground">#{{ sch.name }}</span>
+                            @if (sch.deprecated) {
+                              <ll-deprecated-badge class="ml-1 align-middle" />
+                            }
                           </div>
+                          @if (sch.deprecated && sch.deprecatedDescription; as message) {
+                            <ll-deprecation-message class="text-sm" [message]="message" />
+                          }
                           @if (isUnlistedBlock(field, item)) {
                             <p hlmItemDescription class="text-destructive line-clamp-2">
                               No longer allowed in this field: the API leaves it out. Remove it, or open it to copy its content.
@@ -644,54 +742,38 @@
                       </div>
                       @if (!readOnly()) {
                         <div role="none" hlmItemActions (click)="$event.preventDefault(); $event.stopImmediatePropagation()">
-                          <button
-                            hlmBtn
-                            variant="outline"
-                            size="sm"
-                            [hlmDropdownMenuTrigger]="schemasMenuAbove"
-                            hlmTooltip="Add Schema above"
-                            aria-label="Add Schema above">
-                            <ng-icon hlm size="sm" name="tablerRowInsertTop" />
-                          </button>
-                          <ng-template #schemasMenuAbove>
-                            <hlm-dropdown-menu class="w-60">
-                              @for (sch of filterSchema(field.schemas || []); track sch.id) {
-                                <button hlmDropdownMenuItem (click)="addSchemaMany(field, sch, index)" [hlmTooltip]="sch.description || ''">
-                                  {{ sch.displayName || sch.name }}
-                                </button>
-                              }
-                            </hlm-dropdown-menu>
-                          </ng-template>
-                          <button
-                            hlmBtn
-                            variant="outline"
-                            size="sm"
-                            [hlmDropdownMenuTrigger]="schemasMenuBelow"
-                            hlmTooltip="Add Schema below"
-                            aria-label="Add Schema below">
-                            <ng-icon hlm size="sm" name="tablerRowInsertBottom" />
-                          </button>
-                          <ng-template #schemasMenuBelow>
-                            <hlm-dropdown-menu class="w-60">
-                              @for (sch of filterSchema(field.schemas || []); track sch.id) {
-                                <button
-                                  hlmDropdownMenuItem
-                                  (click)="addSchemaMany(field, sch, index + 1)"
-                                  [hlmTooltip]="sch.description || ''">
-                                  {{ sch.displayName || sch.name }}
-                                </button>
-                              }
-                            </hlm-dropdown-menu>
-                          </ng-template>
-                          <button
-                            hlmBtn
-                            size="icon"
-                            variant="outline"
-                            (click)="duplicateSchemaMany(field, item, index)"
-                            hlmTooltip="Clone the schema"
-                            aria-label="Clone the schema">
-                            <ng-icon hlm size="sm" name="lucideBookCopy" />
-                          </button>
+                          @if (canAddBlock(field)) {
+                            <ll-add-schema-menu
+                              label="Add Schema above"
+                              icon="tablerRowInsertTop"
+                              variant="outline"
+                              [choices]="schemaChoices(field)"
+                              [full]="fullReasonOf(field)"
+                              (add)="addSchemaMany(field, $event, index)" />
+                            <ll-add-schema-menu
+                              label="Add Schema below"
+                              icon="tablerRowInsertBottom"
+                              variant="outline"
+                              [choices]="schemaChoices(field)"
+                              [full]="fullReasonOf(field)"
+                              (add)="addSchemaMany(field, $event, index + 1)" />
+                          }
+                          @if (canCopyBlock(field, item)) {
+                            @let full = fullReasonOf(field);
+                            <span class="inline-flex" [hlmTooltip]="full ?? ''" [tooltipDisabled]="!full">
+                              <button
+                                hlmBtn
+                                size="icon"
+                                variant="outline"
+                                [disabled]="!!full"
+                                (click)="duplicateSchemaMany(field, item, index)"
+                                hlmTooltip="Clone the schema"
+                                aria-label="Clone the schema"
+                                [attr.aria-description]="full">
+                                <ng-icon hlm size="sm" name="lucideBookCopy" />
+                              </button>
+                            </span>
+                          }
                           <button
                             hlmBtn
                             size="icon"
@@ -716,6 +798,9 @@
                     </div>
                   }
                 </div>
+                @if (limitErrorsOf(field); as errors) {
+                  <hlm-field-error>{{ fe.errors(errors) }}</hlm-field-error>
+                }
               </fieldset>
             </div>
           }
@@ -724,8 +809,19 @@
           }
         }
       </div>
-    } @empty {
+    }
+    @if (!rootSchema()?.fields?.length) {
       <div>No fields available in this schema.</div>
+    }
+    @if (hiddenFields().size; as hidden) {
+      <p class="text-muted-foreground text-sm">
+        @if (hidden === 1) {
+          1 deprecated field without a value is hidden.
+        } @else {
+          {{ hidden }} deprecated fields without a value are hidden.
+        }
+        <button hlmBtn variant="link" size="sm" type="button" class="px-1" (click)="showHiddenFields()">Show</button>
+      </p>
     }
   </form>
 }

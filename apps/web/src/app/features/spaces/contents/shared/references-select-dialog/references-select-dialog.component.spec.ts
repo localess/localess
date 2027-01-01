@@ -97,6 +97,19 @@ describe('ReferencesSelectDialogComponent', () => {
     expect(lastQuery(findAll)).toBe('page=0&size=20&search=home&deep=true&parentId=f1');
   });
 
+  it('takes no more documents than there is room for; a chosen one can be taken back', () => {
+    const { component } = setup({ spaceId: 'space-1', multiple: true, room: 1 });
+    const [one, two] = ['c1', 'c2'].map(id => ({ id, kind: ContentKind.DOCUMENT, name: id }) as unknown as Content);
+    const chosen = () => component.selection.selected.map(it => it.id);
+
+    component.onRowSelect(one);
+    component.onRowSelect(two);
+    expect(chosen()).toEqual(['c1']);
+    component.onRowSelect(one);
+    component.onRowSelect(two);
+    expect(chosen()).toEqual(['c2']);
+  });
+
   it('keeps the selection across pages and folders', () => {
     const { component } = setup({ spaceId: 'space-1', multiple: true });
     const one = { id: 'c1', kind: ContentKind.DOCUMENT, name: 'One' } as unknown as Content;

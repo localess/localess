@@ -1,7 +1,10 @@
 import { Injectable } from '@angular/core';
 import { ValidationErrors } from '@angular/forms';
-import { TRANSLATION_KEY_PATTERN } from '@localess/shared';
+import { CONTENT_SLUG_PATTERN, TRANSLATION_KEY_PATTERN } from '@localess/shared';
+import { dateLimitText } from '@shared/models/schema.model';
 import { CommonPattern } from '@shared/validators/common.validator';
+
+const entries = (count: number): string => (count === 1 ? '1 entry' : `${count} entries`);
 
 @Injectable({
   providedIn: 'root',
@@ -24,13 +27,25 @@ export class FormErrorHandlerService {
       if (errors['max']) {
         return `Maximum value is ${errors['max'].max}.`;
       }
+      if (errors['minEntries']) {
+        return `Should have at least ${entries(errors['minEntries'].min)}.`;
+      }
+      if (errors['maxEntries']) {
+        return `Should have at most ${entries(errors['maxEntries'].max)}.`;
+      }
+      if (errors['minDate']) {
+        return `Should not be before ${dateLimitText(errors['minDate'].min)}.`;
+      }
+      if (errors['maxDate']) {
+        return `Should not be after ${dateLimitText(errors['maxDate'].max)}.`;
+      }
       if (errors['pattern']) {
         // ^$
         switch (errors['pattern'].requiredPattern) {
           case `^${CommonPattern.JSON_NAME}$`:
             return `Should contain with a-z, A-Z, 0-9, and underscore (_). Should start with a-z and end with a-z or A-Z or 0-9.`;
-          case `^${CommonPattern.URL_SLUG}$`:
-            return `Should contain with a-z, A-Z, 0-9, - and underscore (_). Should start with a-z and end with a-z or A-Z or 0-9.`;
+          case String(CONTENT_SLUG_PATTERN):
+            return `Should contain only a-z, A-Z, 0-9, hyphen (-) and underscore (_). Should start and end with a letter or a digit.`;
           case `^${CommonPattern.ID}$`:
             return `Should contain only a-z, A-Z, 0-9, hyphen (-), dot (.) and underscore (_). Should start with a-z or A-Z and end with a-z or A-Z or 0-9.`;
           case `^${CommonPattern.ENUM_VALUE}$`:
@@ -43,6 +58,9 @@ export class FormErrorHandlerService {
           default:
             return `Doesn't match the pattern ${errors['pattern'].requiredPattern}`;
         }
+      }
+      if (errors['label']) {
+        return `Remove the label '${errors['label'].label}': ${errors['label'].message}`;
       }
       if (errors['email']) {
         return `Field should be email.`;
@@ -59,6 +77,9 @@ export class FormErrorHandlerService {
       if (errors['noSpaceAround']) {
         return `No spaces at start and end.`;
       }
+      if (errors['httpUrl']) {
+        return `Should be a full URL that starts with https:// or http://.`;
+      }
       if (errors['webhookUrl']) {
         return `Should be an https:// URL (http:// only to localhost, where the server allows internal targets).`;
       }
@@ -66,7 +87,7 @@ export class FormErrorHandlerService {
         return `Should be an absolute http:// or https:// URL of your site, on another origin than Localess.`;
       }
       if (errors['previewUrlPlaceholder']) {
-        return `Unknown placeholder ${errors['previewUrlPlaceholder']}.`;
+        return `Unknown placeholder ${errors['previewUrlPlaceholder']}. Use {locale} and {slug}.`;
       }
       if (errors['requireObject']) {
         return `Choose value from the drop-down.`;

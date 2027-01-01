@@ -297,6 +297,50 @@ describe('Firebase import run', () => {
     }
   });
 
+  it('drops a translation label the app refuses and cuts a long description, with a warning for each', async () => {
+    const odd = await fakeFirebase([
+      {
+        id: 'fbLabels',
+        name: 'Labels',
+        doc: { locales: [{ id: 'en', name: 'English' }], createdAt: '2025-01-01T00:00:00.000Z' },
+        translations: [
+          { id: 'long', locales: { en: 'Long' }, labels: ['nav', 'two words', 'x'], description: 'd'.repeat(300) },
+          { id: 'none', locales: { en: 'None' }, labels: ['a b'], description: 'Fine' },
+        ],
+      },
+    ]);
+    try {
+      const id = newUuid();
+      await t.db.insert(firebaseImports).values({
+        id,
+        origin: odd.url,
+        sourceSpaceId: 'fbLabels',
+        sourceSpaceName: 'Labels',
+        status: 'running',
+        stages: FIREBASE_IMPORT_STAGES.map(stage => ({ stage, status: 'pending' as const, count: 0 })),
+        startedBy: { name: 'Admin', email: 'admin@example.com' },
+      });
+      await t.app
+        .get(FirebaseImportRunner)
+        .execute(id, new FirebaseClient(odd.url, 'migration-secret', { allowInternal: true }), 'fbLabels');
+      const [run] = await t.db.select().from(firebaseImports).where(eq(firebaseImports.id, id));
+      expect(run.status).toBe('finished');
+      const rows = await t.db.select().from(translations).where(eq(translations.spaceId, run.spaceId!)).orderBy(translations.key);
+      expect(rows).toMatchObject([
+        { key: 'long', labels: ['nav'], description: 'd'.repeat(250) },
+        { key: 'none', labels: null, description: 'Fine' },
+      ]);
+      expect(run.stages.find(it => it.stage === 'translations')!.warnings).toEqual([
+        "long: label 'two words' dropped: labels are 2-50 characters without spaces",
+        "long: label 'x' dropped: labels are 2-50 characters without spaces",
+        'long: description cut to 250 characters',
+        "none: label 'a b' dropped: labels are 2-50 characters without spaces",
+      ]);
+    } finally {
+      await odd.close();
+    }
+  });
+
   it('drops schema fields and enum values that are not valid, and what a schema type does not have, with a warning', async () => {
     const odd = await fakeFirebase([
       {
@@ -855,6 +899,8 @@ describe('Firebase import run', () => {
             description: 'd'.repeat(300),
             labels: ['landing', 'two words', 'x', 'blog'],
           },
+          // Spaces around a display name are removed: the app refuses them, and the field would be dropped.
+          { id: 'Quote', type: 'NODE', displayName: ' Quote ', fields: [{ name: 'text', kind: 'TEXT', displayName: 'Text ' }] },
         ],
       },
     ]);
@@ -874,7 +920,9 @@ describe('Firebase import run', () => {
         .execute(id, new FirebaseClient(odd.url, 'migration-secret', { allowInternal: true }), 'fbSchemaText');
       const [run] = await t.db.select().from(firebaseImports).where(eq(firebaseImports.id, id));
       expect(run.status).toBe('finished');
-      const [row] = await t.db.select().from(schemas).where(eq(schemas.spaceId, run.spaceId!));
+      const rows = await t.db.select().from(schemas).where(eq(schemas.spaceId, run.spaceId!)).orderBy(schemas.name);
+      const [row, quote] = rows;
+      expect(quote).toMatchObject({ displayName: 'Quote', fields: [{ name: 'text', kind: 'text', displayName: 'Text' }] });
       expect(row.displayName).toBe('D'.repeat(50));
       expect(row.description).toBe('d'.repeat(250));
       expect(row.labels).toEqual(['landing', 'blog']);
@@ -1009,7 +1057,11 @@ describe('Firebase import run', () => {
             { id: 'de', name: 'German' },
           ],
           localeFallback: { id: 'xx-old', name: 'Old' },
-          environments: [{ name: 'Ok', url: 'https://ok.example.com' }, { name: 'Broken' }],
+          environments: [
+            { name: 'Ok', url: 'https://ok.example.com/{fullSlug}' },
+            { name: 'Broken' },
+            { name: 'Part', url: 'https://part.example.com/blog/{slug}' },
+          ],
           createdAt: '2025-01-01T00:00:00.000Z',
         },
       },
@@ -1039,8 +1091,11 @@ describe('Firebase import run', () => {
         { id: 'de', name: 'German' },
       ]);
       expect(space.defaultLocale).toEqual({ id: 'fr', name: 'French' });
-      expect(space.environments.map(it => it.name)).toEqual(['Ok']);
-      expect(run.stages.find(it => it.stage === 'environments')!.warnings).toEqual(['1 without a name or URL, skipped']);
+      expect(space.environments.map(it => it.url)).toEqual(['https://ok.example.com/{slug}', 'https://part.example.com/blog/{slug}']);
+      expect(run.stages.find(it => it.stage === 'environments')!.warnings).toEqual([
+        '1 without a name or URL, skipped',
+        'Part: {slug} is the full slug now (blog/hello), no longer its last part: check the URL',
+      ]);
     } finally {
       await odd.close();
     }

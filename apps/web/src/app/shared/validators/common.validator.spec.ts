@@ -1,6 +1,6 @@
-import { FormArray, FormControl } from '@angular/forms';
+import { FormArray, FormControl, Validators } from '@angular/forms';
 
-import { CommonValidator } from './common.validator';
+import { CommonPattern, CommonValidator } from './common.validator';
 
 describe('CommonValidator', () => {
   describe('noSpace', () => {
@@ -33,6 +33,13 @@ describe('CommonValidator', () => {
     it('returns error when value starts with a space', () => {
       expect(CommonValidator.noSpaceAtStart(new FormControl(' abc'))).toEqual({ noSpaceAtStart: true });
     });
+  });
+
+  it('noSpaceAround refuses any white space at either end, a pasted non-breaking space too', () => {
+    for (const value of [' abc', 'abc ', '\tabc', 'abc\u00a0']) {
+      expect(CommonValidator.noSpaceAround(new FormControl(value))).toEqual({ noSpaceAround: true });
+    }
+    expect(CommonValidator.noSpaceAround(new FormControl('a b'))).toBeNull();
   });
 
   describe('noSpaceAtEnd', () => {
@@ -134,5 +141,16 @@ describe('CommonValidator', () => {
       const array = new FormArray([new FormControl('a'), new FormControl('b')]);
       expect(validator(array)).toBeNull();
     });
+  });
+});
+
+describe('CommonPattern', () => {
+  it.each([CommonPattern.JSON_NAME, CommonPattern.ID])('%s refuses a very long text at once', pattern => {
+    const matches = (value: string) => Validators.pattern(pattern)(new FormControl(value)) === null;
+    const start = performance.now();
+    expect(matches(`${'a'.repeat(200_000)}!`)).toBe(false);
+    expect(performance.now() - start).toBeLessThan(1000);
+    expect(['ab', 'a1', 'a_b'].map(matches)).toEqual([true, true, true]);
+    expect(['a', '1a', 'a_', 'a b'].map(matches)).toEqual([false, false, false, false]);
   });
 });

@@ -1,18 +1,19 @@
-import { ASSET_FILE_TYPE_MIME, type AssetPageable } from '@localess/shared';
-import { BadRequestException, Inject, Injectable } from '@nestjs/common';
+import { ASSET_FILE_TYPE_MIME, type AssetPageable, type AssetReplace, isAssetInUse, isSameFileKind } from '@localess/shared';
+import { BadRequestException, ConflictException, Inject, Injectable } from '@nestjs/common';
 import { and, asc, desc, eq, ilike, isNull, like, or, SQL, sql } from 'drizzle-orm';
 
 import { DATABASE, type Database } from '../../../infra/database/database.module.js';
 import { isUuid, newUuid } from '../../../infra/database/id.js';
-import { assets, contents } from '../../../infra/database/schema.js';
+import { assets } from '../../../infra/database/schema.js';
 import { type Transaction, transaction } from '../../../infra/database/transaction.js';
 import { EventService } from '../../../infra/events/event.service.js';
-import { moveContentVersions } from '../../../shared/data-rules/content-snapshots.js';
+import { lockContents, moveContentVersions } from '../../../shared/data-rules/content-snapshots.js';
 import { guardUpload, releaseUploadGuards, scheduleAssetFilesDeletion } from '../../../shared/data-rules/storage-deletions.js';
 import type { AssetEntity } from '../../../shared/entities/asset.entity.js';
 import { assetSubtree, isAssetUnderOrSelf } from '../../../shared/queries/asset-tree.query.js';
 import { containsPattern, escapeLike, offsetOf } from '../../../shared/utils/paging.js';
-import { assetErrors } from '../utils/asset-errors.js';
+import { assetErrors, inUseMessage } from '../utils/asset-errors.js';
+import { AssetUsageRepository, type ReplacedDocuments } from './asset-usage.repository.js';
 
 /** A stored file's row: the id its storage key was written under, and what was read from the upload. */
 export interface NewAssetFile {
@@ -53,6 +54,7 @@ export class AssetRepository {
   constructor(
     @Inject(DATABASE) private readonly db: Database,
     private readonly eventService: EventService,
+    private readonly assetUsageRepository: AssetUsageRepository,
   ) {}
 
   /** One page: folders first, then the sort (the name case-insensitive by default), then the id. */
@@ -205,12 +207,16 @@ export class AssetRepository {
 
   /**
    * Deletes a file, or a folder with every row under it, queueing their stored files for deletion. Answers the deleted
-   * rows; none when the asset went meanwhile.
+   * rows; none when the asset went meanwhile. 409 when a document uses one of them (`AssetUsageRepository`), read under the contents
+   * lock: no save or publish brings one into use meanwhile.
    */
   async delete(spaceId: string, id: string, tx?: Transaction): Promise<{ id: string; kind: string }[]> {
     const deleted = await this.write(spaceId, tx, async t => {
       const current = await this.find(t, spaceId, id);
       if (!current) return undefined;
+      await lockContents(t, spaceId);
+      const usage = await this.assetUsageRepository.find(spaceId, id, t);
+      if (isAssetInUse(usage)) throw new ConflictException(inUseMessage(current, usage));
       // The subtree before the rows go (the foreign key cascades): its files are queued, its rows are the events.
       const rows = await assetSubtree(t, spaceId, id);
       await t.delete(assets).where(this.byId(spaceId, id));
@@ -227,6 +233,27 @@ export class AssetRepository {
       };
     });
     return deleted ?? [];
+  }
+
+  /**
+   * File `replacementId` in the place of file `id` in every document, draft and published, all or none, and with `remove` the
+   * file deleted. Under the assets lock, then the contents lock: both files are there, and no document is saved or
+   * published meanwhile. Answers the documents it changed; `undefined` when file `id` went meanwhile.
+   */
+  replace(spaceId: string, id: string, { replacementId, remove }: AssetReplace, tx?: Transaction): Promise<ReplacedDocuments | undefined> {
+    return this.write(spaceId, tx, async t => {
+      const current = await this.find(t, spaceId, id);
+      if (!current) return undefined;
+      const replacement = await this.find(t, spaceId, replacementId);
+      if (current.kind !== 'file') throw new BadRequestException(assetErrors.replaceFolder);
+      if (replacement?.kind !== 'file' || !replacement.md5) throw new BadRequestException(assetErrors.noReplacement);
+      if (replacement.id === current.id) throw new BadRequestException(assetErrors.replaceItself);
+      if (!isSameFileKind(replacement.type ?? '', current.type ?? '')) throw new BadRequestException(assetErrors.otherKind);
+      await lockContents(t, spaceId);
+      const result = await this.assetUsageRepository.replace(t, spaceId, current, replacement);
+      if (remove) await this.delete(spaceId, id, t);
+      return { result, changed: [] };
+    });
   }
 
   /**
@@ -247,33 +274,6 @@ export class AssetRepository {
       for (const it of outcome.changed) await this.eventService.publish({ spaceId, entity: 'assets', ...it }, t);
       return outcome.result;
     });
-  }
-
-  /** The file itself, or every file under a folder (at any depth); `undefined` when there is no asset `id`. */
-  async findFileIdsWithin(spaceId: string, id: string): Promise<string[] | undefined> {
-    const current = await this.find(this.db, spaceId, id);
-    if (!current) return undefined;
-    if (current.kind === 'file') return [current.id];
-    return (await assetSubtree(this.db, spaceId, id)).filter(it => it.kind === 'file').map(it => it.id);
-  }
-
-  /**
-   * How many contents use one of `assetIds`: their draft data holds `{ kind: 'asset', uri: <id> }` at any depth, in
-   * any locale variant. Read from the data itself, the source of truth (not the `assets` array the editor sends).
-   */
-  async countContentsUsing(spaceId: string, assetIds: string[]): Promise<number> {
-    if (!assetIds.length) return 0;
-    const ids = sql.join(
-      assetIds.map(id => sql`${id}`),
-      sql`, `,
-    );
-    return this.db.$count(
-      contents,
-      and(
-        eq(contents.spaceId, spaceId),
-        sql`exists (select 1 from jsonb_path_query(${contents.data}, 'lax $.** ? (@.kind == "asset").uri') as ref(uri) where ref.uri #>> '{}' in (${ids}))`,
-      ),
-    );
   }
 
   /** Locks folder `id` (shared: not deleted or moved meanwhile); `false` when the space has no such folder. */

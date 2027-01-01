@@ -79,12 +79,11 @@ export class AppApi {
   /** A schema with fields: create (name and type only), then set the fields. */
   async createSchema(
     spaceId: string,
-    body: { name: string; type: 'root' | 'node' | 'enum'; displayName?: string; fields?: SchemaFieldInput[] },
+    { name, type, displayName, ...settings }: { name: string; type: 'root' | 'node' | 'enum'; displayName?: string } & SchemaSettingsInput,
   ): Promise<{ id: string; name: string }> {
-    const { fields, ...create } = body;
-    const schema = await this.send<{ id: string; name: string }>('post', `/api/app/spaces/${spaceId}/schemas`, create);
-    if (fields) {
-      await this.send('put', `/api/app/spaces/${spaceId}/schemas/${schema.id}`, { displayName: body.displayName, fields });
+    const schema = await this.send<{ id: string; name: string }>('post', `/api/app/spaces/${spaceId}/schemas`, { name, type, displayName });
+    if (Object.keys(settings).length > 0) {
+      await this.send('put', `/api/app/spaces/${spaceId}/schemas/${schema.id}`, { displayName, ...settings });
     }
     return schema;
   }
@@ -296,6 +295,15 @@ export interface UserDto {
   passwordChangeRequired?: boolean;
 }
 
+/** What `PUT …/schemas/:id` saves of a root or node schema beside its display name. */
+export interface SchemaSettingsInput {
+  description?: string;
+  previewField?: string;
+  deprecated?: boolean;
+  deprecatedDescription?: string;
+  fields?: SchemaFieldInput[];
+}
+
 export interface SchemaFieldInput {
   name: string;
   kind: string;
@@ -307,6 +315,8 @@ export interface SchemaFieldInput {
   source?: string;
   /** SCHEMA / SCHEMAS: allowed node schema names. */
   schemas?: string[];
+  deprecated?: boolean;
+  deprecatedDescription?: string;
   /** asset / assets: the file type the picker offers (`image`, `video`, …). */
   fileType?: string;
   minLength?: number;
@@ -315,6 +325,9 @@ export interface SchemaFieldInput {
   maxValue?: number;
   minValues?: number;
   maxValues?: number;
+  /** date: `2026-01-31`; datetime: `2026-01-31T09:00`. */
+  minDate?: string;
+  maxDate?: string;
 }
 
 export interface ContentDto {

@@ -39,11 +39,11 @@ To build it yourself instead, see [Building from source](#building-from-source).
 | Tag (for example) | Published on | Use |
 |-----|--------------|-----|
 | `dev` | every push to `dev` | The newest development version, with the CLI's and SDKs' `@dev` packages |
-| `5.0.0-dev.20261217160258` | the same push; never moves | A test installation that changes only when you change the tag. The newest 5 are kept |
+| `5.4.0-dev.20261217160258` | the same push; never moves | A test installation that changes only when you change the tag. The newest 5 are kept |
 | `edge` | every push to `main` | What the next release will be |
 | `5.1.0-rc.1` | a pre-release tag `v5.1.0-rc.1` on any branch | Trying a coming version; kept |
 
-The sidebar shows which one runs (`Version: 5.0.0 (dev)`; the full version and the commit in its tooltip).
+The sidebar shows which one runs (`Version: 5.4.0 (dev)`; the full version and the commit in its tooltip).
 
 **Give a test image its own database and data volume, and expect to delete them.** Every image migrates its database
 when it starts, and there is no way back. A migration can still be edited until a release ships it, and a database that
@@ -96,14 +96,14 @@ release into an empty directory (no clone needed):
 
 ```bash
 mkdir localess && cd localess
-curl -fsSLO https://raw.githubusercontent.com/localess/localess/v5.3.0/docker-compose.yml
+curl -fsSLO https://raw.githubusercontent.com/localess/localess/v5.4.0/docker-compose.yml
 ```
 
 It defines two services:
 
 | Service | Image | State | Notes |
 |---------|-------|-------|-------|
-| `localess` | `ghcr.io/localess/localess:5.3.0` | volume `localess-data` → `/data` (files) | Port `3000:3000`; `DATABASE_URL=postgres://localess:localess@postgres:5432/localess` |
+| `localess` | `ghcr.io/localess/localess:5.4.0` | volume `localess-data` → `/data` (files) | Port `3000:3000`; `DATABASE_URL=postgres://localess:localess@postgres:5432/localess` |
 | `postgres` | `postgres:18` | its own volume | The database |
 
 `localess` waits for Postgres to report healthy, and both restart `unless-stopped`. The Postgres port
@@ -149,7 +149,7 @@ docker run -d --name localess \
   -p 3000:3000 \
   -v localess-data:/data \
   -e LOCALESS_PUBLIC_URL=https://cms.example.com \
-  ghcr.io/localess/localess:5.3.0
+  ghcr.io/localess/localess:5.4.0
 docker logs localess                         # the first admin's email and generated password
 ```
 

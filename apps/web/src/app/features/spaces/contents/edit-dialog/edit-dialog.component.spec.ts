@@ -74,9 +74,10 @@ describe('EditDialogComponent', () => {
     const el = fixture.nativeElement as HTMLElement;
 
     expect(fixture.componentInstance.form.valid).toBe(true);
-    for (const id of ['name', 'slug']) {
-      expect(el.querySelector(`#${id}`)?.getAttribute('maxlength')).toBe(String(ContentValidator.MAX_LENGTH));
-    }
-    expect(el.textContent?.replace(/\s+/g, '')).toContain(`120/${ContentValidator.MAX_LENGTH}`);
+    expect(el.querySelector('#name')?.getAttribute('maxlength')).toBe(String(ContentValidator.NAME_MAX_LENGTH));
+    expect(el.querySelector('#slug')?.getAttribute('maxlength')).toBe(String(ContentValidator.SLUG_MAX_LENGTH));
+    const text = el.textContent?.replace(/\s+/g, '');
+    expect(text).toContain(`120/${ContentValidator.NAME_MAX_LENGTH}`);
+    expect(text).toContain(`120/${ContentValidator.SLUG_MAX_LENGTH}`);
   });
 });

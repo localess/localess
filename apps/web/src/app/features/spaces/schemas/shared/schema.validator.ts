@@ -1,7 +1,10 @@
 import { AbstractControl, ValidationErrors, ValidatorFn, Validators } from '@angular/forms';
 import {
+  DESCRIPTION_MAX_LENGTH,
   isReservedSchemaName,
   RESERVED_SCHEMA_PREFIX,
+  SCHEMA_FIELD_DISPLAY_NAME_MAX_LENGTH,
+  SCHEMA_FIELD_NAME_MAX_LENGTH,
   SCHEMA_NAME_MAX_LENGTH,
   SCHEMA_NAME_PATTERN,
   schemaFieldRangeProblems,
@@ -49,15 +52,21 @@ export class SchemaValidator {
     return repeated === undefined ? null : { duplicateEnumValue: { value: repeated } };
   };
 
-  /** On a field's form: a minimum above its maximum (`schemaFieldRangeProblems`); each input checks its own sign. */
+  /**
+   * On a field's form: a minimum above its maximum, or a limit that is no date of the field's kind
+   * (`schemaFieldRangeProblems`); each number input checks its own sign.
+   */
   public static fieldRange: ValidatorFn = (control: AbstractControl): ValidationErrors | null => {
-    const order = schemaFieldRangeProblems(control.value ?? {}).find(it => it.kind === 'order');
-    return order ? { fieldRange: { message: order.message } } : null;
+    const problem = schemaFieldRangeProblems(control.value ?? {}).find(it => it.kind === 'order' || it.kind === 'format');
+    if (!problem) return null;
+    // The dates have other names in the form.
+    const ofDates = problem.kind === 'order' && problem.key === 'minDate';
+    return { fieldRange: { message: ofDates ? 'Earliest is after Latest: no value can satisfy both' : problem.message } };
   };
 
   public static TYPE: ValidatorFn[] = [Validators.required];
 
-  public static DESCRIPTION: ValidatorFn[] = [Validators.maxLength(250)];
+  public static DESCRIPTION: ValidatorFn[] = [Validators.maxLength(DESCRIPTION_MAX_LENGTH)];
 
   public static DISPLAY_NAME: ValidatorFn[] = [CommonValidator.noSpaceAround, Validators.maxLength(50)];
 
@@ -71,18 +80,25 @@ export class SchemaValidator {
     Validators.pattern(CommonPattern.SCHEMA_FIELD_NAME_TRANSLATION),
     CommonValidator.reservedName(SCHEMA_RESERVED_FIELD_NAMES),
     Validators.minLength(2),
-    Validators.maxLength(30),
+    Validators.maxLength(SCHEMA_FIELD_NAME_MAX_LENGTH),
   ];
 
   public static FIELD_KIND: ValidatorFn[] = [Validators.required];
 
-  public static FIELD_DISPLAY_NAME: ValidatorFn[] = [CommonValidator.noSpaceAround, Validators.maxLength(30)];
+  public static FIELD_DISPLAY_NAME: ValidatorFn[] = [
+    CommonValidator.noSpaceAround,
+    Validators.maxLength(SCHEMA_FIELD_DISPLAY_NAME_MAX_LENGTH),
+  ];
 
   public static FIELD_REQUIRED: ValidatorFn[] = [];
 
   public static FIELD_TRANSLATABLE: ValidatorFn[] = [];
 
-  public static FIELD_DESCRIPTION: ValidatorFn[] = [Validators.maxLength(250)];
+  public static FIELD_DESCRIPTION: ValidatorFn[] = [Validators.maxLength(DESCRIPTION_MAX_LENGTH)];
+
+  public static DEPRECATED: ValidatorFn[] = [];
+
+  public static DEPRECATED_DESCRIPTION: ValidatorFn[] = [Validators.maxLength(DESCRIPTION_MAX_LENGTH)];
 
   public static FIELD_MIN_VALUE: ValidatorFn[] = [];
 
@@ -100,7 +116,10 @@ export class SchemaValidator {
 
   public static FIELD_MAX_LENGTH: ValidatorFn[] = [Validators.min(0), SchemaValidator.wholeNumber];
 
-  public static FIELD_OPTIONS: ValidatorFn[] = [];
+  /** Empty on purpose: `fieldRange` checks both dates, as their format depends on the field's kind. */
+  public static FIELD_MIN_DATE: ValidatorFn[] = [];
+
+  public static FIELD_MAX_DATE: ValidatorFn[] = [];
 
   public static FIELD_OPTION_SOURCE: ValidatorFn[] = [Validators.required];
 
@@ -118,8 +137,6 @@ export class SchemaValidator {
     Validators.minLength(1),
     Validators.maxLength(50),
   ];
-
-  public static FIELD_SCHEMA: ValidatorFn[] = [Validators.required];
 
   public static FIELD_SCHEMAS: ValidatorFn[] = [Validators.required];
 

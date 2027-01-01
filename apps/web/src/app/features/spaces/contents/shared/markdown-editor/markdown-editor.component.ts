@@ -9,6 +9,7 @@ import { translateErrorMessage } from '@core/utils/translate-error';
 import { CONTENT_DEFAULT_LOCALE, ContentData, Locale, SchemaFieldMarkdown, Space } from '@localess/shared';
 import { provideIcons } from '@ng-icons/core';
 import { lucideEye, lucideFileCode, lucideInfo, lucideLanguages } from '@ng-icons/lucide';
+import { DeprecatedBadgeComponent, DeprecationMessageComponent } from '@shared/components/deprecated';
 import { toProviderLocale } from '@shared/models/locale.model';
 import { HlmFieldImports } from '@spartan-ng/helm/field';
 import { HlmIconImports } from '@spartan-ng/helm/icon';
@@ -38,6 +39,8 @@ import { createMarkdownExtensions, hasUnsupportedMarkdown, toMarkdown } from './
     HlmSeparatorImports,
     EditorToolbarComponent,
     TranslateMenuComponent,
+    DeprecatedBadgeComponent,
+    DeprecationMessageComponent,
   ],
   providers: [
     provideIcons({

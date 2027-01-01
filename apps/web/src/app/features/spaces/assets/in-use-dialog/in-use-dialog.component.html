@@ -1,0 +1,76 @@
+@let documents = context.usage.documents;
+@let files = context.usage.files;
+<hlm-dialog-header>
+  <h2 hlmDialogTitle class="break-words">{{ name }} can't be deleted</h2>
+  <p hlmDialogDescription>
+    {{ isFolder ? 'It holds files in use, and these documents would miss them.' : 'It is in use, and these documents would miss it.' }}
+  </p>
+</hlm-dialog-header>
+<ul class="flex max-h-[40vh] flex-col gap-2 overflow-y-auto text-sm">
+  @if (isFolder) {
+    <li class="rounded-md border px-3 py-2">
+      <div class="flex justify-between gap-3 font-medium">
+        Files in use <span class="text-muted-foreground font-normal">{{ files.count }}</span>
+      </div>
+      <ul class="mt-1 list-disc pl-5">
+        @for (file of files.first; track file.id) {
+          <li class="break-words">
+            <div class="flex items-center justify-between gap-3">
+              <span class="min-w-0"
+                >{{ file.name }}{{ file.extension }}
+                <span class="text-muted-foreground"
+                  >({{ context.locationOf(file.parentId) }}) · {{ file.documents }}
+                  {{ file.documents === 1 ? 'document' : 'documents' }}</span
+                ></span
+              >
+              <button
+                hlmBtn
+                size="sm"
+                variant="outline"
+                [attr.aria-label]="'Replace ' + file.name + file.extension + '…'"
+                (click)="replace(file.id)">
+                Replace…
+              </button>
+            </div>
+          </li>
+        }
+        @if (files.count > files.first.length) {
+          <li class="text-muted-foreground">and {{ files.count - files.first.length }} more</li>
+        }
+      </ul>
+    </li>
+  }
+  <li class="rounded-md border px-3 py-2">
+    <div class="flex justify-between gap-3 font-medium">
+      Documents <span class="text-muted-foreground font-normal">{{ documents.count }}</span>
+    </div>
+    <ul class="mt-1 list-disc pl-5">
+      @for (document of documents.first; track document.fullSlug) {
+        <li class="break-words"
+          >{{ document.name }} <span class="text-muted-foreground">({{ document.fullSlug }})</span>
+          @if (document.publishedOnly) {
+            <div class="text-muted-foreground">
+              Only the published version uses {{ isFolder ? 'a file' : 'it' }}: publish the document again, or unpublish it.
+            </div>
+          }
+        </li>
+      }
+      @if (documents.count > documents.first.length) {
+        <li class="text-muted-foreground">and {{ documents.count - documents.first.length }} more</li>
+      }
+    </ul>
+  </li>
+</ul>
+<p class="text-sm">
+  {{
+    isFolder
+      ? 'Replace the files in use, or move them to another folder. Then delete the folder.'
+      : 'Replace it with another file in all of these documents, or take it out of them one by one and publish the ones that are online.'
+  }}
+</p>
+<hlm-dialog-footer>
+  <button hlmBtn variant="outline" hlmDialogClose>Close</button>
+  @if (!isFolder) {
+    <button hlmBtn (click)="replace(context.asset.id)">Replace…</button>
+  }
+</hlm-dialog-footer>

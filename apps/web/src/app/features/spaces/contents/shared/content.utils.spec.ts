@@ -4,6 +4,7 @@ import {
   ContentData,
   ContentReference,
   extractContent,
+  Schema,
   SchemaComponent,
   SchemaField,
   SchemaFieldKind,
@@ -11,7 +12,7 @@ import {
 } from '@localess/shared';
 import { describe, expect, it } from 'vitest';
 
-import { collectTranslatableFields, extractSchemaContent, isEmptyRichText, richTextLength } from './content.utils';
+import { collectTranslatableFields, dropIdleTranslations, extractSchemaContent, hasStoredValue, richTextLength } from './content.utils';
 
 function field(partial: Partial<SchemaField> & Pick<SchemaField, 'name' | 'kind'>): SchemaField {
   return partial as SchemaField;
@@ -22,6 +23,69 @@ function rootSchema(fields: SchemaField[], id = 'root-1'): SchemaComponent {
 }
 
 describe('content utils', () => {
+  describe('hasStoredValue', () => {
+    const stores = (kind: SchemaFieldKind, values: Record<string, unknown>) =>
+      hasStoredValue({ _id: '1', _schema: 'root-1', ...values } as ContentData, field({ name: 'old', kind }));
+
+    it('takes an emptied field as none', () => {
+      expect(stores(SchemaFieldKind.TEXT, {})).toBe(false);
+      expect(stores(SchemaFieldKind.TEXT, { old: '' })).toBe(false);
+      expect(stores(SchemaFieldKind.REFERENCES, { old: [] })).toBe(false);
+      expect(stores(SchemaFieldKind.LINK, { old: { kind: 'LINK', type: 'url', target: '_self' } })).toBe(false);
+      expect(stores(SchemaFieldKind.RICH_TEXT, { old: { type: 'doc', content: [{ type: 'paragraph' }] } })).toBe(false);
+    });
+
+    it('finds a value in any locale, a switch that is off, a zero and a block no schema serves', () => {
+      expect(stores(SchemaFieldKind.TEXT, { old: '', old_i18n_fr: 'Bonjour' })).toBe(true);
+      expect(stores(SchemaFieldKind.BOOLEAN, { old: false })).toBe(true);
+      expect(stores(SchemaFieldKind.NUMBER, { old: 0 })).toBe(true);
+      expect(stores(SchemaFieldKind.SCHEMAS, { old: [{ _id: '2', _schema: 'gone' }] })).toBe(true);
+    });
+
+    it('leaves a field whose name only starts the same alone', () => {
+      expect(stores(SchemaFieldKind.TEXT, { older: 'x' })).toBe(false);
+    });
+  });
+
+  describe('dropIdleTranslations', () => {
+    const text = (name: string, translatable: boolean) => field({ name, kind: SchemaFieldKind.TEXT, translatable });
+    const blocks = field({ name: 'body', kind: SchemaFieldKind.SCHEMAS, schemas: ['card'] });
+    const one = field({ name: 'hero', kind: SchemaFieldKind.SCHEMA, schemas: ['card'] });
+    const card = { ...rootSchema([text('heading', false)], 'card'), type: SchemaType.NODE } as Schema;
+    const schemas = new Map<string, Schema>([
+      ['root-1', rootSchema([text('title', false), text('titleLong', true), blocks, one])],
+      ['card', card],
+    ]);
+    const dropped = (data: Record<string, unknown>) => {
+      const content = { _id: '1', _schema: 'root-1', ...data } as ContentData;
+      dropIdleTranslations(content, schemas);
+      return content;
+    };
+
+    it('deletes every translation of a field that is not translatable, and nothing else', () => {
+      expect(dropped({ title: 'A', title_i18n_de: 'B', title_i18n_fr: 'C', titleLong: 'D', titleLong_i18n_de: 'E' })).toEqual({
+        _id: '1',
+        _schema: 'root-1',
+        title: 'A',
+        titleLong: 'D',
+        titleLong_i18n_de: 'E',
+      });
+    });
+
+    it('goes into the blocks, in a list or alone, and leaves what no schema or field describes', () => {
+      const block = { _id: 'c', _schema: 'card', heading: 'A', heading_i18n_de: 'B' };
+      const gone = { _id: 'g', _schema: 'gone', heading_i18n_de: 'B' };
+      const clean = { _id: 'c', _schema: 'card', heading: 'A' };
+      expect(dropped({ body: [{ ...block }, gone], hero: { ...block }, old_i18n_de: 'F' })).toEqual({
+        _id: '1',
+        _schema: 'root-1',
+        body: [clean, gone],
+        hero: clean,
+        old_i18n_de: 'F',
+      });
+    });
+  });
+
   describe('extractSchemaContent', () => {
     it('reads the default-locale value for non-translatable fields regardless of locale', () => {
       const schema = rootSchema([field({ name: 'title', kind: SchemaFieldKind.TEXT, translatable: false })]);
@@ -151,15 +215,6 @@ describe('content utils', () => {
       expect(richTextLength('plain')).toBe(5);
       expect(richTextLength(undefined)).toBe(0);
     });
-
-    it('takes a document of empty paragraphs as empty, and one with text or an image as content', () => {
-      expect(isEmptyRichText({ type: 'doc', content: [{ type: 'paragraph' }] })).toBe(true);
-      expect(isEmptyRichText({ type: 'doc', content: [{ type: 'paragraph' }, { type: 'paragraph', content: [] }] })).toBe(true);
-      expect(isEmptyRichText(undefined)).toBe(true);
-      expect(isEmptyRichText('')).toBe(true);
-      expect(isEmptyRichText({ type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Hi' }] }] })).toBe(false);
-      expect(isEmptyRichText({ type: 'doc', content: [{ type: 'image', attrs: { src: 'a.png' } }] })).toBe(false);
-    });
   });
 
   describe('collectTranslatableFields', () => {
@@ -193,6 +248,31 @@ describe('content utils', () => {
       const schemas = [rootSchema([field({ name: 'title', kind: SchemaFieldKind.TEXT, translatable: true })])];
 
       expect(collectTranslatableFields(data, schemas, CONTENT_DEFAULT_LOCALE.id, 'de')).toEqual([]);
+    });
+
+    it('skips a deprecated field, and the blocks in it: their content is being moved', () => {
+      const title = field({ name: 'title', kind: SchemaFieldKind.TEXT, translatable: true });
+      const data: ContentData = {
+        _id: 'c1',
+        _schema: 'root-1',
+        title: 'Hello',
+        old: 'Old',
+        teaser: { _id: 'b1', _schema: 'banner', title: 'In the old field' },
+        body: [{ _id: 'b2', _schema: 'banner', title: 'Kept' }],
+      };
+      const schemas = [
+        rootSchema([
+          title,
+          { ...title, name: 'old', deprecated: true } as SchemaField,
+          field({ name: 'teaser', kind: SchemaFieldKind.SCHEMA, schemas: ['banner'], deprecated: true }),
+          field({ name: 'body', kind: SchemaFieldKind.SCHEMAS, schemas: ['banner'] }),
+        ]),
+        // Deprecating a node says nothing about its blocks' texts: they are still on the website.
+        { ...nodeSchema([title], 'banner'), deprecated: true },
+      ];
+
+      const texts = collectTranslatableFields(data, schemas, CONTENT_DEFAULT_LOCALE.id, 'de').map(it => it.content);
+      expect(texts.sort()).toEqual(['Hello', 'Kept']);
     });
 
     it('includes a filled target when overwrite is requested', () => {

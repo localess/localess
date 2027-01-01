@@ -1,5 +1,7 @@
 import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
 import { FormBuilder, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
+import { PASSWORD_MIN_LENGTH } from '@localess/shared';
+import { CommonValidator } from '@shared/validators/common.validator';
 import { BrnDialogRef } from '@spartan-ng/brain/dialog';
 import { HlmButtonImports } from '@spartan-ng/helm/button';
 import { HlmDialogImports } from '@spartan-ng/helm/dialog';
@@ -17,12 +19,13 @@ import { MePasswordDialogResult } from './me-password-dialog.model';
 })
 export class MePasswordDialogComponent {
   private readonly fb = inject(FormBuilder);
+  readonly passwordMinLength = PASSWORD_MIN_LENGTH;
   private readonly dialogRef = inject<BrnDialogRef<MePasswordDialogResult>>(BrnDialogRef);
 
   /** No context: the dialog only ever sets a new password, never shows the current one. */
   form: FormGroup = this.fb.group({
     currentPassword: this.fb.control('', [Validators.required]),
-    newPassword: this.fb.control('', [Validators.required, Validators.minLength(6)]),
+    newPassword: this.fb.control('', CommonValidator.NEW_PASSWORD),
   });
 
   save(): void {

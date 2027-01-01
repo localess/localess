@@ -111,7 +111,8 @@ whether the account can sign in).
 | An admin is shown as Admin, who may do everything | UI | ✅ `me/profile` |
 | Your spaces: every space the user may open, the role in it and whether it is the global or a space role | UI | ✅ `me/profile` |
 | Display name: page, user menu, API, after a reload | UI + API | ✅ `me/profile` @smoke |
-| Avatar URL is used; an invalid URL is refused | UI + API | ✅ `me/profile` |
+| Display name of 100 characters; a longer one refused in the dialog | UI + API | ✅ `me/profile` |
+| Avatar URL is used; an invalid URL is refused in the dialog | UI + API | ✅ `me/profile` |
 | Cancelling the profile dialog keeps everything | UI + API | ✅ `me/profile` |
 | Email change: sign-in with the new email only, unverified, same account | UI + API + sign-in | ✅ `me/profile` |
 | Email change refused: wrong current password, email of another user | UI + API + sign-in | ✅ `me/profile` |
@@ -142,7 +143,9 @@ the CDN where a setting changes what it serves).
 | Locales: remove a locale; the CDN serves the default locale's values for it | UI + API + CDN | ✅ `space/locales` |
 | Locales: set another default; the old one becomes deletable, missing values fall back to the new one | UI + API + CDN | ✅ `space/locales` |
 | Locales: Move Up / Move Down (first and last disabled); the order is not the default | UI + API | ✅ `space/locales` |
-| Visual Editor environments: add / edit / remove; the next one becomes the default | UI + API | ✅ `space/environments` |
+| Visual Editor environments: add / edit / remove; a name of 2 (`QA`) and of 50 characters; the next one becomes the default | UI + API | ✅ `space/environments` |
+| An environment URL of 600 characters with both placeholders and a token | UI + API | ✅ `space/environments` |
+| Environment URL: the buttons insert `{locale}` and `{slug}` at the cursor; a placeholder of an older version opens nothing, said in the list and the dialog | UI + API | ✅ `space/environments` |
 | Environments: reorder with Move Up / Move Down; `(default)` follows the first; search (name, URL) and sort by name on the server, the default staying the space's first | UI + API | ✅ `space/environments` |
 | Access tokens: public token works on the CDN API | UI + API | ✅ `space/tokens` @smoke |
 | Management token shown once, must be acknowledged | UI | ✅ `space/tokens` |
@@ -223,6 +226,19 @@ schema's effect shows). Specs in `tests/schemas/`.
 | Edit a field (kind, display name, required, translatable, description): the content editor shows the label, a number input, the required rule, German only for the translatable field | UI + API + content editor | ✅ `schemas/fields` |
 | Invalid field names refused (uppercase start, 1 character, `_id`, a duplicate, `_i18n_`, leading digit) | UI | ✅ `schemas/fields` |
 | Delete a field; the content editor no longer shows it | UI + API + content editor | ✅ `schemas/fields` |
+| A field deleted and a node taken off a list that documents hold: Save asks first, naming the documents (not a field no document fills); Cancel keeps the unsaved change and stores nothing, Save Anyway stores it; the CDN loses it at the next publish, the draft keeps it | UI + API + CDN | ✅ `schemas/losses` |
+| Deleting a field no document fills asks nothing | UI + API | ✅ `schemas/losses` |
+| An enum value deleted that a document has chosen: Save asks, naming the document (not for a value nobody chose); Cancel stores nothing, Save Anyway stores it; the CDN loses it at the next publish, the draft keeps it | UI + API + CDN | ✅ `schemas/losses` |
+| Mark as Deprecated, in the question about a deleted field or enum value: it is back where it was, deprecated, and saved with the other changes without another question; the CDN keeps it | UI + API + CDN | ✅ `schemas/losses` |
+| A text field that becomes a number: Save says the value no longer fits its field, and to deprecate it and add a new one instead (Cancel has the focus); saved anyway, the CDN still serves the text | UI + API + CDN | ✅ `schemas/losses` |
+| Translatable is turned off: Save says the translations stay in a draft only until its next save; a document saved then has none left. Turned on again, Save names only the document that still has old ones (Cancel stores nothing), and the CDN serves them after the next publish | UI + API + CDN | ✅ `schemas/losses` |
+| A required field is deprecated with a message: Required goes off, disabled, with the reason, and comes back when Deprecated is taken back before Save; Save asks nothing and stores no `required`, its row shows the documents left, the CDN still serves it; the content editor shows the message, hides it in a document without a value (Show) and saves without it; once emptied it "can be deleted", without a question | UI + API + CDN | ✅ `schemas/deprecated` |
+| A deprecated switch is emptied with Remove Value (off is a value too), a deprecated block list offers no new blocks or copies and its blocks can be deleted | UI + API | ✅ `schemas/deprecated` |
+| An enum value is deprecated with a message: its row shows the documents left, the CDN still serves it; a document without it sees it last, disabled, with the message; the one that has it says what to choose instead; once nobody has it, it is deleted without a question | UI + API + CDN | ✅ `schemas/deprecated` |
+| A deprecated root schema: the list counts its documents, Add Document lists it last, disabled, with the message, and the row has no Clone (409 from the server); its document says so, and is edited and published; without documents it can be deleted | UI + API | ✅ `schemas/deprecated` |
+| A deprecated node: the list says what still blocks deleting it (documents, fields); its block has the badge, the message and no Clone, Add Schema lists it last, disabled, with the message; it can be edited and deleted | UI + API | ✅ `schemas/deprecated` |
+| A deprecated enum is listed last and disabled as the source of another field; the one that uses it says what to use instead; the list counts that field | UI + API | ✅ `schemas/deprecated` |
+| A required field that allows only deprecated blocks: the document is saved without one, and the schema editor says Required does not apply; Add Schema still opens and says what to use instead, with the keyboard too (Escape closes it); the schema picker offers one only to the field that names it already | UI | ✅ `schemas/deprecated` |
 | Reorder fields by drag and drop; the content editor follows | UI + API + content editor | ✅ `schemas/fields` |
 | Leaving with unsaved changes asks first; Save keeps them | UI + API | ✅ `schemas/fields` |
 | Unsaved changes survive a colleague saving another schema | UI + API | ✅ `schemas/fields` |
@@ -235,11 +251,15 @@ schema's effect shows). Specs in `tests/schemas/`.
 | **Enum values**: add, edit, delete, reorder | UI + API | ✅ `schemas/enum` @smoke |
 | An existing value name refused; a value with spaces blocks Save until fixed | UI + API | ✅ `schemas/enum` |
 | **Edit ID** of an unused schema (same id); an existing ID refused | UI + API | ✅ `schemas/rename-delete` |
-| A schema another schema uses: Edit ID and Delete disabled, the server refuses (409, says where) | UI + API | ✅ `schemas/rename-delete` |
-| A schema only contents use: Delete and Edit ID explain why not | UI | ✅ `schemas/rename-delete` |
+| A schema another schema uses: Edit ID and Delete name the field and change nothing, the server refuses (409, says where) | UI + API | ✅ `schemas/rename-delete` |
+| A schema only contents use: Delete and Edit ID explain why not; Mark as Deprecated in the dialog marks it and changes nothing else; then the dialog has nothing more to offer | UI + API | ✅ `schemas/rename-delete` |
+| A schema no field allows any more, whose blocks a document holds: Delete and Edit ID name the document, the server refuses (409); deleted once the block is removed in the editor | UI + API | ✅ `schemas/rename-delete` |
 | **Delete** an unused schema; cancel keeps it | UI + API | ✅ `schemas/rename-delete` @smoke |
 | **List**: search by name, filter by one or another label, Reset | UI | ✅ `schemas/list` |
 | Field kind settings (min/max length and value, min/max values) and their content validation | UI + content editor | ✅ `contents/validation` |
+| Min and Max Values of a list, Earliest and Latest of a date: stored and shown in the field's row; impossible ones disable Save; a Date and Time field edited keeps its kind, its limits and Translatable; a changed kind shows the limits it stores | UI + API | ✅ `schemas/fields` |
+| A field's kind changed with the keyboard: the panel shows the settings of the new kind, and Save stores what is typed there | UI + API | ✅ `schemas/fields` |
+| **Code and editor are in sync**: a field of every kind, a node and an enum with deprecated values, pushed from code; each field opened, texts and Deprecated set and taken back, saved; the export is what was pushed, and the same push changes nothing | UI + Management API | ✅ `schemas/round-trip` |
 | For developers and up: an editor does not get the Schemas screen | UI | ✅ `schemas/list` |
 | Schema (One) field, Reference / Link / Asset fields in the content editor | UI + content editor | ✅ `contents/blocks`, `contents/fields-relations` |
 
@@ -254,7 +274,8 @@ receives). Specs in `tests/contents/`.
 | Opening a folder or going back: one read of its page, none for the folder left nor cancelled | UI (requests) | ✅ `contents/tree` |
 | **Search** in the folder (name or slug); **Scope: Including subfolders**: every match under it, each row with its path; back to the folder | UI | ✅ `contents/tree` |
 | A document in the open folder; only Root schemas offered; slug from the name | UI + API | ✅ `contents/tree` @smoke |
-| Slugs: taken in the folder refused (dialog and 409), fine in another; invalid refused, Normalize | UI + API | ✅ `contents/tree` |
+| Slugs: taken in the folder refused (dialog and 409), fine in another; invalid or over 200 characters refused, Normalize; one made from a longer name is cut; a year (`2024`) created and edited | UI + API | ✅ `contents/tree` |
+| A folder with a one-letter name (`A`) created and renamed | UI + API | ✅ `contents/tree` |
 | Rename a folder's and a document's slug: the new CDN paths, the old ones 404 | UI + API + CDN | ✅ `contents/tree` |
 | Move a document, and a folder with its contents; a folder into itself refused | UI + API | ✅ `contents/tree` |
 | Move: picked in the folder tree; a folder with folders under it is a target; where the item is marked (current), Move disabled until another | UI + API | ✅ `contents/tree` |
@@ -279,6 +300,9 @@ receives). Specs in `tests/contents/`.
 | Schemas field: add at the end and above, clone, delete, drag to reorder; order stored and on the CDN | UI + API + CDN | ✅ `contents/blocks` @smoke |
 | **Validation**: required fields of several kinds block Save, listed under Errors | UI + API | ✅ `contents/validation` @smoke |
 | Min/max length, min/max value (0 included), min/max number of options | UI + API | ✅ `contents/validation` |
+| Earliest and latest dates: the input's `min`/`max`, a typed date outside them refused (Date, Date and Time), the limits themselves saved | UI + API | ✅ `contents/validation` |
+| A Schemas field with limits: "0 of 3" while it is empty, "1 of 3, at least 2", too few refused; at the maximum Add and Clone are disabled and say why; a deleted block makes room | UI + API | ✅ `contents/blocks` |
+| References and Assets with limits: the picker says how many more and takes no more; too few refused; a document deleted elsewhere no longer counts | UI + API | ✅ `contents/fields-relations` |
 | An error in another locale found on Save | UI | ✅ `contents/validation` |
 | An item of the Errors list opens its locale, its block (any depth) and its field: text, rich text, asset | UI | ✅ `contents/validation` |
 | **Locales** (en / de / ro): translatable per locale, shared read-only elsewhere; CDN per locale with fallback | UI + API + CDN | ✅ `contents/locales` @smoke |
@@ -295,6 +319,7 @@ receives). Specs in `tests/contents/`.
 | A link, a reference and an image picked in the form resolve on the page before a save; one request per pick, none for typing | UI + a local site showing the lists sent with each edit | ✅ `contents/visual-editor` |
 | Visual Editor: block toolbar on the page (move, duplicate, delete with a second click), hover highlight both ways | UI + a local site rendering the blocks | ✅ `contents/visual-editor` |
 | Visual Editor for a viewer: a block selected on the page opens to read, with no toolbar on it | UI + a local site rendering the blocks | ✅ `contents/visual-editor` |
+| Visual Editor of a site without locales in its URLs (`{slug}` alone): one page for every locale, showing the text of the one edited | UI + a local site | ✅ `contents/visual-editor` |
 | Visual Editor without an environment: who cannot open Settings is told to ask a Space Admin | UI | ✅ `contents/visual-editor` |
 | Asset / Assets file type: set in the schema editor, the picker offers only those files | UI (schema editor → content editor picker), API | ✅ `contents/fields-relations` |
 | Reference / References Path filter | UI | ⬜ to write (unit tests cover the dialog: [reference-path-filter.md](../../docs/roadmap/reference-path-filter.md)) |
@@ -341,6 +366,7 @@ behaviour.
 | Upload from a link (the browser downloads it; the link answered by the test) | UI + API + CDN | ✅ `assets/upload` |
 | Upload into the open folder only | UI + API | ✅ `assets/upload` |
 | Upload a name the folder has: both kept | UI + API | ✅ `assets/upload` (roadmap N2) |
+| Upload a file with a name of 300 characters: cut to 250, and it can be edited | UI + API | ✅ `assets/upload` |
 | **Create folder**, a folder inside it, the breadcrumb back | UI + API | ✅ `assets/folders` @smoke |
 | Opening a folder or going back: one read of its page, none for the folder left nor cancelled | UI (requests) | ✅ `assets/folders` |
 | A name the folder has (folder or file) accepted: duplicates are allowed (the list is paged) | UI + API | ✅ `assets/folders` (roadmap N2) |
@@ -355,11 +381,17 @@ behaviour.
 | Delete a folder with a subfolder and files: all gone, the file outside stays | UI + API + CDN | ✅ `assets/delete` |
 | Delete a folder three levels deep with a file at every level: originals and thumbnails 404, the sibling folder stays | UI + API + CDN | ✅ `assets/delete` |
 | Nothing left behind after a nested delete: no child rows, no stored files (originals, renditions), no queued deletions | Server test (database, storage) | ➖ `apps/server/test/nested-delete.test.ts` |
-| Delete a file a content uses: the warning names it; the content stays | UI + API | ✅ `assets/delete` |
+| A file in use is not deleted: the dialog names the document; still refused once only the published version uses it, deleted after the next publish | UI + API + CDN | ✅ `assets/delete` |
+| A folder with a file in use is not deleted: the dialog names the file, where it is and the document; deleted once the file is moved out | UI + API + CDN | ✅ `assets/delete` |
 | Cancel keeps the file | UI + CDN | ✅ `assets/delete` |
+| **Replace…** from a refused delete: only images offered for an image, not the file itself; every document has the new file, the published one online at once, its other edits unpublished; the old file is deleted | UI + API + CDN | ✅ `assets/replace` |
+| Replace from the row menu: cancel changes nothing, the file stays; a file no document uses has nothing to replace | UI + API | ✅ `assets/replace` |
+| A folder with a file in use: the file is replaced from the dialog, then the folder's delete is asked for | UI + API | ✅ `assets/replace` |
+| A document open while its file was replaced and deleted: Save is refused, naming the field; saved once the file is taken out | UI + API | ✅ `assets/replace` |
+| Replace: every place a file is named, alt texts, refusals, roles, webhooks, all or nothing, 205 documents, a save at the same time | Server and shared tests | ➖ `apps/server/test/asset-replace.test.ts`, `packages/shared/src/content-assets.test.ts` |
 | Move a file into a folder and back (same id, URL works); move a folder with its subtree | UI + API + CDN | ✅ `assets/move` |
 | Move: the dialog's folder tree marks where the item is and leaves out the folder itself and what is under it; the API refuses a cycle (400) | UI + API | ✅ `assets/move` |
-| A narrow window (400 px): the table keeps the name and Actions, the toolbar its buttons, the grid two cards a row; the picker its Upload and Add, an Asset field its Delete | UI | ✅ `assets/narrow` |
+| A narrow window (400 px): the table keeps the name and Actions, the toolbar its buttons, the grid two cards a row with all their buttons; the picker its Upload and Add, an Asset field its Delete | UI | ✅ `assets/narrow` |
 | Moving onto a name the folder has gives two | UI + API | ✅ `assets/move` (roadmap N2) |
 | **Search** the folder, or with *Including subfolders* everything under it, each row and card showing where it is; back to the folder | UI | ✅ `assets/search` |
 | The picker: search and scope, the field's file type kept, the selection kept across folders | UI | ✅ `assets/search` |
@@ -426,6 +458,8 @@ text file N is N bytes), `Nested/Deep`, `Empty`, a `Gallery` document (`support/
 | Management: read space, push translations | API | ✅ `api/management` @smoke |
 | Management: missing, public or foreign token refused | API | ✅ `api/management` |
 | Management: schema export; push creates and updates (created / updated / unchanged), keeps the schemas it leaves out | API + App API | ✅ `api/management-schemas` |
+| Management: `left-out` says what uses the schemas a push does not have; a push with `deleteUnused` deletes the unused ones and keeps one a document is made from | API + App API | ✅ `api/management-schemas` |
+| Management: `losses` and `deprecated`, a push refused until its losses are accepted, 426 for a CLI before 5.4.0 | Server tests | ➖ `apps/server/test/manage-api.test.ts`, `schema-losses.test.ts`, `schema-deprecations.test.ts` |
 | Management: an invalid push (the pre-5.0.0 `type` / `dryRun` body included) is refused and stores nothing; OpenAPI document of the space's schemas | API | ✅ `api/management-schemas` |
 
 ### 12. Cross-cutting
@@ -502,6 +536,9 @@ regression test.
 | Reference / References: the field's Path ("Path to be filtered by") was stored but never used: the picker offered every document | The picker opens in the path's folder and offers only its documents ([reference-path-filter.md](../../docs/roadmap/reference-path-filter.md)); e2e still to write |
 | An open row menu closed whenever anything in its list changed: a list read again drew every row anew | `ll-table` tracks rows by their id (`lists/row-menus`) |
 | Text under WCAG AA's contrast (4.5:1) in the light theme: keyboard hints, the description on a selected choice card, destructive buttons, and the Danger Zone tab when not selected | A darker grey and red than Spartan's theme (`apps/web/src/styles.css`), the tab at 80 % instead of 60 % (`a11y/pages`) |
+| Saving a schema turned off Translatable of its Date and Time fields, whichever field was edited: the form read a stored one as a new text field | One table of the settings of each kind (`field-settings.ts`) for both the form and its stored values (`schemas/fields`) |
+| Schema editor: a field's kind chosen with the keyboard kept the settings of the old kind in the form: inputs of the new kind did not work, and what was typed in them was lost on Save | The form follows its Kind control, not the click on an option (`schemas/fields`) |
+| Saving a schema wrote `fileType: any` on every Asset field without a file type, and emptied texts as `''`: `schema diff` showed changes nobody made | One definition of what is stored for the editor, the push, the export and the comparison (`storedSettings`; `schemas/round-trip`) |
 
 The suite also caught bugs that were being fixed at the same time on `refactor/monorepo-structure`; their tests now
 guard those fixes: new tokens locked to Public and "Add Webhook" titled "Edit Webhook" (`b7dfc4ec`), inviting a Custom

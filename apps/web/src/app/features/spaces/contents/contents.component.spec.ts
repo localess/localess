@@ -181,6 +181,19 @@ describe('ContentsComponent', () => {
   });
 
   describe('openAddDocumentDialog', () => {
+    it('passes the deprecated schemas too, which the dialog shows disabled; their documents still open', async () => {
+      const root = (name: string, deprecated: boolean) => ({ id: name, name, type: SchemaType.ROOT, deprecated }) as Schema;
+      const { component, open, navigate, error } = setup([], [root('page', true), root('article', false)]);
+      open.mockReturnValue({ closed$: of(undefined) });
+
+      component.openAddDocumentDialog();
+
+      expect(open.mock.calls[0][1].context.schemas.map((it: Schema) => it.name)).toEqual(['article', 'page']);
+      component.onRowSelect(doc({ schema: 'page' }));
+      expect(navigate).toHaveBeenCalled();
+      expect(error).not.toHaveBeenCalled();
+    });
+
     it('creates the document and notifies success when confirmed', () => {
       const { component, open, createDocument, success } = setup([doc({ id: 'c1', name: 'Page', slug: 'page' })]);
       const model = { name: 'New', slug: 'new', schema: 's1' };

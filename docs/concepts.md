@@ -43,6 +43,9 @@ Three schema types:
 
 Field kinds: `text`, `textarea`, `richtext`, `markdown`, `number`, `color`, `date`, `datetime`, `boolean`, `option`, `options`, `schema` (single node), `schemas` (array of nodes), `link`, `reference`, `references`, `asset`, `assets`.
 
+A schema, a field or an enum's value can be **deprecated**: it keeps working where it is used and is not offered for new use, while its
+content is moved elsewhere ([Schemas](features/spaces/schemas.md#editcompcomponent-routed)).
+
 New spaces can be created from a template that seeds a ready-made set of schemas — see [Admin → Spaces](features/admin/admin-spaces.md#space-templates).
 
 ---
@@ -60,7 +63,7 @@ Postgres: contents (space_id, id)                                  ← what the 
 
 Key properties on a `ContentDocument`:
 - `schema` — references a Schema by its name
-- `slug` — URL-safe segment for this node
+- `slug` — URL-safe segment for this node: 1–200 letters, digits, `-` and `_`, a letter or digit first and last (`CONTENT_SLUG_PATTERN`, `CONTENT_SLUG_MAX_LENGTH`)
 - `parentId` — the folder it is in (absent at the root): the tree itself
 - `fullSlug` — full path from root (e.g. `blog/2024/my-post`), computed by the server, read only
 - `parentSlug` — parent's fullSlug, computed the same way
@@ -114,7 +117,8 @@ shared by every locale, and nested blocks translate their own fields. Read it th
 ignores a leftover flag that schemas pushed through the API before the push started stripping it
 can still carry. A non-translatable field is read-only outside the default locale; reference and
 asset pickers keep their controls enabled to show the shared value but take `[locked]`, and
-`EditDocumentSchemaComponent` never writes a non-translatable field back from another locale.
+`EditDocumentSchemaComponent` never writes a non-translatable field back from another locale. The translations of a field
+that is no longer translatable are not served, and the document's next save deletes them (`dropIdleTranslations()`).
 
 **Only `_`-prefixed keys are internal.** A block's identity lives in `_id` and `_schema`, and those
 two are the only reserved field names, so `schema` is an ordinary field name. Blocks stored before
@@ -183,7 +187,8 @@ The CDN endpoint (`/api/cdn/v1/spaces/:spaceId/assets/:assetId`) supports:
 - `?thumbnail` (or `=true`) — extract first frame of animated GIF/WebP or video thumbnail
 - `/api/cdn/v1/spaces/:spaceId/assets/:assetId/download` — the stored bytes as `Content-Disposition: attachment` (the old `?download` flag was removed and now returns `400`); `/original` serves them inline when the type is safe to render; HTML, XML and unknown types are always served as attachments (see [assets.md](features/spaces/assets.md))
 
-> Assets are referenced from Content documents via `asset` / `assets` schema fields.
+> Assets are referenced from Content documents via `asset` / `assets` schema fields, images in rich text and addresses in Markdown. A file a document
+> uses can't be deleted; **Replace…** puts another one in its place ([Assets](features/spaces/assets.md#deleting-a-file-in-use)).
 
 ---
 
@@ -232,4 +237,4 @@ spaces/{spaceId}/assets/{assetId}/renditions/…
 ```
 
 > Every space-owned table references `spaces` with `on delete cascade`, so deleting a Space removes all its rows in one statement; the server then deletes the `spaces/{spaceId}/` storage prefix.
-> Deleting a content folder deletes its whole subtree (the `parent_id` foreign key cascades), and their `content_snapshots` rows with it. Renaming or moving a folder rewrites its descendants' slugs in one statement.
+> Deleting a content folder deletes its whole subtree (the `parent_id` foreign key cascades), and their `content_snapshots` rows with it. Renaming or moving a folder changes one row, since the paths under it are computed; only the paths stored in published snapshots are rewritten.

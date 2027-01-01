@@ -10,7 +10,7 @@
   <form class="space-y-6" [formGroup]="form">
     <div hlmField>
       <label hlmFieldLabel for="email">Email</label>
-      <input hlmInput id="email" type="text" formControlName="email" class="w-full" required />
+      <input hlmInput id="email" type="email" formControlName="email" class="w-full" required />
       @if (form.controls['email'].errors; as errors) {
         <hlm-field-error>{{ fe.errors(errors) }}</hlm-field-error>
       }

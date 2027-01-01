@@ -1,7 +1,7 @@
 import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
 import { FormArray, FormBuilder, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { FormErrorHandlerService } from '@core/error-handler/form-error-handler.service';
-import { WEBHOOK_HEADERS_MAX, WebhookCreate, WebhookEvent, WebhookUpdate } from '@localess/shared';
+import { SHORT_NAME_MAX_LENGTH, WEBHOOK_HEADERS_MAX, WebhookCreate, WebhookEvent, WebhookUpdate } from '@localess/shared';
 import { provideIcons } from '@ng-icons/core';
 import { lucidePlus, lucideX } from '@ng-icons/lucide';
 import { ChipRemoveLabelDirective } from '@shared/directives/chip-remove-label.directive';
@@ -42,6 +42,7 @@ import { WebhookDialogContext, WebhookDialogResult } from './webhook-dialog.mode
 export class WebhookDialogComponent {
   private readonly fb = inject(FormBuilder);
   readonly fe = inject(FormErrorHandlerService);
+  protected readonly nameMaxLength = SHORT_NAME_MAX_LENGTH;
   private readonly dialogRef = inject<BrnDialogRef<WebhookDialogResult>>(BrnDialogRef);
 
   /**

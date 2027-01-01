@@ -4,6 +4,7 @@ import { AbstractControl, FormBuilder, ReactiveFormsModule, ValidationErrors, Va
 import { RouterModule } from '@angular/router';
 import { FormErrorHandlerService } from '@core/error-handler/form-error-handler.service';
 import { AuthApiService } from '@core/services/auth-api.service';
+import { CommonValidator } from '@shared/validators/common.validator';
 import { HlmButtonImports } from '@spartan-ng/helm/button';
 import { HlmFieldImports } from '@spartan-ng/helm/field';
 import { HlmInputImports } from '@spartan-ng/helm/input';
@@ -29,7 +30,7 @@ export class ResetConfirmComponent {
   readonly error = signal<string | undefined>(undefined);
 
   form = this.fb.group({
-    password: this.fb.control('', [Validators.required, Validators.minLength(6)]),
+    password: this.fb.control('', CommonValidator.NEW_PASSWORD),
     confirm: this.fb.control('', [Validators.required, sameAsPassword]),
   });
 

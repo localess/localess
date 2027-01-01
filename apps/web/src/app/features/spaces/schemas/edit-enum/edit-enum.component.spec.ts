@@ -1,14 +1,16 @@
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { Router } from '@angular/router';
-import { Schema, SchemaType } from '@localess/shared';
+import { Schema, SchemaType, SchemaUpdate, storedSettings } from '@localess/shared';
 import { NotificationService } from '@core/services/notification.service';
 import { PlatformService } from '@core/services/platform.service';
 import { SchemaService } from '@core/services/schema.service';
 import { SpaceStore } from '@core/stores/space.store';
+import { HlmDialogService } from '@spartan-ng/helm/dialog';
 import { BehaviorSubject, NEVER, Observable, of, Subject, throwError } from 'rxjs';
 import { vi } from 'vitest';
 
+import { LossDialogResult } from '../loss-dialog';
 import { EditEnumComponent } from './edit-enum.component';
 
 function enumSchema(overrides: Partial<Schema> = {}): Schema {
@@ -38,6 +40,10 @@ describe('EditEnumComponent', () => {
     const schemas = signal(allSchemas);
     const findOne = vi.fn().mockReturnValue(entity$ ?? of(entity));
     const update = vi.fn().mockReturnValue(of(entity));
+    const findLosses = vi.fn().mockReturnValue(of([]));
+    const findDeprecations = vi.fn().mockReturnValue(of([]));
+    const answer = new Subject<LossDialogResult | undefined>();
+    const open = vi.fn().mockReturnValue({ closed$: answer });
     const success = vi.fn();
     const error = vi.fn();
     const navigate = vi.fn();
@@ -45,18 +51,31 @@ describe('EditEnumComponent', () => {
     TestBed.overrideComponent(EditEnumComponent, { set: { template: '<div></div>' } });
     TestBed.configureTestingModule({
       providers: [
-        { provide: SchemaService, useValue: { findOne, update } },
+        { provide: SchemaService, useValue: { findOne, update, findLosses, findDeprecations } },
         { provide: SpaceStore, useValue: { role: signal('admin'), schemas, schemasLoaded: signal(true) } },
         { provide: NotificationService, useValue: { success, error } },
         { provide: PlatformService, useValue: { isActionSave: vi.fn().mockReturnValue(isActionSave) } },
         { provide: Router, useValue: { navigate } },
+        { provide: HlmDialogService, useValue: { open } },
       ],
     });
     const fixture = TestBed.createComponent(EditEnumComponent);
     fixture.componentRef.setInput('spaceId', 'space-1');
     fixture.componentRef.setInput('schemaId', 'enum1');
     fixture.detectChanges();
-    return { component: fixture.componentInstance, update, findOne, schemas, success, error, navigate };
+    return {
+      component: fixture.componentInstance,
+      findLosses,
+      findDeprecations,
+      open,
+      answer,
+      update,
+      findOne,
+      schemas,
+      success,
+      error,
+      navigate,
+    };
   }
 
   it('ignores a live answer older than the version just saved (a refetch that started before Save)', () => {
@@ -266,15 +285,133 @@ describe('EditEnumComponent', () => {
 
     component.save();
 
-    expect(update).toHaveBeenCalledWith('space-1', 'enum1', component.form.value);
+    const settings: SchemaUpdate = storedSettings(component.form.value);
+    expect(update).toHaveBeenCalledWith('space-1', 'enum1', { ...settings, acceptedLosses: [] });
     // The server refuses an unknown field (a strict body): only the schema's settings are sent.
-    expect(Object.keys(update.mock.calls[0][2]).every(key => ['displayName', 'description', 'labels', 'values'].includes(key))).toBe(true);
+    expect(
+      Object.keys(update.mock.calls[0][2]).every(key => ['displayName', 'description', 'labels', 'values', 'acceptedLosses'].includes(key)),
+    ).toBe(true);
     expect(success).toHaveBeenCalledWith('Schema has been updated.');
     expect(component.isSaveLoading()).toBe(true);
 
     await vi.advanceTimersByTimeAsync(1000);
 
     expect(component.isSaveLoading()).toBe(false);
+  });
+
+  describe('deprecated', () => {
+    const red = { name: 'Red', value: 'red' };
+    const blue = { name: 'Blue', value: 'blue', deprecated: true, deprecatedDescription: 'Use Navy' };
+    const left = (component: EditEnumComponent) => [...component['documentsLeft']()];
+
+    it('sends both keys of the enum and of its values while on, neither once off', () => {
+      const entity = enumSchema({ deprecated: true, deprecatedDescription: 'Use brand', values: [red, blue] } as Partial<Schema>);
+      const { component, update } = setup(entity);
+
+      component.save();
+      expect(update.mock.calls[0][2]).toMatchObject({ deprecated: true, deprecatedDescription: 'Use brand' });
+      expect(update.mock.calls[0][2].values[0]).not.toHaveProperty('deprecated');
+      expect(update.mock.calls[0][2].values[1]).toEqual(blue);
+
+      component.form.controls['deprecated'].setValue(false);
+      component.valueControlAt(1, 'deprecated')?.setValue(false);
+      component.save();
+      expect(update.mock.calls[1][2]).not.toHaveProperty('deprecated');
+      expect(update.mock.calls[1][2]).not.toHaveProperty('deprecatedDescription');
+      expect(update.mock.calls[1][2].values).toEqual([red, { name: 'Blue', value: 'blue' }]);
+    });
+
+    it('says what each value still waits for, by its stored value', () => {
+      const old = { name: 'Old', value: 'old', deprecated: true };
+      const entity = enumSchema({ name: 'colors', values: [red, blue, old] } as Partial<Schema>);
+      const { component, findDeprecations } = setup(entity);
+      expect(findDeprecations).toHaveBeenCalledExactlyOnceWith('space-1');
+      expect(left(component)).toEqual([]);
+
+      const values = [
+        { value: 'blue', documents: 1 },
+        { value: 'old', documents: 0 },
+      ];
+      findDeprecations.mockReturnValue(of([{ schema: 'colors', fields: [], values }]));
+      component.save();
+
+      expect(left(component)).toEqual([
+        ['blue', '1 document left'],
+        ['old', 'Not used any more, can be deleted'],
+      ]);
+    });
+
+    it('asks nothing without a deprecated value, and shows no count when the server can not say', () => {
+      const { component, findDeprecations } = setup(enumSchema({ values: [red] } as Partial<Schema>));
+      expect(findDeprecations).not.toHaveBeenCalled();
+
+      vi.spyOn(console, 'error').mockImplementation(() => undefined);
+      findDeprecations.mockReturnValue(throwError(() => new Error('offline')));
+      component['applySchema'](enumSchema({ values: [blue] } as Partial<Schema>));
+      expect(findDeprecations).toHaveBeenCalledTimes(1);
+      expect(left(component)).toEqual([]);
+    });
+  });
+
+  describe('save() of a value that documents have chosen', () => {
+    const colors = enumSchema({ values: [{ name: 'Dark red', value: 'red' }] } as Partial<Schema>);
+    const documents = { count: 1, first: [{ name: 'Home', fullSlug: 'home' }] };
+    const deleted = () => {
+      const it = setup(colors);
+      it.component.removeComponent(new MouseEvent('click'), 0);
+      it.findLosses.mockReturnValue(of([{ reason: 'value-removed', value: 'red', documents }]));
+      it.component.save();
+      return it;
+    };
+
+    it('asks with the new values, and saves them once confirmed', () => {
+      const { findLosses, open, answer, update } = deleted();
+
+      expect(findLosses).toHaveBeenCalledExactlyOnceWith('space-1', 'enum1', { values: [] });
+      expect(open.mock.calls[0][1].context.items).toEqual([
+        { label: 'Deleted or changed option Dark red (red)', documents, effect: 'goes', untilSaved: false },
+      ]);
+      expect(update).not.toHaveBeenCalled();
+
+      answer.next('save');
+      expect(update.mock.calls[0][2]).toMatchObject({ values: [], acceptedLosses: [{ reason: 'value-removed', value: 'red' }] });
+    });
+
+    it('brings the value back, deprecated, and saves that', () => {
+      const { component, findLosses, open, answer, update } = deleted();
+      expect(open.mock.calls[0][1].context.offerDeprecation).toBe('value');
+      findLosses.mockReturnValue(of([]));
+
+      answer.next('deprecate');
+
+      expect(open).toHaveBeenCalledTimes(1);
+      expect(update).toHaveBeenCalledTimes(1);
+      expect(update.mock.calls[0][2]).toMatchObject({ values: [{ name: 'Dark red', value: 'red', deprecated: true }], acceptedLosses: [] });
+      expect(component.values.length).toBe(1);
+    });
+
+    it('keeps the unsaved change when cancelled; a second Save meanwhile asks nothing', () => {
+      const { component, open, answer, update } = deleted();
+      component.save();
+      expect(open).toHaveBeenCalledTimes(1);
+
+      answer.next(undefined);
+      expect(update).not.toHaveBeenCalled();
+      expect(component.isFormDirty).toBe(true);
+      expect(component.isSaveLoading()).toBe(false);
+    });
+
+    it('asks, uncounted, when the server can not say', () => {
+      const { component, findLosses, open } = setup(colors);
+      component.removeComponent(new MouseEvent('click'), 0);
+      findLosses.mockReturnValue(throwError(() => new Error('offline')));
+
+      component.save();
+
+      expect(open.mock.calls[0][1].context.items).toEqual([
+        { label: 'Deleted or changed option Dark red (red)', documents: undefined, effect: 'goes', untilSaved: false },
+      ]);
+    });
   });
 
   it('save() keeps edits made while the request is in flight: still dirty, not reloaded over', () => {

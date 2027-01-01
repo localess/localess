@@ -54,4 +54,11 @@ describe('users and sign-in: strict request bodies', () => {
       'https://example.com/a.png',
     );
   });
+
+  it('takes a display name of up to 100 characters, spaces around removed', async () => {
+    const rename = (displayName: string) => call(me, 'PATCH', '/api/app/me', { displayName });
+    expect((await rename(` ${'n'.repeat(100)} `)).json().displayName).toBe('n'.repeat(100));
+    expect((await rename('n'.repeat(101))).statusCode).toBe(400);
+    expect((await rename('李')).json().displayName).toBe('李');
+  });
 });

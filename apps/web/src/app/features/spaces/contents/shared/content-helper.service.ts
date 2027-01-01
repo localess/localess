@@ -5,8 +5,11 @@ import {
   ContentAsset,
   ContentData,
   ContentReference,
+  entryLimits,
+  isFieldRequired,
   isFieldTranslatable,
   isListedBlock,
+  isListField,
   Schema,
   SchemaComponent,
   SchemaField,
@@ -18,7 +21,7 @@ import { CommonValidator } from '@shared/validators/common.validator';
 
 import { extractSchemaContent } from './content.utils';
 import { ContentValidator } from './content.validator';
-import { liveValue, StaleTargets } from './stale-content';
+import { liveCount, liveValue, StaleTargets } from './stale-content';
 
 @Injectable({ providedIn: 'root' })
 export class ContentHelperService {
@@ -50,7 +53,7 @@ export class ContentHelperService {
       const schema = schemasByName.get(selectedContent._schema);
       if (schema && (schema.type === SchemaType.ROOT || schema.type === SchemaType.NODE)) {
         const schemaFieldsMap = new Map<string, SchemaField>(schema.fields?.map(it => [it.name, it]));
-        const form = this.generateSchemaForm(schema, isDefaultLocale);
+        const form = this.generateSchemaForm(schema, schemasByName, isDefaultLocale);
         const schemaContent = extractSchemaContent(selectedContent, schema, locale, true);
         for (const field of schema.fields ?? []) {
           if (!(field.name in schemaContent)) continue;
@@ -140,7 +143,7 @@ export class ContentHelperService {
             } else {
               // Work around for Form Array required
               if (control instanceof FormArray) {
-                if (isDefaultLocale && component?.required) {
+                if (isDefaultLocale && component && isFieldRequired(component, schemasByName)) {
                   if (control.length === 0) {
                     errors.push({
                       contentId: selectedContent._id,
@@ -159,7 +162,7 @@ export class ContentHelperService {
         // SCHEMAS has no control in the form (its blocks are edited one by one), so `required` is checked here.
         if (isDefaultLocale) {
           for (const field of schema.fields ?? []) {
-            if (field.kind !== SchemaFieldKind.SCHEMAS || !field.required) continue;
+            if (field.kind !== SchemaFieldKind.SCHEMAS || !isFieldRequired(field, schemasByName)) continue;
             const blocks = liveValue(field, selectedContent[field.name], staleTargets);
             if (!Array.isArray(blocks) || blocks.length === 0) {
               errors.push({
@@ -171,6 +174,24 @@ export class ContentHelperService {
                 errors: { required: true },
               });
             }
+          }
+        }
+        // How many entries a list holds, without the stale ones. OPTIONS has it in the form: its control is the list itself.
+        for (const field of schema.fields ?? []) {
+          if (!isListField(field) || field.kind === SchemaFieldKind.OPTIONS) continue;
+          const translated = isFieldTranslatable(field) && !isDefaultLocale;
+          if (!isDefaultLocale && !translated) continue;
+          const value = selectedContent[translated ? `${field.name}_i18n_${locale}` : field.name];
+          const broken = ContentValidator.entryErrors(liveCount(field, value, staleTargets), entryLimits(field, schemasByName));
+          if (broken) {
+            errors.push({
+              contentId: selectedContent._id,
+              locale: locale,
+              schema: schema.displayName || schema.name,
+              fieldName: field.name,
+              fieldDisplayName: field.displayName,
+              errors: broken,
+            });
           }
         }
         // Only the blocks a field still lists are validated: one of a deleted or unlisted schema can't be edited.
@@ -188,14 +209,15 @@ export class ContentHelperService {
     return errors;
   }
 
-  generateSchemaForm(schema: SchemaComponent, isDefaultLocale: boolean): FormRecord {
+  /** The form of a document or block of `schema`; `schemas`: all of the space, by name. */
+  generateSchemaForm(schema: SchemaComponent, schemas: ReadonlyMap<string, Schema>, isDefaultLocale: boolean): FormRecord {
     //console.group('ContentHelperService:generateSchemaForm')
     //console.log('schema', schema)
     const form: FormRecord = this.fb.record({});
     for (const field of schema.fields || []) {
       const validators: ValidatorFn[] = [];
       // Mark required only in default locale
-      if (isDefaultLocale && field.required) {
+      if (isDefaultLocale && isFieldRequired(field, schemas)) {
         validators.push(Validators.required);
       }
       // translatable + isDefaultLocale => disabled = false
@@ -207,7 +229,7 @@ export class ContentHelperService {
         case SchemaFieldKind.RICH_TEXT: {
           // The value is a TipTap document: emptiness and length are its text's (ContentValidator).
           const richText = validators.filter(it => it !== Validators.required);
-          if (isDefaultLocale && field.required) richText.push(ContentValidator.richTextRequired);
+          if (isDefaultLocale && isFieldRequired(field, schemas)) richText.push(ContentValidator.richTextRequired);
           richText.push(ContentValidator.richTextLength(field.minLength, field.maxLength));
           form.setControl(field.name, this.fb.control<unknown>({ value: undefined, disabled: disabled }, richText));
           break;
@@ -278,6 +300,7 @@ export class ContentHelperService {
           break;
         }
         case SchemaFieldKind.DATE: {
+          validators.push(ContentValidator.dateLimits(field));
           form.setControl(
             field.name,
             this.fb.control<string | undefined>(
@@ -291,6 +314,7 @@ export class ContentHelperService {
           break;
         }
         case SchemaFieldKind.DATETIME: {
+          validators.push(ContentValidator.dateLimits(field));
           form.setControl(
             field.name,
             this.fb.control<string | undefined>(
@@ -317,12 +341,7 @@ export class ContentHelperService {
           break;
         }
         case SchemaFieldKind.OPTIONS: {
-          if (field.minValues) {
-            validators.push(Validators.minLength(field.minValues));
-          }
-          if (field.maxValues) {
-            validators.push(Validators.maxLength(field.maxValues));
-          }
+          validators.push(ContentValidator.entries(entryLimits(field, schemas), value => liveCount(field, value, { schemas })));
           form.setControl(
             field.name,
             this.fb.control<string | undefined>(
@@ -366,7 +385,7 @@ export class ContentHelperService {
           break;
         }
         case SchemaFieldKind.REFERENCES: {
-          if (isDefaultLocale && field.required) {
+          if (isDefaultLocale && isFieldRequired(field, schemas)) {
             validators.push(CommonValidator.minLength(1));
           }
           form.setControl(field.name, this.fb.array([], validators));
@@ -389,7 +408,7 @@ export class ContentHelperService {
           break;
         }
         case SchemaFieldKind.ASSETS: {
-          if (isDefaultLocale && field.required) {
+          if (isDefaultLocale && isFieldRequired(field, schemas)) {
             validators.push(CommonValidator.minLength(1));
           }
           form.setControl(field.name, this.fb.array([], validators));

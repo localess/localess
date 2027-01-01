@@ -130,3 +130,6 @@ export interface SpaceOverview {
     locales: (Locale & { translated: number })[];
   };
 }
+
+/** The longest URL of a Visual Editor environment, its placeholders not filled in. */
+export const PREVIEW_URL_MAX_LENGTH = 2048;

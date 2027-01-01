@@ -24,7 +24,7 @@
           @if (form().controls['name']?.errors; as errors) {
             <hlm-field-error>{{ fe.errors(errors) }}</hlm-field-error>
           } @else {
-            <p hlmFieldDescription class="content-end">{{ 30 - form().value.name.length }} characters left</p>
+            <p hlmFieldDescription class="content-end">{{ nameMaxLength - form().value.name.length }} characters left</p>
           }
         </div>
         <div hlmField>
@@ -44,7 +44,7 @@
             <hlm-select-content *hlmSelectPortal showScroll class="max-h-96">
               @for (kind of fieldKinds; track kind) {
                 @let descriptor = fieldKindDescription(kind);
-                <hlm-select-item [value]="kind" [hlmTooltip]="descriptor.description" (click)="selectFieldKind(kind)">
+                <hlm-select-item [value]="kind" [hlmTooltip]="descriptor.description">
                   <ng-icon [name]="descriptor.icon" class="mr-1" />
                   {{ descriptor.name }}
                 </hlm-select-item>
@@ -64,15 +64,23 @@
           @if (form().controls['displayName']?.errors; as errors) {
             <hlm-field-error>{{ fe.errors(errors) }}</hlm-field-error>
           } @else {
-            <p hlmFieldDescription class="content-end">{{ 30 - (form().value.displayName?.length ?? 0) }} characters left</p>
+            <p hlmFieldDescription class="content-end"
+              >{{ displayNameMaxLength - (form().value.displayName?.length ?? 0) }} characters left</p
+            >
           }
         </div>
-        <div hlmField orientation="horizontal">
-          <hlm-switch inputId="required" formControlName="required" />
-          <label hlmFieldLabel for="required">Required</label>
+        @let requiredNote = this.requiredNote();
+        <div hlmField orientation="horizontal" [attr.data-disabled]="form().controls['required']?.disabled || null">
+          <hlm-switch inputId="required" formControlName="required" [aria-describedby]="requiredNote ? 'required-note' : null" />
+          <div hlmFieldContent>
+            <label hlmFieldLabel for="required">Required</label>
+            @if (requiredNote) {
+              <p hlmFieldDescription id="required-note">{{ requiredNote }}</p>
+            }
+          </div>
         </div>
         <!--Translatable-->
-        @if (TRANSLATABLE_FIELDS.includes(form().value.kind)) {
+        @if (has('translatable')) {
           <div hlmField orientation="horizontal">
             <hlm-switch inputId="translatable" formControlName="translatable" />
             <label hlmFieldLabel for="translatable">Translatable</label>
@@ -88,7 +96,7 @@
           }
         </div>
         <!--Number-->
-        @if (form().value.kind === 'number') {
+        @if (has('minValue')) {
           <div class="grid grid-cols-2 gap-4">
             <div hlmField>
               <label hlmFieldLabel for="minValue">Min Value</label>
@@ -110,7 +118,7 @@
           }
         }
         <!--Text, Textarea, RichText and Markdown-->
-        @if (['text', 'textarea', 'richtext', 'markdown'].includes(form().value.kind)) {
+        @if (has('minLength')) {
           <div class="grid grid-cols-2 gap-4">
             <div hlmField>
               <label hlmFieldLabel for="minLength">Min Length</label>
@@ -131,29 +139,64 @@
             <hlm-field-error>{{ fe.errors(errors) }}</hlm-field-error>
           }
         }
-        <!--Option and Options-->
-        @if (['option', 'options'].includes(form().value.kind)) {
-          @if (['options'].includes(form().value.kind)) {
-            <div class="grid grid-cols-2 gap-4">
-              <div hlmField>
-                <label hlmFieldLabel for="minValues">Min Values</label>
-                <input hlmInput type="number" id="minValues" formControlName="minValues" autocomplete="off" />
-                @if (form().controls['minValues']?.errors; as errors) {
-                  <hlm-field-error>{{ fe.errors(errors) }}</hlm-field-error>
-                }
-              </div>
-              <div hlmField>
-                <label hlmFieldLabel for="maxValues">Max Values</label>
-                <input hlmInput type="number" id="maxValues" formControlName="maxValues" autocomplete="off" />
-                @if (form().controls['maxValues']?.errors; as errors) {
-                  <hlm-field-error>{{ fe.errors(errors) }}</hlm-field-error>
-                }
-              </div>
+        <!--
+          Date and Date Time: a limit has the format of the field's values. One input per kind: when the kind changes, the
+          limit is written before a bound type is, and an input empties a value that is not in its format.
+        -->
+        @if (has('minDate')) {
+          <!-- A date with its time does not fit in half the panel: AM/PM would be cut off. -->
+          <div class="grid gap-4" [class.grid-cols-2]="form().value.kind === 'date'">
+            <div hlmField>
+              <label hlmFieldLabel for="minDate">Earliest</label>
+              @if (form().value.kind === 'date') {
+                <input hlmInput type="date" id="minDate" formControlName="minDate" autocomplete="off" />
+              } @else {
+                <input hlmInput type="datetime-local" id="minDate" formControlName="minDate" autocomplete="off" />
+              }
+              @if (form().controls['minDate']?.errors; as errors) {
+                <hlm-field-error>{{ fe.errors(errors) }}</hlm-field-error>
+              }
             </div>
-            @if (form().errors; as errors) {
-              <hlm-field-error>{{ fe.errors(errors) }}</hlm-field-error>
-            }
+            <div hlmField>
+              <label hlmFieldLabel for="maxDate">Latest</label>
+              @if (form().value.kind === 'date') {
+                <input hlmInput type="date" id="maxDate" formControlName="maxDate" autocomplete="off" />
+              } @else {
+                <input hlmInput type="datetime-local" id="maxDate" formControlName="maxDate" autocomplete="off" />
+              }
+              @if (form().controls['maxDate']?.errors; as errors) {
+                <hlm-field-error>{{ fe.errors(errors) }}</hlm-field-error>
+              }
+            </div>
+          </div>
+          @if (form().errors; as errors) {
+            <hlm-field-error>{{ fe.errors(errors) }}</hlm-field-error>
           }
+        }
+        <!--Options, References, Assets and Schemas-->
+        @if (has('minValues')) {
+          <div class="grid grid-cols-2 gap-4">
+            <div hlmField>
+              <label hlmFieldLabel for="minValues">Min Values</label>
+              <input hlmInput type="number" id="minValues" formControlName="minValues" autocomplete="off" />
+              @if (form().controls['minValues']?.errors; as errors) {
+                <hlm-field-error>{{ fe.errors(errors) }}</hlm-field-error>
+              }
+            </div>
+            <div hlmField>
+              <label hlmFieldLabel for="maxValues">Max Values</label>
+              <input hlmInput type="number" id="maxValues" formControlName="maxValues" autocomplete="off" />
+              @if (form().controls['maxValues']?.errors; as errors) {
+                <hlm-field-error>{{ fe.errors(errors) }}</hlm-field-error>
+              }
+            </div>
+          </div>
+          @if (form().errors; as errors) {
+            <hlm-field-error>{{ fe.errors(errors) }}</hlm-field-error>
+          }
+        }
+        <!--Option and Options-->
+        @if (has('source')) {
           <div hlmField>
             <label hlmFieldLabel for="source-trigger"> Source </label>
             <hlm-select formControlName="source" id="source" [itemToString]="enumSchemaIdToString">
@@ -161,23 +204,38 @@
                 <hlm-select-value />
               </hlm-select-trigger>
               <hlm-select-content *hlmSelectPortal showScroll class="max-h-96">
-                @for (schema of enumSchemas(); track schema.id) {
-                  <hlm-select-item [value]="schema.name" [hlmTooltip]="schema.description || ''">
-                    {{ schema.name }}
-                    @if (schema.displayName) {
-                      ({{ schema.displayName }})
+                @for (choice of enumChoices(); track choice.item.id) {
+                  @let schema = choice.item;
+                  @if (choice.separated) {
+                    <hlm-select-separator />
+                  }
+                  <hlm-select-item
+                    class="data-disabled:opacity-100"
+                    [value]="schema.name"
+                    [disabled]="choice.disabled"
+                    [hlmTooltip]="schema.description || ''">
+                    @if (schema.deprecated) {
+                      <ll-deprecated-choice
+                        [name]="enumSchemaIdToString(schema.name)"
+                        [message]="schema.deprecatedDescription"
+                        [disabled]="choice.disabled" />
+                    } @else {
+                      {{ enumSchemaIdToString(schema.name) }}
                     }
                   </hlm-select-item>
                 }
               </hlm-select-content>
             </hlm-select>
+            @for (message of deprecatedChoices(); track message) {
+              <ll-deprecation-message hlmFieldDescription [message]="message" />
+            }
             @if (form().controls['source']?.errors; as errors) {
               <hlm-field-error>{{ fe.errors(errors) }}</hlm-field-error>
             }
           </div>
         }
         <!--SCHEMA and SCHEMAS-->
-        @if (['schema', 'schemas'].includes(form().value.kind)) {
+        @if (has('schemas')) {
           <div hlmField>
             <label hlmFieldLabel for="schemas-input"> Schema </label>
             <hlm-combobox-multiple formControlName="schemas" id="schemas" [itemToString]="schemaIdToString" autoHighlight>
@@ -194,21 +252,36 @@
               <hlm-combobox-content *hlmComboboxPortal>
                 <hlm-combobox-empty>No schemas found.</hlm-combobox-empty>
                 <div hlmComboboxList>
-                  @for (schema of nodeSchemas(); track schema.id) {
-                    <hlm-combobox-item [value]="schema.name" [hlmTooltip]="schema.description || ''">
-                      {{ schema.displayName || schema.name }}
+                  @for (choice of nodeChoices(); track choice.item.id) {
+                    @let schema = choice.item;
+                    <hlm-combobox-item
+                      class="data-disabled:opacity-100"
+                      [value]="schema.name"
+                      [disabled]="choice.disabled"
+                      [hlmTooltip]="schema.description || ''">
+                      @if (schema.deprecated) {
+                        <ll-deprecated-choice
+                          [name]="schema.displayName || schema.name"
+                          [message]="schema.deprecatedDescription"
+                          [disabled]="choice.disabled" />
+                      } @else {
+                        {{ schema.displayName || schema.name }}
+                      }
                     </hlm-combobox-item>
                   }
                 </div>
               </hlm-combobox-content>
             </hlm-combobox-multiple>
+            @for (message of deprecatedChoices(); track message) {
+              <ll-deprecation-message hlmFieldDescription [message]="message" />
+            }
             @if (form().controls['schemas']?.errors; as errors) {
               <hlm-field-error>{{ fe.errors(errors) }}</hlm-field-error>
             }
           </div>
         }
         <!--REFERENCE and REFERENCES-->
-        @if (['reference', 'references'].includes(form().value.kind)) {
+        @if (has('path')) {
           <div hlmField>
             <label hlmFieldLabel for="path">
               Path
@@ -223,7 +296,7 @@
           </div>
         }
         <!--ASSET and ASSETS-->
-        @if (['asset', 'assets'].includes(form().value.kind)) {
+        @if (has('fileType')) {
           <div hlmField>
             <label hlmFieldLabel for="fileType-trigger"> File Type </label>
             <hlm-select formControlName="fileType" id="fileType">
@@ -253,6 +326,8 @@
             }
           </div>
         }
+        <!--On its way out: apart from the field's rules-->
+        <ll-schema-edit-deprecation [form]="form()" meaning="Hidden from editors when empty. The website still gets the value." />
       </div>
     </fieldset>
   </form>

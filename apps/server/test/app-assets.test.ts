@@ -2,13 +2,12 @@ import { createHash } from 'node:crypto';
 import { readdir, readFile, rm, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 
-import type { ContentData } from '@localess/shared';
-import { and, eq, sql } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 import sharp from 'sharp';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { newUuid } from '../src/infra/database/id.js';
-import { assets, contents, storageDeletions } from '../src/infra/database/schema.js';
+import { assets, storageDeletions } from '../src/infra/database/schema.js';
 import { STORAGE_DRIVER, type StorageDriver } from '../src/infra/storage/storage.driver.js';
 import { ASSET_METADATA_VERSION } from '../src/shared/services/asset-metadata.service.js';
 import { StorageSweeperService } from '../src/shared/services/storage-sweeper.service.js';
@@ -123,6 +122,43 @@ describe('app API: assets', () => {
       const blank = await editor.patch(`${base}/${file.json().id}`, { name: '   ' });
       expect(blank.statusCode).toBe(400);
       await editor.delete(`${base}/${file.json().id}`);
+      await t.app.get(StorageSweeperService).whenIdle();
+    });
+
+    it.each([
+      // [what, the file's name without its extension, the asset's name]
+      ['Latin', 'n'.repeat(300), 'n'.repeat(250)],
+      ['Cyrillic', 'я'.repeat(300), 'я'.repeat(250)],
+      ['Chinese', '图'.repeat(300), '图'.repeat(250)],
+      // 😀 counts as two: the one the limit would halve is left out.
+      ['emoji', `a${'😀'.repeat(150)}`, `a${'😀'.repeat(124)}`],
+      ['a space at the cut', `${'n'.repeat(249)} photo`, 'n'.repeat(249)],
+      ['250 characters, kept', 'k'.repeat(250), 'k'.repeat(250)],
+    ])('cuts a long name to 250 characters, and the file works as any other: %s', async (_, long, name) => {
+      const bytes = await jpeg(64, 48).toBuffer();
+      const created = await upload({}, { filename: `${long}.jpg`, type: 'image/jpeg', bytes });
+      expect(created.statusCode, created.body).toBe(201);
+      const id = created.json<{ id: string }>().id;
+      expect(created.json()).toMatchObject({ name, extension: '.jpg', metadata: { width: 64, height: 48 } });
+
+      const image = (path: string) => t.request({ method: 'GET', url: `${base}/${id}/${path}`, headers: { cookie } });
+      expect(await sharp((await image('thumbnail')).rawPayload).metadata()).toMatchObject({ format: 'webp', width: 64 });
+      const download = await image('download');
+      expect(download.rawPayload.equals(bytes)).toBe(true);
+      expect(download.headers['content-disposition']).toContain(encodeURIComponent(`${name}.jpg`));
+
+      // The Edit dialog can save it as it is.
+      const edited = await editor.patch(`${base}/${id}`, { name, alt: 'Long' });
+      expect(edited.statusCode, edited.body).toBe(200);
+      await editor.delete(`${base}/${id}`);
+      await t.app.get(StorageSweeperService).whenIdle();
+    });
+
+    it('cuts a long name sent with the file too', async () => {
+      const created = await upload({ name: 'n'.repeat(600) }, { filename: 'a.txt', type: 'text/plain', bytes: Buffer.from('x') });
+      expect(created.statusCode, created.body).toBe(201);
+      expect(created.json()).toMatchObject({ name: 'n'.repeat(250), extension: '.txt' });
+      await editor.delete(`${base}/${created.json().id}`);
       await t.app.get(StorageSweeperService).whenIdle();
     });
 
@@ -517,43 +553,6 @@ describe('app API: assets', () => {
   });
 
   describe('deleting', () => {
-    it('tells how many contents use a file, or any file under a folder, before it is deleted', async () => {
-      const [sunset] = await t.db
-        .select()
-        .from(assets)
-        .where(and(eq(assets.spaceId, S1), eq(assets.name, 'Sunset.Final')));
-      const [loader] = await t.db
-        .select()
-        .from(assets)
-        .where(and(eq(assets.spaceId, S1), eq(assets.name, 'Loader')));
-      const doc = (slug: string, data: Record<string, unknown>) => ({
-        id: newUuid(),
-        spaceId: S1,
-        kind: 'document' as const,
-        name: slug,
-        slug,
-        schema: 'page',
-        data: data as ContentData,
-      });
-      await t.db.insert(contents).values([
-        // At any depth, in any locale variant.
-        doc('hero', { _id: 'r', _schema: 'page', image: { kind: 'asset', uri: sunset.id } }),
-        doc('gallery', {
-          _id: 'r',
-          _schema: 'page',
-          body: [{ _id: 'b', _schema: 'card', image_i18n_de: { kind: 'asset', uri: sunset.id } }],
-        }),
-        // Not a reference: another asset, and the id outside an ASSET node.
-        doc('other', { _id: 'r', _schema: 'page', image: { kind: 'asset', uri: newUuid() }, note: sunset.id }),
-      ]);
-      const usage = (id: string) => editor.get(`${base}/${id}/usage`);
-      expect((await usage(sunset.id)).json()).toEqual({ contents: 2 });
-      expect((await usage(photos.id)).json()).toEqual({ contents: 2 });
-      expect((await usage(loader.id)).json()).toEqual({ contents: 0 });
-      expect((await usage(newUuid())).statusCode).toBe(404);
-      await t.db.delete(contents).where(eq(contents.spaceId, S1));
-    });
-
     it('deletes a folder with everything under it, rows and files', async () => {
       // The tests above deleted files of their own: their deletions finish first (retried, on Windows).
       const filesBefore = await sweepUntil(3);

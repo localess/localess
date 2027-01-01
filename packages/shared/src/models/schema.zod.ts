@@ -1,17 +1,24 @@
 import { z } from 'zod';
 
+import { zDescription, zLabel } from './common.zod.js';
 import {
   AssetFileType,
+  DEPRECATED_REQUIRED,
   isReservedSchemaName,
   RESERVED_SCHEMA_PREFIX,
+  SCHEMA_FIELD_DISPLAY_NAME_MAX_LENGTH,
+  SCHEMA_FIELD_NAME_MAX_LENGTH,
   SCHEMA_NAME_MAX_LENGTH,
   SCHEMA_NAME_PATTERN,
+  SchemaField,
   SchemaFieldKind,
   schemaFieldRangeProblems,
   SchemaType,
 } from './schema.model.js';
+import { LABEL_MAX_LENGTH, LABEL_MIN_LENGTH } from './text-limit.model.js';
 
-const FIELD_NAME_PATTERN = /^[a-z]+[a-zA-Z0-9_]*[a-zA-Z0-9]+$/;
+/** Matches a name in one way only: with a `+` at the ends, a long name that breaks it takes minutes to refuse. */
+const FIELD_NAME_PATTERN = /^[a-z][a-zA-Z0-9_]*[a-zA-Z0-9]$/;
 const RESERVED_FIELD_NAMES = ['_id', '_schema'];
 
 /**
@@ -29,25 +36,39 @@ export const zSchemaName = z
 
 export const schemaTypeSchema = z.enum(SchemaType);
 
-/** A schema's display name: the push, the imports, the App API, the editor and `validate()` take the same. */
-export const zSchemaDisplayName = z.string().max(50);
-/** A schema's description, as `zSchemaDisplayName`. */
-export const zSchemaDescription = z.string().max(250);
-/** A schema label, as `zSchemaDisplayName`; the imports alone also take one with spaces (see `schemaBaseSchema`). */
-export const zSchemaLabel = z.string().min(2).max(50).regex(/^\S+$/, 'Labels have no spaces');
+/**
+ * A display name without spaces around it, which nobody sees and the editor refuses. Refused, not trimmed: a push whose
+ * code has them would differ from what is stored, and `schema diff` would show it for ever.
+ */
+const zDisplayName = (max: number) =>
+  z
+    .string()
+    .max(max)
+    .refine(it => it.trim() === it, 'Display names have no spaces around');
+
+/** A schema's display name: the push, the App API, the editor and `validate()` take the same. */
+export const zSchemaDisplayName = zDisplayName(50);
+
+/** `Deprecatable`: of a schema, a field and an enum's value. */
+const deprecatableShape = {
+  deprecated: z.boolean().optional(),
+  deprecatedDescription: zDescription.optional(),
+};
 
 export const schemaBaseSchema = z.object({
   id: zSchemaName,
   type: schemaTypeSchema,
   displayName: zSchemaDisplayName.optional(),
-  description: zSchemaDescription.optional(),
-  // Spaces stay allowed here, so an export made before `zSchemaLabel` imports again; the push refuses them.
-  labels: z.array(z.string().min(2).max(50)).optional(),
+  description: zDescription.optional(),
+  // Spaces stay allowed here, so an export made before `zLabel` imports again; the push refuses them.
+  labels: z.array(z.string().min(LABEL_MIN_LENGTH).max(LABEL_MAX_LENGTH)).optional(),
+  ...deprecatableShape,
 });
 
 export const schemaEnumValueSchema = z.object({
   name: z.string(),
   value: z.string(),
+  ...deprecatableShape,
 });
 
 /** What content stores for an enum value: a letter first, then letters, digits, `-` or `_`, a letter or digit last. */
@@ -94,14 +115,15 @@ export const schemaFieldBaseSchema = z.object({
   name: z
     .string()
     .min(2)
-    .max(30)
+    .max(SCHEMA_FIELD_NAME_MAX_LENGTH)
     .regex(FIELD_NAME_PATTERN)
     .refine(name => !name.includes('_i18n_'), { message: 'Field name must not contain _i18n_' })
     .refine(name => !RESERVED_FIELD_NAMES.some(it => it.toLowerCase() === name.toLowerCase()), { message: 'Reserved field name' }),
   kind: schemaFieldKindSchema,
-  displayName: z.string().max(30).optional(),
+  displayName: zDisplayName(SCHEMA_FIELD_DISPLAY_NAME_MAX_LENGTH).optional(),
   required: z.boolean().optional(),
-  description: z.string().max(250).optional(),
+  description: zDescription.optional(),
+  ...deprecatableShape,
 });
 
 // Mirrors SchemaFieldTranslatable: only these kinds carry `translatable`. On REFERENCE/REFERENCES/SCHEMA/SCHEMAS
@@ -110,28 +132,29 @@ const schemaFieldTranslatableBaseSchema = schemaFieldBaseSchema.extend({
   translatable: z.boolean().optional(),
 });
 
+// Limits may be impossible here: schemaFieldRangeProblems refuses them, in the push and the App API (see zSchemaPush).
+const lengthLimitsShape = { minLength: z.number().optional(), maxLength: z.number().optional() };
+const entryLimitsShape = { minValues: z.number().optional(), maxValues: z.number().optional() };
+const dateLimitsShape = { minDate: z.string().min(1).optional(), maxDate: z.string().min(1).optional() };
+
 export const schemaFieldTextSchema = schemaFieldTranslatableBaseSchema.extend({
   kind: z.literal(SchemaFieldKind.TEXT),
-  minLength: z.number().optional(),
-  maxLength: z.number().optional(),
+  ...lengthLimitsShape,
 });
 
 export const schemaFieldTextareaSchema = schemaFieldTranslatableBaseSchema.extend({
   kind: z.literal(SchemaFieldKind.TEXTAREA),
-  minLength: z.number().optional(),
-  maxLength: z.number().optional(),
+  ...lengthLimitsShape,
 });
 
 export const schemaFieldRichTextSchema = schemaFieldTranslatableBaseSchema.extend({
   kind: z.literal(SchemaFieldKind.RICH_TEXT),
-  minLength: z.number().optional(),
-  maxLength: z.number().optional(),
+  ...lengthLimitsShape,
 });
 
 export const schemaFieldMarkdownSchema = schemaFieldTranslatableBaseSchema.extend({
   kind: z.literal(SchemaFieldKind.MARKDOWN),
-  minLength: z.number().optional(),
-  maxLength: z.number().optional(),
+  ...lengthLimitsShape,
 });
 
 export const schemaFieldNumberSchema = schemaFieldTranslatableBaseSchema.extend({
@@ -146,10 +169,12 @@ export const schemaFieldColorSchema = schemaFieldTranslatableBaseSchema.extend({
 
 export const schemaFieldDateSchema = schemaFieldTranslatableBaseSchema.extend({
   kind: z.literal(SchemaFieldKind.DATE),
+  ...dateLimitsShape,
 });
 
 export const schemaFieldDateTimeSchema = schemaFieldTranslatableBaseSchema.extend({
   kind: z.literal(SchemaFieldKind.DATETIME),
+  ...dateLimitsShape,
 });
 
 export const schemaFieldBooleanSchema = schemaFieldTranslatableBaseSchema.extend({
@@ -159,6 +184,7 @@ export const schemaFieldBooleanSchema = schemaFieldTranslatableBaseSchema.extend
 export const schemaFieldSchemasSchema = schemaFieldBaseSchema.extend({
   kind: z.literal(SchemaFieldKind.SCHEMAS),
   schemas: z.array(z.string()).optional(),
+  ...entryLimitsShape,
 });
 
 export const schemaFieldSchemaSchema = schemaFieldBaseSchema.extend({
@@ -174,8 +200,7 @@ export const schemaFieldOptionSchema = schemaFieldTranslatableBaseSchema.extend(
 export const schemaFieldOptionsSchema = schemaFieldTranslatableBaseSchema.extend({
   kind: z.literal(SchemaFieldKind.OPTIONS),
   source: z.string(),
-  minValues: z.number().optional(),
-  maxValues: z.number().optional(),
+  ...entryLimitsShape,
 });
 
 export const schemaFieldLinkSchema = schemaFieldTranslatableBaseSchema.extend({
@@ -190,6 +215,7 @@ export const schemaFieldReferenceSchema = schemaFieldBaseSchema.extend({
 export const schemaFieldReferencesSchema = schemaFieldBaseSchema.extend({
   kind: z.literal(SchemaFieldKind.REFERENCES),
   path: z.string().optional(),
+  ...entryLimitsShape,
 });
 
 export const assetFileTypeSchema = z.enum(AssetFileType);
@@ -207,6 +233,7 @@ export const schemaFieldAssetSchema = schemaFieldTranslatableBaseSchema.extend({
 export const schemaFieldAssetsSchema = schemaFieldTranslatableBaseSchema.extend({
   kind: z.literal(SchemaFieldKind.ASSETS),
   fileType: assetFileTypeSchema.optional(),
+  ...entryLimitsShape,
 });
 
 /** Told apart by `kind`, so that a refused field answers the rule of its kind it breaks, not that no kind fits. */
@@ -248,28 +275,52 @@ export const schemaSchema = z.discriminatedUnion('type', [schemaComponentSchema,
 
 export const zSchemaExportArraySchema = z.array(schemaSchema);
 
-function addRangeIssues(ctx: z.RefinementCtx, field: object, path: (string | number)[]): void {
+/** The rules within one field that the push and the App API refuse, and imports take: see zSchemaPush. */
+function addFieldIssues(ctx: z.RefinementCtx, field: SchemaField, path: (string | number)[]): void {
+  if (field.deprecated && field.required) ctx.addIssue({ code: 'custom', path: [...path, 'required'], message: DEPRECATED_REQUIRED });
   for (const problem of schemaFieldRangeProblems(field)) {
     ctx.addIssue({ code: 'custom', path: [...path, problem.key], message: problem.message });
   }
 }
 
 /**
- * `POST /api/management/v1/spaces/:spaceId/schemas`: creates and updates only (schemas left out are kept). Strict, so
- * the pre-5.0.0 `type` and `dryRun` keys are refused rather than ignored: an older CLI's dry run must never write.
+ * A loss as `POST …/losses` answers it (`SchemaChangeLoss`), sent back with the change to accept it; its documents, and
+ * any other key, are dropped, so an answer can be sent back as it is.
+ */
+const zSchemaChangeLoss = z.discriminatedUnion('reason', [
+  z.object({
+    reason: z.literal(['field-removed', 'kind-changed', 'kind-mismatch', 'untranslated', 'translations-restored', 'source-changed']),
+    field: z.string(),
+  }),
+  z.object({ reason: z.literal('schema-unlisted'), field: z.string(), schema: z.string() }),
+  z.object({ reason: z.literal('value-removed'), value: z.string() }),
+]);
+
+/**
+ * `POST /api/management/v1/spaces/:spaceId/schemas`: creates and updates; schemas left out are kept, but for those of
+ * `deleteUnused`. Strict, so the pre-5.0.0 `type` and `dryRun` keys are refused rather than ignored: an older CLI's dry
+ * run must never write.
  * Push only: a SCHEMA/SCHEMAS field must allow at least one schema, or the editor can add no block; and a field's
- * range must be one a value can satisfy (`schemaFieldRangeProblems`); a label has no spaces (`zSchemaLabel`); and an
+ * range must be one a value can satisfy (`schemaFieldRangeProblems`), and a deprecated one is not required; a label has no spaces (`zLabel`); and an
  * enum's values are valid (`zSchemaEnumValue`), none twice. Imports keep accepting such fields, labels and values, since
  * existing spaces and their exports may already hold them.
  */
 export const zSchemaPush = z
   .strictObject({
     schemas: zSchemaExportArraySchema,
+    /** What the push may take off the website, as `POST …/schemas/losses` answered it: anything else refuses it. */
+    acceptedLosses: z.array(z.object({ id: z.string(), losses: z.array(zSchemaChangeLoss) })).optional(),
+    /** Names of schemas the push leaves out, to delete with it. One in use is kept, whatever `acceptedLosses` says. */
+    deleteUnused: z.array(z.string()).max(1000).optional(),
   })
   .superRefine((push, ctx) => {
+    const pushed = new Set(push.schemas.map(it => it.id));
+    push.deleteUnused?.forEach((name, index) => {
+      if (pushed.has(name)) ctx.addIssue({ code: 'custom', path: ['deleteUnused', index], message: `Schema '${name}' is in the push` });
+    });
     push.schemas.forEach((schema, schemaIndex) => {
       schema.labels?.forEach((label, labelIndex) => {
-        if (!zSchemaLabel.safeParse(label).success) {
+        if (!zLabel.safeParse(label).success) {
           ctx.addIssue({ code: 'custom', path: ['schemas', schemaIndex, 'labels', labelIndex], message: `Label '${label}' has spaces` });
         }
       });
@@ -283,7 +334,7 @@ export const zSchemaPush = z
             message: `${field.kind} field '${field.name}' must allow at least one schema`,
           });
         }
-        addRangeIssues(ctx, field, ['schemas', schemaIndex, 'fields', fieldIndex]);
+        addFieldIssues(ctx, field, ['schemas', schemaIndex, 'fields', fieldIndex]);
       });
     });
   });
@@ -307,20 +358,33 @@ export type SchemaCreate = z.infer<typeof zSchemaCreate>;
 export const zSchemaUpdate = z
   .strictObject({
     displayName: zSchemaDisplayName.optional(),
-    description: zSchemaDescription.optional(),
-    labels: z.array(zSchemaLabel).optional(),
+    description: zDescription.optional(),
+    labels: z.array(zLabel).optional(),
     previewField: z.string().max(200).optional(),
+    ...deprecatableShape,
     // The shapes the push and the imports check too; keys a field kind does not have are dropped.
     fields: z.array(schemaFieldSchema).optional(),
     values: z.array(schemaEnumValueSchema).optional(),
+    /** What the change may take off the website, as `POST …/losses` answered it: anything else refuses it (409). */
+    acceptedLosses: z.array(zSchemaChangeLoss).optional(),
   })
-  // Ranges no value can satisfy, and invalid or repeated enum values, are refused here and in the push, not in imports
+  // Ranges no value can satisfy, a deprecated field that is required, and invalid or repeated enum values are refused here and in the push, not in imports
   // (see zSchemaPush).
   .superRefine((update, ctx) => {
-    update.fields?.forEach((field, index) => addRangeIssues(ctx, field, ['fields', index]));
+    update.fields?.forEach((field, index) => addFieldIssues(ctx, field, ['fields', index]));
     addEnumValueIssues(ctx, update.values, ['values']);
   });
 export type SchemaUpdate = z.infer<typeof zSchemaUpdate>;
+
+/**
+ * `POST …/schemas/:schemaId/losses`: the fields, or an enum's values, about to be saved (none: all go), as `zSchemaUpdate`
+ * takes them.
+ */
+export const zSchemaLossCheck = z.strictObject({
+  fields: z.array(schemaFieldSchema).optional(),
+  values: z.array(schemaEnumValueSchema).optional(),
+});
+export type SchemaLossCheck = z.infer<typeof zSchemaLossCheck>;
 
 /** `PUT …/schemas/:schemaId/name`. */
 export const zSchemaRename = z.strictObject({ name: zSchemaName });

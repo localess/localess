@@ -9,7 +9,9 @@
   <div hlmField>
     <label hlmFieldLabel for="newEmail">New Email</label>
     <input hlmInput id="newEmail" type="email" formControlName="newEmail" class="w-full" />
-    <hlm-field-description>Minimum 3 characters</hlm-field-description>
+    @if (form.controls['newEmail'].errors; as errors) {
+      <hlm-field-error>{{ fe.errors(errors) }}</hlm-field-error>
+    }
   </div>
 </form>
 <hlm-dialog-footer>

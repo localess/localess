@@ -38,6 +38,38 @@ test.describe('Contents → Visual Editor', () => {
     await expect(preview).toHaveAttribute('src', `${site.url}de/blog/hello`);
   });
 
+  test('a site without locales in its URLs: every locale opens the same page, which shows the text of the one edited', async ({
+    page,
+    api,
+    space,
+    baseURL,
+  }) => {
+    await api.addLocale(space.id, 'de');
+    await api.addEnvironment(space.id, { name: 'Local', url: `${site.url}{slug}` });
+    const schema = await pageSchema(api, space);
+    const blog = await api.createFolder(space.id, { name: 'Blog', slug: 'blog' });
+    const doc = await api.createDocument(space.id, { name: 'Hello', slug: 'hello', schema: schema.name, parentId: blog.id });
+    await api.saveDocumentData(space.id, doc, { title: 'Hello', title_i18n_de: 'Hallo' });
+    site.serve(syncedPage(new URL(baseURL!).origin, { id: doc.id, schema: schema.name }, 'Hello'));
+    const contents = new ContentsPage(page);
+
+    // Pre-check: the default locale.
+    await contents.gotoDocument(space.id, doc.id);
+    await contents.openVisualEditor();
+    const title = contents.previewFrame.locator('#title');
+    await expect(contents.preview).toHaveAttribute('src', `${site.url}blog/hello`);
+    await expect(contents.previewFrame.locator('main[data-ll-hook="true"]')).toBeAttached();
+    await expect(title).toHaveText('Hello');
+
+    // Action → post-check: German text on the same page, which is not loaded again; and back.
+    await contents.editorLocale('German');
+    await expect(title).toHaveText('Hallo');
+    await expect(contents.preview).toHaveAttribute('src', `${site.url}blog/hello`);
+    await contents.editorLocale('English');
+    await expect(title).toHaveText('Hello');
+    expect(site.requests.filter(it => it.includes('hello'))).toEqual(['/blog/hello']);
+  });
+
   test('a synced page shows edits as they are typed, and a click on it selects the field @smoke', async ({ page, api, space, baseURL }) => {
     await api.addEnvironment(space.id, { name: 'Local', url: site.url });
     const schema = await pageSchema(api, space);

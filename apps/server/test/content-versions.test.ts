@@ -138,7 +138,22 @@ describe('content versions: what a site gets through a cache', () => {
     expect((await visit('&version=draft')).links[ids.post].fullSlug).toBe('news/post');
   });
 
-  it('an image shows its new alt text and metadata, and is gone once deleted', async () => {
+  it('an image replaced by another shows at once, on a page with other edits that wait for their publish', async () => {
+    await save(ids.home, { title: 'Later', image: { kind: 'asset', uri: image } });
+    expect(Object.keys((await visit()).assets)).toEqual([image]);
+    const replacementId = newUuid();
+    await t.db.insert(assets).values({
+      ...{ id: replacementId, spaceId, kind: 'file', name: 'summer', originalName: 'summer.png', extension: '.png' },
+      ...{ type: 'image/png', size: 10, md5: 'y', alt: 'Summer' },
+    });
+    await ok(admin.post(`${base}/assets/${image}/replace`, { replacementId, remove: true }));
+    const page = await visit();
+    expect(page.data).toMatchObject({ title: 'Home', image: { uri: replacementId } });
+    expect(page.assets).toMatchObject({ [replacementId]: { alt: 'Summer' } });
+    expect((await visit('&version=draft')).data).toMatchObject({ title: 'Later', image: { uri: replacementId } });
+  });
+
+  it('an image shows its new alt text and metadata, and stays as long as the published page shows it', async () => {
     expect((await visit()).assets[image]).toMatchObject({ alt: 'Old alt', width: 10 });
     await visit('&version=draft');
     await ok(admin.patch(`${base}/assets/${image}`, { name: 'hero', alt: 'New alt' }));
@@ -155,8 +170,12 @@ describe('content versions: what a site gets through a cache', () => {
     await read({ width: 20, height: 20 }, 1001);
     expect((await visit()).assets[image].width).toBe(20);
 
+    await save(ids.home, { title: 'Home' });
+    expect((await admin.delete(`${base}/assets/${image}`)).statusCode).toBe(409);
+    expect((await visit()).assets[image].width).toBe(20);
+    await publish(ids.home);
     await ok(admin.delete(`${base}/assets/${image}`));
-    expect((await visit()).assets).toEqual({});
+    expect((await visit()).assets ?? {}).toEqual({});
   });
 
   it('a locale added or removed, or another default, changes what is answered at once', async () => {

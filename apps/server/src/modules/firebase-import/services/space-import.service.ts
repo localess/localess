@@ -6,6 +6,7 @@ import { SpaceImportRepository } from '../repositories/space-import.repository.j
 import type { FirebaseClient, FirebaseDoc } from '../utils/firebase-client.js';
 import { obj, str, timestamps } from '../utils/firebase-docs.js';
 import type { ImportStage } from '../utils/firebase-import.utils.js';
+import { importedPreviewUrl } from '../utils/preview-url.js';
 
 /** The space stage's outcome, which the locales and environments stages report on. */
 export interface ImportedSpace {
@@ -52,7 +53,7 @@ export class SpaceImportService {
     return space.keptLocales.length;
   }
 
-  /** The environments with a name and a URL, in order. Answers their count. */
+  /** The environments with a name and a URL, in order, the URL with today's placeholders. Answers their count. */
   async importEnvironments(space: ImportedSpace, stage: ImportStage): Promise<number> {
     const sourceEnvironments = (Array.isArray(space.source['environments']) ? space.source['environments'] : []) as Partial<
       Record<'name' | 'url', unknown>
@@ -65,7 +66,13 @@ export class SpaceImportService {
     }
     if (environments.length) {
       await this.spaceImportRepository.insertEnvironments(
-        environments.map((it, position) => ({ id: newUuid(), spaceId: stage.spaceId, name: it.name, url: it.url, position })),
+        environments.map((it, position) => ({
+          id: newUuid(),
+          spaceId: stage.spaceId,
+          name: it.name,
+          url: importedPreviewUrl(it.url, warning => stage.warn(`${it.name}: ${warning}`)),
+          position,
+        })),
       );
     }
     return environments.length;

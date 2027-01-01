@@ -1,5 +1,6 @@
 import { AbstractControl, ValidationErrors, ValidatorFn, Validators } from '@angular/forms';
 import { PreviewUrlContext, resolvePreviewUrl, unknownPreviewUrlPlaceholders } from '@core/utils/preview-url';
+import { PREVIEW_URL_MAX_LENGTH } from '@localess/shared';
 
 import { CommonValidator } from './common.validator';
 
@@ -43,33 +44,19 @@ function previewUrl(control: AbstractControl): ValidationErrors | null {
 
 /** A document used to check, and show an example of, an environment URL. */
 export const SAMPLE_PREVIEW_CONTEXT: PreviewUrlContext = {
-  documentId: 'document-id',
   fullSlug: 'blog/hello',
-  slug: 'hello',
-  parentSlug: 'blog',
   localeId: 'de',
   defaultLocaleId: 'en',
 };
 
 export class SpaceValidator {
-  public static NAME: ValidatorFn[] = [
-    Validators.required,
-    CommonValidator.noSpaceAround,
-    Validators.minLength(3),
-    Validators.maxLength(30),
-  ];
+  public static NAME: ValidatorFn[] = CommonValidator.SHORT_NAME;
 
-  public static ENVIRONMENT_NAME: ValidatorFn[] = [
-    Validators.required,
-    CommonValidator.noSpaceAround,
-    Validators.minLength(3),
-    Validators.maxLength(30),
-  ];
+  public static ENVIRONMENT_NAME: ValidatorFn[] = CommonValidator.SHORT_NAME;
   public static ENVIRONMENT_URL: ValidatorFn[] = [
     Validators.required,
     CommonValidator.noSpace,
-    Validators.minLength(3),
-    Validators.maxLength(250),
+    Validators.maxLength(PREVIEW_URL_MAX_LENGTH),
     previewUrl,
   ];
 }

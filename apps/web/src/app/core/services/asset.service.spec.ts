@@ -155,11 +155,21 @@ describe('AssetService', () => {
     expect((await result).id).toBe('f2');
   });
 
-  it('findUsage() reads how many contents use an asset', async () => {
+  it('findUsage() reads where an asset is in use', async () => {
     const service = setup();
+    const usage = { documents: { count: 1, published: 0, first: [{ name: 'Home', fullSlug: 'home' }] }, files: { count: 1, first: [] } };
     const result = firstValueFrom(service.findUsage('space-1', 'a1'));
-    http.expectOne({ method: 'GET', url: `${BASE}/a1/usage` }).flush({ contents: 3 });
-    expect(await result).toEqual({ contents: 3 });
+    http.expectOne({ method: 'GET', url: `${BASE}/a1/usage` }).flush(usage);
+    expect(await result).toEqual(usage);
+  });
+
+  it('replace() names the file in its place, and whether to delete it', async () => {
+    const service = setup();
+    const result = firstValueFrom(service.replace('space-1', 'a1', { replacementId: 'a2', remove: true }));
+    const request = http.expectOne({ method: 'POST', url: `${BASE}/a1/replace` });
+    expect(request.request.body).toEqual({ replacementId: 'a2', remove: true });
+    request.flush(null);
+    await result;
   });
 
   it('update() patches what it is given and answers the asset as stored', async () => {

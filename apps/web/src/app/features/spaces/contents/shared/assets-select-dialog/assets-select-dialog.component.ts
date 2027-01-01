@@ -10,7 +10,7 @@ import { FOLDER_LIST_FILTERS, FolderList } from '@core/utils/folder-list';
 import { assetLocation, breadcrumbs } from '@core/utils/folder-tree';
 import { pagedResource } from '@core/utils/paged-resource';
 import { UploadQueue } from '@core/utils/upload-queue';
-import { Asset, AssetKind } from '@localess/shared';
+import { Asset, AssetKind, isSameFileKind } from '@localess/shared';
 import { provideIcons } from '@ng-icons/core';
 import {
   lucideFile,
@@ -104,7 +104,7 @@ export class AssetsSelectDialogComponent {
   readonly context = injectBrnDialogContext<AssetsSelectDialogContext>();
 
   /** The folder shown; `null`: the root. */
-  readonly folderId = signal<string | null>(null);
+  readonly folderId = signal<string | null>(this.context.replaces?.parentId ?? null);
   /** The same paged query as the Assets page (folder, search, scope, sort, page), files of the field's type. */
   readonly assetList = new FolderList(this.folderId, 20, { fileType: this.context.fileType });
   readonly filters = FOLDER_LIST_FILTERS;
@@ -148,14 +148,37 @@ export class AssetsSelectDialogComponent {
     this.folderId.set(folderId);
   }
 
+  /** How many more the field takes; `undefined`: as many as you like. */
+  protected readonly room = this.context.room;
+
+  /** "2 more can be added", after what is chosen. */
+  protected roomText(): string {
+    const left = (this.room ?? 0) - this.selection.selected.length;
+    return left > 0 ? `${left} more can be added` : 'No more can be added';
+  }
+
+  /** Whether the entry can be chosen, or taken back: with all room used only the chosen ones can. A single choice replaces itself. */
+  canSelect(element: Asset): boolean {
+    return this.room === undefined || this.selection.selected.length < this.room || this.selection.isSelected(element);
+  }
+
   /** Whether the field already holds the file: it can't be added again. */
   isPicked(element: Asset): boolean {
     return !!this.context.picked?.includes(element.id);
   }
 
+  /** Why a file can not take the place of the one it is picked for (`context.replaces`). */
+  unfit(element: Asset): string | undefined {
+    const replaces = this.context.replaces;
+    if (!replaces || element.kind !== AssetKind.FILE) return undefined;
+    if (element.id === replaces.id) return 'The file to replace';
+    if (element.missingFile) return 'File missing';
+    return isSameFileKind(element.type, replaces.type) ? undefined : 'Another kind of file';
+  }
+
   onAssetSelect(element: Asset): void {
     if (element.kind === AssetKind.FILE) {
-      if (this.isPicked(element)) return;
+      if (this.isPicked(element) || this.unfit(element) || !this.canSelect(element)) return;
       this.selection.toggle(element);
       return;
     } else if (element.kind === AssetKind.FOLDER) {

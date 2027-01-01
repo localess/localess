@@ -98,4 +98,18 @@ describe('EditDialogComponent', () => {
 
     expect(component.form.value.labels).toEqual(['marketing']);
   });
+
+  it('opened with a stored label or description the limits refuse, says so at once and can not be saved until it is changed', () => {
+    const { component } = setup(translation({ description: 'd'.repeat(251), labels: ['ui', 'two words'] }));
+    expect(component.form.valid).toBe(false);
+    expect(component.form.controls['description'].touched).toBe(true);
+    expect(component.fe.errors(component.form.controls['description'].errors)).toBe('Maximum length is 250.');
+    expect(component.fe.errors(component.form.controls['labels'].errors)).toBe(
+      "Remove the label 'two words': A label can not contain spaces.",
+    );
+
+    component.removeLabel('two words');
+    component.form.controls['description'].setValue('d'.repeat(250));
+    expect(component.form.valid).toBe(true);
+  });
 });

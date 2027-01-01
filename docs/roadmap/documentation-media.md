@@ -16,7 +16,9 @@ feature page with no picture is hard to follow.
 - **Their data:** each video creates an empty "Acme Website" space (English, German, French) and fills it through the
   API with a few hand-written items. Translations adds 8 keys and Assets adds 2 folders and 2 generated images.
   Everything else in the space stays empty, so the Dashboard shows zeros and Contents is empty.
-- **No screenshots** of pages in the docs, and no videos for Contents, the Visual Editor, Settings (locales, tokens,
+- **Outdated screenshots on the website** (localess-web, `content/docs/(foundation)/images/`), each in light and dark: Translations, Contents,
+  the document editor, Assets, Schemas, the schema editor and the enum editor. They show an app before 5.2.0, still with the Tasks and
+  Open API menu items, without the search bars and **Replace…**. No screenshots in this repository's docs, and no videos for Contents, the Visual Editor, Settings (locales, tokens,
   webhooks) or Admin.
 
 ## Decided
@@ -33,7 +35,9 @@ feature page with no picture is hard to follow.
 2. **The missing videos:** Contents (folders, a document, the field kinds, publish), the Visual Editor, Space
    Settings (locales, tokens, webhooks), Admin (users, spaces), and the CDN API seen from a client.
 3. **Screenshots for the docs:** the key page of each feature, taken by the same scripts so they match the product,
-   in light and dark themes.
+   in light and dark themes. First retake the outdated ones of the website (above) from 5.4.0 or later, under the same file names, and delete
+   `OpenApi*.png`, whose page is gone. Then add the screens that have none: Admin → Users, Members, the deprecated box, the
+   question before content leaves the website, and the dialog of a file in use.
 4. **One realistic "Acme" space for every recording**, so the videos show a full space (documents, images, Dashboard
    counts) and the data is written once rather than in each demo. A space template is one way to do it; it must not
    already contain what a video creates on screen (a video that adds a key fails with "key already exists" if the

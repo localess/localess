@@ -11,7 +11,8 @@ cycles, a content folder rename rewrites every descendant, and asset folders can
 
 Both trees move to a parent reference the database enforces:
 
-- a child always has a parent (or is at the root), and deleting a folder deletes everything under it, by the database;
+- a child always has a parent (or is at the root), and deleting a folder deletes everything under it, by the database (since 5.4.0 an asset folder
+  with a file in use is refused first, 409);
 - renaming or moving anything changes **one row**;
 - paths are **computed**, never stored, so nothing can drift.
 

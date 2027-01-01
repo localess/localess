@@ -48,7 +48,7 @@ All authenticated routes live under `/features` and are protected by `authGuard(
   welcome                           → WelcomeComponent
   me/                               → profile, account settings
   spaces/:spaceId/
-    dashboard                       → DashboardModule
+    dashboard                       → DashboardModule     [ANY_ROLE]
     translations                    → TranslationsModule  [ANY_ROLE]
     contents                        → ContentsModule      [ANY_ROLE]
     assets                          → AssetsModule        [ANY_ROLE]
@@ -61,7 +61,7 @@ All authenticated routes live under `/features` and are protected by `authGuard(
     settings                        → SettingsModule      [ADMINS]
 ```
 
-Guards in brackets are `roleGuard(list)` (`core/guards/role.guard.ts`), reading the role from `UserStore`; the server enforces the same lists on every `/api/app` call (`@RequireRole`; see [User Roles](frontend-permissions.md)).
+Guards in brackets are `roleGuard(list)` (`core/guards/role.guard.ts`), reading the role in the open space from `SpaceStore.role` (it waits for `UserStore.loaded`); the server enforces the same lists on every `/api/app` call (`@RequireRole`; see [User Roles](frontend-permissions.md)).
 
 `features/whats-new/` holds the What's New dialog (`WhatsNewDialogComponent` + `whats-new.data.ts`). It is opened from the sidebar in `features.component`, which shows an "unseen" marker while the newest entry's version is newer than `LocalSettingsStore.lastSeenWhatsNewVersion`.
 
@@ -164,13 +164,13 @@ if one feature uses it, it lives in that feature.
 shared/           ← reusable UI only (`@shared/*`)
   models/        ← UI-only model helpers (labels, icons, sorting, form shapes). The API's JSON shapes themselves
                    (timestamps are ISO strings), enums and role lists come from `@localess/shared` (packages/shared)
-  components/    ← tree, table, paginator, filter-toolbar, upload-queue (see components/README.md), instance-label, locale-icon, asset-card, background, logo,
+  components/    ← tree, table, paginator, filter-toolbar, upload-queue (see components/README.md), instance-label, locale-icon, role-label, role-select, asset-card, background, logo,
+                   deprecated (badge, message, notice, a disabled choice: `toChoices`), placeholder-difference, token-reminder,
                    confirmation-dialog, image-preview-dialog, translate-locale-dialog, translate-locale-progress (header), unsplash-assets-select-dialog, dialog (width constants)
   directives/    ← custom Angular directives
   pipes/         ← custom Angular pipes (incl. `hasRole`, see frontend-permissions.md)
-  validators/    ← reactive form validators used by more than one feature (`common`, `label`, `space`); single-feature validators
+  validators/    ← reactive form validators used by more than one feature (`common`, `label`, `space`, `user`); single-feature validators
                    live in their feature (e.g. `features/spaces/schemas/shared/schema.validator.ts`)
-  generated/     ← auto-generated code (do not edit manually)
 ```
 
 ---

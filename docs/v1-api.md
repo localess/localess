@@ -117,7 +117,10 @@ ignored and the untransformed image was returned; it now returns `400 invalid-ar
 | `GET`  | `/api/management/v1/spaces/:spaceId`                      | `{ id, name, locales, defaultLocale, createdAt, updatedAt }` — `locales` in the space's order; `defaultLocale` was `localeFallback` before the self-hosted version |
 | `GET`  | `/api/management/v1/spaces/:spaceId/open-api`             | OpenAPI 3.0 JSON spec generated from schemas |
 | `GET`  | `/api/management/v1/spaces/:spaceId/schemas`              | `SchemaExport[]` (id + type-specific fields, no timestamps) |
-| `POST` | `/api/management/v1/spaces/:spaceId/schemas`              | `zSchemaPush` → `SchemaPushResponse` (schema push, below): creates and updates |
+| `POST` | `/api/management/v1/spaces/:spaceId/schemas`              | `zSchemaPush` → `SchemaPushResponse` (schema push, below): creates and updates; deletes what `deleteUnused` names and nothing uses |
+| `GET`  | `/api/management/v1/spaces/:spaceId/schemas/deprecated`   | `SchemaDeprecation[]` (below): what still uses the deprecated schemas, fields and enum values. Since 5.4.0 |
+| `POST` | `/api/management/v1/spaces/:spaceId/schemas/losses`       | `zSchemaPush` → `SchemaPushLosses[]` (below): what that push would take off the website; writes nothing. Since 5.4.0 |
+| `POST` | `/api/management/v1/spaces/:spaceId/schemas/left-out`     | `zSchemaPush` → `SchemaLeftOut[]` (below): the schemas of the space that push does not have, and what uses each; writes nothing. Since 5.4.0 |
 | `GET`  | `/api/management/v1/spaces/:spaceId/translations/keys`   | `string[]`: every key of the space, in byte order, whatever its form. `404` for an unknown space |
 | `GET`  | `/api/management/v1/spaces/:spaceId/translations/:locale` | `Record<string, string>`: the values stored for `locale`, **without** fallback filling (keys with no or an empty value are absent); used by `localess translation pull`, `diff` and `push`. `400` for a locale not in the space. Any query parameter is ignored (`?version` was removed before 5.0.0: read the CDN API for the file sites are served) |
 | `POST` | `/api/management/v1/spaces/:spaceId/translations/:locale/create` | `zTranslationValuesCreate` → `TranslationActionResponse` (translation actions, below) |
@@ -149,9 +152,9 @@ hook, `response-headers.ts`. Only the App API's event streams go without: they a
   is older. A newer Localess, a newer major included, is fine: what `/api/management/v1` answers stays compatible, and a
   big breaking change gets a `/v2`.
 
-**An endpoint can refuse an old client (not used yet).** The CLI names itself on every request, `X-Localess-Agent:
-Localess-CLI-Client` and `X-Localess-Agent-Version: 5.0.0`. When a single endpoint has to change in a way an older CLI
-would get wrong, it answers that CLI, before doing anything:
+**An endpoint can refuse an old client.** The CLI names itself on every request, `X-Localess-Agent: Localess-CLI-Client` and
+`X-Localess-Agent-Version: 5.0.0`. A controller that an older CLI would get wrong names the oldest one it answers,
+`@ManagementToken({ minimumCliVersion })`, and refuses the others once the token is checked, before doing anything:
 
 ```
 HTTP/1.1 426 Upgrade Required
@@ -159,18 +162,21 @@ HTTP/1.1 426 Upgrade Required
 
 ```json
 {
-  "message": "This endpoint needs Localess-CLI-Client 5.2.0 or later",
+  "message": "This endpoint needs Localess-CLI-Client 5.4.0 or later",
   "status": "FAILED_PRECONDITION",
-  "details": { "agent": "Localess-CLI-Client", "minimumVersion": "5.2.0" }
+  "details": { "agent": "Localess-CLI-Client", "minimumVersion": "5.4.0" }
 }
 ```
 
-- `minimumVersion` is `major.minor.patch`; a pre-release CLI counts as its version (`5.2.0-dev.1` as `5.2.0`). The CLI
+- `minimumVersion` is `major.minor.patch`; a pre-release CLI counts as its version (`5.4.0-dev.1` as `5.4.0`). The CLI
   prints the npm command to update to it. CLIs from 5.0.0 on understand this answer.
 - Only a request that names that agent and a lower version is refused. One without the headers, or from another client
   (`curl`, a script), is served: this helps people update, it does not protect anything.
 - No `Upgrade` header is sent, although HTTP asks for one with a `426`: it names a protocol to switch to, and proxies act on it.
-- No endpoint declares a minimum today. Add the check with the first one that needs it.
+- **Every schema route needs CLI 5.4.0** (`/schemas`, `/schemas/…`, `/open-api`; since Localess 5.4.0), so `schema pull`, `diff`,
+  `push` and `type generate`. An older CLI does not know `deprecated`: its pull leaves it out of the code, and its push
+  then took it off in the space without a word. The space and the translations answer any CLI. The other way around, CLI
+  5.4.0 needs Localess 5.4.0 for the same commands.
 
 ### Translation actions (`POST …/translations/…`)
 
@@ -214,9 +220,8 @@ webhook after commit. When everything was skipped: no event, no webhook.
 
 ### Schema push (`POST …/schemas`)
 
-Synchronous schema write used by `@localess/cli`'s `schema push`. It **creates and updates only**: schemas the push
-leaves out are kept (delete them in the app; deleting from the API is a TODO in
-[Management API: what is planned](roadmap/management-api.md)). There is no server dry run: the CLI diffs and checks
+Synchronous schema write used by `@localess/cli`'s `schema push`. It **creates and updates**: schemas the push
+leaves out are kept, but for those `deleteUnused` names and nothing uses ([below](#schemas-a-push-leaves-out-post-schemasleft-out)). There is no server dry run: the CLI diffs and checks
 against `GET …/schemas` and sends nothing with `--dry-run`.
 
 **Request body (`zSchemaPush`, strict):**
@@ -224,15 +229,20 @@ against `GET …/schemas` and sends nothing with `--dry-run`.
 ```typescript
 {
   schemas: SchemaExport[]; // the shape `GET …/schemas` answers; [] is a no-op
+  acceptedLosses?: SchemaPushLosses[]; // what it may take off the website (below); left out: nothing
+  deleteUnused?: string[]; // names of schemas that are not in `schemas`, up to 1,000, to delete with the push unless used (below)
 }
 ```
 
+A field's `required`, `translatable` and `deprecated` are stored only when `true`: `false` is the same as left out, and no change. So are
+an empty text, `fileType: 'any'`, and a `deprecatedDescription` without `deprecated: true`.
+
 A body that breaks a rule is refused with `400 invalid-argument "Bad request body"` and `details: { issues: { path,
 message }[] }`, one per problem (`path`: `['schemas', 0, 'fields', 2, 'source']`). So is any other key, the pre-5.0.0 `type` (`upsert` / `sync`) and
-`dryRun` included, so an older CLI's dry run never writes. Push also rejects (400
+`dryRun` included. Push also rejects (400
 `invalid-argument`) a `schema`/`schemas` field whose `schemas` list is missing or empty — the editor could add no block
 to it, a label with spaces, a range no value can satisfy (`Field minValues (3) is greater than maxValues (1): no value can
-satisfy both`; a negative or fractional length or count), and an enum value that is not valid or is used twice. A schema name that breaks the
+satisfy both`; a negative or fractional length or count; a `minDate` or `maxDate` that is not a date in its field's format, or the wrong way round), a field that is `deprecated` and `required` (`A deprecated field can't be required: remove required`), and an enum value that is not valid or is used twice. A schema name that breaks the
 [name rule](features/spaces/schemas.md#dialogs), a name whose type name starts with `Localess` included (`Schema names
 starting with Localess are reserved`), is refused too. Returns `404 not-found` when the space does not exist.
 
@@ -247,6 +257,8 @@ starting with Localess are reserved`), is refused too. Returns `404 not-found` w
   `previewField` among them, `schemas` naming node schemas, `source` an enum.
 - A new schema takes a type name (its name in PascalCase) no other schema of the space or the push takes, in any case:
   `Schema 'HeroCard' takes the type name HeroCard, as the schema 'hero-card' does: use another name`.
+- Not too many schema changes of the space are waiting already: past 50 it answers `503`, and nothing was changed.
+- Documents lose nothing by it that `acceptedLosses` does not name ([below](#what-a-push-takes-off-the-website-post-schemaslosses)).
 - In the write transaction the schemas the written fields refer to are locked (`lockSchemaReferences`); one renamed,
   deleted or retyped in the app since the plan answers the same 400 (`Schema 'gone' was renamed or deleted meanwhile`), as does a new schema whose name
   (`Schema 'card' was created meanwhile`) or type name was taken since the plan.
@@ -256,19 +268,105 @@ starting with Localess are reserved`), is refused too. Returns `404 not-found` w
 ```typescript
 {
   message: string; // "Created 1, updated 2 schemas (5 unchanged)"
-  counts: { created: number; updated: number; unchanged: number };
-  ids: { created: string[]; updated: string[] }; // schema names, in the order of the push
+  counts: { created: number; updated: number; unchanged: number; deleted: number };
+  ids: { created: string[]; updated: string[]; deleted: string[] }; // schema names, in the order of the push; `deleted` by name
+  kept: SchemaLeftOut[]; // the ones of `deleteUnused` that something uses, and what
 }
 ```
 
 Upserts write only what changed (`isSchemaChanged`, key-order-insensitive), preserve `createdAt`, and
 clear absent optionals. Each push is one Postgres transaction, written through `applySchemaPushPlan()`
 (`apps/server/src/shared/queries/schema.query.ts`) in
-`SchemaRepository.applyPushPlan`. When it created or updated any schema it publishes **one** `schemas` change event
+`SchemaRepository.applyPushPlan`. When it created, updated or deleted any schema it publishes **one** `schemas` change event
 without an id, so every open schema view refetches: the space's schema list (`SpaceStore`), the
 Schemas page and any open schema editor. A push that changes nothing writes nothing and publishes nothing. There is no
 schema webhook. It moves no content `cv` (a content draft keeps the schemas it was built with until its document
 changes). It answers `200` (not Nest's POST default of `201`), as the Express app did.
+
+### What a push takes off the website (`POST …/schemas/losses`)
+
+Takes the body of the push, writes nothing, and answers each schema that loses something once the **whole** push is applied,
+by name; `[]` when nothing is lost.
+
+```typescript
+{
+  id: string; // the schema's name
+  losses: ((
+    | { reason: 'field-removed' | 'kind-changed' | 'kind-mismatch' | 'untranslated' | 'translations-restored' | 'source-changed'; field: string }
+    | { reason: 'schema-unlisted'; field: string; schema: string } // the node no longer allowed
+    | { reason: 'value-removed'; value: string } // `id` is the enum
+  ) & {
+    documents: { count: number; first: { name: string; fullSlug: string }[] }; // the first five by path
+  })[];
+}[]
+```
+
+What each reason means and what counts:
+[how a loss is found](roadmap/schema-usage-in-blocks.md#part-2-nothing-leaves-the-site-unasked-done), as in the schema editor. A
+body that breaks a rule is refused as the push refuses it (`400`), an unknown space is a `404`. Problems only the push checks
+(a type change, a missing reference) are not reported here. A Localess before 5.4.0 answers `404`: it does not know
+`deprecated` fields either, and drops the keys from a push.
+
+**The push names what it accepts.** `acceptedLosses` in the body of `POST …/schemas` is this answer, sent back (the `documents` are
+ignored). When documents lose anything else by the push, it is refused and nothing is written:
+
+```json
+{
+  "status": "FAILED_PRECONDITION",
+  "message": "The push takes content off the website: deprecate what goes instead, or accept it with @localess/cli 5.4.0 or later",
+  "details": {
+    "errors": ["Schema 'page': field 'teaser' goes, with content in 1 document: Home (home)"],
+    "losses": [{ "id": "page", "losses": [{ "reason": "field-removed", "field": "teaser", "documents": { "count": 1, "first": [{ "name": "Home", "fullSlug": "home" }] } }] }]
+  }
+}
+```
+
+Two reasons take nothing away, `kind-mismatch` (the old value is served as it is, though its field expects another kind) and
+`translations-restored` (an old translation replaces what is shown now); a push with only those has its own `message`.
+
+**Since 5.4.0**: earlier, a push was written whatever it took off the site. A CLI before 5.4.0 is refused altogether ([426](#versions-x-localess-version-and-426)).
+
+### Schemas a push leaves out (`POST …/schemas/left-out`)
+
+Takes the body of the push, writes nothing, and answers every schema of the space that `schemas` does not have, in byte order of the name,
+with what uses it once the push is applied:
+
+```typescript
+{
+  id: string; // the schema's name
+  usage: {
+    fields: { schema: string; field: string }[]; // of schemas that stay: they allow it, or take their options from it
+    contents: { count: number; first: { name: string; fullSlug: string }[] }; // documents made from it; the first five by path
+    blocks: { count: number; first: { name: string; fullSlug: string }[] }; // documents with a block of it
+  };
+  onlyWith: string[]; // the other schemas left out, unused too, that name this one: it goes only together with them
+}[]
+```
+
+One whose three are empty can be deleted, by naming it in the push's `deleteUnused`. Two that only use each other count as unused, and name each other in
+`onlyWith`: asked for alone, each is in use by the other. A block counts also where the push itself takes its field away, so its schema can go with a later push only.
+**A schema in use is never deleted**, whatever `acceptedLosses` says: it is answered in `kept`, and the push is written all the same. The usage is counted
+again in the transaction that writes, once the documents being saved are. A name that is not in the space (any more) is left out of the answer; one that is
+also in `schemas` is a `400`. An unknown space is a `404`, and so is every request to a Localess before 5.4.0, which refuses `deleteUnused` too.
+
+### What is deprecated (`GET …/schemas/deprecated`)
+
+A schema, a field and an enum's value can have `deprecated: true` and a `deprecatedDescription` (up to 250 characters), in `GET
+…/schemas` and in a push alike: [what it means](roadmap/schema-usage-in-blocks.md#part-4-deprecated-schemas-enums-and-enum-values-done).
+A push
+stores the description only of what is `deprecated`. This answers what still uses them, of every schema that is deprecated or has a deprecated field or value, in byte order of the
+name; `[]` without one, `404` for an unknown space.
+
+```typescript
+{
+  schema: string; // its name
+  // Only of a deprecated schema: a root's documents or a node's with such a block (0 for an enum), and the fields of other
+  // schemas that allow it or take their options from it. Both 0: it can be deleted.
+  usage?: { documents: number; fields: number };
+  fields: { name: string; documents: number }[]; // the deprecated ones; the documents that lose content without it
+  values: { value: string; documents: number }[]; // the same of an enum's deprecated values
+}[]
+```
 
 ---
 
@@ -346,7 +444,7 @@ Tokens are not imported from Firebase; a new space has none. See [Auth Tokens](a
 | `apps/server/src/modules/translations/controllers/translation.cdn.controller.ts` | CDN translations                                                                 |
 | `apps/server/src/modules/translations/controllers/translation.management.controller.ts` | Management — keys, stored values, translation actions                     |
 | `apps/server/src/modules/assets/controllers/asset.cdn.controller.ts` | CDN — asset delivery (transformed, original, download): ETag/304, Range, headers          |
-| `apps/server/src/modules/schemas/controllers/schema.management.controller.ts` | Management — OpenAPI, schema export, schema push                                 |
+| `apps/server/src/modules/schemas/controllers/schema.management.controller.ts` | Management — OpenAPI, schema export, what is deprecated, schema push with its losses and the schemas it leaves out |
 | `apps/server/src/modules/spaces/controllers/space.management.controller.ts` | Management — space metadata                                                        |
 | `apps/server/src/auth/token-auth.decorators.ts`, `apps/server/src/auth/guards/` | `@CdnToken`, `@ManagementToken` and their guards                                 |
 | `apps/server/src/infra/http/v1/`                                         | Shared plumbing: `v1-request.ts` (`assertValidIdParams`, `validIdParams`, `cv` redirects, `isDraft`), `v1-error.ts`, responses, Cache-Control, ID checks |

@@ -15,14 +15,16 @@ import { SpaceStore } from '@core/stores/space.store';
 import { serverReason } from '@core/utils/api-error';
 import { formValueKey } from '@core/utils/form-value';
 import {
-  assetFieldFileType,
   AssetFileType,
   Schema,
   SCHEMA_PREVIEW_FIELD_KINDS,
+  SchemaComponent,
   SchemaField,
   SchemaFieldKind,
   SchemaType,
   SchemaUpdate,
+  storedField,
+  storedSettings,
 } from '@localess/shared';
 import { provideIcons } from '@ng-icons/core';
 import {
@@ -51,7 +53,8 @@ import {
   lucideType,
 } from '@ng-icons/lucide';
 import { tablerMarkdown, tablerNumber } from '@ng-icons/tabler-icons';
-import { assetFileTypeDescriptions, schemaFieldKindDescriptions } from '@shared/models/schema.model';
+import { DeprecatedBadgeComponent } from '@shared/components/deprecated';
+import { assetFileTypeDescriptions, dateLimitText, DEPRECATED_BADGE, schemaFieldKindDescriptions } from '@shared/models/schema.model';
 import { CommonValidator } from '@shared/validators/common.validator';
 import { LabelValidator } from '@shared/validators/label.validator';
 import { HlmAccordionImports } from '@spartan-ng/helm/accordion';
@@ -72,10 +75,21 @@ import { HlmTabsImports } from '@spartan-ng/helm/tabs';
 import { HlmTextareaImports } from '@spartan-ng/helm/textarea';
 import { HlmTooltipImports } from '@spartan-ng/helm/tooltip';
 import { NgScrollbarModule } from 'ngx-scrollbar';
-import { combineLatest, filter } from 'rxjs';
+import { combineLatest, filter, Subscription } from 'rxjs';
 
+import { fieldsOf, LossQuestionService } from '../loss-dialog';
+import { valueLeft } from '../shared/deprecation';
+import { EditDeprecationComponent } from '../shared/edit-deprecation/edit-deprecation.component';
 import { EditFieldComponent } from '../shared/edit-field/edit-field.component';
+import { linkSettingsToKind } from '../shared/field-settings';
+import { linkDeprecation } from '../shared/link-deprecation';
 import { SchemaValidator } from '../shared/schema.validator';
+
+/** A date input that was emptied gives `''`: the field has no such limit. */
+function withoutEmptyDates(field: SchemaField): SchemaField {
+  if (field.kind !== SchemaFieldKind.DATE && field.kind !== SchemaFieldKind.DATETIME) return field;
+  return { ...field, minDate: field.minDate || undefined, maxDate: field.maxDate || undefined };
+}
 
 @Component({
   selector: 'll-schema-edit-comp',
@@ -87,6 +101,8 @@ import { SchemaValidator } from '../shared/schema.validator';
   },
   imports: [
     CommonModule,
+    DeprecatedBadgeComponent,
+    EditDeprecationComponent,
     HlmTabsImports,
     ReactiveFormsModule,
     DragDropModule,
@@ -152,8 +168,17 @@ export class EditCompComponent implements OnInit, DirtyFormGuardComponent {
     computed(() => (this.spaceStore.schemasLoaded() ? this.spaceStore.schemas() : undefined)),
   ).pipe(filter(it => it !== undefined));
   private readonly notificationService = inject(NotificationService);
+  private readonly lossQuestion = inject(LossQuestionService);
+
+  /** What deprecating the schema means, by its type. */
+  protected deprecatedMeaning(): string {
+    return this.entity?.type === SchemaType.NODE
+      ? 'No new blocks. Existing ones can still be edited and published, and stay on the website.'
+      : 'No new documents. Existing ones can still be edited and published, and stay on the website.';
+  }
 
   readonly PREVIEW_TYPES = SCHEMA_PREVIEW_FIELD_KINDS;
+  protected readonly deprecatedBadge = DEPRECATED_BADGE;
 
   // Input
   spaceId = input.required<string>();
@@ -164,6 +189,7 @@ export class EditCompComponent implements OnInit, DirtyFormGuardComponent {
   /** A field kind's and an asset file type's name, icon and description (typed keys: form values are untyped). */
   protected readonly fieldKindDescription = (kind: SchemaFieldKind) => schemaFieldKindDescriptions[kind];
   protected readonly fileTypeDescription = (type: AssetFileType) => assetFileTypeDescriptions[type];
+  protected readonly dateLimitText = dateLimitText;
 
   selectedFieldIdx = signal<number | undefined>(undefined);
 
@@ -182,11 +208,14 @@ export class EditCompComponent implements OnInit, DirtyFormGuardComponent {
     description: this.fb.control<string | undefined>(undefined, SchemaValidator.DESCRIPTION),
     previewField: this.fb.control<string | undefined>(undefined),
     labels: this.fb.control<string[] | undefined>([]),
+    deprecated: this.fb.control<boolean | undefined>(undefined, SchemaValidator.DEPRECATED),
+    deprecatedDescription: this.fb.control<string | undefined>(undefined, SchemaValidator.DEPRECATED_DESCRIPTION),
     fields: this.fb.array<SchemaField>([]),
   });
 
   constructor() {
     confirmLeavingPage(this);
+    linkDeprecation(this.form);
   }
 
   ngOnInit(): void {
@@ -241,8 +270,34 @@ export class EditCompComponent implements OnInit, DirtyFormGuardComponent {
       schema.fields?.forEach(it => this.addField(it));
     }
 
+    this.countDocumentsLeft();
     this.isLoading.set(false);
     this.cd.markForCheck();
+  }
+
+  /**
+   * What each deprecated field, as stored, still waits for before it can be deleted, by its name. Without an entry:
+   * not deprecated when last saved, or not known (yet).
+   */
+  protected readonly documentsLeft = signal<ReadonlyMap<string, string>>(new Map());
+  private counting?: Subscription;
+
+  private countDocumentsLeft(): void {
+    this.counting?.unsubscribe();
+    this.documentsLeft.set(new Map());
+    const name = this.entity?.name;
+    if (!fieldsOf(this.entity).some(it => it.deprecated)) return;
+    this.counting = this.schemaService
+      .findDeprecations(this.spaceId())
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: deprecations => {
+          const fields = deprecations.find(it => it.schema === name)?.fields ?? [];
+          this.documentsLeft.set(new Map(fields.map(it => [it.name, valueLeft(it.documents)] as const)));
+        },
+        // Only a hint: the field shows as deprecated without it.
+        error: (err: unknown) => console.error(err),
+      });
   }
 
   get isFormDirty(): boolean {
@@ -322,127 +377,19 @@ export class EditCompComponent implements OnInit, DirtyFormGuardComponent {
     const fieldName = element?.name || this.newFieldName.value || '';
     this.fieldReservedNames.push(fieldName);
 
-    const defaultKind = SchemaFieldKind.TEXT;
     const fieldForm = this.fb.group<NonNullable<unknown>>({
       // Base
       name: this.fb.control(fieldName, [...SchemaValidator.FIELD_NAME, CommonValidator.reservedName(this.fieldReservedNames, fieldName)]),
-      kind: this.fb.control(element?.kind || defaultKind, SchemaValidator.FIELD_KIND),
+      kind: this.fb.control(element?.kind || SchemaFieldKind.TEXT, SchemaValidator.FIELD_KIND),
       displayName: this.fb.control<string | undefined>(element?.displayName, SchemaValidator.FIELD_DISPLAY_NAME),
       required: this.fb.control<boolean | undefined>(element?.required, SchemaValidator.FIELD_REQUIRED),
       description: this.fb.control<string | undefined>(element?.description, SchemaValidator.FIELD_DESCRIPTION),
+      deprecated: this.fb.control<boolean | undefined>(element?.deprecated, SchemaValidator.DEPRECATED),
+      deprecatedDescription: this.fb.control<string | undefined>(element?.deprecatedDescription, SchemaValidator.DEPRECATED_DESCRIPTION),
     });
     fieldForm.addValidators(SchemaValidator.fieldRange);
-
-    switch (element?.kind) {
-      case SchemaFieldKind.TEXT:
-      case SchemaFieldKind.TEXTAREA:
-      case SchemaFieldKind.RICH_TEXT:
-      case SchemaFieldKind.MARKDOWN: {
-        fieldForm.addControl(
-          'translatable',
-          this.fb.control<boolean | undefined>(element.translatable, SchemaValidator.FIELD_TRANSLATABLE),
-        );
-        fieldForm.addControl('minLength', this.fb.control<number | undefined>(element.minLength, SchemaValidator.FIELD_MIN_LENGTH));
-        fieldForm.addControl('maxLength', this.fb.control<number | undefined>(element.maxLength, SchemaValidator.FIELD_MAX_LENGTH));
-        break;
-      }
-      case SchemaFieldKind.NUMBER: {
-        fieldForm.addControl(
-          'translatable',
-          this.fb.control<boolean | undefined>(element.translatable, SchemaValidator.FIELD_TRANSLATABLE),
-        );
-        fieldForm.addControl('minValue', this.fb.control<number | undefined>(element.minValue, SchemaValidator.FIELD_MIN_VALUE));
-        fieldForm.addControl('maxValue', this.fb.control<number | undefined>(element.maxValue, SchemaValidator.FIELD_MAX_VALUE));
-        break;
-      }
-      case SchemaFieldKind.COLOR: {
-        fieldForm.addControl(
-          'translatable',
-          this.fb.control<boolean | undefined>(element.translatable, SchemaValidator.FIELD_TRANSLATABLE),
-        );
-        break;
-      }
-      case SchemaFieldKind.DATE: {
-        fieldForm.addControl(
-          'translatable',
-          this.fb.control<boolean | undefined>(element.translatable, SchemaValidator.FIELD_TRANSLATABLE),
-        );
-        break;
-      }
-      case SchemaFieldKind.BOOLEAN: {
-        fieldForm.addControl(
-          'translatable',
-          this.fb.control<boolean | undefined>(element.translatable, SchemaValidator.FIELD_TRANSLATABLE),
-        );
-        break;
-      }
-      case SchemaFieldKind.OPTION: {
-        fieldForm.addControl(
-          'translatable',
-          this.fb.control<boolean | undefined>(element.translatable, SchemaValidator.FIELD_TRANSLATABLE),
-        );
-        fieldForm.addControl('source', this.fb.control<string>(element.source, SchemaValidator.FIELD_OPTION_SOURCE));
-        break;
-      }
-      case SchemaFieldKind.OPTIONS: {
-        fieldForm.addControl(
-          'translatable',
-          this.fb.control<boolean | undefined>(element.translatable, SchemaValidator.FIELD_TRANSLATABLE),
-        );
-        fieldForm.addControl('source', this.fb.control<string>(element.source, SchemaValidator.FIELD_OPTION_SOURCE));
-        fieldForm.addControl('minValues', this.fb.control<number | undefined>(element.minValues, SchemaValidator.FIELD_MIN_VALUES));
-        fieldForm.addControl('maxValues', this.fb.control<number | undefined>(element.maxValues, SchemaValidator.FIELD_MAX_VALUES));
-        break;
-      }
-      case SchemaFieldKind.LINK: {
-        fieldForm.addControl(
-          'translatable',
-          this.fb.control<boolean | undefined>(element.translatable, SchemaValidator.FIELD_TRANSLATABLE),
-        );
-        break;
-      }
-      case SchemaFieldKind.REFERENCE:
-      case SchemaFieldKind.REFERENCES: {
-        fieldForm.addControl('path', this.fb.control<string | undefined>(element.path, SchemaValidator.FIELD_REFERENCE_PATH));
-        break;
-      }
-      case SchemaFieldKind.ASSET: {
-        fieldForm.addControl(
-          'translatable',
-          this.fb.control<boolean | undefined>(element.translatable, SchemaValidator.FIELD_TRANSLATABLE),
-        );
-        fieldForm.addControl(
-          'fileType',
-          this.fb.control<AssetFileType | undefined>(assetFieldFileType(element), SchemaValidator.FIELD_FILE_TYPES),
-        );
-        break;
-      }
-      case SchemaFieldKind.ASSETS: {
-        fieldForm.addControl(
-          'translatable',
-          this.fb.control<boolean | undefined>(element.translatable, SchemaValidator.FIELD_TRANSLATABLE),
-        );
-        fieldForm.addControl(
-          'fileType',
-          this.fb.control<AssetFileType | undefined>(assetFieldFileType(element), SchemaValidator.FIELD_FILE_TYPES),
-        );
-        break;
-      }
-      case SchemaFieldKind.SCHEMA: {
-        fieldForm.addControl('schemas', this.fb.control<string[] | undefined>(element.schemas, SchemaValidator.FIELD_SCHEMA));
-        break;
-      }
-      case SchemaFieldKind.SCHEMAS: {
-        fieldForm.addControl('schemas', this.fb.control<string[] | undefined>(element.schemas, SchemaValidator.FIELD_SCHEMAS));
-        break;
-      }
-      // By default, it is a new TEXT
-      default: {
-        fieldForm.addControl('translatable', this.fb.control<boolean | undefined>(undefined, SchemaValidator.FIELD_TRANSLATABLE));
-        fieldForm.addControl('minLength', this.fb.control<number | undefined>(undefined, SchemaValidator.FIELD_MIN_LENGTH));
-        fieldForm.addControl('maxLength', this.fb.control<number | undefined>(undefined, SchemaValidator.FIELD_MAX_LENGTH));
-      }
-    }
+    linkDeprecation(fieldForm);
+    linkSettingsToKind(this.fb, fieldForm, element);
     this.fields.push(fieldForm);
     this.newFieldName.reset();
     if (!element) {
@@ -454,21 +401,66 @@ export class EditCompComponent implements OnInit, DirtyFormGuardComponent {
   /** What Save sends: the component's settings from the form, and only those (the server refuses other keys). */
   private body(): SchemaUpdate {
     const value = this.form.value;
-    return {
+    const fields: SchemaField[] | undefined = value['fields'];
+    return storedSettings<SchemaUpdate>({
       displayName: value['displayName'],
       description: value['description'],
       previewField: value['previewField'],
       labels: value['labels'],
-      fields: value['fields'],
-    };
+      deprecated: value['deprecated'],
+      deprecatedDescription: value['deprecatedDescription'],
+      fields: fields?.map(it => storedField(withoutEmptyDates(it))),
+    });
   }
 
+  /** From Save until its question, if there is one, is answered: Ctrl+S asks no second one meanwhile. */
+  private asking = false;
+
+  /** Saves the form as it is now, once what the change takes off the website is accepted (`LossQuestionService`). */
   save(): void {
-    //console.group('save')
+    const stored = this.entity;
+    if (this.asking || !stored) return;
+    this.asking = true;
     this.isSaveLoading.set(true);
 
     const sent = formValueKey(this.form.value);
-    this.schemaService.update(this.spaceId(), this.schemaId(), this.body()).subscribe({
+    const body = this.body();
+    this.lossQuestion
+      .confirm(this.spaceId(), stored, { fields: body.fields ?? [] }, this.schemas)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe(answer => {
+        this.asking = false;
+        if (answer?.action === 'save') return this.update({ ...body, acceptedLosses: answer.acceptedLosses }, sent);
+        this.isSaveLoading.set(false);
+        if (answer) {
+          this.keepDeprecated(stored, answer.names);
+          this.save();
+        }
+      });
+  }
+
+  /** Puts deleted fields back where they were, deprecated. What else was edited stays. */
+  private keepDeprecated(stored: Schema, names: string[]): void {
+    fieldsOf(stored).forEach((field, index) => {
+      if (!names.includes(field.name)) return;
+      this.addField({ ...field, deprecated: true });
+      const at = this.fields.length - 1;
+      if (index >= at) return;
+      const form = this.fields.at(at);
+      this.fields.removeAt(at);
+      this.fields.insert(index, form);
+    });
+    // Deleting it took it out of the preview.
+    const { previewField } = stored as SchemaComponent;
+    if (previewField && names.includes(previewField) && !this.form.value['previewField']) {
+      this.form.controls['previewField'].setValue(previewField);
+    }
+    this.form.markAsDirty();
+    this.cd.markForCheck();
+  }
+
+  private update(body: SchemaUpdate, sent: string): void {
+    this.schemaService.update(this.spaceId(), this.schemaId(), body).subscribe({
       next: schema => {
         this.savedOver = this.entity?.updatedAt;
         this.notificationService.success('Schema has been updated.');
@@ -492,8 +484,6 @@ export class EditCompComponent implements OnInit, DirtyFormGuardComponent {
       },
       complete: () => this.stopSaveLoading(),
     });
-
-    //console.groupEnd()
   }
 
   /** After a save, failed or not (an error ends the request without `complete`): Save works again. */

@@ -2,7 +2,7 @@ import { ChangeDetectionStrategy, Component, computed, inject, OnInit } from '@a
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { FormErrorHandlerService } from '@core/error-handler/form-error-handler.service';
-import { TokenType } from '@localess/shared';
+import { SHORT_NAME_MAX_LENGTH, TokenType } from '@localess/shared';
 import { provideIcons } from '@ng-icons/core';
 import { lucideEye, lucideGlobe, lucideKeyRound, lucideX } from '@ng-icons/lucide';
 import { TOKEN_TYPES, TokenForm } from '@shared/models/token.model';
@@ -37,6 +37,7 @@ import { TokenValidator } from '../token.validator';
 export class TokenDialogComponent implements OnInit {
   private readonly fb = inject(FormBuilder);
   readonly fe = inject(FormErrorHandlerService);
+  protected readonly nameMaxLength = SHORT_NAME_MAX_LENGTH;
   private readonly dialogRef = inject<BrnDialogRef<TokenForm>>(BrnDialogRef);
 
   /**
@@ -68,6 +69,8 @@ export class TokenDialogComponent implements OnInit {
   ngOnInit(): void {
     if (this.isEdit) {
       this.form.patchValue({ name: this.context?.name, type: this.context?.type, cacheTtl: this.context?.cacheTtl ?? null });
+      // A stored value today's limits refuse says so at once: Save is disabled until it is changed.
+      if (this.form.invalid) this.form.markAllAsTouched();
     }
   }
 

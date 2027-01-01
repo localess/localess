@@ -9,6 +9,60 @@ import { WhatsNewRelease } from './whats-new.model';
  */
 export const WHATS_NEW: WhatsNewRelease[] = [
   {
+    version: '5.4.0',
+    date: '2027-01-01',
+    description: 'Changing a schema or deleting a file no longer takes something off your website without you knowing.',
+    items: [
+      {
+        label: 'new',
+        title: 'Replace a file everywhere',
+        description:
+          'Replace… puts another file in every document that uses the first one, in one step. Pages that are online change at once, without a publish.',
+      },
+      {
+        label: 'improved',
+        title: 'Files in use are safe',
+        description: 'A file that a document uses can no longer be deleted. The dialog shows you where it is used.',
+      },
+      {
+        label: 'new',
+        title: 'Schema changes ask first',
+        description:
+          'When a change to a schema or an enum would take content off your website, Save shows the documents concerned before anything happens. A schema whose blocks are in documents can no longer be renamed or deleted.',
+      },
+      {
+        label: 'new',
+        title: 'Deprecated',
+        description:
+          'Mark a schema, a field, an enum or one of its values as deprecated while you move its content. It keeps working where it is used, is not offered for new content, and you see what is left.',
+      },
+      {
+        label: 'new',
+        title: 'Limits for lists and dates',
+        description:
+          'Set how many references, files or blocks a field takes, and the earliest and latest date. The document shows how many there are, such as 3 of 5.',
+      },
+      {
+        label: 'improved',
+        title: 'Simpler preview URLs',
+        description:
+          'The URL of a Visual Editor environment takes {locale} and {slug}, which is now the full path of the document. Check yours in Space Settings if a preview opens the wrong page.',
+      },
+      {
+        label: 'improved',
+        title: 'The same limits everywhere',
+        description:
+          'Names, slugs, descriptions and alt texts have the same limits in every form. Field names can have 50 characters, and a slug can start with a digit.',
+      },
+      {
+        label: 'fixed',
+        title: 'Translatable dates',
+        description:
+          'Saving a schema no longer turns off Translatable on its fields of the kind Date and Time. Check yours: it may be off since an earlier save.',
+      },
+    ],
+  },
+  {
     version: '5.3.0',
     date: '2026-12-30',
     description: 'Importing, exporting and translating texts now happen right in the dialog, and your website shows every change at once.',

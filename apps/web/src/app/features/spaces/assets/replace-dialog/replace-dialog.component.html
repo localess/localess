@@ -1,0 +1,51 @@
+<hlm-dialog-header>
+  <h2 hlmDialogTitle class="break-words">Replace {{ name }}</h2>
+  <p hlmDialogDescription>{{ count }} will use the new file, in every language.</p>
+</hlm-dialog-header>
+<div class="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-3 text-sm">
+  @for (file of files; track file.id; let isFirst = $first) {
+    <figure class="grid gap-1">
+      @if (file.thumbnail; as thumbnail) {
+        <img class="image-bg h-24 w-full rounded-md border object-contain" [src]="thumbnail" alt="" />
+      } @else {
+        <div class="flex h-24 items-center justify-center rounded-md border">
+          <ng-icon hlm size="xl" [name]="file.icon" />
+        </div>
+      }
+      <figcaption>
+        <div class="font-medium break-words">{{ file.name }}</div>
+        <div class="text-muted-foreground break-words">{{ file.details }}</div>
+      </figcaption>
+    </figure>
+    @if (isFirst) {
+      <ng-icon hlm size="sm" name="lucideArrowRight" role="img" aria-label="replaced by" />
+    }
+  }
+</div>
+<div class="max-h-[30vh] overflow-y-auto rounded-md border px-3 py-2 text-sm">
+  <div class="flex justify-between gap-3 font-medium">
+    Documents <span class="text-muted-foreground font-normal">{{ documents.count }}</span>
+  </div>
+  <ul class="mt-1 list-disc pl-5">
+    @for (document of documents.first; track document.fullSlug) {
+      <li class="break-words"
+        >{{ document.name }} <span class="text-muted-foreground">({{ document.fullSlug }})</span>
+        @if (document.published) {
+          <span hlmBadge variant="outline" class="ml-1">Online</span>
+        }
+      </li>
+    }
+    @if (documents.count > documents.first.length) {
+      <li class="text-muted-foreground">and {{ documents.count - documents.first.length }} more</li>
+    }
+  </ul>
+</div>
+<p class="text-sm">{{ online }}</p>
+<div hlmField class="flex-row items-center gap-3">
+  <hlm-checkbox inputId="remove" [checked]="remove()" (checkedChange)="remove.set($event)" />
+  <label hlmFieldLabel for="remove" class="break-all">Delete {{ name }} afterwards</label>
+</div>
+<hlm-dialog-footer>
+  <button hlmBtn variant="outline" hlmDialogClose>Cancel</button>
+  <button hlmBtn (click)="replace()">Replace in {{ count }}</button>
+</hlm-dialog-footer>

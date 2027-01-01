@@ -170,7 +170,7 @@ describe('app API: spaces, locales, instance label', () => {
       const response = await manager.patch(`/api/app/spaces/${spaceId}`, { name: 'Marketing Site' });
       expect(response.json()).toMatchObject({ name: 'Marketing Site' });
       expect((await manager.patch(`/api/app/spaces/${spaceId}`, {})).statusCode).toBe(400);
-      expect((await reader.patch(`/api/app/spaces/${spaceId}`, { name: 'x' })).statusCode).toBe(403);
+      expect((await reader.patch(`/api/app/spaces/${spaceId}`, { name: 'Mine' })).statusCode).toBe(403);
     });
 
     it('manages environments one by one: create, update, move, delete; names may repeat', async () => {
@@ -195,9 +195,9 @@ describe('app API: spaces, locales, instance label', () => {
       const staging = (await manager.post(base, { name: 'Staging', url: 'https://staging.example.com' })).json();
       expect(twin).toMatchObject({ name: 'Preview', position: 1 });
 
-      const updated = await manager.put(`${base}/${twin.id}`, { name: 'Twin', url: 'https://{locale}.example.com/{fullSlug}' });
+      const updated = await manager.put(`${base}/${twin.id}`, { name: 'Twin', url: 'https://{locale}.example.com/{slug}' });
       expect(updated.statusCode).toBe(200);
-      expect(updated.json()).toMatchObject({ id: twin.id, name: 'Twin', url: 'https://{locale}.example.com/{fullSlug}', position: 1 });
+      expect(updated.json()).toMatchObject({ id: twin.id, name: 'Twin', url: 'https://{locale}.example.com/{slug}', position: 1 });
       // A replacement: name and URL together; PATCH is not a route.
       expect((await manager.put(`${base}/${twin.id}`, { name: 'Twin' })).statusCode).toBe(400);
       expect((await manager.patch(`${base}/${twin.id}`, { name: 'Twin' })).statusCode).toBe(404);
@@ -210,7 +210,7 @@ describe('app API: spaces, locales, instance label', () => {
       expect((await reader.get(`${base}/names`)).json()).toEqual([
         { id: staging.id, name: 'Staging', url: 'https://staging.example.com' },
         { id: preview.id, name: 'Preview', url: 'https://preview.example.com' },
-        { id: twin.id, name: 'Twin', url: 'https://{locale}.example.com/{fullSlug}' },
+        { id: twin.id, name: 'Twin', url: 'https://{locale}.example.com/{slug}' },
       ]);
       await manager.post(`${base}/${staging.id}/move`, { position: 99999 });
       expect(await names()).toEqual(['Preview', 'Twin', 'Staging']);
@@ -248,10 +248,10 @@ describe('app API: spaces, locales, instance label', () => {
       expect((await manager.put(`${base}/${staging.id}`, { name: 'Gone', url: 'https://gone.example.com' })).statusCode).toBe(404);
       expect((await manager.delete(`${base}/${staging.id}`)).statusCode).toBe(404);
       expect((await manager.delete(`${base}/not-a-uuid`)).statusCode).toBe(404);
-      expect((await reader.post(base, { name: 'x', url: 'https://x.example.com' })).statusCode).toBe(403);
+      expect((await reader.post(base, { name: 'QA', url: 'https://x.example.com' })).statusCode).toBe(403);
       expect((await reader.get(`/api/app/spaces/${S2}/environments`)).statusCode).toBe(404);
       expect((await reader.get(`/api/app/spaces/${S2}/environments/names`)).statusCode).toBe(404);
-      expect((await manager.post(`/api/app/spaces/${S2}/environments`, { name: 'x', url: 'https://x.example.com' })).statusCode).toBe(404);
+      expect((await manager.post(`/api/app/spaces/${S2}/environments`, { name: 'QA', url: 'https://x.example.com' })).statusCode).toBe(404);
       // The old way to set them is gone.
       expect((await manager.patch(`/api/app/spaces/${spaceId}`, { environments: [] })).statusCode).toBe(400);
     });
@@ -265,7 +265,7 @@ describe('app API: spaces, locales, instance label', () => {
       expect((await manager.post(`${base}/locales`, { localeId: 'de', id: 'de' })).statusCode).toBe(400);
       expect((await manager.put(`${base}/default-locale`, { defaultLocaleId: 'en', id: 'en' })).statusCode).toBe(400);
       expect((await manager.post(`${base}/locales/en/move`, { position: 0, extra: true })).statusCode).toBe(400);
-      expect((await manager.post(`${base}/environments`, { name: 'A', url: 'https://a.example.com', position: 0 })).statusCode).toBe(400);
+      expect((await manager.post(`${base}/environments`, { name: 'QA', url: 'https://a.example.com', position: 0 })).statusCode).toBe(400);
       expect((await manager.post(`${base}/environments/${newUuid()}/move`, { position: 0, extra: true })).statusCode).toBe(400);
       expect((await reader.get(`${base}/locales?_=1`)).statusCode).toBe(200);
       expect((await admin.get('/api/app/spaces?utm_source=x')).statusCode).toBe(200);
@@ -286,7 +286,7 @@ describe('app API: spaces, locales, instance label', () => {
       const other = (await admin.post('/api/app/spaces', { name: 'Other' })).json().id;
       const [first] = (await reader.get(`/api/app/spaces/${spaceId}/environments`)).json().items;
       expect(
-        (await manager.put(`/api/app/spaces/${other}/environments/${first.id}`, { name: 'x', url: 'https://x.example.com' })).statusCode,
+        (await manager.put(`/api/app/spaces/${other}/environments/${first.id}`, { name: 'QA', url: 'https://x.example.com' })).statusCode,
       ).toBe(404);
       expect((await manager.delete(`/api/app/spaces/${other}/environments/${first.id}`)).statusCode).toBe(404);
       expect((await manager.post(`/api/app/spaces/${other}/environments/${first.id}/move`, { position: 0 })).statusCode).toBe(404);
@@ -393,7 +393,7 @@ describe('app API: spaces, locales, instance label', () => {
       await manager.delete(`${base}/locales/fr`);
 
       const added = await Promise.all(
-        ['A', 'B', 'C'].map(name => manager.post(`${base}/environments`, { name, url: `https://${name.toLowerCase()}.example.com` })),
+        ['QA', 'QB', 'QC'].map(name => manager.post(`${base}/environments`, { name, url: `https://${name.toLowerCase()}.example.com` })),
       );
       const positions = added.map(it => it.json().position);
       expect(new Set(positions).size).toBe(3);
@@ -508,12 +508,12 @@ describe('app API: spaces, locales, instance label', () => {
         reader.get(`${base}/locales/names`),
         reader.get(`${base}/environments`),
         reader.get(`${base}/environments/names`),
-        manager.patch(base, { name: 'X' }),
+        manager.patch(base, { name: 'Mine' }),
         manager.put(`${base}/default-locale`, { defaultLocaleId: 'en' }),
         manager.post(`${base}/locales`, { localeId: 'de' }),
         manager.post(`${base}/locales/en/move`, { position: 0 }),
         manager.delete(`${base}/locales/en`),
-        manager.post(`${base}/environments`, { name: 'A', url: 'https://a.example.com' }),
+        manager.post(`${base}/environments`, { name: 'QA', url: 'https://a.example.com' }),
         manager.post(`${base}/environments/${newUuid()}/move`, { position: 0 }),
         manager.delete(base),
       ];

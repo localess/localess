@@ -134,7 +134,14 @@ describe('VisualEditorComponent', () => {
     const { component } = setup(space([]));
 
     expect(component.exampleUrl('https://site.com/')).toBe('https://site.com/de/blog/hello');
-    expect(component.exampleUrl('https://site.com/{locale/}news/{slug}/')).toBe('https://site.com/de/news/hello/');
+    expect(component.exampleUrl('https://site.com/{locale}/{slug}?token=t')).toBe('https://site.com/de/blog/hello?token=t');
+  });
+
+  it('unknownPlaceholders() names what a stored URL has that is not filled in', () => {
+    const { component } = setup(space([]));
+
+    expect(component.unknownPlaceholders('https://site.com/{locale}/{slug}')).toBe('');
+    expect(component.unknownPlaceholders('https://site.com/{locale/}{parentSlug}')).toBe('{locale/}, {parentSlug}');
   });
 
   it('openAddDialog() creates the environment from the dialog', () => {

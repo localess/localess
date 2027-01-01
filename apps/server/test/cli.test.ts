@@ -74,6 +74,13 @@ describe('CLI', () => {
     await expect(run(['admin:create', '--email', 'second@example.com'])).rejects.toThrow(/already exists/);
   });
 
+  it('admin:create refuses a name longer than a user may have, and creates nobody', async () => {
+    const argv = ['admin:create', '--email', 'long@example.com', '--name'];
+    await expect(run([...argv, 'n'.repeat(101)], { LOCALESS_ADMIN_PASSWORD: 'env-pass' })).rejects.toThrow(/at most 100 characters/);
+    // Not "already exists": the refused one left nothing behind.
+    expect(await run([...argv, 'n'.repeat(100)], { LOCALESS_ADMIN_PASSWORD: 'env-pass' })).toBe(0);
+  });
+
   it('admin:create ignores LOCALESS_ADMIN_EMAIL so the boot hook cannot race it', async () => {
     expect(
       await run(['admin:create', '--email', 'third@example.com'], {

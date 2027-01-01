@@ -17,7 +17,7 @@ import { toContent, toContentDocumentSummary, toContentFolderSummary } from '../
 import { toPage } from '../../../shared/utils/paging.js';
 import { ContentRepository, type ContentWithPath, type NewContent } from '../repositories/content.repository.js';
 import { contentErrors } from '../utils/content-errors.js';
-import { randomSuffix } from '../utils/slug.utils.js';
+import { randomSuffix, suffixedName, suffixedSlug } from '../utils/slug.utils.js';
 
 function found<T>(result: T | undefined): T {
   if (result === undefined) throw new NotFoundException('Content not found');
@@ -89,8 +89,8 @@ export class ContentService {
     return this.create(spaceId, {
       kind: 'document',
       parentId: source.parentId,
-      name: `${source.name} ${suffix}`,
-      slug: `${source.slug}-${suffix}`,
+      name: suffixedName(source.name, suffix),
+      slug: suffixedSlug(source.slug, suffix),
       schema: source.schema ?? undefined,
       data: source.data ?? undefined,
     });

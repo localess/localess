@@ -21,11 +21,14 @@ describe('MeEmailDialogComponent', () => {
     expect(component.form.valid).toBe(false);
   });
 
-  it('is invalid when the email is shorter than the minimum length', () => {
+  it('is invalid unless the email is one the server takes', () => {
     const { component } = setup();
 
     component.form.patchValue({ currentPassword: 'old-secret', newEmail: 'a@' });
+    expect(component.form.valid).toBe(false);
 
+    // No domain name: the server refuses it.
+    component.form.controls['newEmail'].setValue('a@b');
     expect(component.form.valid).toBe(false);
   });
 

@@ -157,8 +157,8 @@ Contents; the folder read from `SpaceStore.assetFolderId`, the picker's from its
 - Schemas: bounded per space (tens to a few hundred, not thousands like translation keys) and needed whole: the
   content editor renders any document's form and its nested blocks, the schema editors offer the other schemas, and
   cross references (what uses a schema) are worked out over all of them. `SpaceStore` holds them live
-  (`GET …/schemas`, every schema); the Schemas page reads the store (no request of its own) and searches, filters,
-  sorts and pages in the browser (`TableDataSource`, see [Table](../components/table.md)).
+  (`GET …/schemas`, every schema); the Schemas page reads the store (its one request is `GET …/schemas/deprecated`,
+  what still uses the deprecated ones) and searches, filters, sorts and pages in the browser (`TableDataSource`, see [Table](../components/table.md)).
 - The light lists `SpaceStore` holds live, every row of the space with only what the screens need (no data, no paths;
   paths are worked out from the folder chain):
   - `GET …/contents/folders` (`ContentFolderSummary`: id, kind, parentId, name, slug) and `GET …/contents/documents`

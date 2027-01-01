@@ -93,8 +93,8 @@ describe('app API: space tokens, one page at a time', () => {
       const responses = [
         await manager.get(other),
         await manager.get(`${other}/${tokenId}`),
-        await manager.post(other, { name: 'X', type: 'public' }),
-        await manager.put(`${other}/${tokenId}`, { name: 'X' }),
+        await manager.post(other, { name: 'Public', type: 'public' }),
+        await manager.put(`${other}/${tokenId}`, { name: 'Public' }),
         await manager.post(`${other}/${tokenId}/regenerate`),
         await manager.delete(`${other}/${tokenId}`),
       ];

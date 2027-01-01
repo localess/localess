@@ -1,6 +1,16 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, expectTypeOf, it } from 'vitest';
+import { z } from 'zod';
 
-import { zSchemaCreate, zSchemaExportArraySchema, zSchemaName, zSchemaPush, zSchemaRename, zSchemaUpdate } from './schema.zod.js';
+import { SchemaField, SchemaFieldKind, SchemaType } from './schema.model.js';
+import {
+  schemaFieldSchema,
+  zSchemaCreate,
+  zSchemaExportArraySchema,
+  zSchemaName,
+  zSchemaPush,
+  zSchemaRename,
+  zSchemaUpdate,
+} from './schema.zod.js';
 
 const valid = [
   {
@@ -43,6 +53,26 @@ describe('zSchemaExportArraySchema', () => {
     const pascal = [{ id: 'A1', type: 'node', fields: [{ name: 'Title', kind: 'text' }] }];
     expect(zSchemaExportArraySchema.safeParse(pascal).success).toBe(false);
   });
+  it('refuses a very long field name at once', () => {
+    const field = (name: string) => ({ name, kind: SchemaFieldKind.TEXT });
+    const accepts = (name: string) =>
+      zSchemaExportArraySchema.safeParse([{ id: 'page', type: SchemaType.ROOT, fields: [field(name)] }]).success;
+    const start = performance.now();
+    expect(accepts(`${'a'.repeat(200_000)}!`)).toBe(false);
+    expect(performance.now() - start).toBeLessThan(1000);
+    expect(['ab', 'a1', 'heroTitle', 'hero_title2', 'a'.repeat(50)].map(accepts)).toEqual([true, true, true, true, true]);
+    expect(accepts('a'.repeat(51))).toBe(false);
+    expect(['a', 'Ab', '1a', 'a_', 'a-b'].map(accepts)).toEqual([false, false, false, false, false]);
+  });
+
+  it('takes a display name of a field up to 50 characters', () => {
+    const accepts = (length: number) =>
+      zSchemaExportArraySchema.safeParse([
+        { id: 'page', type: SchemaType.ROOT, fields: [{ name: 'title', kind: SchemaFieldKind.TEXT, displayName: 'x'.repeat(length) }] },
+      ]).success;
+    expect([50, 51].map(accepts)).toEqual([true, false]);
+  });
+
   it('enforces length limits', () => {
     const longName = [{ id: 'A1', type: 'node', displayName: 'x'.repeat(51) }];
     expect(zSchemaExportArraySchema.safeParse(longName).success).toBe(false);
@@ -50,6 +80,36 @@ describe('zSchemaExportArraySchema', () => {
 });
 
 describe('zSchemaPush', () => {
+  it('keeps a deprecated field and its message, of every kind', () => {
+    const field = { name: 'old', kind: 'text', deprecated: true, deprecatedDescription: 'Use title' };
+    const push = (it: object) => zSchemaPush.safeParse({ schemas: [{ id: 'page', type: 'root', fields: [it] }] });
+
+    expect(push(field).data?.schemas[0]).toMatchObject({ fields: [field] });
+    expect(push({ ...field, kind: 'schemas', schemas: ['card'] }).data?.schemas[0]).toMatchObject({ fields: [{ deprecated: true }] });
+    expect(push({ ...field, deprecatedDescription: 'x'.repeat(251) }).success).toBe(false);
+    expect(push({ ...field, deprecated: 'yes' }).success).toBe(false);
+  });
+
+  it('keeps a deprecated schema of every type, and a deprecated enum value', () => {
+    const deprecation = { deprecated: true, deprecatedDescription: 'Use article' };
+    const values = [{ name: 'Red', value: 'red', ...deprecation }];
+    const schemas = [
+      { id: 'page', type: 'root', ...deprecation },
+      { id: 'card', type: 'node', ...deprecation },
+      { id: 'colors', type: 'enum', ...deprecation, values },
+    ];
+    expect(zSchemaPush.safeParse({ schemas }).data?.schemas).toEqual(schemas);
+    expect(zSchemaUpdate.safeParse({ ...deprecation, values }).data).toEqual({
+      ...deprecation,
+      values,
+    });
+
+    const long = { deprecatedDescription: 'x'.repeat(251) };
+    expect(zSchemaPush.safeParse({ schemas: [{ ...schemas[0], ...long }] }).success).toBe(false);
+    expect(zSchemaUpdate.safeParse(long).success).toBe(false);
+    expect(zSchemaUpdate.safeParse({ values: [{ name: 'Red', value: 'red', ...long }] }).success).toBe(false);
+  });
+
   it('accepts a list of schemas, an empty one included', () => {
     expect(zSchemaPush.safeParse({ schemas: [] }).success).toBe(true);
     expect(zSchemaPush.safeParse({ schemas: valid }).success).toBe(true);
@@ -105,6 +165,42 @@ describe('zSchemaPush', () => {
       [['schemas', 0, 'fields', 0, 'minValues'], 'Field minValues (1.5) is not a whole number'],
     ]);
   });
+  it.each([
+    { name: 'related', kind: 'references', path: 'blog', minValues: 1, maxValues: 3 },
+    { name: 'gallery', kind: 'assets', fileType: 'image', minValues: 1, maxValues: 5 },
+    { name: 'body', kind: 'schemas', schemas: ['banner'], minValues: 1, maxValues: 4 },
+    { name: 'day', kind: 'date', minDate: '2026-01-01', maxDate: '2026-12-31' },
+    { name: 'starts', kind: 'datetime', minDate: '2026-01-01T08:00', maxDate: '2026-12-31T18:00' },
+  ])('keeps the limits of a $kind field', field => {
+    const schemas = [{ id: 'Page', type: 'root', fields: [field] }];
+    expect(zSchemaPush.parse({ schemas }).schemas).toEqual(schemas);
+    expect(zSchemaExportArraySchema.parse(schemas)).toEqual(schemas);
+    expect(zSchemaUpdate.parse({ fields: [field] }).fields).toEqual([field]);
+  });
+  it('drops limits from a field that holds one value', () => {
+    const fields = [
+      { name: 'author', kind: 'reference', minValues: 1, maxValues: 3 },
+      { name: 'title', kind: 'text', minDate: '2026-01-01' },
+    ];
+    expect(zSchemaUpdate.parse({ fields }).fields).toEqual([
+      { name: 'author', kind: 'reference' },
+      { name: 'title', kind: 'text' },
+    ]);
+  });
+  it('refuses impossible limits of lists and dates, in the push and the App API', () => {
+    const fields = [
+      { name: 'gallery', kind: 'assets', minValues: 3, maxValues: 1 },
+      { name: 'day', kind: 'date', minDate: '2026-02-30' },
+    ];
+    const messages = [
+      'Field minValues (3) is greater than maxValues (1): no value can satisfy both',
+      'Field minDate (2026-02-30) is not a date (YYYY-MM-DD)',
+    ];
+    const issuesOf = (result: { error?: { issues: { message: string }[] } }) => result.error?.issues.map(it => it.message);
+
+    expect(issuesOf(zSchemaPush.safeParse({ schemas: [{ id: 'Page', type: 'root', fields }] }))).toEqual(messages);
+    expect(issuesOf(zSchemaUpdate.safeParse({ fields }))).toEqual(messages);
+  });
   it('drops a defaultValue, which Localess no longer has, from the push and the imports', () => {
     const schemas = [{ id: 'Page', type: 'root', fields: [{ name: 'title', kind: 'text', defaultValue: 'Untitled' }] }];
     const fieldOf = (parsed: { fields?: object[] }[]) => parsed[0].fields?.[0];
@@ -157,6 +253,20 @@ describe('schema display name, description and labels: one rule for the App API 
     }
     expect(zSchemaCreate.safeParse({ name: 'card', type: 'node', displayName: 'x'.repeat(51) }).success).toBe(false);
   });
+  it("refuses spaces around a display name, a schema's or a field's, saying where", () => {
+    for (const displayName of [' Page', 'Page ', '\tPage', 'Page\u00a0', ' ']) {
+      expect(zSchemaCreate.safeParse({ name: 'card', type: 'node', displayName }).success).toBe(false);
+      expect(zSchemaUpdate.safeParse({ displayName }).success).toBe(false);
+      expect(zSchemaUpdate.safeParse({ fields: [{ name: 'title', kind: 'text', displayName }] }).success).toBe(false);
+      expect(
+        pushed({ displayName, fields: [{ name: 'title', kind: 'text', displayName }] }).error?.issues.map(it => [it.path, it.message]),
+      ).toEqual([
+        [['schemas', 0, 'displayName'], 'Display names have no spaces around'],
+        [['schemas', 0, 'fields', 0, 'displayName'], 'Display names have no spaces around'],
+      ]);
+    }
+    expect(pushed({ displayName: 'Blog  Post', fields: [{ name: 'title', kind: 'text', displayName: '' }] }).success).toBe(true);
+  });
   it('refuses a label too short, too long or with spaces', () => {
     for (const label of ['x', 'x'.repeat(51), 'two words']) {
       expect(zSchemaUpdate.safeParse({ labels: [label] }).success).toBe(false);
@@ -170,6 +280,31 @@ describe('schema display name, description and labels: one rule for the App API 
   });
   it('leaves imports free to carry existing labels with spaces', () => {
     expect(zSchemaExportArraySchema.safeParse([{ id: 'Page', type: 'root', labels: ['two words'] }]).success).toBe(true);
+  });
+});
+
+describe('a deprecated field is never required: one rule for the App API and the push', () => {
+  const field = (settings: object) => ({ name: 'teaser', kind: 'text', ...settings });
+  const pushed = (settings: object) => zSchemaPush.safeParse({ schemas: [{ id: 'Page', type: 'root', fields: [field(settings)] }] });
+  const updated = (settings: object) => zSchemaUpdate.safeParse({ fields: [field(settings)] });
+
+  it('refuses both together, at required', () => {
+    const both = { deprecated: true, required: true };
+    const message = "A deprecated field can't be required: remove required";
+    expect(pushed(both).error?.issues.map(it => [it.path, it.message])).toEqual([[['schemas', 0, 'fields', 0, 'required'], message]]);
+    expect(updated(both).error?.issues.map(it => [it.path, it.message])).toEqual([[['fields', 0, 'required'], message]]);
+  });
+
+  it('takes each alone, or the other one off', () => {
+    for (const settings of [
+      { deprecated: true },
+      { required: true },
+      { deprecated: true, required: false },
+      { deprecated: false, required: true },
+    ]) {
+      expect(pushed(settings).success).toBe(true);
+      expect(updated(settings).success).toBe(true);
+    }
   });
 });
 
@@ -257,5 +392,13 @@ describe('zSchemaName: one rule for the App API, the push and the import', () =>
   it('says why', () => {
     expect(zSchemaName.safeParse('LocalessHero').error?.issues[0].message).toBe('Schema names starting with Localess are reserved');
     expect(zSchemaName.safeParse('1card').error?.issues[0].message).toMatch(/^Schema names start with a letter/);
+  });
+});
+
+describe('schemaFieldSchema', () => {
+  // Compiled, not run. What a kind lacks here is dropped from a push and from the editor's Save without a word.
+  it('has the settings of the model for each kind, no more and no fewer', () => {
+    type Keys<T extends { kind: SchemaFieldKind }> = { [K in SchemaFieldKind]: keyof Extract<T, { kind: K }> };
+    expectTypeOf<Keys<z.infer<typeof schemaFieldSchema>>>().toEqualTypeOf<Keys<SchemaField>>();
   });
 });

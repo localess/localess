@@ -58,6 +58,53 @@ export interface AssetFileSummary {
   metadata?: { width?: number; height?: number; duration?: number };
 }
 
+/**
+ * App API `GET …/assets/:id/usage`: where a file, or any file under a folder, is in use. Such an asset can not be deleted.
+ */
+export interface AssetUsage {
+  /**
+   * The documents using one: their draft, where the editor shows it (`shownAssets`), or what is published, in any
+   * locale. How many, and the first five by full slug.
+   */
+  documents: {
+    count: number;
+    /** Of them, those whose published version uses it: what is online. */
+    published: number;
+    first: AssetUsageDocument[];
+  };
+  /** The files in use (a file: itself, when it is): how many, and the first five by name. */
+  files: { count: number; first: AssetUsageFile[] };
+}
+
+export interface AssetUsageDocument {
+  name: string;
+  fullSlug: string;
+  /** What is published uses it. */
+  published?: true;
+  /** Only what is published uses it, no longer the draft: publishing the document again takes it out. */
+  publishedOnly?: true;
+}
+
+export interface AssetUsageFile {
+  id: string;
+  name: string;
+  extension: string;
+  type: string;
+  parentId?: string;
+  /** How many documents use it. */
+  documents: number;
+}
+
+/** Whether `type` is the same kind of file as `other` (both images, both videos, …), so that it fits wherever that one does. */
+export function isSameFileKind(type: string, other: string): boolean {
+  return type.split('/')[0].toLowerCase() === other.split('/')[0].toLowerCase();
+}
+
+/** Whether any document uses the asset. */
+export function isAssetInUse(usage: AssetUsage): boolean {
+  return usage.documents.count > 0;
+}
+
 export interface AssetFolder extends AssetBase {
   kind: AssetKind.FOLDER;
 }
@@ -137,3 +184,6 @@ export type AssetFolderExport = Omit<AssetFolder, 'createdAt' | 'updatedAt'>;
 export type AssetFileExport = Omit<AssetFile, 'createdAt' | 'updatedAt'>;
 
 export type AssetExport = AssetFileExport | AssetFolderExport;
+
+/** The longest alt text of an image, in the dialog, on upload and on the server. */
+export const ASSET_ALT_MAX_LENGTH = 500;

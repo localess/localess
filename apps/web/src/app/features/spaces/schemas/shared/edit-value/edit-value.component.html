@@ -26,6 +26,9 @@
             <p hlmFieldDescription class="content-end">{{ 50 - value.value.length }} characters left</p>
           }
         </div>
+        <ll-schema-edit-deprecation
+          [form]="form()"
+          meaning="Editors can't choose it any more. Documents that have it keep it, and the website still gets it." />
       </div>
     </fieldset>
   </form>

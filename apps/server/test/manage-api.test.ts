@@ -1,10 +1,10 @@
-import { REQUEST_MAX_VALUES, SchemaFieldKind, SchemaType, TokenType, WebhookEvent } from '@localess/shared';
+import { REQUEST_MAX_VALUES, type SchemaField, SchemaFieldKind, SchemaType, TokenType, WebhookEvent } from '@localess/shared';
 import { and, eq } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, MockInstance, vi } from 'vitest';
 
 import serverPackage from '../package.json' with { type: 'json' };
 import { newUuid } from '../src/infra/database/id.js';
-import { schemas, tokens, translations } from '../src/infra/database/schema.js';
+import { contents, schemas, tokens, translations } from '../src/infra/database/schema.js';
 import { EventService } from '../src/infra/events/event.service.js';
 import { SchemaRepository } from '../src/modules/schemas/repositories/schema.repository.js';
 import { SchemaService } from '../src/modules/schemas/services/schema.service.js';
@@ -330,8 +330,9 @@ describe('management API', () => {
       expect(response.statusCode).toBe(200);
       expect(response.json()).toEqual({
         message: 'Created 2, updated 1 schemas (0 unchanged)',
-        counts: { created: 2, updated: 1, unchanged: 0 },
-        ids: { created: ['card', 'color'], updated: ['page'] },
+        counts: { created: 2, updated: 1, unchanged: 0, deleted: 0 },
+        ids: { created: ['card', 'color'], updated: ['page'], deleted: [] },
+        kept: [],
       });
       const rows = await t.db.select().from(schemas).where(eq(schemas.spaceId, S1));
       expect(rows.find(it => it.name === 'page')).toMatchObject({
@@ -346,8 +347,9 @@ describe('management API', () => {
       const repeat = await push({ schemas: [card] });
       expect(repeat.json()).toEqual({
         message: 'Created 0, updated 0 schemas (1 unchanged)',
-        counts: { created: 0, updated: 0, unchanged: 1 },
-        ids: { created: [], updated: [] },
+        counts: { created: 0, updated: 0, unchanged: 1, deleted: 0 },
+        ids: { created: [], updated: [], deleted: [] },
+        kept: [],
       });
       expect((await push({ schemas: [] })).statusCode).toBe(200);
       expect(events()).toEqual([]);
@@ -396,6 +398,30 @@ describe('management API', () => {
       expect(events()).toEqual([]);
     });
 
+    it('stores the limits of lists and dates, gives them back, and refuses impossible ones', async () => {
+      const fields = [
+        { name: 'related', kind: 'references', minValues: 1, maxValues: 3 },
+        { name: 'gallery', kind: 'assets', maxValues: 5 },
+        { name: 'body', kind: 'schemas', schemas: ['card'], minValues: 2 },
+        { name: 'day', kind: 'date', minDate: '2026-01-01', maxDate: '2026-12-31' },
+        { name: 'starts', kind: 'datetime', minDate: '2026-01-01T09:00' },
+      ];
+      expect((await push({ schemas: [{ id: 'event', type: 'node', fields }] })).statusCode).toBe(200);
+      const pulled = (await get(`${base}/schemas`)).json().find((it: { id: string }) => it.id === 'event');
+      expect(pulled.fields).toEqual(fields);
+
+      for (const [field, message] of [
+        [{ ...fields[1], maxValues: -1 }, 'Field maxValues (-1) is negative'],
+        [{ ...fields[3], minDate: '2026-02-30' }, 'Field minDate (2026-02-30) is not a date (YYYY-MM-DD)'],
+        [{ ...fields[3], minDate: '2027-01-01' }, 'Field minDate (2027-01-01) is after maxDate (2026-12-31): no value can satisfy both'],
+      ] as const) {
+        const response = await push({ schemas: [{ id: 'event', type: 'node', fields: [field] }] });
+        expect(response.statusCode).toBe(400);
+        expect(response.json().details.issues[0].message).toBe(message);
+      }
+      await t.db.delete(schemas).where(eq(schemas.name, 'event'));
+    });
+
     it('says which value is wrong, for a schema of a known type and a field of a known kind too', async () => {
       const field = (it: object) => ({ schemas: [{ id: 'page', type: 'root', fields: [it] }] });
       for (const [body, path, message] of [
@@ -441,7 +467,12 @@ describe('management API', () => {
         unchanged: [],
         errors: [],
       } satisfies SchemaPushPlan;
-      expect(await t.app.get(SchemaRepository).applyPushPlan(S1, plan)).toEqual(["Schema 'gone' was renamed or deleted meanwhile"]);
+      expect(await t.app.get(SchemaRepository).applyPushPlan(S1, plan, [], { accepted: [], locales: [], deleteUnused: [] })).toEqual({
+        errors: ["Schema 'gone' was renamed or deleted meanwhile"],
+        losses: [],
+        deleted: [],
+        kept: [],
+      });
       expect(await names()).toEqual(['card', 'color', 'page']);
       expect(events()).toEqual([]);
     });
@@ -457,7 +488,12 @@ describe('management API', () => {
         "Schema 'Card' takes the type name Card, as the schema 'card' does: use another name",
         "Schema 'color' was created meanwhile",
       ];
-      expect(await t.app.get(SchemaRepository).applyPushPlan(S1, plan)).toEqual(errors);
+      expect(await t.app.get(SchemaRepository).applyPushPlan(S1, plan, [], { accepted: [], locales: [], deleteUnused: [] })).toEqual({
+        errors,
+        losses: [],
+        deleted: [],
+        kept: [],
+      });
       expect(await names()).toEqual(['card', 'color', 'page']);
       expect(events()).toEqual([]);
     });
@@ -491,6 +527,137 @@ describe('management API', () => {
       expect(response.statusCode).toBe(400);
     });
   });
+  describe('what a push takes off the website', () => {
+    const other = newUuid();
+    const token = newApiToken(TokenType.MANAGEMENT);
+    const url = `/api/management/v1/spaces/${other}/schemas`;
+    const title = { name: 'title', kind: 'text' };
+    const body = { name: 'body', kind: 'schemas', schemas: ['banner'] };
+    const page = (...fields: object[]) => ({ id: 'page', type: 'root', fields });
+    const losses = async (...pushed: object[]) => (await post(`${url}/losses`, { schemas: pushed }, token)).json();
+    const stored = async () => (await get(url, token)).json();
+
+    beforeAll(async () => {
+      await insertSpace(t.db, { id: other, name: 'Losses', locales: [{ id: 'en', name: 'English' }] });
+      await t.db.insert(tokens).values(tokenRow(other, TokenType.MANAGEMENT, token, 'management'));
+      const banner = { id: 'banner', type: 'node', fields: [title] };
+      expect((await post(url, { schemas: [banner, page(title, body)] }, token)).statusCode).toBe(200);
+      await t.db.insert(contents).values({
+        id: newUuid(),
+        spaceId: other,
+        kind: 'document',
+        name: 'Home',
+        slug: 'home',
+        schema: 'page',
+        data: { _id: 'r', _schema: 'page', title: 'Hi', body: [{ _id: 'b', _schema: 'banner', title: 'Sale' }] },
+      });
+    });
+
+    it('answers the losses of each schema it updates, and writes nothing', async () => {
+      const before = await stored();
+      const documents = { count: 1, first: [{ name: 'Home', fullSlug: 'home' }] };
+
+      expect(await losses(page(), { id: 'banner', type: 'node', fields: [] }, { id: 'fresh', type: 'node', fields: [title] })).toEqual([
+        { id: 'banner', losses: [{ reason: 'field-removed', field: 'title', documents }] },
+        {
+          id: 'page',
+          losses: [
+            { reason: 'field-removed', field: 'title', documents },
+            { reason: 'field-removed', field: 'body', documents },
+          ],
+        },
+      ]);
+      expect(await stored()).toEqual(before);
+    });
+
+    it('answers none for a push that loses nothing: a deprecated field is still there', async () => {
+      expect(await losses()).toEqual([]);
+      expect(
+        await losses(page(body, { ...title, deprecated: true, deprecatedDescription: 'Use lead' }, { name: 'lead', kind: 'text' })),
+      ).toEqual([]);
+    });
+
+    it('refuses a push whose losses were not accepted, saying which, and takes the answer of the check as accepted', async () => {
+      const before = await stored();
+      const schemas = [page(body), { id: 'banner', type: 'node', fields: [] }];
+      const found = await losses(...schemas);
+      const accepting = (acceptedLosses?: object[]) => post(url, { schemas, acceptedLosses }, token);
+
+      const refused = await accepting();
+      expect(refused.statusCode).toBe(400);
+      expect(refused.json()).toMatchObject({
+        status: 'FAILED_PRECONDITION',
+        details: {
+          errors: [
+            "Schema 'banner': field 'title' goes, with content in 1 document: Home (home)",
+            "Schema 'page': field 'title' goes, with content in 1 document: Home (home)",
+          ],
+          losses: found,
+        },
+      });
+      // Only some of them: the rest is why.
+      expect((await accepting(found.slice(1))).json().details.losses).toEqual(found.slice(0, 1));
+      expect((await accepting([{ id: 'page', losses: [{ reason: 'lost' }] }])).statusCode).toBe(400);
+      expect(await stored()).toEqual(before);
+
+      expect((await accepting(found)).statusCode).toBe(200);
+      expect((await stored()).find((it: { id: string }) => it.id === 'page').fields.map((it: { name: string }) => it.name)).toEqual([
+        'body',
+      ]);
+      // Back again loses nothing.
+      expect((await post(url, { schemas: [page(title, body), { id: 'banner', type: 'node', fields: [title] }] }, token)).statusCode).toBe(
+        200,
+      );
+    });
+
+    it('checks the token and the body as the push does', async () => {
+      expect((await post(`${url}/losses`, { schemas: [] }, TOKEN_MANAGEMENT)).statusCode).toBe(401);
+      const refused = await post(`${url}/losses`, { schemas: [{ id: 'page' }] }, token);
+      expect(refused.statusCode).toBe(400);
+      expect(refused.headers['cache-control']).toBe('no-store');
+    });
+
+    it('stores no message of what is not deprecated, so what the app shows and the code stay the same', async () => {
+      const idle = { deprecated: false, deprecatedDescription: 'Use lead' };
+      const colors = (extra: object) => ({ id: 'color', type: 'enum', values: [{ name: 'Red', value: 'red', ...extra }] });
+      const pushed = { schemas: [{ ...page({ ...title, ...idle }, body), ...idle }, colors(idle)] };
+      await post(url, pushed, token);
+
+      expect(JSON.stringify(await stored())).not.toContain('eprecated');
+      expect((await post(url, pushed, token)).json().counts).toMatchObject({ created: 0, updated: 0 });
+    });
+
+    it('refuses a deprecated field that is required, and says to take required off', async () => {
+      const response = await post(url, { schemas: [page({ ...title, required: true, deprecated: true }, body)] }, token);
+      expect(response.statusCode).toBe(400);
+      const [issue] = response.json().details.issues as { path: (string | number)[]; message: string }[];
+      expect(issue.path.at(-1)).toBe('required');
+      expect(issue.message).toBe("A deprecated field can't be required: remove required");
+    });
+
+    it('takes a switch that is off as one left out: stored, given back and compared so, one stored before included', async () => {
+      const off = { ...title, required: false, translatable: false };
+      await post(url, { schemas: [page(title, body)] }, token);
+      expect((await post(url, { schemas: [page(off, body)] }, token)).json().counts).toMatchObject({ unchanged: 1, updated: 0 });
+
+      // Stored by an older version.
+      const where = and(eq(schemas.spaceId, other), eq(schemas.name, 'page'));
+      await t.db
+        .update(schemas)
+        .set({ fields: [off, body] as SchemaField[] })
+        .where(where);
+      expect((await stored()).find((it: { id: string }) => it.id === 'page').fields[0]).toEqual(title);
+      expect((await post(url, { schemas: [page(title, body)] }, token)).json().counts).toMatchObject({ unchanged: 1, updated: 0 });
+    });
+
+    it('exports a deprecated field as it was pushed', async () => {
+      const deprecated = { ...title, deprecated: true, deprecatedDescription: 'Use lead' };
+      await post(url, { schemas: [page(deprecated, body)] }, token);
+
+      expect((await stored()).find((it: { id: string }) => it.id === 'page').fields[0]).toEqual(deprecated);
+    });
+  });
+
   describe('authentication', () => {
     const unauthenticated = { message: 'Missing or invalid API token', status: 'UNAUTHENTICATED' };
 
@@ -508,6 +675,77 @@ describe('management API', () => {
       expect(response.headers['www-authenticate']).toBe('Bearer');
       expect(response.headers['cache-control']).toBe('no-store');
       expect(response.json()).toEqual(unauthenticated);
+    });
+
+    describe('of a @localess/cli', () => {
+      const asCli = (
+        method: 'GET' | 'POST',
+        url: string,
+        version?: string,
+        value: string | null = TOKEN_MANAGEMENT,
+        agent = 'Localess-CLI-Client',
+      ) =>
+        t.request({
+          method,
+          url,
+          headers: {
+            ...bearer(value),
+            'x-localess-agent': agent,
+            ...(version === undefined ? {} : { 'x-localess-agent-version': version }),
+          },
+          ...(method === 'POST' ? { payload: { schemas: [] } } : {}),
+        });
+
+      it.each([
+        ['GET', '/schemas'],
+        ['GET', '/open-api'],
+        ['GET', '/schemas/deprecated'],
+        ['POST', '/schemas/losses'],
+        ['POST', '/schemas/left-out'],
+        ['POST', '/schemas'],
+      ] as const)('before 5.4.0 refuses %s %s, naming the version to update to', async (method, path) => {
+        for (const version of ['5.1.0', '5.3.9', '5.3.0-dev.20261230114409', '4.9.9']) {
+          const response = await asCli(method, `${base}${path}`, version);
+          expect(response.statusCode, version).toBe(426);
+          expect(response.headers['cache-control']).toBe('no-store');
+          expect(response.json()).toEqual({
+            message: 'This endpoint needs Localess-CLI-Client 5.4.0 or later',
+            status: 'FAILED_PRECONDITION',
+            details: { agent: 'Localess-CLI-Client', minimumVersion: '5.4.0' },
+          });
+        }
+        for (const version of ['5.4.0', '5.4.0-dev.1', '5.10.0', '10.0.0']) {
+          expect((await asCli(method, `${base}${path}`, version)).statusCode, version).toBe(200);
+        }
+      });
+
+      it('before 5.4.0 writes no schema, and keeps what is deprecated', async () => {
+        const stored = () => t.db.select().from(schemas).where(eq(schemas.spaceId, S1)).orderBy(schemas.name);
+        const page = (await stored()).find(it => it.name === 'page');
+        await t.db.update(schemas).set({ deprecated: true }).where(eq(schemas.id, page!.id));
+        const before = await stored();
+        const response = await t.request({
+          method: 'POST',
+          url: `${base}/schemas`,
+          headers: { ...bearer(), 'x-localess-agent': 'Localess-CLI-Client', 'x-localess-agent-version': '5.1.0' },
+          payload: { schemas: [{ id: 'page', type: 'root', displayName: 'Changed', fields: page!.fields }] },
+        });
+        expect(response.statusCode).toBe(426);
+        expect(await stored()).toEqual(before);
+        await t.db.update(schemas).set({ deprecated: false }).where(eq(schemas.id, page!.id));
+      });
+
+      it('before 5.4.0 still reads the space and its translations', async () => {
+        expect((await asCli('GET', base, '5.1.0')).statusCode).toBe(200);
+        expect((await asCli('GET', `${base}/translations/de`, '5.1.0')).statusCode).toBe(200);
+      });
+
+      it('is served when it names no version, as another client is, and refused without a token first', async () => {
+        expect((await asCli('GET', `${base}/schemas`)).statusCode).toBe(200);
+        expect((await asCli('GET', `${base}/schemas`, 'main')).statusCode).toBe(200);
+        expect((await asCli('GET', `${base}/schemas`, '5.1.0', TOKEN_MANAGEMENT, 'curl')).statusCode).toBe(200);
+        expect((await asCli('GET', `${base}/schemas`, '5.1.0', null)).statusCode).toBe(401);
+      });
     });
 
     it('ignores ?token=', async () => {

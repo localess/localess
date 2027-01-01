@@ -6,9 +6,10 @@ import { FormErrorHandlerService } from '@core/error-handler/form-error-handler.
 import { LocalSettingsStore } from '@core/stores/local-settings.store';
 import { SpaceStore } from '@core/stores/space.store';
 import { ContentDocumentWithPath } from '@core/utils/content-summaries';
-import { ContentDocument, ContentKind, SchemaFieldKind, SchemaFieldReferences, Space } from '@localess/shared';
+import { ContentDocument, ContentKind, entryLimits, SchemaFieldKind, SchemaFieldReferences, Space } from '@localess/shared';
 import { provideIcons } from '@ng-icons/core';
 import { lucideChevronDown, lucideFileSymlink, lucideTrash } from '@ng-icons/lucide';
+import { DeprecatedBadgeComponent, DeprecationMessageComponent } from '@shared/components/deprecated';
 import { DIALOG_WIDTH_XL } from '@shared/components/dialog/dialog-width';
 import { HlmAccordionImports } from '@spartan-ng/helm/accordion';
 import { HlmButtonImports } from '@spartan-ng/helm/button';
@@ -20,7 +21,9 @@ import { HlmSeparatorImports } from '@spartan-ng/helm/separator';
 import { HlmTooltipImports } from '@spartan-ng/helm/tooltip';
 import { take } from 'rxjs';
 
+import { ContentValidator } from '../content.validator';
 import { DocumentStatusComponent } from '../document-status/document-status.component';
+import { EntryCountComponent, fullReason, roomFor } from '../entry-count/entry-count.component';
 import { ReferencesSelectDialogComponent, ReferencesSelectDialogContext } from '../references-select-dialog';
 
 @Component({
@@ -39,6 +42,9 @@ import { ReferencesSelectDialogComponent, ReferencesSelectDialogContext } from '
     DocumentStatusComponent,
     HlmSeparatorImports,
     HlmAccordionImports,
+    DeprecatedBadgeComponent,
+    DeprecationMessageComponent,
+    EntryCountComponent,
   ],
   providers: [
     provideIcons({
@@ -77,6 +83,12 @@ export class ReferencesSelectComponent implements OnInit {
   readonly missingIds = computed(() =>
     this.spaceStore.contentsLoaded() ? this.ids().filter(id => this.spaceStore.contentById().get(id)?.kind !== ContentKind.DOCUMENT) : [],
   );
+  /** How many entries count for the field's limits, as on Save: not those whose target was deleted. */
+  protected readonly count = computed(() => this.ids().length - this.missingIds().length);
+  protected readonly limits = computed(() => entryLimits(this.component()));
+  /** Why nothing can be added: the field holds the most it takes. */
+  protected readonly full = computed(() => (this.locked() ? undefined : fullReason(this.count(), this.limits())));
+  protected readonly limitErrors = computed(() => (this.locked() ? null : ContentValidator.entryErrors(this.count(), this.limits())));
   // Settings
   settingsStore = inject(LocalSettingsStore);
 
@@ -96,6 +108,7 @@ export class ReferencesSelectComponent implements OnInit {
           multiple: true,
           path: this.component().path,
           picked: this.ids(),
+          room: roomFor(this.count(), this.limits()),
         },
         contentClass: DIALOG_WIDTH_XL,
       })

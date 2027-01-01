@@ -5,9 +5,10 @@ import { FormArray, FormBuilder, FormGroup } from '@angular/forms';
 import { FormErrorHandlerService } from '@core/error-handler/form-error-handler.service';
 import { LocalSettingsStore } from '@core/stores/local-settings.store';
 import { SpaceStore } from '@core/stores/space.store';
-import { assetFieldFileType, AssetFile, AssetFileSummary, SchemaFieldAssets, SchemaFieldKind, Space } from '@localess/shared';
+import { assetFieldFileType, AssetFile, AssetFileSummary, entryLimits, SchemaFieldAssets, SchemaFieldKind, Space } from '@localess/shared';
 import { provideIcons } from '@ng-icons/core';
 import { lucideChevronDown, lucideFile, lucideFilePlusCorner, lucideGripVertical, lucideLanguages, lucideTrash } from '@ng-icons/lucide';
+import { DeprecatedBadgeComponent, DeprecationMessageComponent } from '@shared/components/deprecated';
 import { DIALOG_WIDTH_FULL_SCREEN, DIALOG_WIDTH_IMAGE_PREVIEW } from '@shared/components/dialog/dialog-width';
 import { ImagePreviewDialogComponent } from '@shared/components/image-preview-dialog/image-preview-dialog.component';
 import { ImagePreviewDialogContext } from '@shared/components/image-preview-dialog/image-preview-dialog.model';
@@ -25,6 +26,8 @@ import { HlmTooltipImports } from '@spartan-ng/helm/tooltip';
 import { take } from 'rxjs/operators';
 
 import { AssetsSelectDialogComponent, AssetsSelectDialogContext } from '../assets-select-dialog';
+import { ContentValidator } from '../content.validator';
+import { EntryCountComponent, fullReason, roomFor } from '../entry-count/entry-count.component';
 
 @Component({
   selector: 'll-assets-select',
@@ -43,6 +46,9 @@ import { AssetsSelectDialogComponent, AssetsSelectDialogContext } from '../asset
     HlmItemImports,
     HlmSeparatorImports,
     HlmAccordionImports,
+    DeprecatedBadgeComponent,
+    DeprecationMessageComponent,
+    EntryCountComponent,
   ],
   providers: [
     provideIcons({
@@ -87,6 +93,12 @@ export class AssetsSelectComponent implements OnInit {
   readonly missingIds = computed(() =>
     this.spaceStore.assetFilesLoaded() ? this.ids().filter(id => !this.spaceStore.assetFileById().get(id)) : [],
   );
+  /** How many entries count for the field's limits, as on Save: not those whose target was deleted. */
+  protected readonly count = computed(() => this.ids().length - this.missingIds().length);
+  protected readonly limits = computed(() => entryLimits(this.component()));
+  /** Why nothing can be added: the field holds the most it takes. */
+  protected readonly full = computed(() => (this.locked() ? undefined : fullReason(this.count(), this.limits())));
+  protected readonly limitErrors = computed(() => (this.locked() ? null : ContentValidator.entryErrors(this.count(), this.limits())));
   // Settings
   settingsStore = inject(LocalSettingsStore);
 
@@ -129,6 +141,7 @@ export class AssetsSelectComponent implements OnInit {
           multiple: true,
           fileType: assetFieldFileType(this.component()),
           picked: this.ids(),
+          room: roomFor(this.count(), this.limits()),
         },
         contentClass: DIALOG_WIDTH_FULL_SCREEN,
       })

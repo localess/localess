@@ -25,7 +25,8 @@ import { EditDialogContext, EditDialogResult } from './edit-dialog.model';
 export class EditDialogComponent implements OnInit {
   private readonly fb = inject(FormBuilder);
   readonly fe = inject(FormErrorHandlerService);
-  readonly maxLength = ContentValidator.MAX_LENGTH;
+  readonly nameMaxLength = ContentValidator.NAME_MAX_LENGTH;
+  readonly slugMaxLength = ContentValidator.SLUG_MAX_LENGTH;
   private readonly dialogRef = inject<BrnDialogRef<EditDialogResult>>(BrnDialogRef);
 
   /** Required: the content being edited plus the sibling names and slugs to validate against. */
@@ -44,6 +45,8 @@ export class EditDialogComponent implements OnInit {
 
   ngOnInit(): void {
     this.form.patchValue(this.context.content);
+    // A stored value today's limits refuse says so at once: Save is disabled until it is changed.
+    if (this.form.invalid) this.form.markAllAsTouched();
   }
 
   save(): void {

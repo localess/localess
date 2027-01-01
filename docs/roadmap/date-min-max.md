@@ -1,18 +1,19 @@
-# Earliest and latest dates for `date` and `datetime` fields (TODO)
+# Earliest and latest dates for `date` and `datetime` fields (done)
 
-> Status: to do, asked for while reviewing the field kinds (2026-12). Related:
-> [Schemas](../features/spaces/schemas.md) · [Contents](../features/spaces/contents.md)
+> Status: done in 5.4.0 (2027-01). Kept as the record of what was decided. Related:
+> [Schemas](../features/spaces/schemas.md) · [Contents](../features/spaces/contents.md) · [Lists](list-count-limits.md)
 
-A `date` or `datetime` field accepts any date. A schema cannot say "not before 2020" or "not after today", the way
-`minValue`/`maxValue` bound a `number`.
+A `date` or `datetime` field accepted any date. A schema could not say "not before 2020", the way `minValue`/`maxValue` bound a
+`number`.
 
-## Proposal
+## What was decided
 
-- Two optional properties, `minDate` and `maxDate`, in the field's own format: `YYYY-MM-DD` for `date`,
-  `YYYY-MM-DDTHH:mm` for `datetime`. `minDate` is not after `maxDate`.
-- Every path takes them: the shared zod (push, import, App API), the web schema editor, `@localess/model`'s
-  `SchemaField`, and `@localess/schema`'s `defineField` and `validate()`.
-- The content editor sets the input's `min`/`max`, so the picker greys out the other dates, and refuses a typed
-  date outside them on Save, like the other limits (default locale only, a value only, never its absence).
-- Open question: relative bounds ("today", "today + 30 days"). They change every day, so a check on Save is all
-  they can have; leave them out of the first version.
+- **Two optional settings**, `minDate` and `maxDate` (Earliest and Latest in the editor), in the field's own format: `YYYY-MM-DD` for
+  `date`, `YYYY-MM-DDTHH:mm` for `datetime`. Both are allowed values, and the earliest is not after the latest. On every path, as for
+  [lists](list-count-limits.md).
+- **The document** sets the input's `min` and `max`, so the browser's picker offers only the dates between them, and Save refuses a typed
+  one outside. An empty date breaks no limit: `required` is for that.
+- **Local time without a timezone**, as the value itself.
+- **No relative dates** ("today", "today + 30 days"). They change every day, so a document would become invalid without an edit.
+
+The rule is in `packages/shared/src/field-limits.ts` (`dateLimitBroken`).
