@@ -1,4 +1,4 @@
-import { type ContentData, isContentBlock } from './models/content.model.js';
+import { type ContentData, isContentAsset, isContentBlock } from './models/content.model.js';
 import { isFieldTranslatable, type Schema, type SchemaField, SchemaFieldKind, SchemaType } from './models/schema.model.js';
 
 /*
@@ -52,6 +52,56 @@ export function holdsBlockOf(content: ContentData, name: string, schemas: Map<st
     }
   }
   return false;
+}
+
+/**
+ * The assets `content` uses, by the id it names them with (an imported document may hold a file's old one): in every field
+ * the editor shows, of its blocks at any depth too (as `holdsBlockOf`), in each of `locales` (the space's). Not what a
+ * deleted field or a removed locale left in the data: nobody sees it, so nobody could take it out. Without recursion.
+ */
+export function shownAssets(content: ContentData, schemas: Map<string, Schema>, locales: readonly string[]): Set<string> {
+  const ids = new Set<string>();
+  const holders: ContentData[] = [content];
+  for (let holder = holders.pop(); holder; holder = holders.pop()) {
+    addAssetIds(fieldValues(holder, schemas, locales), ids);
+    holders.push(...blockValues(holder, schemas).filter(isContentBlock));
+  }
+  return ids;
+}
+
+/** The values of `holder` the editor shows that are no blocks: of every other field, its translations included. */
+function fieldValues(holder: ContentData, schemas: Map<string, Schema>, locales: readonly string[]): unknown[] {
+  const schema = schemas.get(contentSchemaId(holder));
+  if (!schema) {
+    return Object.values(holder)
+      .flat()
+      .filter(it => !isContentBlock(it));
+  }
+  if (schema.type === SchemaType.ENUM) return [];
+  return (schema.fields ?? [])
+    .filter(it => it.kind !== SchemaFieldKind.SCHEMA && it.kind !== SchemaFieldKind.SCHEMAS)
+    .flatMap(field => {
+      const translations = isFieldTranslatable(field) ? locales.map(it => `${field.name}_i18n_${it}`) : [];
+      return [field.name, ...translations].map(key => ownValue(holder, key));
+    });
+}
+
+/** An asset's address in a text: a Markdown image, or a link to a file (`…/api/cdn/v1/spaces/<space>/assets/<id>`). */
+const ASSET_ADDRESS = /\/assets\/([A-Za-z0-9_-]+)/g;
+
+/** Adds every asset `values` name, at any depth: an asset value (rich text images too) or an address in a text. */
+function addAssetIds(values: unknown[], ids: Set<string>): void {
+  const open = [...values];
+  while (open.length) {
+    const value = open.pop();
+    if (typeof value === 'string') {
+      for (const [, id] of value.matchAll(ASSET_ADDRESS)) ids.add(id);
+    } else if (isContentAsset(value)) {
+      if (typeof value.uri === 'string' && value.uri) ids.add(value.uri);
+    } else if (value && typeof value === 'object') {
+      for (const it of Object.values(value)) open.push(it);
+    }
+  }
 }
 
 /** What may be a block among the values of `holder` the editor shows. */

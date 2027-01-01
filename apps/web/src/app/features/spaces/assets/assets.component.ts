@@ -1,4 +1,5 @@
 import { CommonModule } from '@angular/common';
+import { HttpErrorResponse } from '@angular/common/http';
 import { ChangeDetectionStrategy, Component, computed, DestroyRef, inject, Injector, input } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { AssetService } from '@core/services/asset.service';
@@ -6,13 +7,13 @@ import { NotificationService } from '@core/services/notification.service';
 import { UnsplashService } from '@core/services/unsplash.service';
 import { LocalSettingsStore } from '@core/stores/local-settings.store';
 import { SpaceStore } from '@core/stores/space.store';
-import { apiErrorMessage } from '@core/utils/api-error';
+import { apiErrorMessage, serverReason } from '@core/utils/api-error';
 import { FOLDER_LIST_FILTERS, FolderList } from '@core/utils/folder-list';
 import { assetLocation, breadcrumbs } from '@core/utils/folder-tree';
 import { ObjectUtils } from '@core/utils/object-utils.service';
 import { pagedResource } from '@core/utils/paged-resource';
 import { UploadQueue } from '@core/utils/upload-queue';
-import { Asset, AssetFile, AssetFolder, AssetKind, CONTENT_WRITERS, hasRole } from '@localess/shared';
+import { Asset, AssetFile, AssetFolder, AssetKind, AssetUsage, CONTENT_WRITERS, hasRole, isAssetInUse } from '@localess/shared';
 import { UnsplashPhoto } from '@localess/shared';
 import { provideIcons } from '@ng-icons/core';
 import {
@@ -48,7 +49,12 @@ import {
   ConfirmationDialogContext,
   ConfirmationDialogResult,
 } from '@shared/components/confirmation-dialog';
-import { DIALOG_WIDTH_FULL_SCREEN, DIALOG_WIDTH_IMAGE_PREVIEW, DIALOG_WIDTH_SM } from '@shared/components/dialog/dialog-width';
+import {
+  DIALOG_WIDTH_FULL_SCREEN,
+  DIALOG_WIDTH_IMAGE_PREVIEW,
+  DIALOG_WIDTH_LG,
+  DIALOG_WIDTH_SM,
+} from '@shared/components/dialog/dialog-width';
 import { LlFilterToolbarImports } from '@shared/components/filter-toolbar/filter-toolbar.imports';
 import { ImagePreviewDialogComponent } from '@shared/components/image-preview-dialog/image-preview-dialog.component';
 import { ImagePreviewDialogContext } from '@shared/components/image-preview-dialog/image-preview-dialog.model';
@@ -84,6 +90,7 @@ import { EditFileDialogComponent } from './edit-file-dialog/edit-file-dialog.com
 import { EditFileDialogContext } from './edit-file-dialog/edit-file-dialog.model';
 import { EditFolderDialogComponent } from './edit-folder-dialog/edit-folder-dialog.component';
 import { EditFolderDialogContext } from './edit-folder-dialog/edit-folder-dialog.model';
+import { InUseDialogComponent, InUseDialogContext } from './in-use-dialog';
 import { MoveDialogComponent, MoveDialogContext, MoveDialogResult } from './move-dialog';
 import { unsplashAlt } from './unsplash-alt';
 
@@ -353,36 +360,40 @@ export class AssetsComponent {
       });
   }
 
-  /** Asks first, saying how many contents use it: they keep pointing at it and show it as missing. */
+  /** Asks first. One in use (a folder: with a file in use) is not deleted: the dialog says where instead. */
   openDeleteDialog(element: Asset): void {
-    let title = '';
-    let content = '';
-    if (element.kind === AssetKind.FOLDER) {
-      title = 'Delete Folder';
-      content = `Are you sure about deleting Folder with name: ${element.name}.\n All sub folders and assets will be deleted.`;
-    } else if (element.kind === AssetKind.FILE) {
-      title = 'Delete Asset';
-      content = `Are you sure about deleting Asset with name: ${element.name}.`;
-    }
     this.assetService
       .findUsage(this.spaceId(), element.id)
-      .pipe(
-        // Without the count, the delete is still offered.
-        catchError(() => of({ contents: 0 })),
-        switchMap(({ contents }) =>
-          this.dialog
-            .open<ConfirmationDialogResult, ConfirmationDialogContext>(ConfirmationDialogComponent, {
-              context: {
-                title: title,
-                content: contents
-                  ? `${content}\n It is used by ${contents} ${contents === 1 ? 'content' : 'contents'}, which will show it as missing.`
-                  : content,
-                variant: 'destructive',
-              },
-              contentClass: CONFIRMATION_DIALOG_CONTENT_CLASS,
-            })
-            .closed$.pipe(take(1)),
-        ),
+      // Without the usage, the delete is still offered; the server refuses it if the asset is in use.
+      .pipe(catchError(() => of(undefined)))
+      .subscribe(usage => {
+        if (usage && isAssetInUse(usage)) this.openInUseDialog(element, usage);
+        else this.confirmDelete(element);
+      });
+  }
+
+  private openInUseDialog(asset: Asset, usage: AssetUsage): void {
+    this.dialog.open<undefined, InUseDialogContext>(InUseDialogComponent, {
+      context: { asset, usage, locationOf: parentId => assetLocation(this.folderMap(), parentId) },
+      contentClass: DIALOG_WIDTH_LG,
+    });
+  }
+
+  private confirmDelete(element: Asset): void {
+    const folder = element.kind === AssetKind.FOLDER;
+    this.dialog
+      .open<ConfirmationDialogResult, ConfirmationDialogContext>(ConfirmationDialogComponent, {
+        context: {
+          title: folder ? 'Delete Folder' : 'Delete Asset',
+          content: folder
+            ? `Are you sure about deleting Folder with name: ${element.name}.\n All sub folders and assets will be deleted.`
+            : `Are you sure about deleting Asset with name: ${element.name}.`,
+          variant: 'destructive',
+        },
+        contentClass: CONFIRMATION_DIALOG_CONTENT_CLASS,
+      })
+      .closed$.pipe(
+        take(1),
         filter(it => it || false),
         switchMap(() => this.assetService.remove(this.spaceId(), element.id)),
       )
@@ -392,7 +403,11 @@ export class AssetsComponent {
         },
         error: (err: unknown) => {
           console.error(err);
-          this.notificationService.error(`Asset '${element.name}' can not be deleted.`);
+          const message = `Asset '${element.name}' can not be deleted.`;
+          // In use since the dialog asked: the server says where.
+          const reason = err instanceof HttpErrorResponse && err.status === 409 ? serverReason(err) : undefined;
+          if (reason) this.notificationService.error(message, { description: reason });
+          else this.notificationService.error(message);
         },
       });
   }

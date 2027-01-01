@@ -57,10 +57,39 @@ File/folder browser driven by `SpaceStore.assetFolderId` (`null`: the root). Eve
 - An alt text has up to 500 characters (`ASSET_ALT_MAX_LENGTH`: the dialog, the upload field, `PATCH`). A longer Unsplash description is left out,
   not cut (`unsplash-alt.ts`)
 - `openEditFolderDialog(asset)` — rename folder
-- `openDeleteDialog(asset)` — delete file or folder (with cascade for folders, done by the server: the rows go in the transaction, which queues their stored files and renditions in `storage_deletions`; the storage sweeper deletes them right after the commit and retries if storage fails — see [Storage deletions](../../roadmap/database-structure.md#storage-deletions)). Before asking, it reads `GET …/assets/:assetId/usage` (`{ contents }`: how many contents' draft data holds `{ kind: 'asset', uri }` for the file, or any file under the folder) and, when some do, says "It is used by N contents, which will show it as missing." Deleting stays allowed; a failed count just leaves the warning out
+- `openDeleteDialog(asset)` — delete file or folder (with cascade for folders, done by the server: the rows go in the transaction, which queues their stored files and renditions in `storage_deletions`; the storage sweeper deletes them right after the commit and retries if storage fails — see [Storage deletions](../../roadmap/database-structure.md#storage-deletions)). Before asking, it reads `GET …/assets/:assetId/usage`: one in use opens the dialog that says where instead ([below](#deleting-a-file-in-use))
 - `openMoveDialog(asset)` — moves a file or a folder (with everything under it) into another folder (`AssetService.move()`: `PATCH /api/app/spaces/:s/assets/:assetId { parentId }`, `null`: the root; the same route renames, as for contents): one row on the server. The dialog is a folder tree (`ll-tree` with `selectGroups`, as the Contents Move dialog): the root and every folder from `SpaceStore.assetFolders()`, the path to where the asset is open and marked "(current)" (not a target); for a folder, itself and everything under it are left out (400 "A folder cannot be moved into itself" on the server). The filter matches a folder's name or path and keeps its parents
 - `onDownload(asset)` — opens the asset `/download` route to force a browser download
 - `openUnsplashDialog()` — Unsplash integration, shown only when `UnsplashService.enabled()` (the runtime `plugins.unsplash` flag from `GET /api/config`, true when the Unsplash integration is on: `UNSPLASH_API_KEY`, or a key saved in Admin → Settings → Integrations; it updates live on an `integrations` change event) — opens `UnsplashAssetsSelectDialogComponent`. The `GET /api/app/plugins/unsplash/{search,random}` endpoints it uses require a content writer (`@RequireRole(CONTENT_WRITERS)`), because they spend the operator's Unsplash quota. `perPage` is capped at 30, Unsplash's own maximum (`apps/server/src/modules/plugins/utils/unsplash-paging.ts`)
+
+## Deleting a file in use
+
+A file a document uses is **never deleted**, nor a folder holding such a file at any depth, by anyone (5.4.0). The server
+refuses (`DELETE …/assets/:assetId`: `409`, naming the first five documents); the web asks `GET …/assets/:assetId/usage`
+first and shows where it is used (`in-use-dialog`): the documents, and for a folder the files in use and where they are.
+Files that are not in use can be moved out or deleted on their own. A way to swap a file everywhere is
+[planned](../../roadmap/asset-replace.md).
+
+```ts
+interface AssetUsage {
+  documents: { count: number; first: { name: string; fullSlug: string; publishedOnly?: true }[] }; // five, by path
+  files: { count: number; first: { name: string; extension: string; parentId?: string; documents: number }[] }; // five, by name
+}
+```
+
+| What | Counts |
+|---|---|
+| The draft: Asset and Assets fields, images in rich text, in any block and in the translations of the space's locales | Yes (`shownAssets` in `@localess/shared`) |
+| The file's address in a text: Markdown images, links (`…/assets/<id>`, in capitals too, also with the id it had in Firebase) | Yes |
+| What is published, in any locale, also once the draft no longer uses it (`publishedOnly`) | Yes, until the document is published again or unpublished |
+| What a deleted field or a removed locale left in the data | No: no editor shows it, so nobody could take it out. Once the file is deleted, adding that field or locale again shows it as missing |
+| Addresses outside Localess (written in a website's code) | No: Localess can't know them |
+
+The delete looks under the space's assets lock, then its contents lock, so no save or publish brings the file into use
+meanwhile. A document that was open in another editor can still save a file that is gone by then: a save does not check
+its assets. Meanwhile the other saves and publishes of the space wait. The search reads every draft and every published
+version, one per locale, so its time grows with both: for 2,000 documents (20 KB of data each) 0.15 s with nothing
+published, about 0.7 s published in five locales, 1 to 2 s when every document names a file of the folder.
 
 ## Metadata
 

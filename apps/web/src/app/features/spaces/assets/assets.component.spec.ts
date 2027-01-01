@@ -1,7 +1,7 @@
 import { HttpErrorResponse, HttpParams } from '@angular/common/http';
 import { TestBed } from '@angular/core/testing';
 import { HlmDialogService } from '@spartan-ng/helm/dialog';
-import { Asset, AssetFile, AssetFolder, AssetKind, UserRole } from '@localess/shared';
+import { Asset, AssetFile, AssetFolder, AssetKind, AssetUsage, UserRole } from '@localess/shared';
 import { AssetService } from '@core/services/asset.service';
 import { NotificationService } from '@core/services/notification.service';
 import { UnsplashService } from '@core/services/unsplash.service';
@@ -10,7 +10,12 @@ import { signal } from '@angular/core';
 import { of, Subject, throwError } from 'rxjs';
 import { type Mock, vi } from 'vitest';
 
+import { ConfirmationDialogComponent } from '@shared/components/confirmation-dialog';
+
 import { AssetsComponent } from './assets.component';
+import { InUseDialogComponent, InUseDialogContext } from './in-use-dialog';
+
+const NOT_USED: AssetUsage = { documents: { count: 0, first: [] }, files: { count: 0, first: [] } };
 
 function file(overrides: Partial<AssetFile> = {}): AssetFile {
   return { id: 'a1', kind: AssetKind.FILE, name: 'photo', type: 'image/png', size: 10, ...overrides } as AssetFile;
@@ -40,7 +45,7 @@ describe('AssetsComponent', () => {
     const createFolder = vi.fn().mockReturnValue(of(undefined));
     const update = vi.fn().mockReturnValue(of({}));
     const remove = vi.fn().mockReturnValue(of(undefined));
-    const findUsage = vi.fn().mockReturnValue(of({ contents: 0 }));
+    const findUsage = vi.fn().mockReturnValue(of(NOT_USED));
     const move = vi.fn().mockReturnValue(of(undefined));
     const uploadMissingFile = vi.fn().mockReturnValue(of({ id: 'a1' }));
     const success = vi.fn();
@@ -326,29 +331,38 @@ describe('AssetsComponent', () => {
       expect(success).toHaveBeenCalledWith("Asset 'photo' has been deleted.");
     });
 
-    const dialogContent = (open: ReturnType<typeof vi.fn>) => (open.mock.calls[0][1] as { context: { content: string } }).context.content;
+    const used: AssetUsage = {
+      documents: { count: 1, first: [{ name: 'Home', fullSlug: 'home' }] },
+      files: { count: 1, first: [{ name: 'photo', extension: '.png', parentId: 'f2', documents: 1 }] },
+    };
 
-    it('warns how many contents use the asset before deleting', () => {
-      const { component, open, findUsage } = setup();
-      findUsage.mockReturnValue(of({ contents: 2 }));
-      open.mockReturnValue({ closed$: of(undefined) });
+    it('says where one in use is used, and deletes nothing', () => {
+      const { component, open, findUsage, remove } = setup();
+      findUsage.mockReturnValue(of(used));
+      const asset = file({ id: 'a1', name: 'photo' });
+
+      component.openDeleteDialog(asset);
+
+      expect(findUsage).toHaveBeenCalledWith('space-1', 'a1');
+      expect(open).toHaveBeenCalledTimes(1);
+      expect(open.mock.calls[0][0]).toBe(InUseDialogComponent);
+      const { context } = open.mock.calls[0][1] as { context: InUseDialogContext };
+      expect(context).toMatchObject({ asset, usage: used });
+      expect(context.locationOf('f2')).toBe('~/Images/2026');
+      expect(remove).not.toHaveBeenCalled();
+    });
+
+    it('asks as usual when the usage cannot be loaded, and shows why the server refused', () => {
+      const { component, open, findUsage, remove, error } = setup();
+      findUsage.mockReturnValue(throwError(() => new Error('offline')));
+      open.mockReturnValue({ closed$: of(true) });
+      const message = "Asset 'photo.png' is in use by 1 document: Home (home)";
+      remove.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 409, error: { message } })));
 
       component.openDeleteDialog(file({ id: 'a1', name: 'photo' }));
 
-      expect(findUsage).toHaveBeenCalledWith('space-1', 'a1');
-      expect(dialogContent(open)).toContain('It is used by 2 contents, which will show it as missing.');
-    });
-
-    it('says nothing about use when no content uses it, or when the count cannot be loaded', () => {
-      const { component, open, findUsage } = setup();
-      open.mockReturnValue({ closed$: of(undefined) });
-      component.openDeleteDialog(file({ id: 'a1' }));
-      expect(dialogContent(open)).not.toContain('used by');
-
-      open.mockClear();
-      findUsage.mockReturnValue(throwError(() => new Error('offline')));
-      component.openDeleteDialog(file({ id: 'a1' }));
-      expect(dialogContent(open)).not.toContain('used by');
+      expect(open.mock.calls[0][0]).toBe(ConfirmationDialogComponent);
+      expect(error).toHaveBeenCalledExactlyOnceWith("Asset 'photo' can not be deleted.", { description: message });
     });
 
     it('does not delete when cancelled', () => {

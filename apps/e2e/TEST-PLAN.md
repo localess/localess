@@ -381,7 +381,8 @@ behaviour.
 | Delete a folder with a subfolder and files: all gone, the file outside stays | UI + API + CDN | ✅ `assets/delete` |
 | Delete a folder three levels deep with a file at every level: originals and thumbnails 404, the sibling folder stays | UI + API + CDN | ✅ `assets/delete` |
 | Nothing left behind after a nested delete: no child rows, no stored files (originals, renditions), no queued deletions | Server test (database, storage) | ➖ `apps/server/test/nested-delete.test.ts` |
-| Delete a file a content uses: the warning names it; the content stays | UI + API | ✅ `assets/delete` |
+| A file in use is not deleted: the dialog names the document; still refused once only the published version uses it, deleted after the next publish | UI + API + CDN | ✅ `assets/delete` |
+| A folder with a file in use is not deleted: the dialog names the file, where it is and the document; deleted once the file is moved out | UI + API + CDN | ✅ `assets/delete` |
 | Cancel keeps the file | UI + CDN | ✅ `assets/delete` |
 | Move a file into a folder and back (same id, URL works); move a folder with its subtree | UI + API + CDN | ✅ `assets/move` |
 | Move: the dialog's folder tree marks where the item is and leaves out the folder itself and what is under it; the API refuses a cycle (400) | UI + API | ✅ `assets/move` |

@@ -246,6 +246,14 @@ export class AssetsPage {
     await this.confirmDelete(await this.openDelete(name, kind), assetName);
   }
 
+  /** Delete of a file in use (`shownAs`: its name and extension) or a folder holding one: the dialog that refuses it and says where. */
+  async deleteRefused(name: string, shownAs = name): Promise<Locator> {
+    await rowMenu(this.page, this.row(name), 'Delete');
+    const info = await dialog(this.page, `${shownAs} can't be deleted`);
+    await expect(info.getByRole('button', { name: 'OK' })).toHaveCount(0);
+    return info;
+  }
+
   /** Confirms an open delete confirmation and waits for it to close and for the toast. */
   async confirmDelete(confirm: Locator, assetName: string): Promise<void> {
     await confirm.getByRole('button', { name: 'OK' }).click();

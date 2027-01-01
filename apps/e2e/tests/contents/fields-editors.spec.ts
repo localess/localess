@@ -91,7 +91,7 @@ test.describe('Contents → form: images and tables in the editors', () => {
     const cdn = (await new Cdn(request, api, space.id).get({ id: doc.id }, { resolveAsset: 'true' })).body;
     expect(cdn?.data?.body).toMatchObject(expected);
     expect(Object.keys(cdn?.assets ?? {})).toEqual([team.id]);
-    expect(await api.get(`/api/app/spaces/${space.id}/assets/${team.id}/usage`)).toEqual({ contents: 1 });
+    expect(await api.get(`/api/app/spaces/${space.id}/assets/${team.id}/usage`)).toMatchObject({ documents: { count: 1 } });
     await page.reload();
     await expect(editor.getByRole('img', { name: 'Our team in Zurich' })).toBeVisible();
     await expect(editor.getByRole('columnheader')).toHaveText(['Name', 'Price']);

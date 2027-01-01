@@ -30,7 +30,7 @@ import { isUniqueViolation, type Transaction, transaction } from '../../../infra
 import { EventService } from '../../../infra/events/event.service.js';
 import { lockContents } from '../../../shared/data-rules/content-snapshots.js';
 import type { SchemaEntity, SchemaInsertEntity } from '../../../shared/entities/schema.entity.js';
-import { folderPaths, withPaths } from '../../../shared/queries/content-tree.query.js';
+import { firstByPath, folderPaths } from '../../../shared/queries/content-tree.query.js';
 import { applySchemaPushPlan, lockSchemaReferences, lockSchemas, schemaNames } from '../../../shared/queries/schema.query.js';
 import { schemasByName, toSchema } from '../../../shared/transformers/schema.transformer.js';
 import { newNameErrors, type SchemaPushPlan, typeNameClashMessage } from '../../../shared/utils/schema.utils.js';
@@ -66,13 +66,8 @@ type PlacedDocument = { name: string; parentId: string | null; slug: string };
 
 type Change = { id: string; op: 'created' | 'updated' | 'deleted' };
 
-/** Paths are computed (content-tree.query.ts): the first five by path in byte order, as `collate "C"` sorted them. */
 function usageDocuments(documents: PlacedDocument[], folders: Map<string, string>): SchemaUsageDocuments {
-  const first = withPaths(documents, folders)
-    .sort((a, b) => (a.fullSlug < b.fullSlug ? -1 : a.fullSlug > b.fullSlug ? 1 : 0))
-    .slice(0, 5)
-    .map(it => ({ name: it.name, fullSlug: it.fullSlug }));
-  return { count: documents.length, first };
+  return { count: documents.length, first: firstByPath(documents, folders).map(it => ({ name: it.name, fullSlug: it.fullSlug })) };
 }
 
 /** `fields` with every block reference to `from` (the schema itself) renamed to `to`. */
