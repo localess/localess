@@ -10,6 +10,8 @@ export const BEFORE_PASSWORD_CHANGE = 'localess:beforePasswordChange';
 export const AUTH_KIND = 'localess:authKind';
 export type AuthKind = 'cdn-token' | 'management-token';
 export const CDN_TOKEN_RULE = 'localess:cdnTokenRule';
+/** The oldest `@localess/cli` a Management API controller answers. */
+export const MINIMUM_CLI_VERSION = 'localess:minimumCliVersion';
 
 /** The token type a CDN route needs, without and with `?version` (drafts), and why (the 403 `reason`). */
 export interface CdnTokenRule {

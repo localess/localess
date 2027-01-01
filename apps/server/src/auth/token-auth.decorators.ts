@@ -1,7 +1,7 @@
 import { applyDecorators, SetMetadata, UseFilters, UseGuards } from '@nestjs/common';
 
 import { V1ExceptionFilter } from '../infra/http/v1/v1-error.js';
-import { AUTH_KIND, type AuthKind, CDN_TOKEN_RULE, type CdnTokenRule } from './decorators.js';
+import { AUTH_KIND, type AuthKind, CDN_TOKEN_RULE, type CdnTokenRule, MINIMUM_CLI_VERSION } from './decorators.js';
 import { CdnTokenGuard } from './guards/cdn-token.guard.js';
 import { ManagementTokenGuard } from './guards/management-token.guard.js';
 
@@ -14,10 +14,14 @@ export const CdnToken = (rule: CdnTokenRule) =>
     UseFilters(V1ExceptionFilter),
   );
 
-/** A Management API controller: `Authorization: Bearer` with a management token, on every handler. */
-export const ManagementToken = () =>
+/**
+ * A Management API controller: `Authorization: Bearer` with a management token, on every handler. `minimumCliVersion`: an
+ * older `@localess/cli` would get its routes wrong, and is refused (`assertCliVersion`).
+ */
+export const ManagementToken = ({ minimumCliVersion }: { minimumCliVersion?: string } = {}) =>
   applyDecorators(
     SetMetadata(AUTH_KIND, 'management-token' satisfies AuthKind),
+    SetMetadata(MINIMUM_CLI_VERSION, minimumCliVersion),
     UseGuards(ManagementTokenGuard),
     UseFilters(V1ExceptionFilter),
   );

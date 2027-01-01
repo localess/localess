@@ -13,12 +13,15 @@ import { pushRefusedMessage } from '../utils/schema-conflicts.js';
 
 const NO_STORE = 'no-store';
 
+/** An older CLI does not know `deprecated`: its pull leaves it out of the code, and its push takes it off in the space, unsaid. */
+const MINIMUM_CLI_VERSION = '5.4.0';
+
 /**
  * Schemas on the Management API (`Authorization: Bearer` with a management token), for the CLI: the OpenAPI document,
  * the schema export, what still uses what is deprecated, the schema push (create, update, and delete what it leaves
  * out and nothing uses), what a push takes off the website and what still uses the schemas it leaves out.
  */
-@ManagementToken()
+@ManagementToken({ minimumCliVersion: MINIMUM_CLI_VERSION })
 @Controller(MANAGEMENT_SPACE_ROUTE)
 export class SchemaManagementController {
   constructor(
@@ -104,7 +107,7 @@ export class SchemaManagementController {
   /**
    * Creates and updates schemas; all or nothing. Schemas left out are kept, but for those of `deleteUnused` that nothing
    * uses once the push is written. Refused when documents lose content by it
-   * that `acceptedLosses` does not name, the losses beside the reasons: a CLI older than 5.4.0 shows the reasons.
+   * that `acceptedLosses` does not name, the losses beside the reasons.
    */
   @Post('schemas')
   @HttpCode(200)

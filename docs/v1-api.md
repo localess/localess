@@ -152,9 +152,9 @@ hook, `response-headers.ts`. Only the App API's event streams go without: they a
   is older. A newer Localess, a newer major included, is fine: what `/api/management/v1` answers stays compatible, and a
   big breaking change gets a `/v2`.
 
-**An endpoint can refuse an old client (not used yet).** The CLI names itself on every request, `X-Localess-Agent:
-Localess-CLI-Client` and `X-Localess-Agent-Version: 5.0.0`. When a single endpoint has to change in a way an older CLI
-would get wrong, it answers that CLI, before doing anything:
+**An endpoint can refuse an old client.** The CLI names itself on every request, `X-Localess-Agent: Localess-CLI-Client` and
+`X-Localess-Agent-Version: 5.0.0`. A controller that an older CLI would get wrong names the oldest one it answers,
+`@ManagementToken({ minimumCliVersion })`, and refuses the others once the token is checked, before doing anything:
 
 ```
 HTTP/1.1 426 Upgrade Required
@@ -162,18 +162,21 @@ HTTP/1.1 426 Upgrade Required
 
 ```json
 {
-  "message": "This endpoint needs Localess-CLI-Client 5.2.0 or later",
+  "message": "This endpoint needs Localess-CLI-Client 5.4.0 or later",
   "status": "FAILED_PRECONDITION",
-  "details": { "agent": "Localess-CLI-Client", "minimumVersion": "5.2.0" }
+  "details": { "agent": "Localess-CLI-Client", "minimumVersion": "5.4.0" }
 }
 ```
 
-- `minimumVersion` is `major.minor.patch`; a pre-release CLI counts as its version (`5.2.0-dev.1` as `5.2.0`). The CLI
+- `minimumVersion` is `major.minor.patch`; a pre-release CLI counts as its version (`5.4.0-dev.1` as `5.4.0`). The CLI
   prints the npm command to update to it. CLIs from 5.0.0 on understand this answer.
 - Only a request that names that agent and a lower version is refused. One without the headers, or from another client
   (`curl`, a script), is served: this helps people update, it does not protect anything.
 - No `Upgrade` header is sent, although HTTP asks for one with a `426`: it names a protocol to switch to, and proxies act on it.
-- No endpoint declares a minimum today. Add the check with the first one that needs it.
+- **Every schema route needs CLI 5.4.0** (`/schemas`, `/schemas/…`, `/open-api`; since Localess 5.4.0), so `schema pull`, `diff`,
+  `push` and `type generate`. An older CLI does not know `deprecated`: its pull leaves it out of the code, and its push
+  then took it off in the space without a word. The space and the translations answer any CLI. The other way around, CLI
+  5.4.0 needs Localess 5.4.0 for the same commands.
 
 ### Translation actions (`POST …/translations/…`)
 
@@ -233,7 +236,7 @@ against `GET …/schemas` and sends nothing with `--dry-run`.
 
 A body that breaks a rule is refused with `400 invalid-argument "Bad request body"` and `details: { issues: { path,
 message }[] }`, one per problem (`path`: `['schemas', 0, 'fields', 2, 'source']`). So is any other key, the pre-5.0.0 `type` (`upsert` / `sync`) and
-`dryRun` included, so an older CLI's dry run never writes. Push also rejects (400
+`dryRun` included. Push also rejects (400
 `invalid-argument`) a `schema`/`schemas` field whose `schemas` list is missing or empty — the editor could add no block
 to it, a label with spaces, a range no value can satisfy (`Field minValues (3) is greater than maxValues (1): no value can
 satisfy both`; a negative or fractional length or count), and an enum value that is not valid or is used twice. A schema name that breaks the
@@ -318,7 +321,7 @@ ignored). When documents lose anything else by the push, it is refused and nothi
 Two reasons take nothing away, `kind-mismatch` (the old value is served as it is, though its field expects another kind) and
 `translations-restored` (an old translation replaces what is shown now); a push with only those has its own `message`.
 
-**Since 5.4.0**: earlier, a push was written whatever it took off the site. A CLI before 5.4.0 can't accept.
+**Since 5.4.0**: earlier, a push was written whatever it took off the site. A CLI before 5.4.0 is refused altogether ([426](#versions-x-localess-version-and-426)).
 
 ### Schemas a push leaves out (`POST …/schemas/left-out`)
 

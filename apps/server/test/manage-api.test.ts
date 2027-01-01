@@ -630,6 +630,77 @@ describe('management API', () => {
       expect(response.json()).toEqual(unauthenticated);
     });
 
+    describe('of a @localess/cli', () => {
+      const asCli = (
+        method: 'GET' | 'POST',
+        url: string,
+        version?: string,
+        value: string | null = TOKEN_MANAGEMENT,
+        agent = 'Localess-CLI-Client',
+      ) =>
+        t.request({
+          method,
+          url,
+          headers: {
+            ...bearer(value),
+            'x-localess-agent': agent,
+            ...(version === undefined ? {} : { 'x-localess-agent-version': version }),
+          },
+          ...(method === 'POST' ? { payload: { schemas: [] } } : {}),
+        });
+
+      it.each([
+        ['GET', '/schemas'],
+        ['GET', '/open-api'],
+        ['GET', '/schemas/deprecated'],
+        ['POST', '/schemas/losses'],
+        ['POST', '/schemas/left-out'],
+        ['POST', '/schemas'],
+      ] as const)('before 5.4.0 refuses %s %s, naming the version to update to', async (method, path) => {
+        for (const version of ['5.1.0', '5.3.9', '5.3.0-dev.20261230114409', '4.9.9']) {
+          const response = await asCli(method, `${base}${path}`, version);
+          expect(response.statusCode, version).toBe(426);
+          expect(response.headers['cache-control']).toBe('no-store');
+          expect(response.json()).toEqual({
+            message: 'This endpoint needs Localess-CLI-Client 5.4.0 or later',
+            status: 'FAILED_PRECONDITION',
+            details: { agent: 'Localess-CLI-Client', minimumVersion: '5.4.0' },
+          });
+        }
+        for (const version of ['5.4.0', '5.4.0-dev.1', '5.10.0', '10.0.0']) {
+          expect((await asCli(method, `${base}${path}`, version)).statusCode, version).toBe(200);
+        }
+      });
+
+      it('before 5.4.0 writes no schema, and keeps what is deprecated', async () => {
+        const stored = () => t.db.select().from(schemas).where(eq(schemas.spaceId, S1)).orderBy(schemas.name);
+        const page = (await stored()).find(it => it.name === 'page');
+        await t.db.update(schemas).set({ deprecated: true }).where(eq(schemas.id, page!.id));
+        const before = await stored();
+        const response = await t.request({
+          method: 'POST',
+          url: `${base}/schemas`,
+          headers: { ...bearer(), 'x-localess-agent': 'Localess-CLI-Client', 'x-localess-agent-version': '5.1.0' },
+          payload: { schemas: [{ id: 'page', type: 'root', displayName: 'Changed', fields: page!.fields }] },
+        });
+        expect(response.statusCode).toBe(426);
+        expect(await stored()).toEqual(before);
+        await t.db.update(schemas).set({ deprecated: false }).where(eq(schemas.id, page!.id));
+      });
+
+      it('before 5.4.0 still reads the space and its translations', async () => {
+        expect((await asCli('GET', base, '5.1.0')).statusCode).toBe(200);
+        expect((await asCli('GET', `${base}/translations/de`, '5.1.0')).statusCode).toBe(200);
+      });
+
+      it('is served when it names no version, as another client is, and refused without a token first', async () => {
+        expect((await asCli('GET', `${base}/schemas`)).statusCode).toBe(200);
+        expect((await asCli('GET', `${base}/schemas`, 'main')).statusCode).toBe(200);
+        expect((await asCli('GET', `${base}/schemas`, '5.1.0', TOKEN_MANAGEMENT, 'curl')).statusCode).toBe(200);
+        expect((await asCli('GET', `${base}/schemas`, '5.1.0', null)).statusCode).toBe(401);
+      });
+    });
+
     it('ignores ?token=', async () => {
       expect((await get(`${base}/schemas?token=${TOKEN_MANAGEMENT}`, null)).statusCode).toBe(401);
     });

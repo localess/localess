@@ -84,8 +84,7 @@ documents with a loss already accepted don't matter.
 - When the count fails, the editor's dialog says so and still offers Save Anyway; it only opens if the editor sees a loss
   itself (`possibleLosses()`).
 - **CLI**: `schema push` lists the losses and asks; `--accept-data-loss` accepts them, a pipeline without it stops, and `--dry-run` exits
-  `1` where the push would stop. A CLI before 5.4.0 has nothing to accept with: Localess refuses such a push and its error box
-  shows why.
+  `1` where the push would stop. A CLI before 5.4.0 is refused altogether (Versions, below part 4).
 
 **Tests.** `packages/shared/test/schema-loss.scenarios.json` lists schema changes with documents and the losses to expect.
 `schema-loss.test.ts` checks each against `extractContent()`, and every kind of field changed into every other, both ways:
@@ -107,7 +106,7 @@ is deprecated). Fields are `jsonb`: no migration.
 | Content editor | shows a "Deprecated" badge at the name and the message under it (amber with an icon, above the description where that is text too); hidden while it has no value in any locale ("1 deprecated field without a value is hidden. Show"); a block field takes no new blocks and no copies, those there can be edited, moved and deleted |
 | Schema editor | has the badge and the number of documents left, or "Not used any more, can be deleted" |
 | OpenAPI document | `deprecated: true`, the message after the description |
-| CLI | `schema pull` / `push` carry both keys; `type generate` writes `@deprecated`; a push of them to a Localess before 5.4.0 stops, since that one would drop them without a word |
+| CLI | `schema pull` / `push` carry both keys; `type generate` writes `@deprecated`; both sides must be 5.4.0 (Versions, below part 4) |
 
 - The number is what deleting the field would lose (counted as part 2 does, `collectDeprecations()`), so it reaches zero
   exactly when deleting asks no question.
@@ -144,8 +143,15 @@ counted, and at zero it can be deleted.**
   are `jsonb`.
 - OpenAPI: `deprecated: true` on the schema's component; a deprecated value is named in the enum's description ("Deprecated value
   `blue`: Use Navy"), as OpenAPI has no flag for one.
-- **CLI**: `schema pull` / `push` carry both keys everywhere; a push of them to a Localess before 5.4.0 stops; `type generate`
+- **CLI**: `schema pull` / `push` carry both keys everywhere; `type generate`
   writes `@deprecated`; `schema diff` says what is left ("deprecated: 3 documents left").
+
+**Versions.** `schema pull`, `diff`, `push` and `type generate` need 5.4.0 on both sides. An older CLI does not know
+`deprecated`, and a push replaces a whole schema: it took off what a colleague had marked in the app, and said
+"Different" at most. So the schema routes of the Management API refuse it with a
+[426](../v1-api.md#versions-x-localess-version-and-426), which prints the command to update. An older Localess would drop
+`deprecated` and can't say what a push loses, so the CLI stops at its first answer. It is a minimum, not the same version:
+CLI 5.4.0 works with Localess 5.5.0, and the other way around.
 
 ## Part 5: `schema diff` field by field (done)
 
@@ -187,4 +193,5 @@ sensibly accept. A field or a value that goes leaves the document editable, and 
 | **"Copy values to…"** on a deprecated field | moves the values into another field of the same kind, drafts only, on the server; publishing stays with people |
 | **A rename that takes the content along** | in the app, or `renamedFrom` in code: today a rename is a delete and a new field |
 | **A webhook for schema changes** | app-first teams could run `type generate` by themselves; today only `content.*` and `translation.*` events exist |
+| **A shorter wait in large spaces** | a delete, a rename or a push that deletes holds the space's contents lock while it reads every document that names the schema, once per schema: saves and publishes wait. Measured with 3,000 documents: 0.7 s for one schema, 3.5 s for 150 in one push. Idea: read each document once and collect the block schemas it shows (`usages()`), instead of `holdsBlockOf` per schema. Keep the lock where it is taken, before any row of a schema, as creating a document does: later it could deadlock |
 | **Staging to production** | a docs section: `schema pull` from one space, `schema push` to another |

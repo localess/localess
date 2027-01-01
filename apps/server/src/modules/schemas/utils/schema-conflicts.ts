@@ -58,7 +58,7 @@ export function unaskedMessage(losses: SchemaPushLosses[]): string {
     : 'The website would show something else, which nobody was asked about.';
 }
 
-/** Why a push that was not told to accept `losses` is refused. A CLI before 5.4.0 shows it as it is. */
+/** Why a push that was not told to accept `losses` is refused, as a client other than the CLI reads it. */
 export function pushRefusedMessage(losses: SchemaPushLosses[]): string {
   return takesContent(losses)
     ? 'The push takes content off the website: deprecate what goes instead, or accept it with @localess/cli 5.4.0 or later'

@@ -52,12 +52,15 @@ still running 5.0.0, and going back to an older version. Tell your users to relo
 ### Upgrade notes
 
 **5.4.0** says what a schema change takes off the website before it is saved, and lets a schema, a field, an enum or one of its
-values be marked **Deprecated** while content is moved. Migration `0004` applies on boot; it adds two empty columns and rewrites the
-placeholders of the Visual Editor's environment URLs.
+values be marked **Deprecated** while content is moved. Migration `0004` applies on boot; it adds two empty columns, rewrites the
+placeholders of the Visual Editor's environment URLs and removes spaces around display names of schemas and fields.
 
-- **Update `@localess/cli` to 5.4.0 with it.** `localess schema push` of a change that takes content off the website is now refused
-  unless that is accepted, and an older CLI can't accept it: it stops and says why. Any other push of an older CLI
-  works as before. In a pipeline, `schema push --accept-data-loss` of the new CLI accepts such a change; without it the push stops.
+- **Breaking: update `@localess/cli` to 5.4.0 together with Localess**, in every project and pipeline that runs `schema pull`, `schema diff`,
+  `schema push` or `type generate`. An older CLI is refused there with the command to update it, since its push would take the new
+  **Deprecated** marks off without a word. CLI 5.4.0 in turn needs Localess 5.4.0 for these commands. `login` and the `translation`
+  commands work with any 5.x on either side, and so do the SDKs on websites.
+- **Breaking: a push that takes content off the website stops in a pipeline.** In a terminal it asks. `schema push --accept-data-loss`
+  accepts such a change.
 - **A schema whose blocks are in documents** can no longer be renamed or deleted; the dialog lists the documents, and offers to mark it as
   deprecated instead.
 - **`schema push --delete-schemas-not-in-code`** of the new CLI deletes schemas that the code no longer has and nothing uses. Without it
@@ -81,8 +84,8 @@ placeholders of the Visual Editor's environment URLs.
   alone, such as `https://site.com/blog/{slug}`, now opens `/blog/blog/hello` (take `blog/` out), and one with another placeholder opens nothing until
   it is edited; the list says so. Without `{locale/}`, `https://site.com/{slug}?token=…` opens the site's default locale for every locale, and a
   connected page shows the text of the locale being edited.
-- **Spaces around a schema's or field's display name** are refused in a push too, as the editor always did. Stored ones keep working; the
-  next save or push of that schema has to remove them.
+- **Spaces around a schema's or field's display name** are refused in a push too, as the editor always did. The upgrade removes the stored
+  ones; remove them from your code as well.
 - **Rolling back to 5.3.0** drops nothing by itself, but an environment URL with `{slug}` opens the last part of the full slug again, and the older editor saves schemas, fields and values without their
   `deprecated`, and can't save a schema that has a field with a longer name or display name than 30 characters.
 
