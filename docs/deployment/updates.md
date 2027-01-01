@@ -52,7 +52,8 @@ still running 5.0.0, and going back to an older version. Tell your users to relo
 ### Upgrade notes
 
 **5.4.0** says what a schema change takes off the website before it is saved, and lets a schema, a field, an enum or one of its
-values be marked **Deprecated** while content is moved. Migration `0004` applies on boot; it adds two empty columns, rewrites the
+values be marked **Deprecated** while content is moved. A file that documents use can no longer be deleted, and **Replace…** puts
+another one in its place everywhere. Migration `0004` applies on boot; it adds two empty columns, rewrites the
 placeholders of the Visual Editor's environment URLs and removes spaces around display names of schemas and fields.
 
 - **Breaking: update `@localess/cli` to 5.4.0 together with Localess**, in every project and pipeline that runs `schema pull`, `schema diff`,
@@ -61,40 +62,49 @@ placeholders of the Visual Editor's environment URLs and removes spaces around d
   commands work with any 5.x on either side, and so do the SDKs on websites.
 - **Breaking: a push that takes content off the website stops in a pipeline.** In a terminal it asks. `schema push --accept-data-loss`
   accepts such a change.
-- **A schema whose blocks are in documents** can no longer be renamed or deleted; the dialog lists the documents, and offers to mark it as
-  deprecated instead.
-- **`schema push --delete-schemas-not-in-code`** of the new CLI deletes schemas that the code no longer has and nothing uses. Without it
-  a push deletes none, as before.
+- **Spaces around a schema's or field's display name** are refused in a push too, as the editor always did. The upgrade removes the stored
+  ones; remove them from your code as well.
+- **A deprecated field can't be required:** marking it turns Required off, and a push with both is refused.
+- **Check first, before anyone edits documents: is Translatable still on for your fields of the kind Date and Time?** Before 5.4.0 any save of a
+  schema in the editor turned it off for them, whichever field was edited (not for the kind Date). Turn it on again where it is missing: the
+  next save of a document deletes the translations of a field that is not Translatable (next point).
 - **The translations of a field that is no longer Translatable are deleted** by the next save of each document. They used to stay in the
   document, unseen. For documents not saved since, turning Translatable on again asks first when old translations would come back.
-- **A field that is deleted and added again** under the same name shows its old values and translations again, without a question.
-- **Security:** a very long field name in a schema request of a Developer or a management token could keep the server busy for
-  minutes, for every space. Such a name is refused at once now.
-- **A field's name and display name** can have 50 characters now, 30 before.
-- **A deprecated field can't be required:** marking it turns Required off, and a push with both is refused.
-- **`schema diff` no longer shows changes nobody made:** the schema editor wrote `fileType: any` on every Asset field it saved, and empty
-  texts. They count as none now, in the editor, the push, the pull and the diff.
-- **Limits for lists and dates:** References, Assets and Schemas fields take Min and Max Values, as Options did, and Date and Date and Time
-  fields an Earliest and a Latest date. They are checked when a document is saved; nothing stored changes, and published pages stay as
-  they are. A document that breaks a new limit says so when it is next edited.
-- **Fixed: saving a schema in the editor turned off Translatable of its Date and Time fields**, whichever field was edited. Check these fields
-  before you edit documents: the next save of a document deletes the translations of a field that is not Translatable (below).
-- **Names have one length everywhere**, in the forms and on the server: spaces, environments, access tokens and webhooks 2 to 50 characters
-  (30 before, 50 for webhooks; two-letter names such as `QA` are new), a user's display name up to 100, documents, assets and their folders 1 to 250 (the API took 500), a content slug 1 to 200. A longer
-  one that is stored keeps working, and has to be shortened when it is next edited. A slug can start with a digit or a capital in the
-  dialogs too: `2024`. An uploaded file with a longer name is not refused: the asset's name is cut.
-- **Labels, descriptions and alt texts** have the limits of the forms on the server too: a translation's label 2 to 50 characters
-  without spaces (200 before), its description 250 (2,000 before), an image's alt text 500 (2,000 before). Stored ones keep working;
-  the dialog says what to change when it is next edited. An environment's URL can now have 2,048 characters in the form (250 before).
 - **A Visual Editor environment URL has two placeholders:** `{locale}` and `{slug}`, which is now the full slug (`blog/hello`) and was its last
   part (`hello`). The upgrade rewrites the URLs that open the same page: `{fullSlug}` and `{parentSlug}/{slug}` become `{slug}`, and
   `https://site.com/{locale/}{fullSlug}` becomes `https://site.com/`. Check the others in Space Settings → Visual Editor: one with `{slug}`
   alone, such as `https://site.com/blog/{slug}`, now opens `/blog/blog/hello` (take `blog/` out), and one with another placeholder opens nothing until
   it is edited; the list says so. Without `{locale/}`, `https://site.com/{slug}?token=…` opens the site's default locale for every locale, and a
   connected page shows the text of the locale being edited.
-- **Spaces around a schema's or field's display name** are refused in a push too, as the editor always did. The upgrade removes the stored
-  ones; remove them from your code as well.
-- **Rolling back to 5.3.0** drops nothing by itself, but an environment URL with `{slug}` opens the last part of the full slug again, and the older editor saves schemas, fields and values without their
+- **A schema whose blocks are in documents** can no longer be renamed or deleted; the dialog lists the documents, and offers to mark it as
+  deprecated instead.
+- **A file that a document uses, or a folder holding one, can no longer be deleted**, by anyone; before, a warning could be ignored. Drafts
+  and published versions both count, and so does the file's address in a text. Take the file out of its documents, or use **Replace…** in
+  its menu: it puts another file of the same kind in all of them, and what is published changes at once, without a publish. Addresses written
+  in a website's own code are not seen.
+- **A save that brings in a file that was deleted meanwhile is refused**, naming the field. A document that already misses a file can still
+  be saved.
+- **A field that is deleted and added again** under the same name shows its old values and translations again, without a question.
+- **Names have one length everywhere**, in the forms and on the server: spaces, environments, access tokens and webhooks 2 to 50 characters
+  (30 before, 50 for webhooks; two-letter names such as `QA` are new), a user's display name up to 100, documents, assets and their folders 1 to 250 (the API took 500), a content slug 1 to 200,
+  with a letter or digit at its end (the server took `my-post-`, and 1 to 200 characters for the first four names). A stored one that
+  breaks a rule keeps working, and has to be changed when it is next edited. A slug can start with a digit or a capital in the
+  dialogs too: `2024`. An uploaded file with a longer name is not refused: the asset's name is cut.
+- **Labels, descriptions and alt texts** have the limits of the forms on the server too: a translation's label 2 to 50 characters
+  without spaces (200 before), its description 250 (2,000 before), an image's alt text 500 (2,000 before). Stored ones keep working;
+  the dialog says what to change when it is next edited. An environment's URL can now have 2,048 characters in the form (250 before).
+- **`schema push --delete-schemas-not-in-code`** of the new CLI deletes schemas that the code no longer has and nothing uses: a deprecated one
+  without a question, any other after a yes in a terminal. In a pipeline the others are kept, and the push still succeeds. Without the
+  option a push deletes none, as before.
+- **Limits for lists and dates:** References, Assets and Schemas fields take Min and Max Values, as Options did, and Date and Date and Time
+  fields an Earliest and a Latest date. They are checked when a document is saved; nothing stored changes, and published pages stay as
+  they are. A document that breaks a new limit says so when it is next edited.
+- **A field's name and display name** can have 50 characters now, 30 before.
+- **`schema diff` no longer shows changes nobody made:** the schema editor wrote `fileType: any` on every Asset field it saved, and empty
+  texts. They count as none now, in the editor, the push, the pull and the diff.
+- **Security:** a very long field name in a schema request of a Developer or a management token could keep the server busy for
+  minutes, for every space. Such a name is refused at once now.
+- **Going back to 5.3.0** is possible without restoring the backup: it starts on the upgraded database, and nothing is dropped. But an environment URL with `{slug}` opens the last part of the full slug again, and the older editor saves schemas, fields and values without their
   `deprecated` and their new limits, and can't save a schema that has a field with a longer name or display name than 30 characters.
 
 **5.3.0** imports and exports translations in the dialog itself, removes the zip exports and imports and the Regenerate

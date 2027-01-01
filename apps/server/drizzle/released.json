@@ -4,6 +4,7 @@
     "0000_init": "sha256:5899ce650893d76f20cbae5399307f7c0468a2cb87aef96ede8ccbeff3731673",
     "0001_locales": "sha256:bfe6472f38c28e2d18914ea643e6ffaf29271ecb316ecac394adfc60d082db6a",
     "0002_space_permissions": "sha256:ee605bf4714b9a86e8acdbdb6cb6c06d0f7e15264633631fcf707d44f2ff2e2d",
-    "0003_release_5_3": "sha256:b4df9eba27633ac6a7b5c733f7cc4940817410d2d61bba2ad91afbb901ed45ee"
+    "0003_release_5_3": "sha256:b4df9eba27633ac6a7b5c733f7cc4940817410d2d61bba2ad91afbb901ed45ee",
+    "0004_deprecated_schemas": "sha256:6c54eadef6936c132c7bf416ae081b2498dce60ea6e126d7411a0f899a4694d1"
   }
 }
