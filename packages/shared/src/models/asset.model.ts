@@ -58,6 +58,39 @@ export interface AssetFileSummary {
   metadata?: { width?: number; height?: number; duration?: number };
 }
 
+/**
+ * App API `GET …/assets/:id/usage`: where a file, or any file under a folder, is in use. Such an asset can not be deleted.
+ */
+export interface AssetUsage {
+  /**
+   * The documents using one: their draft, where the editor shows it (`shownAssets`), or what is published, in any
+   * locale. How many, and the first five by full slug.
+   */
+  documents: { count: number; first: AssetUsageDocument[] };
+  /** The files in use (a file: itself, when it is): how many, and the first five by name. */
+  files: { count: number; first: AssetUsageFile[] };
+}
+
+export interface AssetUsageDocument {
+  name: string;
+  fullSlug: string;
+  /** Only what is published uses it, no longer the draft: publishing the document again takes it out. */
+  publishedOnly?: true;
+}
+
+export interface AssetUsageFile {
+  name: string;
+  extension: string;
+  parentId?: string;
+  /** How many documents use it. */
+  documents: number;
+}
+
+/** Whether any document uses the asset. */
+export function isAssetInUse(usage: AssetUsage): boolean {
+  return usage.documents.count > 0;
+}
+
 export interface AssetFolder extends AssetBase {
   kind: AssetKind.FOLDER;
 }

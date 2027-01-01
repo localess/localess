@@ -2,13 +2,12 @@ import { createHash } from 'node:crypto';
 import { readdir, readFile, rm, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 
-import type { ContentData } from '@localess/shared';
-import { and, eq, sql } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 import sharp from 'sharp';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { newUuid } from '../src/infra/database/id.js';
-import { assets, contents, storageDeletions } from '../src/infra/database/schema.js';
+import { assets, storageDeletions } from '../src/infra/database/schema.js';
 import { STORAGE_DRIVER, type StorageDriver } from '../src/infra/storage/storage.driver.js';
 import { ASSET_METADATA_VERSION } from '../src/shared/services/asset-metadata.service.js';
 import { StorageSweeperService } from '../src/shared/services/storage-sweeper.service.js';
@@ -554,43 +553,6 @@ describe('app API: assets', () => {
   });
 
   describe('deleting', () => {
-    it('tells how many contents use a file, or any file under a folder, before it is deleted', async () => {
-      const [sunset] = await t.db
-        .select()
-        .from(assets)
-        .where(and(eq(assets.spaceId, S1), eq(assets.name, 'Sunset.Final')));
-      const [loader] = await t.db
-        .select()
-        .from(assets)
-        .where(and(eq(assets.spaceId, S1), eq(assets.name, 'Loader')));
-      const doc = (slug: string, data: Record<string, unknown>) => ({
-        id: newUuid(),
-        spaceId: S1,
-        kind: 'document' as const,
-        name: slug,
-        slug,
-        schema: 'page',
-        data: data as ContentData,
-      });
-      await t.db.insert(contents).values([
-        // At any depth, in any locale variant.
-        doc('hero', { _id: 'r', _schema: 'page', image: { kind: 'asset', uri: sunset.id } }),
-        doc('gallery', {
-          _id: 'r',
-          _schema: 'page',
-          body: [{ _id: 'b', _schema: 'card', image_i18n_de: { kind: 'asset', uri: sunset.id } }],
-        }),
-        // Not a reference: another asset, and the id outside an ASSET node.
-        doc('other', { _id: 'r', _schema: 'page', image: { kind: 'asset', uri: newUuid() }, note: sunset.id }),
-      ]);
-      const usage = (id: string) => editor.get(`${base}/${id}/usage`);
-      expect((await usage(sunset.id)).json()).toEqual({ contents: 2 });
-      expect((await usage(photos.id)).json()).toEqual({ contents: 2 });
-      expect((await usage(loader.id)).json()).toEqual({ contents: 0 });
-      expect((await usage(newUuid())).statusCode).toBe(404);
-      await t.db.delete(contents).where(eq(contents.spaceId, S1));
-    });
-
     it('deletes a folder with everything under it, rows and files', async () => {
       // The tests above deleted files of their own: their deletions finish first (retried, on Windows).
       const filesBefore = await sweepUntil(3);

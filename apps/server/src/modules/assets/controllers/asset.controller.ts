@@ -8,6 +8,7 @@ import {
   type AssetFolderSummary,
   type AssetPageable,
   type AssetUpdate,
+  type AssetUsage,
   CONTENT_WRITERS,
   type Page,
 } from '@localess/shared';
@@ -168,13 +169,10 @@ export class AssetController {
     await this.sendStored(request, reply, stored, true);
   }
 
-  /** How many contents use it (a folder: any file under it), for the warning before a delete. */
+  /** Where it is in use (a folder: any file under it): such an asset can not be deleted. */
   @Get(':assetId/usage')
   @RequireRole(ANY_ROLE)
-  findUsage(
-    @Param('spaceId', UuidParamPipe) spaceId: string,
-    @Param('assetId', UuidParamPipe) assetId: string,
-  ): Promise<{ contents: number }> {
+  findUsage(@Param('spaceId', UuidParamPipe) spaceId: string, @Param('assetId', UuidParamPipe) assetId: string): Promise<AssetUsage> {
     return this.assetService.findUsage(spaceId, assetId);
   }
 
@@ -255,6 +253,7 @@ export class AssetController {
     return this.assetService.update(spaceId, assetId, body);
   }
 
+  /** 409 while a document uses it (a folder: any file under it). */
   @Delete(':assetId')
   @HttpCode(204)
   @RequireRole(CONTENT_WRITERS)

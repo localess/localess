@@ -54,6 +54,16 @@ export function withPaths<T extends { parentId: string | null; slug: string }>(
   return rows.map(row => ({ ...row, ...pathOf(row, folders) }));
 }
 
+/** The first five of `documents` by path, in byte order, as `collate "C"` sorted them: what a usage names. */
+export function firstByPath<T extends { parentId: string | null; slug: string }>(
+  documents: T[],
+  folders: Map<string, string>,
+): (T & { fullSlug: string })[] {
+  return withPaths(documents, folders)
+    .sort((a, b) => (a.fullSlug < b.fullSlug ? -1 : a.fullSlug > b.fullSlug ? 1 : 0))
+    .slice(0, 5);
+}
+
 /** The item at `fullSlug`, walking its segments down from the root (one index probe per segment). */
 export async function findIdByPath(db: Executor, spaceId: string, fullSlug: string): Promise<string | undefined> {
   const segments = fullSlug.split('/');

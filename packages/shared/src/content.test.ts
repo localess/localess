@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { extractContent, holdsBlockOf, isEmptyPointer, isEmptyRichText, listedOptionValue } from './content.js';
+import { extractContent, holdsBlockOf, isEmptyPointer, isEmptyRichText, listedOptionValue, shownAssets } from './content.js';
 import type { ContentData } from './models/content.model.js';
 import { type Schema, type SchemaField, SchemaFieldKind, SchemaType } from './models/schema.model.js';
 
@@ -241,5 +241,57 @@ describe('isEmptyRichText', () => {
   it('takes a value from before the field was rich text as content', () => {
     for (const value of ['Hi', 0, false, { kind: 'LINK', uri: 'a' }, [{ kind: 'ASSET', uri: 'a' }]])
       expect(isEmptyRichText(value)).toBe(false);
+  });
+});
+
+describe('shownAssets', () => {
+  const schemas = new Map<string, Schema>([
+    [
+      'page',
+      schema('page', SchemaType.ROOT, [
+        { name: 'image', kind: SchemaFieldKind.ASSET, translatable: true },
+        { name: 'logo', kind: SchemaFieldKind.ASSET },
+        { name: 'gallery', kind: SchemaFieldKind.ASSETS },
+        { name: 'text', kind: SchemaFieldKind.RICH_TEXT },
+        { name: 'notes', kind: SchemaFieldKind.MARKDOWN },
+        { name: 'link', kind: SchemaFieldKind.LINK },
+        { name: 'body', kind: SchemaFieldKind.SCHEMAS, schemas: ['card'] },
+      ]),
+    ],
+    ['card', schema('card', SchemaType.NODE, [{ name: 'image', kind: SchemaFieldKind.ASSET }])],
+  ]);
+  const asset = (uri: string) => ({ kind: 'asset', uri });
+  const shown = (fields: Record<string, unknown>, root = 'page') =>
+    [...shownAssets({ _id: 'p', _schema: root, ...fields }, schemas, ['en', 'de'])].sort();
+
+  it('finds them in Asset and Assets fields, in the translations of the locales, and in blocks', () => {
+    expect(shown({ image: asset('a'), image_i18n_de: asset('b'), gallery: [asset('c'), asset('d'), asset('c')] })).toEqual([
+      'a',
+      'b',
+      'c',
+      'd',
+    ]);
+    expect(shown({ body: [{ _id: 'c1', _schema: 'card', image: asset('a') }] })).toEqual(['a']);
+  });
+
+  it('finds the images of a rich text, and the addresses in Markdown, links and texts', () => {
+    const url = (id: string) => `https://cms.example.com/api/cdn/v1/spaces/s/assets/${id}`;
+    const image = { type: 'image', attrs: { asset: asset('a') } };
+    const linked = { type: 'text', text: 'PDF', marks: [{ type: 'link', attrs: { href: `${url('b')}/download` } }] };
+    expect(shown({ text: { type: 'doc', content: [{ type: 'paragraph', content: [image, linked] }] } })).toEqual(['a', 'b']);
+    expect(shown({ notes: `![One](${url('c')}?w=200) and ![Two](${url('d')})` })).toEqual(['c', 'd']);
+    expect(shown({ link: { kind: 'link', type: 'url', target: '_blank', uri: url('e') } })).toEqual(['e']);
+  });
+
+  it('does not count what the editor does not show, an empty field, or a bare id', () => {
+    const card = { _id: 'c1', _schema: 'card', removed: asset('a') };
+    expect(shown({ removed: asset('a'), body: [card] })).toEqual([]);
+    expect(shown({ image_i18n_fr: asset('a'), logo_i18n_de: asset('a') })).toEqual([]);
+    expect(shown({ image: { kind: 'asset' }, logo: asset(''), notes: 'a', gallery: undefined })).toEqual([]);
+  });
+
+  it('counts everything in a document or block whose schema is gone', () => {
+    expect(shown({ whatever: [asset('a')] }, 'gone')).toEqual(['a']);
+    expect(shown({ body: [{ _id: 'g', _schema: 'gone', whatever: { deep: asset('a') } }] })).toEqual(['a']);
   });
 });

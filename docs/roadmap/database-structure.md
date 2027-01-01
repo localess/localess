@@ -267,7 +267,7 @@ assets PK (space_id, id): parent_id, kind folder|file, name, extension, type, si
 | `metadata_tries` | How often that reading was begun without coming to an end, never sent. After three the file keeps its metadata and is marked with the version. In the database, not in memory: a server that runs on request restarts all the time. |
 | `parent_id` | **The structure, held by the database** ([Content and asset trees](content-asset-tree.md)): a foreign key with cascade (a folder delete takes its subtree, whose files are queued first), so a move is one row; files and folders move, a folder not under itself (400). Names may repeat in a folder. Every asset write takes the space's assets lock first. |
 | File vs folder fields | **Enforced by the API**, not a CHECK: a new folder takes `parentId` and `name` only (file fields → 400), a folder takes no alt text, and every uploaded file has a name, a `type` and an `extension` (`''` when the name has none). `size` / `md5` stay nullable: files imported without their bytes have none. |
-| Deleting a used asset | **Allowed, with a warning**: `GET …/assets/:id/usage` counts the contents whose draft data references the file (or any file under the folder); the delete dialog shows it. Refusing is a [To do](#to-do). |
+| Deleting a used asset | **Refused** (409, saying where; 5.4.0), by anyone, and so is a folder with such a file: while a document's draft shows it or what is published of it does. Checked under the assets lock, then the contents lock: [Deleting a file in use](../features/spaces/assets.md#deleting-a-file-in-use). |
 
 ## Background jobs
 
@@ -394,8 +394,7 @@ error codes (`INVALID_ARGUMENT`, `NOT_FOUND`, …) are not one of these columns 
 - **Tokens — last used:** a `last_used_at` per token, to find stale ones; written throttled on the v1 hot path (like the
   session's `last_seen_at`).
 - **Table names:** singular instead of plural (`space`, `content`, …); `user` is a reserved word in Postgres.
-- **Assets — deleting what content uses:** refuse to delete a file (or a folder with such a file) while contents
-  reference it, instead of the warning; decide how the published snapshots count.
+- **Assets — replace a file everywhere it is used:** [Replace a file](asset-replace.md).
 - **Scheduler for the last timer:** the Firebase import's recovery check still uses
   `setInterval`, every minute; harmless when several instances do it. Move it if the service learns other intervals than an hour.
 - **Assets — `assets_kind_idx`:** check whether `(space_id, kind, name)` still serves a query next to the parent

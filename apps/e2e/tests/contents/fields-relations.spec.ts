@@ -197,7 +197,7 @@ test.describe('Contents → form: choices and relations', () => {
     expect((data.gallery as { uri: string }[]).map(it => it.uri).sort()).toEqual([one.id, two.id].sort());
     const cdn = (await new Cdn(request, api, space.id).get({ id: doc.id }, { resolveAsset: 'true' })).body;
     expect(Object.keys(cdn?.assets ?? {}).sort()).toEqual([hero.id, one.id, two.id].sort());
-    expect(await api.get(`/api/app/spaces/${space.id}/assets/${hero.id}/usage`)).toEqual({ contents: 1 });
+    expect(await api.get(`/api/app/spaces/${space.id}/assets/${hero.id}/usage`)).toMatchObject({ documents: { count: 1 } });
     await page.reload();
     for (const name of ['hero.png', 'one.png', 'two.png']) await expect(contents.pickedAsset(name)).toBeVisible();
   });

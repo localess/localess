@@ -350,7 +350,7 @@ alternative text starts as the asset's. Both editors have the command `setAssetI
 | Field      | Stored                                                                                       | Why                                                                                                                                                                   |
 | ---------- | -------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `richtext` | `{ type: 'image', attrs: { asset: { kind: 'asset', uri: '<id>' }, alt: '…' } }`              | The shape of an Asset field, so usage, `resolveAsset` and imports find it at any depth. No address is stored: the editor shows the thumbnail, and the SDK builds the URL. |
-| `markdown` | `![…](https://<this origin>/api/cdn/v1/spaces/<space>/assets/<id>)`                          | Markdown can only hold an address. It does not count as a use of the asset, and keeps the origin it was picked on.                                                   |
+| `markdown` | `![…](https://<this origin>/api/cdn/v1/spaces/<space>/assets/<id>)`                          | Markdown can only hold an address. It counts as a use of the asset (the file can't be deleted), and keeps the origin it was picked on.                                                   |
 
 An image pasted from elsewhere keeps its `src` in both. One pasted as data (`data:`) is dropped: the document would hold the whole file.
 

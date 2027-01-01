@@ -6,6 +6,7 @@ import {
   type AssetFolderSummary,
   type AssetPageable,
   type AssetUpdate,
+  type AssetUsage,
   ITEM_NAME_MAX_LENGTH,
   type Page,
 } from '@localess/shared';
@@ -234,20 +235,16 @@ export class AssetService {
     return this.findAsset(spaceId, assetId);
   }
 
-  /**
-   * How many contents use the file, or any file under the folder: shown before a delete, which leaves those contents
-   * pointing at a missing asset.
-   */
-  async findUsage(spaceId: string, assetId: string): Promise<{ contents: number }> {
+  /** Where the file, or any file under the folder, is in use: such an asset can not be deleted. */
+  async findUsage(spaceId: string, assetId: string): Promise<AssetUsage> {
     await this.requireAsset(spaceId, assetId);
-    const files = found(await this.assetRepository.findFileIdsWithin(spaceId, assetId));
-    return { contents: await this.assetRepository.countContentsUsing(spaceId, files) };
+    return this.assetRepository.findUsage(spaceId, assetId);
   }
 
   /**
-   * Deletes a file, or a folder with everything under it. The rows go in the transaction, which queues their stored
-   * files; the sweeper deletes those right after the commit (and retries if storage fails), so a row never points at a
-   * missing file and no file is left without a row.
+   * Deletes a file, or a folder with everything under it; 409 while a document uses one of them. The rows go in the
+   * transaction, which queues their stored files; the sweeper deletes those right after the commit (and retries if
+   * storage fails), so a row never points at a missing file and no file is left without a row.
    */
   async remove(spaceId: string, assetId: string): Promise<void> {
     await this.requireAsset(spaceId, assetId);

@@ -138,7 +138,7 @@ describe('content versions: what a site gets through a cache', () => {
     expect((await visit('&version=draft')).links[ids.post].fullSlug).toBe('news/post');
   });
 
-  it('an image shows its new alt text and metadata, and is gone once deleted', async () => {
+  it('an image shows its new alt text and metadata, and stays as long as the published page shows it', async () => {
     expect((await visit()).assets[image]).toMatchObject({ alt: 'Old alt', width: 10 });
     await visit('&version=draft');
     await ok(admin.patch(`${base}/assets/${image}`, { name: 'hero', alt: 'New alt' }));
@@ -155,8 +155,12 @@ describe('content versions: what a site gets through a cache', () => {
     await read({ width: 20, height: 20 }, 1001);
     expect((await visit()).assets[image].width).toBe(20);
 
+    await save(ids.home, { title: 'Home' });
+    expect((await admin.delete(`${base}/assets/${image}`)).statusCode).toBe(409);
+    expect((await visit()).assets[image].width).toBe(20);
+    await publish(ids.home);
     await ok(admin.delete(`${base}/assets/${image}`));
-    expect((await visit()).assets).toEqual({});
+    expect((await visit()).assets ?? {}).toEqual({});
   });
 
   it('a locale added or removed, or another default, changes what is answered at once', async () => {
