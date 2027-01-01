@@ -1057,7 +1057,11 @@ describe('Firebase import run', () => {
             { id: 'de', name: 'German' },
           ],
           localeFallback: { id: 'xx-old', name: 'Old' },
-          environments: [{ name: 'Ok', url: 'https://ok.example.com' }, { name: 'Broken' }],
+          environments: [
+            { name: 'Ok', url: 'https://ok.example.com/{fullSlug}' },
+            { name: 'Broken' },
+            { name: 'Part', url: 'https://part.example.com/blog/{slug}' },
+          ],
           createdAt: '2025-01-01T00:00:00.000Z',
         },
       },
@@ -1087,8 +1091,11 @@ describe('Firebase import run', () => {
         { id: 'de', name: 'German' },
       ]);
       expect(space.defaultLocale).toEqual({ id: 'fr', name: 'French' });
-      expect(space.environments.map(it => it.name)).toEqual(['Ok']);
-      expect(run.stages.find(it => it.stage === 'environments')!.warnings).toEqual(['1 without a name or URL, skipped']);
+      expect(space.environments.map(it => it.url)).toEqual(['https://ok.example.com/{slug}', 'https://part.example.com/blog/{slug}']);
+      expect(run.stages.find(it => it.stage === 'environments')!.warnings).toEqual([
+        '1 without a name or URL, skipped',
+        'Part: {slug} is the full slug now (blog/hello), no longer its last part: check the URL',
+      ]);
     } finally {
       await odd.close();
     }
