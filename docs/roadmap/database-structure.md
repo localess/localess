@@ -394,7 +394,6 @@ error codes (`INVALID_ARGUMENT`, `NOT_FOUND`, …) are not one of these columns 
 - **Tokens — last used:** a `last_used_at` per token, to find stale ones; written throttled on the v1 hot path (like the
   session's `last_seen_at`).
 - **Table names:** singular instead of plural (`space`, `content`, …); `user` is a reserved word in Postgres.
-- **Assets — replace a file everywhere it is used:** [Replace a file](asset-replace.md).
 - **Scheduler for the last timer:** the Firebase import's recovery check still uses
   `setInterval`, every minute; harmless when several instances do it. Move it if the service learns other intervals than an hour.
 - **Assets — `assets_kind_idx`:** check whether `(space_id, kind, name)` still serves a query next to the parent

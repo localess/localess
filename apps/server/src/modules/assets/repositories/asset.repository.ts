@@ -1,21 +1,19 @@
-import { ASSET_FILE_TYPE_MIME, type AssetPageable, type AssetUsage, type ContentData, isAssetInUse, shownAssets } from '@localess/shared';
+import { ASSET_FILE_TYPE_MIME, type AssetPageable, type AssetReplace, isAssetInUse, isSameFileKind } from '@localess/shared';
 import { BadRequestException, ConflictException, Inject, Injectable } from '@nestjs/common';
-import { and, asc, desc, eq, gt, ilike, isNull, like, or, SQL, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, ilike, isNull, like, or, SQL, sql } from 'drizzle-orm';
 
 import { DATABASE, type Database } from '../../../infra/database/database.module.js';
 import { isUuid, newUuid } from '../../../infra/database/id.js';
-import { assets, contents, contentSnapshots, schemas as schemaTable } from '../../../infra/database/schema.js';
+import { assets } from '../../../infra/database/schema.js';
 import { type Transaction, transaction } from '../../../infra/database/transaction.js';
 import { EventService } from '../../../infra/events/event.service.js';
 import { lockContents, moveContentVersions } from '../../../shared/data-rules/content-snapshots.js';
 import { guardUpload, releaseUploadGuards, scheduleAssetFilesDeletion } from '../../../shared/data-rules/storage-deletions.js';
 import type { AssetEntity } from '../../../shared/entities/asset.entity.js';
 import { assetSubtree, isAssetUnderOrSelf } from '../../../shared/queries/asset-tree.query.js';
-import { firstByPath, folderPaths } from '../../../shared/queries/content-tree.query.js';
-import { SpaceLookupRepository } from '../../../shared/repositories/space-lookup.repository.js';
-import { schemasByName } from '../../../shared/transformers/schema.transformer.js';
 import { containsPattern, escapeLike, offsetOf } from '../../../shared/utils/paging.js';
 import { assetErrors, inUseMessage } from '../utils/asset-errors.js';
+import { AssetUsageRepository, type ReplacedDocuments } from './asset-usage.repository.js';
 
 /** A stored file's row: the id its storage key was written under, and what was read from the upload. */
 export interface NewAssetFile {
@@ -34,19 +32,6 @@ export interface NewAssetFile {
   /** The extraction that read it (`ASSET_METADATA_VERSION`); null: not read. */
   metadataVersion: number | null;
 }
-
-type PlacedDocument = { id: string; name: string; parentId: string | null; slug: string };
-
-/** Documents read at a time when their data is walked: all of it is loaded. */
-const DOCUMENT_PAGE = 100;
-/** What may name an asset in a document's JSON: the `uri` of a value, or an address (`…/assets/<id>`) in a text. */
-const ASSET_KEYS = '(?:"uri"\\s*:\\s*"|/assets/)([A-Za-z0-9_-]+)';
-
-/** A UUID is the same in capitals, and so are the addresses it is served at; a Firestore id is not. */
-const assetKey = (key: string): string => (isUuid(key) ? key.toLowerCase() : key);
-/** Whether what `ASSET_KEYS` found (`named.key`) is one of `keys` (`assetKey`). */
-const namesOneOf = (keys: string[]): SQL =>
-  sql`(named.key[1] = any(${sql.param(keys)}::text[]) or lower(named.key[1]) = any(${sql.param(keys.filter(isUuid))}::text[]))`;
 
 interface WriteResult<T> {
   result: T;
@@ -69,7 +54,7 @@ export class AssetRepository {
   constructor(
     @Inject(DATABASE) private readonly db: Database,
     private readonly eventService: EventService,
-    private readonly spaceLookupRepository: SpaceLookupRepository,
+    private readonly assetUsageRepository: AssetUsageRepository,
   ) {}
 
   /** One page: folders first, then the sort (the name case-insensitive by default), then the id. */
@@ -222,7 +207,7 @@ export class AssetRepository {
 
   /**
    * Deletes a file, or a folder with every row under it, queueing their stored files for deletion. Answers the deleted
-   * rows; none when the asset went meanwhile. 409 when a document uses one of them (`findUsage`), read under the contents
+   * rows; none when the asset went meanwhile. 409 when a document uses one of them (`AssetUsageRepository`), read under the contents
    * lock: no save or publish brings one into use meanwhile.
    */
   async delete(spaceId: string, id: string, tx?: Transaction): Promise<{ id: string; kind: string }[]> {
@@ -230,7 +215,7 @@ export class AssetRepository {
       const current = await this.find(t, spaceId, id);
       if (!current) return undefined;
       await lockContents(t, spaceId);
-      const usage = await this.findUsage(spaceId, id, t);
+      const usage = await this.assetUsageRepository.find(spaceId, id, t);
       if (isAssetInUse(usage)) throw new ConflictException(inUseMessage(current, usage));
       // The subtree before the rows go (the foreign key cascades): its files are queued, its rows are the events.
       const rows = await assetSubtree(t, spaceId, id);
@@ -251,6 +236,27 @@ export class AssetRepository {
   }
 
   /**
+   * File `replacementId` in the place of file `id` in every document, draft and published, all or none, and with `remove` the
+   * file deleted. Under the assets lock, then the contents lock: both files are there, and no document is saved or
+   * published meanwhile. Answers the documents it changed; `undefined` when file `id` went meanwhile.
+   */
+  replace(spaceId: string, id: string, { replacementId, remove }: AssetReplace, tx?: Transaction): Promise<ReplacedDocuments | undefined> {
+    return this.write(spaceId, tx, async t => {
+      const current = await this.find(t, spaceId, id);
+      if (!current) return undefined;
+      const replacement = await this.find(t, spaceId, replacementId);
+      if (current.kind !== 'file') throw new BadRequestException(assetErrors.replaceFolder);
+      if (replacement?.kind !== 'file' || !replacement.md5) throw new BadRequestException(assetErrors.noReplacement);
+      if (replacement.id === current.id) throw new BadRequestException(assetErrors.replaceItself);
+      if (!isSameFileKind(replacement.type ?? '', current.type ?? '')) throw new BadRequestException(assetErrors.otherKind);
+      await lockContents(t, spaceId);
+      const result = await this.assetUsageRepository.replace(t, spaceId, current, replacement);
+      if (remove) await this.delete(spaceId, id, t);
+      return { result, changed: [] };
+    });
+  }
+
+  /**
    * Runs `work` in the write's transaction (or the caller's) after the space's assets lock; then queues the change
    * events. When `work` finds no asset it answers `undefined` and nothing changes.
    */
@@ -268,120 +274,6 @@ export class AssetRepository {
       for (const it of outcome.changed) await this.eventService.publish({ spaceId, entity: 'assets', ...it }, t);
       return outcome.result;
     });
-  }
-
-  /**
-   * Where file `id`, or any file under folder `id`, is in use: in a document's draft, where the editor shows it in one of
-   * the space's locales, or in what is published of it. Read from the data itself, the source of truth (not the
-   * `assets` array the editor sends).
-   */
-  async findUsage(spaceId: string, id: string, tx?: Transaction): Promise<AssetUsage> {
-    const executor = tx ?? this.db;
-    const files = await this.filesWithin(executor, spaceId, id);
-    // An imported document may name a file by its Firestore id.
-    const byKey = new Map(files.flatMap(it => [it.id, ...(it.legacyId ? [it.legacyId] : [])].map(key => [key, it] as const)));
-    const uses = new Map<string, { document: PlacedDocument; files: Set<string>; publishedOnly?: true }>();
-    if (byKey.size) {
-      // Read here, under the delete's locks: a locale added since shows translations that were hidden.
-      const locales = ((await this.spaceLookupRepository.findOne(spaceId, tx))?.spaceLocales ?? []).map(it => it.localeId);
-      const keys = [...byKey.keys()];
-      const schemas = schemasByName(await executor.query.schemas.findMany({ where: eq(schemaTable.spaceId, spaceId) }));
-      for await (const { data, ...document } of this.draftsNaming(executor, spaceId, keys)) {
-        const used = [...shownAssets(data, schemas, locales)].flatMap(key => byKey.get(assetKey(key))?.id ?? []);
-        if (used.length) uses.set(document.id, { document, files: new Set(used) });
-      }
-      for (const { key, ...document } of await this.publishedNaming(executor, spaceId, keys)) {
-        const use = uses.get(document.id) ?? { document, files: new Set<string>(), publishedOnly: true as const };
-        uses.set(document.id, use);
-        use.files.add(byKey.get(assetKey(key))!.id);
-      }
-    }
-    const documents = [...uses.values()];
-    const counts = new Map<string, number>();
-    for (const use of documents) for (const file of use.files) counts.set(file, (counts.get(file) ?? 0) + 1);
-    const placed = documents.map(it => ({ ...it.document, publishedOnly: it.publishedOnly }));
-    return {
-      documents: {
-        count: documents.length,
-        first: firstByPath(placed, documents.length ? await folderPaths(executor, spaceId) : new Map<string, string>()).map(it => ({
-          name: it.name,
-          fullSlug: it.fullSlug,
-          ...(it.publishedOnly ? { publishedOnly: true as const } : {}),
-        })),
-      },
-      files: {
-        count: counts.size,
-        first: files
-          .filter(it => counts.has(it.id))
-          .slice(0, 5)
-          .map(it => ({
-            name: it.name,
-            extension: it.extension ?? '',
-            ...(it.parentId ? { parentId: it.parentId } : {}),
-            documents: counts.get(it.id)!,
-          })),
-      },
-    };
-  }
-
-  /** The file itself, or every file under a folder (at any depth), by name. */
-  private async filesWithin(executor: Database | Transaction, spaceId: string, id: string) {
-    const ids = (await assetSubtree(executor, spaceId, id)).filter(it => it.kind === 'file').map(it => it.id);
-    if (!ids.length) return [];
-    return executor.query.assets.findMany({
-      columns: { id: true, parentId: true, name: true, extension: true, legacyId: true },
-      // One parameter for all of them: a folder may hold more files than a query takes parameters.
-      where: and(eq(assets.spaceId, spaceId), sql`${assets.id} = any(${sql.param(ids)}::uuid[])`),
-      orderBy: [asc(sql`lower(${assets.name})`), asc(assets.id)],
-    });
-  }
-
-  /**
-   * The documents whose draft names one of the assets `keys` anywhere in its data, with it: for the caller to walk, since the
-   * name alone does not say whether the editor shows it. Read a page at a time.
-   */
-  private async *draftsNaming(
-    executor: Database | Transaction,
-    spaceId: string,
-    keys: string[],
-  ): AsyncGenerator<PlacedDocument & { data: ContentData }> {
-    let after: string | undefined;
-    for (;;) {
-      const page = await executor.query.contents.findMany({
-        columns: { id: true, name: true, parentId: true, slug: true, data: true },
-        where: and(
-          eq(contents.spaceId, spaceId),
-          eq(contents.kind, 'document'),
-          after ? gt(contents.id, after) : undefined,
-          sql`exists (
-            select 1 from regexp_matches(${contents.data}::text, ${ASSET_KEYS}, 'g') as named(key)
-            where ${namesOneOf(keys)}
-          )`,
-        ),
-        orderBy: [asc(contents.id)],
-        limit: DOCUMENT_PAGE,
-      });
-      for (const { data, ...document } of page) if (data) yield { ...document, data };
-      if (page.length < DOCUMENT_PAGE) return;
-      after = page.at(-1)?.id;
-    }
-  }
-
-  /** The published documents that show one of the assets `keys` in any locale, once per key. All of their data is served. */
-  private async publishedNaming(
-    executor: Database | Transaction,
-    spaceId: string,
-    keys: string[],
-  ): Promise<(PlacedDocument & { key: string })[]> {
-    const { rows } = (await executor.execute(sql`
-      select distinct c.id, c.name, c.parent_id as "parentId", c.slug, named.key[1] as key
-      from ${contentSnapshots} s
-      join ${contents} c on c.space_id = s.space_id and c.id = s.content_id
-      cross join lateral regexp_matches((s.data -> 'data')::text, ${ASSET_KEYS}, 'g') as named(key)
-      where s.space_id = ${spaceId} and s.version = 'published' and ${namesOneOf(keys)}`)) as unknown as {
-      rows: (PlacedDocument & { key: string })[];
-    };
-    return rows;
   }
 
   /** Locks folder `id` (shared: not deleted or moved meanwhile); `false` when the space has no such folder. */

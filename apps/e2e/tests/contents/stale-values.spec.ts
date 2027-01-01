@@ -29,12 +29,12 @@ test.describe('Contents → form: values that point to something deleted', () =>
     space,
     request,
   }) => {
-    const schema = await pageSchema(api, space, [
+    const fields = [
       { name: 'author', kind: 'reference', displayName: 'Author' },
       { name: 'related', kind: 'references', displayName: 'Related' },
       { name: 'next', kind: 'link', displayName: 'Next' },
-      { name: 'cover', kind: 'asset', displayName: 'Cover' },
-    ]);
+    ];
+    const schema = await pageSchema(api, space, fields);
     const kept = await api.createDocument(space.id, { name: 'Kept', slug: 'kept', schema: schema.name });
     await api.publishContent(space.id, kept.id);
     const gone = await api.createDocument(space.id, { name: 'Gone', slug: 'gone', schema: schema.name });
@@ -49,9 +49,10 @@ test.describe('Contents → form: values that point to something deleted', () =>
       next: { kind: 'link', type: 'content', target: '_self', uri: gone.id },
       cover: { kind: 'asset', uri: file.id },
     };
-    // A file in use can't be deleted: it goes first, as with a document that was open in another editor, or older data.
-    await api.delete(`/api/app/spaces/${space.id}/assets/${file.id}`);
+    // A file in use can't be deleted, nor one that is gone saved: it goes while no field shows it, then the field is back.
     await api.saveDocumentData(space.id, doc, data, [file.id]);
+    await api.delete(`/api/app/spaces/${space.id}/assets/${file.id}`);
+    await saveSchemaAnyway(api, space.id, schema.id, { fields: [...fields, { name: 'cover', kind: 'asset', displayName: 'Cover' }] });
     await api.delete(`/api/app/spaces/${space.id}/contents/${gone.id}`);
     const contents = new ContentsPage(page);
 

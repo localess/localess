@@ -163,6 +163,8 @@ Full schema-driven editor for a single `ContentDocument`. Loaded via `documentRe
 - An `asset`/`assets` file deleted from the space shows as "The file this field points to was deleted." with a Remove
   button, once the space's files are loaded (`assetFilesLoaded`). A file of a type the field's `fileType` does not take (picked
   before it was set) is flagged, "The field takes image files; this one is application/pdf.", and kept (`fileTypeMismatch`).
+- A Save that brings in a file deleted since the document was opened is refused, naming the field
+  ([why, and what is checked](assets.md#a-save-with-a-file-that-is-gone)).
 
 ### Visual Editor Bridge
 

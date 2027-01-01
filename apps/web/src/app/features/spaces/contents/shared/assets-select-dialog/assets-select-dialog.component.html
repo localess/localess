@@ -1,7 +1,7 @@
 <hlm-dialog-header>
   <!-- The title, then the actions; on a narrow screen the actions wrap under it (pr-8: the close button). -->
   <h2 hlmDialogTitle class="flex flex-wrap items-center gap-2 pr-8">
-    <span>Assets</span>
+    <span class="break-all">{{ context.replaces ? 'Replace ' + context.replaces.name + context.replaces.extension : 'Assets' }}</span>
     <div class="ml-auto flex flex-wrap items-center gap-2">
       <ll-upload-queue [queue]="uploads" />
       <hlm-toggle-group type="single" variant="outline" [nullable]="false" [value]="settingsStore.assetDialogLayout()">
@@ -76,6 +76,8 @@
             @if (row.kind === 'file') {
               @if (isPicked(row)) {
                 <hlm-checkbox [checked]="true" [disabled]="true" hlmTooltip="Already added" aria-label="Already added" />
+              } @else if (unfit(row); as reason) {
+                <hlm-checkbox [disabled]="true" [hlmTooltip]="reason" [aria-label]="reason" />
               } @else {
                 <hlm-checkbox
                   (click)="$event.stopPropagation()"
@@ -187,6 +189,8 @@
           @if (item.kind === 'file') {
             @if (isPicked(item)) {
               <hlm-checkbox [checked]="true" [disabled]="true" hlmTooltip="Already added" aria-label="Already added" />
+            } @else if (unfit(item); as reason) {
+              <hlm-checkbox [disabled]="true" [hlmTooltip]="reason" [aria-label]="reason" />
             } @else {
               <hlm-checkbox [checked]="selection.isSelected(item)" [disabled]="!canSelect(item)" (checkedChange)="selection.toggle(item)" />
             }
@@ -201,12 +205,16 @@
   @if (room !== undefined) {
     <p class="text-muted-foreground mr-auto self-center text-sm" aria-live="polite">{{ roomText() }}</p>
   }
-  <button hlmBtn variant="ghost" [disabled]="selection.isEmpty()" (click)="selection.clear()">
-    Deselect All ({{ selection.selected.length }})
-  </button>
+  @if (!context.replaces) {
+    <button hlmBtn variant="ghost" [disabled]="selection.isEmpty()" (click)="selection.clear()">
+      Deselect All ({{ selection.selected.length }})
+    </button>
+  }
   <button hlmBtn variant="ghost" hlmDialogClose>Close</button>
   <button hlmBtn [disabled]="selection.isEmpty()" (click)="save()">
-    @if (selection.selected.length > 1) {
+    @if (context.replaces) {
+      Continue
+    } @else if (selection.selected.length > 1) {
       Add Selected Assets ({{ selection.selected.length }})
     } @else {
       Add Selected Asset

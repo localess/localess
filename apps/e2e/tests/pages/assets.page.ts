@@ -254,6 +254,30 @@ export class AssetsPage {
     return info;
   }
 
+  /** In the open picker of Replace for `name`: the file in its place, by the name it lists; returns the last step's dialog. */
+  async pickReplacement(name: string, replacement: string): Promise<Locator> {
+    const picker = await dialog(this.page, `Replace ${name}`);
+    await this.pickerRow(picker, replacement).click();
+    await picker.getByRole('button', { name: 'Continue' }).click();
+    const confirm = await dialog(this.page, `Replace ${name}`);
+    await expect(confirm.getByRole('button', { name: /^Replace in \d+ documents?$/ })).toBeVisible();
+    return confirm;
+  }
+
+  /** A row of the picker; the name cell reads `name.ext`, then the image's size. */
+  pickerRow(picker: Locator, name: string): Locator {
+    return picker
+      .getByRole('row')
+      .filter({ has: this.page.getByRole('cell').filter({ hasText: new RegExp(`^\\s*${escapeRegExp(name)}(\\s|$)`) }) });
+  }
+
+  /** Confirms the last step of Replace and waits for it to close and for the toast. */
+  async confirmReplace(confirm: Locator, toast: string): Promise<void> {
+    await confirm.getByRole('button', { name: /^Replace in \d+ documents?$/ }).click();
+    await expect(confirm).toBeHidden();
+    await expectToast(this.page, toast);
+  }
+
   /** Confirms an open delete confirmation and waits for it to close and for the toast. */
   async confirmDelete(confirm: Locator, assetName: string): Promise<void> {
     await confirm.getByRole('button', { name: 'OK' }).click();

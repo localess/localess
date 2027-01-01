@@ -384,9 +384,14 @@ behaviour.
 | A file in use is not deleted: the dialog names the document; still refused once only the published version uses it, deleted after the next publish | UI + API + CDN | ✅ `assets/delete` |
 | A folder with a file in use is not deleted: the dialog names the file, where it is and the document; deleted once the file is moved out | UI + API + CDN | ✅ `assets/delete` |
 | Cancel keeps the file | UI + CDN | ✅ `assets/delete` |
+| **Replace…** from a refused delete: only images offered for an image, not the file itself; every document has the new file, the published one online at once, its other edits unpublished; the old file is deleted | UI + API + CDN | ✅ `assets/replace` |
+| Replace from the row menu: cancel changes nothing, the file stays; a file no document uses has nothing to replace | UI + API | ✅ `assets/replace` |
+| A folder with a file in use: the file is replaced from the dialog, then the folder's delete is asked for | UI + API | ✅ `assets/replace` |
+| A document open while its file was replaced and deleted: Save is refused, naming the field; saved once the file is taken out | UI + API | ✅ `assets/replace` |
+| Replace: every place a file is named, alt texts, refusals, roles, webhooks, all or nothing, 205 documents, a save at the same time | Server and shared tests | ➖ `apps/server/test/asset-replace.test.ts`, `packages/shared/src/content-assets.test.ts` |
 | Move a file into a folder and back (same id, URL works); move a folder with its subtree | UI + API + CDN | ✅ `assets/move` |
 | Move: the dialog's folder tree marks where the item is and leaves out the folder itself and what is under it; the API refuses a cycle (400) | UI + API | ✅ `assets/move` |
-| A narrow window (400 px): the table keeps the name and Actions, the toolbar its buttons, the grid two cards a row; the picker its Upload and Add, an Asset field its Delete | UI | ✅ `assets/narrow` |
+| A narrow window (400 px): the table keeps the name and Actions, the toolbar its buttons, the grid two cards a row with all their buttons; the picker its Upload and Add, an Asset field its Delete | UI | ✅ `assets/narrow` |
 | Moving onto a name the folder has gives two | UI + API | ✅ `assets/move` (roadmap N2) |
 | **Search** the folder, or with *Including subfolders* everything under it, each row and card showing where it is; back to the folder | UI | ✅ `assets/search` |
 | The picker: search and scope, the field's file type kept, the selection kept across folders | UI | ✅ `assets/search` |

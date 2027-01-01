@@ -13,7 +13,18 @@ import { assetLocation, breadcrumbs } from '@core/utils/folder-tree';
 import { ObjectUtils } from '@core/utils/object-utils.service';
 import { pagedResource } from '@core/utils/paged-resource';
 import { UploadQueue } from '@core/utils/upload-queue';
-import { Asset, AssetFile, AssetFolder, AssetKind, AssetUsage, CONTENT_WRITERS, hasRole, isAssetInUse } from '@localess/shared';
+import {
+  Asset,
+  ASSET_FILE_TYPE_MIME,
+  AssetFile,
+  AssetFileType,
+  AssetFolder,
+  AssetKind,
+  AssetUsage,
+  CONTENT_WRITERS,
+  hasRole,
+  isAssetInUse,
+} from '@localess/shared';
 import { UnsplashPhoto } from '@localess/shared';
 import { provideIcons } from '@ng-icons/core';
 import {
@@ -37,6 +48,7 @@ import {
   lucideLayoutList,
   lucideLoaderCircle,
   lucidePencil,
+  lucideReplace,
   lucideTrash,
   lucideUpload,
   lucideUploadCloud,
@@ -82,16 +94,18 @@ import { HlmIconImports } from '@spartan-ng/helm/icon';
 import { HlmProgressImports } from '@spartan-ng/helm/progress';
 import { HlmToggleGroupImports } from '@spartan-ng/helm/toggle-group';
 import { HlmTooltipImports } from '@spartan-ng/helm/tooltip';
-import { of } from 'rxjs';
+import { forkJoin, of } from 'rxjs';
 import { catchError, filter, map, switchMap, take } from 'rxjs/operators';
 
+import { AssetsSelectDialogComponent, AssetsSelectDialogContext } from '../contents/shared/assets-select-dialog';
 import { AddFolderDialogComponent } from './add-folder-dialog/add-folder-dialog.component';
 import { EditFileDialogComponent } from './edit-file-dialog/edit-file-dialog.component';
 import { EditFileDialogContext } from './edit-file-dialog/edit-file-dialog.model';
 import { EditFolderDialogComponent } from './edit-folder-dialog/edit-folder-dialog.component';
 import { EditFolderDialogContext } from './edit-folder-dialog/edit-folder-dialog.model';
-import { InUseDialogComponent, InUseDialogContext } from './in-use-dialog';
+import { InUseDialogComponent, InUseDialogContext, InUseDialogResult } from './in-use-dialog';
 import { MoveDialogComponent, MoveDialogContext, MoveDialogResult } from './move-dialog';
+import { ReplaceDialogComponent, ReplaceDialogContext, ReplaceDialogResult } from './replace-dialog';
 import { unsplashAlt } from './unsplash-alt';
 
 @Component({
@@ -139,6 +153,7 @@ import { unsplashAlt } from './unsplash-alt';
       lucideDownload,
       lucidePencil,
       lucideFolderInput,
+      lucideReplace,
       lucideTrash,
       lucideFolder,
       lucideFile,
@@ -373,10 +388,77 @@ export class AssetsComponent {
   }
 
   private openInUseDialog(asset: Asset, usage: AssetUsage): void {
-    this.dialog.open<undefined, InUseDialogContext>(InUseDialogComponent, {
-      context: { asset, usage, locationOf: parentId => assetLocation(this.folderMap(), parentId) },
-      contentClass: DIALOG_WIDTH_LG,
+    this.dialog
+      .open<InUseDialogResult, InUseDialogContext>(InUseDialogComponent, {
+        context: { asset, usage, locationOf: this.locationOf },
+        contentClass: DIALOG_WIDTH_LG,
+      })
+      .closed$.pipe(
+        take(1),
+        filter(it => it !== undefined),
+      )
+      // The user came to delete it: so is the file, once nothing uses it. Then back to the folder, for its next file.
+      .subscribe(fileId => this.openReplaceDialog(fileId!, true, asset.kind === AssetKind.FOLDER ? asset : undefined));
+  }
+
+  private readonly locationOf = (parentId: string | undefined): string => assetLocation(this.folderMap(), parentId);
+
+  /**
+   * Another file in the place of file `assetId` in every document: picks it, then says what changes, and asks. `remove`:
+   * whether deleting the file afterwards is ticked. `folder`: the one being deleted, asked about again at the end.
+   */
+  openReplaceDialog(assetId: string, remove = false, folder?: Asset): void {
+    const spaceId = this.spaceId();
+    forkJoin({ file: this.assetService.findOne(spaceId, assetId), usage: this.assetService.findUsage(spaceId, assetId) }).subscribe({
+      next: ({ file, usage }) => {
+        if (file.kind !== AssetKind.FILE) return;
+        if (isAssetInUse(usage)) this.pickReplacement(file, usage, remove, folder);
+        else
+          this.notificationService.info(`No document uses '${file.name}${file.extension}'`, {
+            description: 'There is nothing to replace.',
+          });
+      },
+      error: (err: unknown) => this.notificationService.error(apiErrorMessage(err, 'File can not be replaced.')),
     });
+  }
+
+  private pickReplacement(file: AssetFile, usage: AssetUsage, remove: boolean, folder?: Asset): void {
+    const spaceId = this.spaceId();
+    this.dialog
+      .open<AssetFile[], AssetsSelectDialogContext>(AssetsSelectDialogComponent, {
+        context: { spaceId, multiple: false, fileType: fileTypeOf(file.type), replaces: file },
+        contentClass: DIALOG_WIDTH_FULL_SCREEN,
+      })
+      .closed$.pipe(
+        take(1),
+        filter(it => !!it?.length),
+      )
+      .subscribe(picked =>
+        this.confirmReplace({ spaceId, file, replacement: picked![0], usage, remove, locationOf: this.locationOf }, folder),
+      );
+  }
+
+  private confirmReplace(context: ReplaceDialogContext, folder?: Asset): void {
+    const { spaceId, file, replacement } = context;
+    this.dialog
+      .open<ReplaceDialogResult, ReplaceDialogContext>(ReplaceDialogComponent, { context, contentClass: DIALOG_WIDTH_LG })
+      .closed$.pipe(
+        take(1),
+        filter(it => it !== undefined),
+        switchMap(it =>
+          this.assetService.replace(spaceId, file.id, { replacementId: replacement.id, remove: it!.remove }).pipe(map(() => it!)),
+        ),
+      )
+      .subscribe({
+        next: ({ remove }) => {
+          const name = `${file.name}${file.extension}`;
+          this.notificationService.success(
+            `'${name}' has been replaced by '${replacement.name}${replacement.extension}'${remove ? ' and deleted' : ''}.`,
+          );
+          if (folder) this.openDeleteDialog(folder);
+        },
+        error: (err: unknown) => this.notificationService.error(apiErrorMessage(err, 'File can not be replaced.')),
+      });
   }
 
   private confirmDelete(element: Asset): void {
@@ -533,4 +615,9 @@ export class AssetsComponent {
       this.filesUpload(files);
     }
   }
+}
+
+/** The picker's filter for files of the same kind; `undefined` for a kind without one (a font): it shows every file. */
+function fileTypeOf(type: string): AssetFileType | undefined {
+  return Object.values(AssetFileType).find(it => ASSET_FILE_TYPE_MIME[it] && type.startsWith(ASSET_FILE_TYPE_MIME[it]));
 }

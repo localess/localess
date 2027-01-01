@@ -7,3 +7,6 @@ export interface InUseDialogContext {
   /** Where a file is, by folder names (`assetLocation`). */
   locationOf: (parentId: string | undefined) => string;
 }
+
+/** The id of the file to replace in the documents that use it; `undefined`: closed. */
+export type InUseDialogResult = string | undefined;

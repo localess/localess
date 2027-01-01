@@ -11,6 +11,10 @@ export const assetErrors = {
   intoItself: 'A folder cannot be moved into itself',
   altOnFolder: 'Only files have alt text',
   noName: 'The file needs a name',
+  replaceFolder: 'Only a file is replaced',
+  noReplacement: 'No such file to replace it with',
+  replaceItself: 'A file cannot be replaced with itself',
+  otherKind: 'A file is replaced with one of the same kind: an image with an image',
   notMissingFile: 'Only a file asset without its file takes one: upload a new asset to change a file',
 };
 

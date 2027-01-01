@@ -227,6 +227,12 @@
                           <ng-icon hlm size="sm" name="lucideFolderInput" />
                           Move
                         </button>
+                        @if (element.kind === 'file') {
+                          <button hlmDropdownMenuItem (click)="openReplaceDialog(element.id)">
+                            <ng-icon hlm size="sm" name="lucideReplace" />
+                            Replace…
+                          </button>
+                        }
                       </hlm-dropdown-menu-group>
                       <hlm-dropdown-menu-separator />
                       <hlm-dropdown-menu-group>
@@ -302,6 +308,11 @@
             @if (canWrite()) {
               <button hlmBtn size="icon" variant="ghost" (click)="openMoveDialog(item)" hlmTooltip="Move" aria-label="Move">
                 <ng-icon hlm size="sm" name="lucideFolderInput" />
+              </button>
+            }
+            @if (item.kind === 'file' && canWrite()) {
+              <button hlmBtn size="icon" variant="ghost" (click)="openReplaceDialog(item.id)" hlmTooltip="Replace…" aria-label="Replace…">
+                <ng-icon hlm size="sm" name="lucideReplace" />
               </button>
             }
             @if (canWrite()) {

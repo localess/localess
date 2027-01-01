@@ -1,6 +1,7 @@
 // @localess/shared — the domain contract of Localess, used by both apps/server and apps/web.
 // Types, enums and pure functions only; zod validators live in '@localess/shared/zod'.
 export * from './content.js';
+export * from './content-assets.js';
 export * from './content-refs.js';
 export * from './field-limits.js';
 export * from './http-url.js';
@@ -34,7 +35,7 @@ export * from './search-text.js';
 
 // The types of the App API requests, inferred from their schemas in '@localess/shared/zod' (one definition for the
 // server's validation and the web's bodies). Type-only, so the web app never loads zod.
-export type { AssetCountQuery, AssetFolderCreate, AssetPageable, AssetUpdate, AssetUpload } from './models/asset.zod.js';
+export type { AssetCountQuery, AssetFolderCreate, AssetPageable, AssetReplace, AssetUpdate, AssetUpload } from './models/asset.zod.js';
 export type { AuthLogin, PasswordResetConfirm, PasswordResetRequest } from './models/auth.zod.js';
 export type {
   ContentCountQuery,
