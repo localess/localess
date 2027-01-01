@@ -322,7 +322,7 @@ describe('ImportDialogComponent', () => {
     await choose({ [group]: Object.fromEntries(Array.from({ length: 60_000 }, (_, i) => [`k${i}`, 'x'])) });
     expect(component.fileError()).toBe('texts-size');
     expect(text()).toContain("The file's keys and texts are larger than 5 MB.");
-    expect(text()).toContain('localess translation push');
+    expect(text()).toContain('npx @localess/cli translation push');
     // Small, but more keys than one request may hold.
     await choose(Object.fromEntries(Array.from({ length: 100_000 }, (_, i) => [`k${i}`, 'x'])));
     expect(component.fileError()).toBe('keys');

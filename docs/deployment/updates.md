@@ -119,10 +119,10 @@ applies on boot.
   past export and import with its log and its stored file. What was imported or translated stays, of course. A task still waiting or
   running at the upgrade has to be started again.
 - **Translations → Export and Import** now work on one locale at a time, as flat (`"nav.home": "Home"`) or nested JSON. Export can
-  include the keys without a text, for a translator to fill in. Import shows what would change before it saves, and takes files of up to 5 MB: larger ones go through the CLI (`localess translation push`) or in
+  include the keys without a text, for a translator to fill in. Import shows what would change before it saves, and takes files of up to 5 MB: larger ones go through the CLI (`npx @localess/cli translation push`) or in
   several files. Descriptions and labels are not in that file.
-- **Schemas → Export and Import** are gone. Copy schemas to another space with the CLI: `localess schema pull`, then
-  `localess schema push`.
+- **Schemas → Export and Import** are gone. Copy schemas to another space with the CLI: `npx @localess/cli schema pull`,
+  then `npx @localess/cli schema push`.
 - **`.localess.zip`, `.llt.zip` and `.lls.zip` files can no longer be imported.** Import the ones you still need before the
   upgrade.
 - **Assets → Regenerate Metadata** is gone: the server reads images and videos again by itself when an upgrade reads more
@@ -342,5 +342,5 @@ If the upgrade contained no migrations (nothing new in `apps/server/drizzle/`), 
 version is enough.
 
 Changes made between the upgrade and the rollback are lost with the restore — keep the window short,
-or save the affected translations (Translations → Export, one locale at a time) and schemas (`localess schema pull`)
+or save the affected translations (Translations → Export, one locale at a time) and schemas (`npx @localess/cli schema pull`)
 first and bring them back after.
