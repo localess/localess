@@ -2,7 +2,7 @@ import { FormBuilder } from '@angular/forms';
 import { AssetFileType, SchemaField, SchemaFieldKind } from '@localess/shared';
 import { describe, expect, it } from 'vitest';
 
-import { applyKindSettings, linkRequiredToDeprecated } from './field-settings';
+import { applyKindSettings, linkSettingsToKind } from './field-settings';
 
 describe('applyKindSettings', () => {
   const fb = new FormBuilder();
@@ -70,38 +70,19 @@ describe('applyKindSettings', () => {
   });
 });
 
-describe('linkRequiredToDeprecated', () => {
-  const formOf = (required: boolean | null, deprecated: boolean | null) => {
-    const form = new FormBuilder().group({ required: [required], deprecated: [deprecated] });
-    linkRequiredToDeprecated(form);
-    return form;
-  };
+describe('linkSettingsToKind', () => {
+  const fb = new FormBuilder();
 
-  it('turns Required off for as long as the field is deprecated, and back to what it was', () => {
-    const form = formOf(true, null);
-    expect(form.controls.required.enabled).toBe(true);
+  it('gives a stored field its settings, and those of any kind set later, however it is set', () => {
+    const form = fb.group({ kind: [SchemaFieldKind.TEXT] });
+    linkSettingsToKind(fb, form, { name: 'title', kind: SchemaFieldKind.TEXT, maxLength: 5 });
+    expect(form.value).toEqual({ kind: SchemaFieldKind.TEXT, translatable: null, minLength: null, maxLength: 5 });
 
-    form.controls.deprecated.setValue(true);
-    expect(form.controls.required.disabled).toBe(true);
-    expect(form.getRawValue()).toEqual({ required: false, deprecated: true });
-    // A second change while it is on does not forget it.
-    form.controls.deprecated.setValue(true);
-
-    form.controls.deprecated.setValue(false);
-    expect(form.controls.required.enabled).toBe(true);
-    expect(form.value).toEqual({ required: true, deprecated: false });
-  });
-
-  it('leaves an optional field optional', () => {
-    const form = formOf(null, false);
-    form.controls.deprecated.setValue(true);
-    form.controls.deprecated.setValue(false);
-    expect(form.value.required).toBeNull();
-  });
-
-  it('starts so for a field that is deprecated already', () => {
-    const form = formOf(true, true);
-    expect(form.controls.required.disabled).toBe(true);
-    expect(form.controls.required.value).toBe(false);
+    form.controls.kind.setValue(SchemaFieldKind.NUMBER);
+    expect(Object.keys(form.value)).toEqual(['kind', 'translatable', 'minValue', 'maxValue']);
+    // Set again (a select does on any choice): what was typed stays.
+    form.patchValue({ minValue: 3 } as object);
+    form.controls.kind.setValue(SchemaFieldKind.NUMBER);
+    expect(form.value).toMatchObject({ minValue: 3 });
   });
 });

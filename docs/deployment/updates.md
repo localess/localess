@@ -72,6 +72,8 @@ placeholders of the Visual Editor's environment URLs and removes spaces around d
   minutes, for every space. Such a name is refused at once now.
 - **A field's name and display name** can have 50 characters now, 30 before.
 - **A deprecated field can't be required:** marking it turns Required off, and a push with both is refused.
+- **`schema diff` no longer shows changes nobody made:** the schema editor wrote `fileType: any` on every Asset field it saved, and empty
+  texts. They count as none now, in the editor, the push, the pull and the diff.
 - **Limits for lists and dates:** References, Assets and Schemas fields take Min and Max Values, as Options did, and Date and Date and Time
   fields an Earliest and a Latest date. They are checked when a document is saved; nothing stored changes, and published pages stay as
   they are. A document that breaks a new limit says so when it is next edited.

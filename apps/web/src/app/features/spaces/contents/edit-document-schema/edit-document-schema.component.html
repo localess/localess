@@ -675,6 +675,7 @@
                     <ll-entry-count
                       [count]="blockCount(field)"
                       [limits]="limitsOf(field)"
+                      [required]="isRequiredHere(field)"
                       [full]="readOnly() ? undefined : fullReasonOf(field)" />
                   </span>
                   @if (!readOnly() && canAddBlock(field)) {

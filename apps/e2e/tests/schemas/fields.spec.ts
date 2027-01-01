@@ -129,10 +129,12 @@ test.describe('Schemas → fields', () => {
     await schemas.item('gallery').click();
     await expect(schemas.sheet.getByText('Field minValues (3) is greater than maxValues (1)')).toBeVisible();
     await schemas.closeSheet();
+    await expect(schemas.saveButton).toBeDisabled();
     await schemas.editField('day', { earliest: '2026-12-31', latest: '2026-01-01' });
     await schemas.item('day').click();
     await expect(schemas.sheet.getByText('Earliest is after Latest: no value can satisfy both.')).toBeVisible();
     await schemas.closeSheet();
+    await expect(schemas.saveButton).toBeDisabled();
     expect(await field('day')).not.toHaveProperty('minDate');
 
     // Action: possible ones. Post-check: badges, stored, and there after a reload.
@@ -163,6 +165,43 @@ test.describe('Schemas → fields', () => {
     await schemas.save();
     await expect.poll(() => field('day')).not.toHaveProperty('minDate');
     expect(await field('day')).toMatchObject({ maxDate: '2026-12-31' });
+  });
+
+  test('a kind chosen with the keyboard brings its settings, which Save stores', async ({ page, api, space }) => {
+    const { schema, name } = await rootWithDocument(api, space, [{ name: 'price', kind: 'text' }]);
+    const schemas = new SchemasPage(page);
+    const price = async () => (await schemaNamed(api, space.id, name))?.fields?.[0];
+    const kind = schemas.sheet.getByLabel('Kind', { exact: true });
+
+    // Pre-check
+    await schemas.gotoEditor(space.id, schema);
+    await schemas.item('price').click();
+    await expect(kind).toContainText('Text');
+    await expect(schemas.sheet.getByLabel('Max Length')).toBeVisible();
+    expect(await price()).toEqual({ name: 'price', kind: 'text' });
+
+    // Action: no mouse: down to Number, the open list's active option, and Enter.
+    await kind.focus();
+    await page.keyboard.press('Enter');
+    const number = page.getByRole('option', { name: 'Number', exact: true });
+    await expect(number).toBeVisible();
+    const numberId = (await number.getAttribute('id'))!;
+    await expect(async () => {
+      await page.keyboard.press('ArrowDown');
+      await expect(kind).toHaveAttribute('aria-activedescendant', numberId, { timeout: 200 });
+    }).toPass({ timeout: 15_000, intervals: [50] });
+    await page.keyboard.press('Enter');
+    await expect(kind).toContainText('Number');
+    await expect(schemas.sheet.getByLabel('Max Length')).toHaveCount(0);
+    await schemas.sheet.getByLabel('Min Value').fill('3');
+    await schemas.closeSheet();
+    await schemas.save();
+
+    // Post-check: in the panel after a reload, and stored.
+    await page.reload();
+    await schemas.item('price').click();
+    await expect(schemas.sheet.getByLabel('Min Value')).toHaveValue('3');
+    expect(await price()).toEqual({ name: 'price', kind: 'number', minValue: 3 });
   });
 
   test('refuses invalid field names', async ({ page, api, space }) => {

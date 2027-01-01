@@ -62,16 +62,25 @@ export interface Deprecatable {
   deprecatedDescription?: string;
 }
 
+const SWITCHES = ['required', 'translatable', 'deprecated'];
+const OPTIONAL_TEXTS = ['displayName', 'description', 'deprecatedDescription', 'previewField', 'path'];
+
+/** Whether a setting says the same as none: a switch that is off, an empty text, no labels, or files of any type. */
+function isIdleSetting(key: string, value: unknown): boolean {
+  if (SWITCHES.includes(key)) return value !== true;
+  if (OPTIONAL_TEXTS.includes(key)) return !value;
+  if (key === 'labels') return !Array.isArray(value) || value.length === 0;
+  return key === 'fileType' && value === AssetFileType.ANY;
+}
+
 /**
- * A schema, a field or an enum's value as it is stored: nothing about deprecation when it is not deprecated, its message
- * included.
+ * A schema's own settings, or an enum's value, as stored, exported and compared: only the settings that say something,
+ * and the deprecation's message only while deprecated. So what the schema editor saves, what code holds and what a pull
+ * writes are the same, and `schema diff` shows no change nobody made. `toSchemaExport` of the SDK does the same.
  */
-export function withoutIdleDeprecation<T extends Deprecatable>(it: T): T {
-  if (it.deprecated) return it;
-  const kept = { ...it };
-  delete kept.deprecated;
-  delete kept.deprecatedDescription;
-  return kept;
+export function storedSettings<T extends Deprecatable>(it: T): T {
+  const idle = (key: string, value: unknown) => isIdleSetting(key, value) || (key === 'deprecatedDescription' && !it.deprecated);
+  return Object.fromEntries(Object.entries(it).filter(([key, value]) => !idle(key, value))) as T;
 }
 
 /**
@@ -165,14 +174,10 @@ export interface SchemaFieldBase extends Deprecatable {
   description?: string;
 }
 
-/**
- * A field as it is stored: of its switches (`required`, `translatable`, `deprecated`) only `true`, as off is the same as
- * left out, and no `required` of a deprecated one (`DEPRECATED_REQUIRED`).
- */
+/** A field as stored, exported and compared (`storedSettings`): also no `required` of a deprecated one (`DEPRECATED_REQUIRED`). */
 export function storedField<T extends SchemaField>(field: T): T {
-  const kept: T & SchemaFieldTranslatable = { ...withoutIdleDeprecation(field) };
-  if (kept.required !== true || kept.deprecated) delete kept.required;
-  if (kept.translatable !== true) delete kept.translatable;
+  const kept = storedSettings(field);
+  if (kept.deprecated) delete kept.required;
   return kept;
 }
 

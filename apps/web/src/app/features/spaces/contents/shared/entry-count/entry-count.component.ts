@@ -13,8 +13,9 @@ export const fullReason = (count: number, limits: EntryLimits): string | undefin
   isFull(count, limits) ? `The field takes at most ${limits.max}. Remove one to add another.` : undefined;
 
 /**
- * How much of a list field's limits is used, next to its name: "3 of 5", and "at least 2" while it holds fewer. Nothing
- * for a field without limits, nor once a minimum without a maximum is met.
+ * How much of a list field's limits is used, next to its name: "3 of 5", and "at least 2" while it holds fewer. An
+ * optional field may stay empty: its minimum shows once there is an entry. Nothing for a field without limits, nor once
+ * a minimum without a maximum is met.
  */
 @Component({
   selector: 'll-entry-count',
@@ -28,6 +29,8 @@ export const fullReason = (count: number, limits: EntryLimits): string | undefin
 export class EntryCountComponent {
   readonly count = input.required<number>();
   readonly limits = input.required<EntryLimits>();
+  /** Whether the field must have a value here: its minimum then shows while it is empty too. */
+  readonly required = input(false);
   /**
    * Why nothing can be added (`fullReason`), for screen readers: the disabled buttons say it in a tooltip, and no key
    * reaches them.
@@ -36,8 +39,9 @@ export class EntryCountComponent {
 
   protected readonly text = computed(() => {
     const { min, max } = this.limits();
-    const used = max === undefined ? undefined : `${this.count()} of ${max}`;
-    const missing = min !== undefined && this.count() < min ? `at least ${min}` : undefined;
+    const count = this.count();
+    const used = max === undefined ? undefined : `${count} of ${max}`;
+    const missing = min !== undefined && count < min && (count > 0 || this.required()) ? `at least ${min}` : undefined;
     return [used, missing].filter(Boolean).join(', ');
   });
 }

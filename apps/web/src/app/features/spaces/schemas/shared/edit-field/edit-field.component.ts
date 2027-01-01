@@ -52,7 +52,7 @@ import { HlmTextareaImports } from '@spartan-ng/helm/textarea';
 import { HlmTooltipImports } from '@spartan-ng/helm/tooltip';
 
 import { EditDeprecationComponent } from '../edit-deprecation/edit-deprecation.component';
-import { applyKindSettings, hasSetting } from '../field-settings';
+import { hasSetting } from '../field-settings';
 
 /** What a field's form says of the schemas it names. */
 type FieldChoices = { source?: string; schemas?: string[] | null };
@@ -186,8 +186,4 @@ export class EditFieldComponent {
   };
 
   settingsStore = inject(LocalSettingsStore);
-
-  selectFieldKind(kind: SchemaFieldKind): void {
-    applyKindSettings(this.fb, this.form(), kind);
-  }
 }

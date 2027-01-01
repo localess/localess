@@ -148,6 +148,19 @@ describe('SchemaService', () => {
     }
   });
 
+  it('deprecate() leaves out what is refused today: a stored field that is deprecated and required', async () => {
+    const service = setup();
+    const old = { name: 'old', kind: SchemaFieldKind.TEXT, deprecated: true };
+    const done = firstValueFrom(service.deprecate('space-1', 's1'));
+    http
+      .expectOne({ method: 'GET', url: '/api/app/spaces/space-1/schemas/s1' })
+      .flush({ id: 's1', name: 'x', type: SchemaType.ROOT, createdAt: 'a', updatedAt: 'b', fields: [{ ...old, required: true }] });
+    const request = http.expectOne({ method: 'PUT', url: '/api/app/spaces/space-1/schemas/s1' });
+    expect(request.request.body).toEqual({ deprecated: true, fields: [old] });
+    request.flush({ id: 's1' });
+    await done;
+  });
+
   it('remove() deletes the schema', async () => {
     const service = setup();
     const done = firstValueFrom(service.remove('space-1', 'page'));

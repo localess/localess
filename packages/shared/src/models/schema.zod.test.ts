@@ -1,7 +1,16 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, expectTypeOf, it } from 'vitest';
+import { z } from 'zod';
 
-import { SchemaFieldKind, SchemaType } from './schema.model.js';
-import { zSchemaCreate, zSchemaExportArraySchema, zSchemaName, zSchemaPush, zSchemaRename, zSchemaUpdate } from './schema.zod.js';
+import { SchemaField, SchemaFieldKind, SchemaType } from './schema.model.js';
+import {
+  schemaFieldSchema,
+  zSchemaCreate,
+  zSchemaExportArraySchema,
+  zSchemaName,
+  zSchemaPush,
+  zSchemaRename,
+  zSchemaUpdate,
+} from './schema.zod.js';
 
 const valid = [
   {
@@ -383,5 +392,13 @@ describe('zSchemaName: one rule for the App API, the push and the import', () =>
   it('says why', () => {
     expect(zSchemaName.safeParse('LocalessHero').error?.issues[0].message).toBe('Schema names starting with Localess are reserved');
     expect(zSchemaName.safeParse('1card').error?.issues[0].message).toMatch(/^Schema names start with a letter/);
+  });
+});
+
+describe('schemaFieldSchema', () => {
+  // Compiled, not run. What a kind lacks here is dropped from a push and from the editor's Save without a word.
+  it('has the settings of the model for each kind, no more and no fewer', () => {
+    type Keys<T extends { kind: SchemaFieldKind }> = { [K in SchemaFieldKind]: keyof Extract<T, { kind: K }> };
+    expectTypeOf<Keys<z.infer<typeof schemaFieldSchema>>>().toEqualTypeOf<Keys<SchemaField>>();
   });
 });

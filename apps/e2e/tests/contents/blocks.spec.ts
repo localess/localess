@@ -155,7 +155,7 @@ test.describe('Contents → form: nested blocks', () => {
 
     // Pre-check: empty is allowed, as the field is not required.
     await contents.gotoDocument(space.id, doc.id);
-    await expect(body.getByText('0 of 3, at least 2')).toBeVisible();
+    await expect(body.getByText('0 of 3', { exact: true })).toBeVisible();
     await expect(body.getByText('Should have at least 2 entries.')).toHaveCount(0);
 
     // Action: one block. Post-check: too few, refused, nothing stored.

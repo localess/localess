@@ -257,7 +257,9 @@ schema's effect shows). Specs in `tests/schemas/`.
 | **Delete** an unused schema; cancel keeps it | UI + API | ✅ `schemas/rename-delete` @smoke |
 | **List**: search by name, filter by one or another label, Reset | UI | ✅ `schemas/list` |
 | Field kind settings (min/max length and value, min/max values) and their content validation | UI + content editor | ✅ `contents/validation` |
-| Min and Max Values of a list, Earliest and Latest of a date: stored and shown in the field's row; impossible ones refused; a Date and Time field edited keeps its kind, its limits and Translatable; a changed kind shows the limits it stores | UI + API | ✅ `schemas/fields` |
+| Min and Max Values of a list, Earliest and Latest of a date: stored and shown in the field's row; impossible ones disable Save; a Date and Time field edited keeps its kind, its limits and Translatable; a changed kind shows the limits it stores | UI + API | ✅ `schemas/fields` |
+| A field's kind changed with the keyboard: the panel shows the settings of the new kind, and Save stores what is typed there | UI + API | ✅ `schemas/fields` |
+| **Code and editor are in sync**: a field of every kind, a node and an enum with deprecated values, pushed from code; each field opened, texts and Deprecated set and taken back, saved; the export is what was pushed, and the same push changes nothing | UI + Management API | ✅ `schemas/round-trip` |
 | For developers and up: an editor does not get the Schemas screen | UI | ✅ `schemas/list` |
 | Schema (One) field, Reference / Link / Asset fields in the content editor | UI + content editor | ✅ `contents/blocks`, `contents/fields-relations` |
 
@@ -299,7 +301,7 @@ receives). Specs in `tests/contents/`.
 | **Validation**: required fields of several kinds block Save, listed under Errors | UI + API | ✅ `contents/validation` @smoke |
 | Min/max length, min/max value (0 included), min/max number of options | UI + API | ✅ `contents/validation` |
 | Earliest and latest dates: the input's `min`/`max`, a typed date outside them refused (Date, Date and Time), the limits themselves saved | UI + API | ✅ `contents/validation` |
-| A Schemas field with limits: "1 of 3, at least 2", too few refused; at the maximum Add and Clone are disabled and say why; a deleted block makes room | UI + API | ✅ `contents/blocks` |
+| A Schemas field with limits: "0 of 3" while it is empty, "1 of 3, at least 2", too few refused; at the maximum Add and Clone are disabled and say why; a deleted block makes room | UI + API | ✅ `contents/blocks` |
 | References and Assets with limits: the picker says how many more and takes no more; too few refused; a document deleted elsewhere no longer counts | UI + API | ✅ `contents/fields-relations` |
 | An error in another locale found on Save | UI | ✅ `contents/validation` |
 | An item of the Errors list opens its locale, its block (any depth) and its field: text, rich text, asset | UI | ✅ `contents/validation` |
@@ -528,6 +530,8 @@ regression test.
 | An open row menu closed whenever anything in its list changed: a list read again drew every row anew | `ll-table` tracks rows by their id (`lists/row-menus`) |
 | Text under WCAG AA's contrast (4.5:1) in the light theme: keyboard hints, the description on a selected choice card, destructive buttons, and the Danger Zone tab when not selected | A darker grey and red than Spartan's theme (`apps/web/src/styles.css`), the tab at 80 % instead of 60 % (`a11y/pages`) |
 | Saving a schema turned off Translatable of its Date and Time fields, whichever field was edited: the form read a stored one as a new text field | One table of the settings of each kind (`field-settings.ts`) for both the form and its stored values (`schemas/fields`) |
+| Schema editor: a field's kind chosen with the keyboard kept the settings of the old kind in the form: inputs of the new kind did not work, and what was typed in them was lost on Save | The form follows its Kind control, not the click on an option (`schemas/fields`) |
+| Saving a schema wrote `fileType: any` on every Asset field without a file type, and emptied texts as `''`: `schema diff` showed changes nobody made | One definition of what is stored for the editor, the push, the export and the comparison (`storedSettings`; `schemas/round-trip`) |
 
 The suite also caught bugs that were being fixed at the same time on `refactor/monorepo-structure`; their tests now
 guard those fixes: new tokens locked to Public and "Add Webhook" titled "Edit Webhook" (`b7dfc4ec`), inviting a Custom

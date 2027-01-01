@@ -223,8 +223,8 @@ test.describe('Contents → form: choices and relations', () => {
 
     // Pre-check
     await contents.gotoDocument(space.id, doc.id);
-    await expect(page.getByText('0 of 2', { exact: true })).toBeVisible();
-    await expect(page.getByText('0 of 2, at least 2')).toBeVisible();
+    // Both may stay empty: a minimum shows once there is an entry.
+    await expect(page.getByText('0 of 2', { exact: true })).toHaveCount(2);
 
     // Action: two documents. In the dialog the third can not be chosen until one is taken back.
     await addReferences.click();
@@ -242,6 +242,7 @@ test.describe('Contents → form: choices and relations', () => {
 
     // One file where two are needed: refused.
     await contents.pickAssets('Add Assets', ['one.png']);
+    await expect(page.getByText('1 of 2, at least 2')).toBeVisible();
     await expect(page.getByText('Should have at least 2 entries.')).toBeVisible();
     await contents.saveExpectInvalid();
     expect((await contentById(api, space.id, doc.id)).data?.gallery).toBeUndefined();

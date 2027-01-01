@@ -15,7 +15,7 @@ import { LocalSettingsStore } from '@core/stores/local-settings.store';
 import { SpaceStore } from '@core/stores/space.store';
 import { serverReason } from '@core/utils/api-error';
 import { formValueKey } from '@core/utils/form-value';
-import { Schema, SchemaEnumValue, SchemaType, SchemaUpdate, withoutIdleDeprecation } from '@localess/shared';
+import { Schema, SchemaEnumValue, SchemaType, SchemaUpdate, storedSettings } from '@localess/shared';
 import { provideIcons } from '@ng-icons/core';
 import { lucideArrowLeft, lucideCircleX, lucideGripVertical, lucideSave, lucideTrash } from '@ng-icons/lucide';
 import { DeprecatedBadgeComponent } from '@shared/components/deprecated';
@@ -43,6 +43,7 @@ import { LossQuestionService } from '../loss-dialog';
 import { valueLeft } from '../shared/deprecation';
 import { EditDeprecationComponent } from '../shared/edit-deprecation/edit-deprecation.component';
 import { EditValueComponent } from '../shared/edit-value/edit-value.component';
+import { linkDeprecation } from '../shared/link-deprecation';
 import { SchemaValidator } from '../shared/schema.validator';
 
 @Component({
@@ -135,6 +136,7 @@ export class EditEnumComponent implements OnInit, DirtyFormGuardComponent {
 
   constructor() {
     confirmLeavingPage(this);
+    linkDeprecation(this.form);
   }
 
   ngOnInit(): void {
@@ -258,13 +260,13 @@ export class EditEnumComponent implements OnInit, DirtyFormGuardComponent {
   private body(): SchemaUpdate {
     const value = this.form.value;
     const values: SchemaEnumValue[] | undefined = value['values'];
-    return withoutIdleDeprecation<SchemaUpdate>({
+    return storedSettings<SchemaUpdate>({
       displayName: value['displayName'],
       description: value['description'],
       labels: value['labels'],
       deprecated: value['deprecated'],
       deprecatedDescription: value['deprecatedDescription'],
-      values: values?.map(withoutIdleDeprecation),
+      values: values?.map(storedSettings),
     });
   }
 
@@ -385,14 +387,14 @@ export class EditEnumComponent implements OnInit, DirtyFormGuardComponent {
         name: this.newFieldName.value || '',
         value: this.newFieldName.value || '',
       } as SchemaEnumValue);
-    this.values.push(
-      this.fb.group({
-        name: this.fb.control(name, [...SchemaValidator.FIELD_ENUM_NAME, CommonValidator.reservedName(this.fieldReservedNames, name)]),
-        value: this.fb.control(value, SchemaValidator.FIELD_ENUM_VALUE),
-        deprecated: this.fb.control<boolean | undefined>(deprecated, SchemaValidator.DEPRECATED),
-        deprecatedDescription: this.fb.control<string | undefined>(deprecatedDescription, SchemaValidator.DEPRECATED_DESCRIPTION),
-      }),
-    );
+    const valueForm = this.fb.group({
+      name: this.fb.control(name, [...SchemaValidator.FIELD_ENUM_NAME, CommonValidator.reservedName(this.fieldReservedNames, name)]),
+      value: this.fb.control(value, SchemaValidator.FIELD_ENUM_VALUE),
+      deprecated: this.fb.control<boolean | undefined>(deprecated, SchemaValidator.DEPRECATED),
+      deprecatedDescription: this.fb.control<string | undefined>(deprecatedDescription, SchemaValidator.DEPRECATED_DESCRIPTION),
+    });
+    linkDeprecation(valueForm);
+    this.values.push(valueForm);
     this.fieldReservedNames.push(name);
     if (element) return;
     this.newFieldName.reset();

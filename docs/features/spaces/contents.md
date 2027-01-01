@@ -140,7 +140,7 @@ Full schema-driven editor for a single `ContentDocument`. Loaded via `documentRe
   nothing else. An option field lists a deprecated value the same way, and it can be chosen only where it is chosen already, or was when
   the form was built (`optionChoices()`); under the field it says what to choose instead. A field that only deprecated ones could fill is not required.
 - **Limits of lists and dates** ([lists](../../roadmap/list-count-limits.md), [dates](../../roadmap/date-min-max.md)):
-  `references`, `assets` and `schemas` fields with `minValues`/`maxValues` say "1 of 3, at least 2" at their name (`ll-entry-count`) and the
+  `references`, `assets` and `schemas` fields with `minValues`/`maxValues` say "1 of 3, at least 2" at their name (`ll-entry-count`; an empty optional list only "0 of 3", as it may stay empty) and the
   error under the list. At the maximum Add, Clone and the page's Duplicate are refused with the reason ("The field takes at most 3. Remove
   one to add another."), which a screen reader also reads with the count, as no key reaches a disabled button; the select dialogs get
   the `room` left and take no more. Stale entries do not count, in the message under the field as on Save (`liveCount()`); a

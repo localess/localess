@@ -1,5 +1,13 @@
 import { FormBuilder, FormGroup, ValidatorFn } from '@angular/forms';
-import { assetFieldFileType, AssetFileType, SchemaField, SchemaFieldAsset, SchemaFieldAssets, SchemaFieldKind } from '@localess/shared';
+import {
+  assetFieldFileType,
+  AssetFileType,
+  SchemaField,
+  SchemaFieldAsset,
+  SchemaFieldAssets,
+  SchemaFieldBase,
+  SchemaFieldKind,
+} from '@localess/shared';
 
 import { SchemaValidator } from './schema.validator';
 
@@ -37,30 +45,35 @@ type FieldSettingName = keyof typeof FIELD_SETTINGS;
 
 const SETTING_NAMES = Object.keys(FIELD_SETTINGS) as FieldSettingName[];
 
-/** The settings of each field kind, besides those every field has (name, kind, display name, required, …). */
-const SETTINGS_OF_KIND: Record<SchemaFieldKind, readonly FieldSettingName[]> = {
-  [SchemaFieldKind.TEXT]: ['translatable', 'minLength', 'maxLength'],
-  [SchemaFieldKind.TEXTAREA]: ['translatable', 'minLength', 'maxLength'],
-  [SchemaFieldKind.RICH_TEXT]: ['translatable', 'minLength', 'maxLength'],
-  [SchemaFieldKind.MARKDOWN]: ['translatable', 'minLength', 'maxLength'],
-  [SchemaFieldKind.NUMBER]: ['translatable', 'minValue', 'maxValue'],
-  [SchemaFieldKind.COLOR]: ['translatable'],
-  [SchemaFieldKind.DATE]: ['translatable', 'minDate', 'maxDate'],
-  [SchemaFieldKind.DATETIME]: ['translatable', 'minDate', 'maxDate'],
-  [SchemaFieldKind.BOOLEAN]: ['translatable'],
-  [SchemaFieldKind.OPTION]: ['translatable', 'source'],
-  [SchemaFieldKind.OPTIONS]: ['translatable', 'source', 'minValues', 'maxValues'],
-  [SchemaFieldKind.LINK]: ['translatable'],
-  [SchemaFieldKind.REFERENCE]: ['path'],
-  [SchemaFieldKind.REFERENCES]: ['path', 'minValues', 'maxValues'],
-  [SchemaFieldKind.ASSET]: ['translatable', 'fileType'],
-  [SchemaFieldKind.ASSETS]: ['translatable', 'fileType', 'minValues', 'maxValues'],
-  [SchemaFieldKind.SCHEMA]: ['schemas'],
-  [SchemaFieldKind.SCHEMAS]: ['schemas', 'minValues', 'maxValues'],
+/**
+ * The settings of each field kind, besides those every field has (name, kind, display name, required, …). Typed by kind: a setting
+ * the model gives a kind, or takes from it, fails to compile here, as it does in the SDK's `validate()`.
+ */
+const SETTINGS_OF_KIND: {
+  [K in SchemaFieldKind]: Record<Exclude<keyof Extract<SchemaField, { kind: K }>, keyof SchemaFieldBase>, true>;
+} = {
+  [SchemaFieldKind.TEXT]: { translatable: true, minLength: true, maxLength: true },
+  [SchemaFieldKind.TEXTAREA]: { translatable: true, minLength: true, maxLength: true },
+  [SchemaFieldKind.RICH_TEXT]: { translatable: true, minLength: true, maxLength: true },
+  [SchemaFieldKind.MARKDOWN]: { translatable: true, minLength: true, maxLength: true },
+  [SchemaFieldKind.NUMBER]: { translatable: true, minValue: true, maxValue: true },
+  [SchemaFieldKind.COLOR]: { translatable: true },
+  [SchemaFieldKind.DATE]: { translatable: true, minDate: true, maxDate: true },
+  [SchemaFieldKind.DATETIME]: { translatable: true, minDate: true, maxDate: true },
+  [SchemaFieldKind.BOOLEAN]: { translatable: true },
+  [SchemaFieldKind.OPTION]: { translatable: true, source: true },
+  [SchemaFieldKind.OPTIONS]: { translatable: true, source: true, minValues: true, maxValues: true },
+  [SchemaFieldKind.LINK]: { translatable: true },
+  [SchemaFieldKind.REFERENCE]: { path: true },
+  [SchemaFieldKind.REFERENCES]: { path: true, minValues: true, maxValues: true },
+  [SchemaFieldKind.ASSET]: { translatable: true, fileType: true },
+  [SchemaFieldKind.ASSETS]: { translatable: true, fileType: true, minValues: true, maxValues: true },
+  [SchemaFieldKind.SCHEMA]: { schemas: true },
+  [SchemaFieldKind.SCHEMAS]: { schemas: true, minValues: true, maxValues: true },
 };
 
 /** Whether a field of `kind` has the setting. */
-export const hasSetting = (kind: SchemaFieldKind, name: FieldSettingName): boolean => SETTINGS_OF_KIND[kind]?.includes(name) ?? false;
+export const hasSetting = (kind: SchemaFieldKind, name: FieldSettingName): boolean => Object.hasOwn(SETTINGS_OF_KIND[kind] ?? {}, name);
 
 /** A date limit in the format of `kind`: the whole day of a date, for a date and time; the day of a date and time, for a date. */
 function dateLimitFor(kind: SchemaFieldKind, name: 'minDate' | 'maxDate', value: string): string {
@@ -88,24 +101,10 @@ export function applyKindSettings(fb: FormBuilder, form: FormGroup, kind: Schema
   }
 }
 
-/**
- * Keeps Required off, and not to be turned on, while the field is deprecated: the server refuses both together
- * (`DEPRECATED_REQUIRED`). Deprecated turned off again before a save, the field is as required as it was.
- */
-export function linkRequiredToDeprecated(form: FormGroup): void {
-  const { required, deprecated } = form.controls;
-  let before: unknown;
-  const follow = (): void => {
-    if (deprecated.value && required.enabled) {
-      before = required.value;
-      required.setValue(false);
-      required.disable();
-    } else if (!deprecated.value && required.disabled) {
-      required.enable();
-      required.setValue(before);
-    }
-  };
-  follow();
+/** Gives a field's form the settings of its kind, now and however its Kind is changed (by mouse, by keyboard). */
+export function linkSettingsToKind(fb: FormBuilder, form: FormGroup, field?: SchemaField): void {
+  const { kind } = form.controls;
+  applyKindSettings(fb, form, kind.value as SchemaFieldKind, field);
   // Both controls are the form's own: they go together.
-  deprecated.valueChanges.subscribe(follow);
+  kind.valueChanges.subscribe(value => applyKindSettings(fb, form, value as SchemaFieldKind));
 }

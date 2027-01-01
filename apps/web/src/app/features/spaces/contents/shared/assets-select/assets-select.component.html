@@ -12,7 +12,7 @@
         @if (component().deprecated) {
           <ll-deprecated-badge />
         }
-        <ll-entry-count [count]="count()" [limits]="limits()" [full]="full()" />
+        <ll-entry-count [count]="count()" [limits]="limits()" [required]="required()" [full]="full()" />
       </span>
       <!-- The reason is on the span: a disabled button shows no tooltip. -->
       <span class="inline-flex" [hlmTooltip]="full() ?? ''" [tooltipDisabled]="!full()">

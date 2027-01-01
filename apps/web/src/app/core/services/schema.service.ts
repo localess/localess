@@ -13,6 +13,8 @@ import {
   SchemaType,
   SchemaUpdate,
   SchemaUsage,
+  storedField,
+  storedSettings,
 } from '@localess/shared';
 import { Observable, switchMap } from 'rxjs';
 
@@ -72,7 +74,10 @@ export class SchemaService {
       switchMap(schema => {
         const { displayName, description, labels, deprecatedDescription } = schema;
         const own =
-          schema.type === SchemaType.ENUM ? { values: schema.values } : { fields: schema.fields, previewField: schema.previewField };
+          schema.type === SchemaType.ENUM
+            ? { values: schema.values?.map(storedSettings) }
+            : // As the editor saves them: a stored field may hold what is refused today (deprecated and required).
+              { fields: schema.fields?.map(storedField), previewField: schema.previewField };
         return this.update(spaceId, schemaId, { displayName, description, labels, deprecatedDescription, ...own, deprecated: true });
       }),
     );

@@ -3,18 +3,20 @@ import { describe, expect, it } from 'vitest';
 import {
   assetFieldFileType,
   AssetFileType,
+  type Deprecatable,
   hasOnlyDeprecatedChoices,
   isFieldRequired,
   isReservedSchemaName,
   type Schema,
   type SchemaExport,
+  type SchemaField,
   SchemaFieldKind,
   schemaFieldRangeProblems,
   SchemaType,
   schemaTypeName,
   schemaTypeNameClash,
   storedField,
-  withoutIdleDeprecation,
+  storedSettings,
 } from './schema.model.js';
 
 describe('schemaFieldRangeProblems', () => {
@@ -156,13 +158,20 @@ describe('assetFieldFileType', () => {
   });
 });
 
-describe('withoutIdleDeprecation', () => {
-  it('drops both keys once it is off, and leaves the given one as it was', () => {
+describe('storedSettings', () => {
+  it('drops a deprecation that is off with its message, and leaves the given one as it was', () => {
     const off = { name: 'a', deprecated: false, deprecatedDescription: 'Use b' };
-    expect(withoutIdleDeprecation(off)).toEqual({ name: 'a' });
+    expect(storedSettings(off)).toEqual({ name: 'a' });
     expect(off.deprecatedDescription).toBe('Use b');
     const on = { name: 'a', deprecated: true, deprecatedDescription: 'Use b' };
-    expect(withoutIdleDeprecation(on)).toEqual(on);
+    expect(storedSettings(on)).toEqual(on);
+  });
+
+  it('drops emptied texts and lists: they are the same as none', () => {
+    const empty = { displayName: '', description: '', previewField: '', labels: [], deprecated: true, deprecatedDescription: '' };
+    expect(Object.keys(storedSettings(empty))).toEqual(['deprecated']);
+    const set = { displayName: 'A', description: 'B', previewField: 'c', labels: ['d'] };
+    expect(storedSettings<typeof set & Deprecatable>(set)).toEqual(set);
   });
 });
 
@@ -180,5 +189,23 @@ describe('storedField', () => {
   it('keeps no required of a deprecated field, and everything else', () => {
     const deprecated = { ...title, translatable: true, maxLength: 5, deprecated: true, deprecatedDescription: 'Use lead' };
     expect(storedField({ ...deprecated, required: true })).toEqual(deprecated);
+  });
+
+  it('keeps no file type that is any file, nor an emptied text', () => {
+    const files = { name: 'files', kind: SchemaFieldKind.ASSETS, maxValues: 3 } as const;
+    expect(storedField({ ...files, fileType: AssetFileType.ANY, displayName: '' })).toEqual(files);
+    expect(storedField({ ...files, fileType: AssetFileType.IMAGE })).toEqual({ ...files, fileType: AssetFileType.IMAGE });
+    const related = { name: 'related', kind: SchemaFieldKind.REFERENCES } as const;
+    expect(Object.keys(storedField({ ...related, path: '' }))).toEqual(['name', 'kind']);
+  });
+
+  it('keeps every other setting, also a limit of 0', () => {
+    const fields = [
+      { name: 'size', kind: SchemaFieldKind.OPTIONS, source: 'Size', minValues: 0, maxValues: 2 },
+      { name: 'body', kind: SchemaFieldKind.SCHEMAS, schemas: ['card'] },
+      { name: 'day', kind: SchemaFieldKind.DATE, minDate: '2026-01-01' },
+      { name: 'count', kind: SchemaFieldKind.NUMBER, minValue: 0 },
+    ] as const satisfies readonly unknown[];
+    for (const field of fields) expect(storedField(field as unknown as SchemaField)).toEqual(field);
   });
 });

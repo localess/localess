@@ -1,4 +1,4 @@
-import { Schema, SchemaExport, SchemaField, SchemaFieldKind, SchemaType } from '@localess/shared';
+import { AssetFileType, Schema, SchemaExport, SchemaField, SchemaFieldKind, SchemaType } from '@localess/shared';
 import { describe, expect, it } from 'vitest';
 
 import { checkSchemaFields, docSchemaToExport, isSchemaChanged, planSchemaPush } from './schema.utils.js';
@@ -95,6 +95,44 @@ describe('isSchemaChanged', () => {
     expect(isSchemaChanged(existing, { id: 'X', type: SchemaType.NODE, labels: ['b', 'a'], fields: [] })).toBe(false);
     expect(isSchemaChanged(existing, { id: 'X', type: SchemaType.NODE, labels: ['a', 'c'], fields: [] })).toBe(true);
     expect(isSchemaChanged(existing, { id: 'X', type: SchemaType.NODE, fields: [] })).toBe(true);
+  });
+
+  it('takes what says nothing as left out, on both sides: an empty text or list, a switch that is off, files of any type', () => {
+    const file = { name: 'file', kind: SchemaFieldKind.ASSET } as const;
+    const plain = { type: SchemaType.ROOT, fields: [file] };
+    const idle = {
+      ...plain,
+      displayName: '',
+      description: '',
+      previewField: '',
+      labels: [],
+      deprecated: false,
+      deprecatedDescription: 'Old',
+      fields: [{ ...file, fileType: AssetFileType.ANY, required: false, displayName: '', deprecated: false, deprecatedDescription: 'Old' }],
+    };
+    const color = { name: 'Red', value: 'red' };
+    const colors = { type: SchemaType.ENUM, values: [color] };
+    const idleColors = { ...colors, values: [{ ...color, deprecated: false, deprecatedDescription: 'Use blue' }] };
+    for (const [one, other] of [
+      [plain, idle],
+      [colors, idleColors],
+    ]) {
+      expect(isSchemaChanged({ ...one, ...stored }, { id: 'X', ...other })).toBe(false);
+      expect(isSchemaChanged({ ...other, ...stored }, { id: 'X', ...one })).toBe(false);
+      expect(docSchemaToExport('X', { ...other, ...stored })).toEqual({ id: 'X', ...one });
+      expect(planSchemaPush(new Map(), [{ id: 'X', ...other }]).creates).toEqual([{ id: 'X', ...one }]);
+    }
+  });
+
+  it('exports no deprecation message of a schema that is not deprecated', () => {
+    const old = { type: SchemaType.ENUM, deprecated: false, deprecatedDescription: 'Use b', ...stored } as Schema;
+    expect(docSchemaToExport('X', old)).toEqual({ id: 'X', type: SchemaType.ENUM });
+    expect(docSchemaToExport('X', { ...old, deprecated: true })).toEqual({
+      id: 'X',
+      type: SchemaType.ENUM,
+      deprecated: true,
+      deprecatedDescription: 'Use b',
+    });
   });
 
   it('returns true when previewField changes on ROOT/NODE schemas', () => {

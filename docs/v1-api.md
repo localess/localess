@@ -234,7 +234,8 @@ against `GET …/schemas` and sends nothing with `--dry-run`.
 }
 ```
 
-A field's `required`, `translatable` and `deprecated` are stored only when `true`: `false` is the same as left out, and no change.
+A field's `required`, `translatable` and `deprecated` are stored only when `true`: `false` is the same as left out, and no change. So are
+an empty text, `fileType: 'any'`, and a `deprecatedDescription` without `deprecated: true`.
 
 A body that breaks a rule is refused with `400 invalid-argument "Bad request body"` and `details: { issues: { path,
 message }[] }`, one per problem (`path`: `['schemas', 0, 'fields', 2, 'source']`). So is any other key, the pre-5.0.0 `type` (`upsert` / `sync`) and

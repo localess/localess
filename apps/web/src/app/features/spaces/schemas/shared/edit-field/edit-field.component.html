@@ -44,7 +44,7 @@
             <hlm-select-content *hlmSelectPortal showScroll class="max-h-96">
               @for (kind of fieldKinds; track kind) {
                 @let descriptor = fieldKindDescription(kind);
-                <hlm-select-item [value]="kind" [hlmTooltip]="descriptor.description" (click)="selectFieldKind(kind)">
+                <hlm-select-item [value]="kind" [hlmTooltip]="descriptor.description">
                   <ng-icon [name]="descriptor.icon" class="mr-1" />
                   {{ descriptor.name }}
                 </hlm-select-item>

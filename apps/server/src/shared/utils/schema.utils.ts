@@ -3,6 +3,7 @@ import {
   SCHEMA_PREVIEW_FIELD_KINDS,
   SchemaComponentExport,
   SchemaEnumExport,
+  SchemaEnumValue,
   SchemaExport,
   SchemaField,
   SchemaFieldKind,
@@ -10,7 +11,7 @@ import {
   schemaTypeName,
   schemaTypeNameClash,
   storedField,
-  withoutIdleDeprecation,
+  storedSettings,
 } from '@localess/shared';
 
 import { isLabelsEqual } from './labels.utils.js';
@@ -115,52 +116,56 @@ export function docSchemaToExport(id: string, schema: Schema): SchemaExport {
     const out: SchemaEnumExport = { id, type: schema.type };
     if (schema.displayName) out.displayName = schema.displayName;
     if (schema.description) out.description = schema.description;
-    if (schema.labels) out.labels = schema.labels;
+    if (schema.labels?.length) out.labels = schema.labels;
     if (schema.deprecated) out.deprecated = true;
-    if (schema.deprecatedDescription) out.deprecatedDescription = schema.deprecatedDescription;
-    if (schema.values) out.values = schema.values.map(withoutIdleDeprecation);
+    if (schema.deprecated && schema.deprecatedDescription) out.deprecatedDescription = schema.deprecatedDescription;
+    if (schema.values) out.values = schema.values.map(storedSettings);
     return out;
   }
   const out: SchemaComponentExport = { id, type: schema.type };
   if (schema.displayName) out.displayName = schema.displayName;
   if (schema.description) out.description = schema.description;
-  if (schema.labels) out.labels = schema.labels;
+  if (schema.labels?.length) out.labels = schema.labels;
   if (schema.deprecated) out.deprecated = true;
-  if (schema.deprecatedDescription) out.deprecatedDescription = schema.deprecatedDescription;
+  if (schema.deprecated && schema.deprecatedDescription) out.deprecatedDescription = schema.deprecatedDescription;
   if (schema.previewField) out.previewField = schema.previewField;
   if (schema.fields) out.fields = schema.fields.map(storedField);
   return out;
 }
 
-/** Fields as compared: a space may hold a `required: false` stored before only `true` was. */
+/** Fields and enum values as compared: a space may hold what was stored before `storedSettings` (`required: false`). */
 const fieldsKey = (fields: SchemaField[] | undefined): string => stableStringify((fields ?? []).map(storedField));
+const valuesKey = (values: SchemaEnumValue[] | undefined): string => stableStringify((values ?? []).map(storedSettings));
 
 /**
  * Returns true if any imported field differs from the existing Firestore schema document.
  * Compares type, displayName, description, labels, deprecated and its description for all schema types.
  * For ROOT/NODE schemas, also compares previewField and fields array (deep, key-order-insensitive, a switch that is off
  * as one left out).
- * For ENUM schemas, also compares the values array (deep, key-order-insensitive).
+ * For ENUM schemas, also compares the values array (the same way).
  * @param {Schema} existing - the current Firestore schema document
  * @param {SchemaExport} imported - the schema data parsed from the import file
  * @return {boolean} true if at least one field has changed
  */
 export function isSchemaChanged(existing: Schema, imported: SchemaExport): boolean {
   if (existing.type !== imported.type) return true;
-  if ((existing.displayName ?? undefined) !== (imported.displayName ?? undefined)) return true;
-  if ((existing.description ?? undefined) !== (imported.description ?? undefined)) return true;
-  if (!isLabelsEqual(existing.labels, imported.labels)) return true;
-  if ((existing.deprecated ?? false) !== (imported.deprecated ?? false)) return true;
-  if ((existing.deprecatedDescription || undefined) !== (imported.deprecatedDescription || undefined)) return true;
+  // What says nothing is the same as none, on both sides.
+  const from = storedSettings(existing);
+  const to = storedSettings(imported);
+  if (from.displayName !== to.displayName) return true;
+  if (from.description !== to.description) return true;
+  if (!isLabelsEqual(from.labels, to.labels)) return true;
+  if (from.deprecated !== to.deprecated) return true;
+  if (from.deprecatedDescription !== to.deprecatedDescription) return true;
   if (
     (existing.type === SchemaType.ROOT || existing.type === SchemaType.NODE) &&
     (imported.type === SchemaType.ROOT || imported.type === SchemaType.NODE)
   ) {
-    if ((existing.previewField ?? undefined) !== (imported.previewField ?? undefined)) return true;
+    if ((existing.previewField || undefined) !== (imported.previewField || undefined)) return true;
     if (fieldsKey(existing.fields) !== fieldsKey(imported.fields)) return true;
   }
   if (existing.type === SchemaType.ENUM && imported.type === SchemaType.ENUM) {
-    if (stableStringify(existing.values ?? []) !== stableStringify(imported.values ?? [])) return true;
+    if (valuesKey(existing.values) !== valuesKey(imported.values)) return true;
   }
   return false;
 }
@@ -184,9 +189,9 @@ export function newNameErrors(plan: SchemaPushPlan, names: string[]): string[] {
 
 /** `schema`, its fields and its values as they are stored: nothing that is off (`storedField`). */
 function storedSchema(schema: SchemaExport): SchemaExport {
-  const own = withoutIdleDeprecation(schema);
+  const own = storedSettings(schema);
   return own.type === SchemaType.ENUM
-    ? { ...own, ...(own.values && { values: own.values.map(withoutIdleDeprecation) }) }
+    ? { ...own, ...(own.values && { values: own.values.map(storedSettings) }) }
     : { ...own, ...(own.fields && { fields: own.fields.map(storedField) }) };
 }
 

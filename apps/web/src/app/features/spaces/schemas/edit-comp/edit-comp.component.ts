@@ -24,7 +24,7 @@ import {
   SchemaType,
   SchemaUpdate,
   storedField,
-  withoutIdleDeprecation,
+  storedSettings,
 } from '@localess/shared';
 import { provideIcons } from '@ng-icons/core';
 import {
@@ -81,7 +81,8 @@ import { fieldsOf, LossQuestionService } from '../loss-dialog';
 import { valueLeft } from '../shared/deprecation';
 import { EditDeprecationComponent } from '../shared/edit-deprecation/edit-deprecation.component';
 import { EditFieldComponent } from '../shared/edit-field/edit-field.component';
-import { applyKindSettings, linkRequiredToDeprecated } from '../shared/field-settings';
+import { linkSettingsToKind } from '../shared/field-settings';
+import { linkDeprecation } from '../shared/link-deprecation';
 import { SchemaValidator } from '../shared/schema.validator';
 
 /** A date input that was emptied gives `''`: the field has no such limit. */
@@ -214,6 +215,7 @@ export class EditCompComponent implements OnInit, DirtyFormGuardComponent {
 
   constructor() {
     confirmLeavingPage(this);
+    linkDeprecation(this.form);
   }
 
   ngOnInit(): void {
@@ -375,11 +377,10 @@ export class EditCompComponent implements OnInit, DirtyFormGuardComponent {
     const fieldName = element?.name || this.newFieldName.value || '';
     this.fieldReservedNames.push(fieldName);
 
-    const defaultKind = SchemaFieldKind.TEXT;
     const fieldForm = this.fb.group<NonNullable<unknown>>({
       // Base
       name: this.fb.control(fieldName, [...SchemaValidator.FIELD_NAME, CommonValidator.reservedName(this.fieldReservedNames, fieldName)]),
-      kind: this.fb.control(element?.kind || defaultKind, SchemaValidator.FIELD_KIND),
+      kind: this.fb.control(element?.kind || SchemaFieldKind.TEXT, SchemaValidator.FIELD_KIND),
       displayName: this.fb.control<string | undefined>(element?.displayName, SchemaValidator.FIELD_DISPLAY_NAME),
       required: this.fb.control<boolean | undefined>(element?.required, SchemaValidator.FIELD_REQUIRED),
       description: this.fb.control<string | undefined>(element?.description, SchemaValidator.FIELD_DESCRIPTION),
@@ -387,9 +388,8 @@ export class EditCompComponent implements OnInit, DirtyFormGuardComponent {
       deprecatedDescription: this.fb.control<string | undefined>(element?.deprecatedDescription, SchemaValidator.DEPRECATED_DESCRIPTION),
     });
     fieldForm.addValidators(SchemaValidator.fieldRange);
-    linkRequiredToDeprecated(fieldForm);
-
-    applyKindSettings(this.fb, fieldForm, element?.kind ?? defaultKind, element);
+    linkDeprecation(fieldForm);
+    linkSettingsToKind(this.fb, fieldForm, element);
     this.fields.push(fieldForm);
     this.newFieldName.reset();
     if (!element) {
@@ -402,7 +402,7 @@ export class EditCompComponent implements OnInit, DirtyFormGuardComponent {
   private body(): SchemaUpdate {
     const value = this.form.value;
     const fields: SchemaField[] | undefined = value['fields'];
-    return withoutIdleDeprecation<SchemaUpdate>({
+    return storedSettings<SchemaUpdate>({
       displayName: value['displayName'],
       description: value['description'],
       previewField: value['previewField'],

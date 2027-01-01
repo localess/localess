@@ -5,10 +5,11 @@ import { describe, expect, it } from 'vitest';
 import { EntryCountComponent, fullReason, roomFor } from './entry-count.component';
 
 describe('EntryCountComponent', () => {
-  const textOf = (count: number, limits: EntryLimits) => {
+  const textOf = (count: number, limits: EntryLimits, required = false) => {
     const fixture = TestBed.createComponent(EntryCountComponent);
     fixture.componentRef.setInput('count', count);
     fixture.componentRef.setInput('limits', limits);
+    fixture.componentRef.setInput('required', required);
     fixture.detectChanges();
     return (fixture.nativeElement as HTMLElement).textContent;
   };
@@ -16,13 +17,20 @@ describe('EntryCountComponent', () => {
   it.each([
     [3, { max: 5 }, '3 of 5'],
     [6, { max: 5 }, '6 of 5'],
-    [0, { min: 2, max: 5 }, '0 of 5, at least 2'],
+    [0, { min: 2, max: 5 }, '0 of 5'],
+    [0, { min: 2 }, ''],
+    [1, { min: 2, max: 5 }, '1 of 5, at least 2'],
     [2, { min: 2, max: 5 }, '2 of 5'],
     [1, { min: 2 }, 'at least 2'],
     [2, { min: 2 }, ''],
     [7, {}, ''],
   ])('%d with %o: "%s"', (count, limits, text) => {
     expect(textOf(count, limits)).toBe(text);
+  });
+
+  it('asks an empty field that must have a value for its minimum', () => {
+    expect(textOf(0, { min: 2, max: 5 }, true)).toBe('0 of 5, at least 2');
+    expect(textOf(0, { min: 2 }, true)).toBe('at least 2');
   });
 
   it('says to screen readers why nothing can be added', () => {
